@@ -162,4 +162,51 @@ final class ShoppingListSmartTests: XCTestCase {
         XCTAssertEqual(plain.name, "Tomaten")
         XCTAssertEqual(plain.quantity, 1)
     }
+
+    // MARK: Dauerartikel
+
+    func testStaplesComeBackWithTheirAmountAndOnlyWhenMissing() throws {
+        let schema = Schema([ShoppingListItem.self, ShoppingListItemHistory.self])
+        let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)])
+        let context = ModelContext(container)
+        let listID = UUID()
+
+        let milk = try XCTUnwrap(ShoppingListEditing.add(name: "Milch", quantity: 2, unit: "l", to: listID, in: context))
+        let bread = try XCTUnwrap(ShoppingListEditing.add(name: "Brot", quantity: 1, unit: "Stück", to: listID, in: context))
+        ShoppingListEditing.setStaple(true, for: milk, in: context)
+        ShoppingListEditing.setStaple(true, for: bread, in: context)
+        try context.save()
+
+        func missing() throws -> [String] {
+            let history = try context.fetch(FetchDescriptor<ShoppingListItemHistory>())
+            let items = try context.fetch(FetchDescriptor<ShoppingListItem>())
+            return ShoppingListEditing.missingStaples(listID: listID, history: history, items: items).map(\.name)
+        }
+
+        // Beide stehen auf der Liste: nichts fehlt.
+        XCTAssertEqual(try missing(), [])
+
+        // Milch wird entfernt: sie erscheint als Dauerartikel.
+        context.delete(milk)
+        try context.save()
+        XCTAssertEqual(try missing(), ["Milch"])
+
+        // Ein Tipp setzt sie mit der gemerkten Menge zurück auf die Liste.
+        let entry = try XCTUnwrap(context.fetch(FetchDescriptor<ShoppingListItemHistory>()).first { $0.name == "Milch" })
+        let added = try XCTUnwrap(ShoppingListEditing.addStaple(entry, in: context))
+        XCTAssertEqual(added.quantity, 2)
+        XCTAssertEqual(added.unit, "l")
+        try context.save()
+        XCTAssertEqual(try missing(), [])
+
+        // Ein erledigter Artikel gilt als vorhanden und wird nicht erneut angeboten.
+        bread.update(isCompleted: true)
+        XCTAssertEqual(try missing(), [])
+
+        // Zurücknehmen entfernt den Dauerartikel.
+        ShoppingListEditing.setStaple(false, for: added, in: context)
+        context.delete(added)
+        try context.save()
+        XCTAssertEqual(try missing(), [])
+    }
 }

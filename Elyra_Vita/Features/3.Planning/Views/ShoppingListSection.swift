@@ -71,6 +71,15 @@ struct ShoppingListSection: View {
                 .buttonStyle(.plain)
             }
 
+            if !missingStaples.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Dauerartikel", systemImage: "pin.fill")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    ShoppingStapleBar(staples: missingStaples)
+                }
+            }
+
             ForEach(groups, id: \.category) { group in
                 Label(group.category.title, systemImage: group.category.icon)
                     .font(.footnote.weight(.semibold))
@@ -96,6 +105,10 @@ struct ShoppingListSection: View {
             guard let members = grouped[category], !members.isEmpty else { return nil }
             return (category, members.sorted(by: ShoppingListItem.isInDisplayOrder))
         }
+    }
+
+    private var missingStaples: [ShoppingListItemHistory] {
+        ShoppingListEditing.missingStaples(listID: list.id, history: history, items: items)
     }
 
     private var completedItems: [ShoppingListItem] {
@@ -130,6 +143,7 @@ struct ShoppingListSection: View {
         }
         .contextMenu {
             ShoppingCategoryMenu(item: item)
+            ShoppingStapleButton(item: item)
         }
     }
 
@@ -183,6 +197,67 @@ struct ShoppingCategoryMenu: View {
     private func set(_ category: ShoppingCategory?) {
         ShoppingListEditing.setCategory(category, for: item, in: modelContext)
         PersistenceErrorReporter.save(modelContext, operation: "Abteilung ändern")
+    }
+}
+
+// MARK: - ShoppingStapleButton
+
+/// Merkt einen Artikel als Dauerartikel oder nimmt ihn wieder zurück.
+struct ShoppingStapleButton: View {
+    @Environment(\.modelContext) private var modelContext
+    @Query private var history: [ShoppingListItemHistory]
+    let item: ShoppingListItem
+
+    private var isStaple: Bool {
+        let key = ShoppingText.key(item.name)
+        return history.contains { $0.listID == item.listID && ShoppingText.key($0.name) == key && $0.isStaple }
+    }
+
+    var body: some View {
+        Button(
+            isStaple ? "Nicht mehr als Dauerartikel" : "Als Dauerartikel merken",
+            systemImage: isStaple ? "pin.slash" : "pin"
+        ) {
+            ShoppingListEditing.setStaple(!isStaple, for: item, in: modelContext)
+            PersistenceErrorReporter.save(modelContext, operation: "Dauerartikel ändern")
+        }
+    }
+}
+
+// MARK: - ShoppingStapleBar
+
+/// Dauerartikel, die gerade nicht auf der Liste stehen, zum Antippen.
+struct ShoppingStapleBar: View {
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.elyraAccentColor) private var accentColor
+    let staples: [ShoppingListItemHistory]
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(staples) { staple in
+                    Button {
+                        ShoppingListEditing.addStaple(staple, in: modelContext)
+                        PersistenceErrorReporter.save(modelContext, operation: "Dauerartikel hinzufügen")
+                    } label: {
+                        Label(staple.name, systemImage: "plus")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(accentColor.opacity(0.14), in: Capsule())
+                            .foregroundStyle(accentColor)
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("Nicht mehr als Dauerartikel", systemImage: "pin.slash") {
+                            ShoppingListEditing.setStaple(false, on: staple, quantity: 1, unit: "Stück")
+                            PersistenceErrorReporter.save(modelContext, operation: "Dauerartikel ändern")
+                        }
+                    }
+                }
+            }
+            .padding(.vertical, 2)
+        }
     }
 }
 

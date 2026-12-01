@@ -29,6 +29,16 @@ struct ShoppingListDetailView: View {
 
     var body: some View {
         List {
+            let staples = ShoppingListEditing.missingStaples(listID: list.id, history: history, items: items)
+            if !staples.isEmpty {
+                Section {
+                    ShoppingStapleBar(staples: staples)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                } header: {
+                    Label("Dauerartikel", systemImage: "pin.fill")
+                }
+            }
             if items.isEmpty {
                 ContentUnavailableView(
                     "Noch keine Artikel",
@@ -131,6 +141,7 @@ struct ShoppingListDetailView: View {
                             toggleCompletion(for: item)
                         }
                         ShoppingCategoryMenu(item: item)
+                        ShoppingStapleButton(item: item)
                         Button("Löschen", systemImage: "trash", role: .destructive) {
                             delete(item)
                         }

@@ -72,8 +72,10 @@ iPhone 17e mit iOS 27.2, ohne iCloud und ohne Health-Freigabe, mit Testdaten.
   denselben Namen. Derselbe offene Artikel wird zusammengezählt (auch 200 g und
   1 kg zu 1,2 kg), das Schnellfeld zeigt Vorschläge, Brüche wie „1/2“ und „1½“
   aus Rezepten werden richtig gelesen. Die Erkennung beruht auf einer deutschen
-  Stichwortliste; unbekannte Wörter landen in „Sonstiges“. Nicht dabei:
-  Dauerartikel und Teilen (kommt mit Supabase).
+  Stichwortliste; unbekannte Wörter landen in „Sonstiges“. Dauerartikel:
+  Im Kontextmenü eines Artikels „Als Dauerartikel merken“ (mit Menge und
+  Einheit); fehlt er später auf der Liste, steht er als Chip zum Antippen bereit.
+  Nicht dabei: Teilen (kommt mit Supabase).
 
 ## Was funktioniert
 

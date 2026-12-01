@@ -126,6 +126,10 @@ final class ShoppingListItemHistory {
     var name: String = ""
     /// Früher gewählte Abteilung für diesen Namen; leer heißt: automatisch.
     var categoryRawValue: String = ""
+    /// Dauerartikel kommen per Fingertipp wieder auf die Liste.
+    var isStaple: Bool = false
+    var stapleQuantity: Double = 1
+    var stapleUnit: String = "Stück"
     var lastUsedAt: Date = Date()
     var createdAt: Date = Date()
     var updatedAt: Date = Date()

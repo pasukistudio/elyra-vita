@@ -158,4 +158,50 @@ enum ShoppingListEditing {
             context.insert(entry)
         }
     }
+
+    // MARK: - Dauerartikel
+
+    /// Merkt einen Artikel mit seiner Menge als Dauerartikel (oder nimmt ihn zurück).
+    static func setStaple(_ isStaple: Bool, for item: ShoppingListItem, in context: ModelContext) {
+        let listID = item.listID
+        let key = ShoppingText.key(item.name)
+        let history = (try? context.fetch(FetchDescriptor<ShoppingListItemHistory>(
+            predicate: #Predicate { $0.listID == listID }
+        ))) ?? []
+        let entry: ShoppingListItemHistory
+        if let known = history.first(where: { ShoppingText.key($0.name) == key }) {
+            entry = known
+        } else {
+            entry = ShoppingListItemHistory(listID: listID, name: item.name)
+            context.insert(entry)
+        }
+        setStaple(isStaple, on: entry, quantity: item.quantity, unit: item.unit)
+    }
+
+    static func setStaple(_ isStaple: Bool, on entry: ShoppingListItemHistory, quantity: Double, unit: String) {
+        entry.isStaple = isStaple
+        if isStaple {
+            entry.stapleQuantity = quantity
+            entry.stapleUnit = unit
+        }
+        entry.updatedAt = .now
+    }
+
+    /// Dauerartikel, die gerade nicht auf der Liste stehen (weder offen noch erledigt).
+    static func missingStaples(
+        listID: UUID,
+        history: [ShoppingListItemHistory],
+        items: [ShoppingListItem]
+    ) -> [ShoppingListItemHistory] {
+        let present = Set(items.filter { $0.listID == listID }.map { ShoppingText.key($0.name) })
+        return history
+            .filter { $0.listID == listID && $0.isStaple && !present.contains(ShoppingText.key($0.name)) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// Setzt einen Dauerartikel mit der gemerkten Menge auf die Liste.
+    @discardableResult
+    static func addStaple(_ entry: ShoppingListItemHistory, in context: ModelContext) -> ShoppingListItem? {
+        add(name: entry.name, quantity: entry.stapleQuantity, unit: entry.stapleUnit, to: entry.listID, in: context)
+    }
 }
