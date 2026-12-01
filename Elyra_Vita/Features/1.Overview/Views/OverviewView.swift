@@ -24,7 +24,7 @@ struct OverviewView: View {
     private var nutritionEntries: [NutritionEntry]
 
     @Query(sort: \WeightEntry.date, order: .reverse)
-    private var weightEntries: [WeightEntry]
+    var weightEntries: [WeightEntry]
 
     @State private var healthMetrics: HealthMetrics?
     @State private var healthErrorMessage: String?
@@ -40,6 +40,7 @@ struct OverviewView: View {
     var onAddMeal: () -> Void = {}
     var onQuickWater: (Int) -> Void = { _ in }
     var onOtherWater: () -> Void = {}
+    var onAddWeight: () -> Void = {}
 
     init(
         selectedDate: Date = .now,
@@ -50,6 +51,7 @@ struct OverviewView: View {
         onAddMeal: @escaping () -> Void = {},
         onQuickWater: @escaping (Int) -> Void = { _ in },
         onOtherWater: @escaping () -> Void = {},
+        onAddWeight: @escaping () -> Void = {},
         onOpenWaterTrend: @escaping () -> Void = {},
         onOpenHealthMetric: @escaping (HealthTrendMetric) -> Void = { _ in }
     ) {
@@ -58,6 +60,7 @@ struct OverviewView: View {
         self.onAddMeal = onAddMeal
         self.onQuickWater = onQuickWater
         self.onOtherWater = onOtherWater
+        self.onAddWeight = onAddWeight
         self.calorieGoal = calorieGoal
         self.waterGoal = waterGoal
         self.accentColor = accentColor
@@ -109,6 +112,7 @@ struct OverviewView: View {
                 calorieCard
                 waterCard
                 habitsCard
+                weightCard
 
                 HStack {
                     Text("Tageswerte")

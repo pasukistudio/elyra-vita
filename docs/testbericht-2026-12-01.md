@@ -55,6 +55,15 @@ iPhone 17e mit iOS 27.2, ohne iCloud und ohne Health-Freigabe, mit Testdaten.
   einem Endzeitpunkt (stimmt nach dem Hintergrund) und meldet das Ende per
   Mitteilung. Die Mitteilung selbst ist nicht auf einem Gerät geprüft.
 
+- **F9, F10:** Die App ist auf Deutsch als Entwicklungssprache gestellt, Datum
+  und Zahlen laufen auf deutsch, der Knopf heißt „Bearbeiten“. Titel in Dialogen
+  sind kurz („Mahlzeit“, „Gewohnheit“, „Rezept“), damit nichts abgeschnitten
+  wird. Der Anzeigename ist „Elyra Vita“.
+- **Neu:** Gewichtskarte auf der Startseite (letzte Messung, Änderung,
+  Verlauf), „Suchen“ und „Scannen“ in der Ernährung (Scannen startet die
+  Kamera; im Simulator nicht prüfbar), Aufgaben als Karten mit Schnelleingabe,
+  Rezeptseite mit Kacheln für Portionen, Zeit und Kalorien.
+
 ## Was funktioniert
 
 Wasser erfassen und Verlauf, Mahlzeit aus der eingebauten Liste erfassen und
@@ -94,7 +103,7 @@ nach den Portionen, Einstellungen, Haushalt lokal anlegen.
 
 ## Was fehlt oder unfertig ist
 
-- Kein App-Icon; der Name auf dem Gerät ist „Elyra_Vita“.
+- Kein App-Icon (Entwürfe liegen im Zweig `feature/icloud-household-sharing`).
 - Pro: Kein Produkt verfügbar („Pro ist derzeit nicht verfügbar“, im
   Simulator ohne Store-Konfiguration).
 - Die Seite „Fortschritt“ mit Gewichtsverlauf (`ProgressView`) wird nirgends

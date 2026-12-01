@@ -92,7 +92,7 @@ struct RecipeBookEditorView: View {
     var body: some View {
         NavigationStack {
             Form { TextField("Name des Rezeptbuchs", text: $name) }
-                .navigationTitle(book == nil ? "Neues Rezeptbuch" : "Rezeptbuch bearbeiten")
+                .navigationTitle("Rezeptbuch")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }

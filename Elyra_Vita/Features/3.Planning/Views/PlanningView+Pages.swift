@@ -39,19 +39,12 @@ extension PlanningView {
                 ))
             } else {
                 ForEach(todoLists) { list in
-                    NavigationLink { TodoListDetailView(list: list) } label: { todoListRow(list) }
-                        .swipeActions {
-                            Button("Bearbeiten", systemImage: "pencil") { editingTodoList = list }.tint(.purple)
-                            Button(role: .destructive) { pendingTodoListDeletion = list } label: {
-                                Label("Löschen", systemImage: "trash")
-                            }
-                        }
-                        .contextMenu {
-                            Button("Bearbeiten", systemImage: "pencil") { editingTodoList = list }
-                            Button("Löschen", systemImage: "trash", role: .destructive) {
-                                pendingTodoListDeletion = list
-                            }
-                        }
+                    TodoListSection(
+                        list: list,
+                        tasks: todoTasks.filter { $0.listID == list.id },
+                        onEdit: { editingTodoList = list },
+                        onDelete: { pendingTodoListDeletion = list }
+                    )
                 }
             }
         }

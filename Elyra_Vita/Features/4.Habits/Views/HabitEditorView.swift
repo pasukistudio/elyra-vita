@@ -65,7 +65,7 @@ struct HabitEditorView: View {
                     }
                 }
             }
-            .navigationTitle(habit == nil ? "Neue Gewohnheit" : "Gewohnheit bearbeiten")
+            .navigationTitle("Gewohnheit")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }

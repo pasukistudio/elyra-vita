@@ -44,7 +44,7 @@ struct TodoTaskEditorView: View {
                     }
                 }
             }
-            .navigationTitle(task == nil ? "Neue Aufgabe" : "Aufgabe bearbeiten")
+            .navigationTitle("Aufgabe")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Abbrechen") { dismiss() }

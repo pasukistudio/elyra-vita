@@ -155,7 +155,7 @@ struct FavoriteQuickAddView: View {
                     }
                 }
             }
-            .navigationTitle("Schnell hinzufügen")
+            .navigationTitle("Hinzufügen")
             .navigationBarTitleDisplayMode(.inline)
             .onChange(of: pieceWeightText) { _, _ in
                 if !unitOptions.contains(where: { $0.id == selectedUnit }) {

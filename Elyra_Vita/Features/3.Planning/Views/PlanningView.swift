@@ -63,7 +63,7 @@ struct PlanningView: View {
                         .foregroundStyle(.primary)
                     Spacer()
                     if selectedArea == .habits {
-                        Button(isEditing ? "Fertig" : "Edit") {
+                        Button(isEditing ? "Fertig" : "Bearbeiten") {
                             isEditing.toggle()
                         }
                         .font(.headline.weight(.semibold))

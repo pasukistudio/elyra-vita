@@ -31,19 +31,22 @@ struct RecipeDetailView: View {
                         .font(.body)
                         .padding(18)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.background, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 }
 
-                HStack {
-                    Label("\(recipe.servings) Portionen", systemImage: "person.2")
-                    Spacer()
+                HStack(spacing: 10) {
+                    statTile("\(recipe.servings)", "Portionen", systemImage: "person.2")
                     if recipe.prepMinutes > 0 {
-                        Label("\(recipe.prepMinutes) Min.", systemImage: "clock")
+                        statTile("\(recipe.prepMinutes) Min.", "Zeit", systemImage: "clock")
+                    }
+                    if recipe.caloriesPerServing > 0 {
+                        statTile(
+                            recipe.caloriesPerServing.formatted(.number.precision(.fractionLength(0))),
+                            "kcal pro Portion",
+                            systemImage: "flame"
+                        )
                     }
                 }
-                .foregroundStyle(accentColor)
-                .padding(18)
-                .background(.background, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
 
                 HStack(spacing: 12) {
                     Button { cookingModePresented = true } label: {
@@ -51,18 +54,12 @@ struct RecipeDetailView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(accentColor)
+                    .frame(maxWidth: .infinity)
                     Button { logAsEaten() } label: {
                         Label("Gegessen", systemImage: "fork.knife")
                     }
                     .buttonStyle(.bordered)
-                    if recipe.caloriesPerServing > 0 {
-                        Text(
-                            "\(recipe.caloriesPerServing.formatted(.number.precision(.fractionLength(0 ... 0)))) "
-                                + "kcal / Portion"
-                        )
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    }
+                    .frame(maxWidth: .infinity)
                 }
 
                 detailSection("Zutaten") {
@@ -120,6 +117,21 @@ struct RecipeDetailView: View {
         }
     }
 
+    private func statTile(_ value: String, _ title: String, systemImage: String) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: systemImage)
+                .foregroundStyle(accentColor)
+            Text(value).font(.headline)
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 14)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
     private func detailSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
@@ -127,7 +139,8 @@ struct RecipeDetailView: View {
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 0, content: content)
                 .padding(18)
-                .background(.background, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
     }
 

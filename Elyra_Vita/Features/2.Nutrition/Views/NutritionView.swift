@@ -24,7 +24,7 @@ struct NutritionView: View {
     let selectedDate: Date
     let calorieGoal: Int
     let accentColor: Color
-    var onAddEntry: (NutritionMealType) -> Void = { _ in }
+    var onAddEntry: (NutritionMealType, Bool) -> Void = { _, _ in }
 
     // MARK: - Zustand
 
@@ -65,7 +65,7 @@ struct NutritionView: View {
         selectedDate: Date = .now,
         calorieGoal: Int = 1800,
         accentColor: Color,
-        onAddEntry: @escaping (NutritionMealType) -> Void = { _ in }
+        onAddEntry: @escaping (NutritionMealType, Bool) -> Void = { _, _ in }
     ) {
         self.selectedDate = selectedDate
         self.calorieGoal = calorieGoal
@@ -84,6 +84,23 @@ struct NutritionView: View {
                 Text("Tagesziel")
             }
 
+            Section {
+                HStack(spacing: 10) {
+                    Button { onAddEntry(.snack, false) } label: {
+                        Label("Suchen", systemImage: "magnifyingglass")
+                            .frame(maxWidth: .infinity, minHeight: 34)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    Button { onAddEntry(.snack, true) } label: {
+                        Label("Scannen", systemImage: "barcode.viewfinder")
+                            .frame(maxWidth: .infinity, minHeight: 34)
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+            }
+
             ForEach(mealSections, id: \.self) { mealType in
                 let mealEntries = dayEntries.filter { $0.mealType == mealType }
                 Section {
@@ -96,7 +113,7 @@ struct NutritionView: View {
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Button { onAddEntry(mealType) } label: {
+                        Button { onAddEntry(mealType, false) } label: {
                             Image(systemName: "plus.circle.fill")
                                 .font(.title2)
                                 .foregroundStyle(accentColor)

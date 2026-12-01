@@ -78,6 +78,7 @@ struct Elyra_VitaApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .environment(\.locale, Locale(identifier: "de_DE"))
                 .environmentObject(proAccess)
                 .task {
                     await proAccess.refresh()

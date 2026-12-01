@@ -74,7 +74,7 @@ struct AddWaterView: View {
             }
             .scrollIndicators(.hidden)
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("Wasser hinzufügen")
+            .navigationTitle("Wasser")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

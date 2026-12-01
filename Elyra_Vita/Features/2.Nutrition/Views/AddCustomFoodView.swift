@@ -116,7 +116,7 @@ struct AddCustomFoodView: View {
                     nutrientField("Salz", text: $salt, unit: "g")
                 }
             }
-            .navigationTitle(foodToEdit == nil ? "Eigenes Lebensmittel" : "Lebensmittel bearbeiten")
+            .navigationTitle("Lebensmittel")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

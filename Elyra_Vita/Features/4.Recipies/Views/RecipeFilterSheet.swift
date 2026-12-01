@@ -34,7 +34,7 @@ struct RecipeFilterSheet: View {
                     }
                 }
             }
-            .navigationTitle("Rezepte filtern")
+            .navigationTitle("Filter")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

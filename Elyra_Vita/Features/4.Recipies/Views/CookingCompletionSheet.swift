@@ -24,7 +24,7 @@ struct CookingCompletionSheet: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("Fertig gekocht")
+            .navigationTitle("Fertig")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

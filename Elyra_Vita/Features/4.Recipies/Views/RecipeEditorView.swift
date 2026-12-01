@@ -155,7 +155,7 @@ struct RecipeEditorView: View {
                     Text("Zubereitung")
                 }
             }
-            .navigationTitle(recipe == nil ? "Neues Rezept" : "Rezept bearbeiten")
+            .navigationTitle("Rezept")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

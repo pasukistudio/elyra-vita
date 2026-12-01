@@ -16,7 +16,7 @@ struct CustomStepTimerSheet: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("Timer einstellen")
+            .navigationTitle("Timer")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

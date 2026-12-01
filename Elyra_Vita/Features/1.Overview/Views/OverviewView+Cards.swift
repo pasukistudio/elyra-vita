@@ -1,3 +1,4 @@
+import Charts
 import SwiftData
 import SwiftUI
 
@@ -174,5 +175,74 @@ extension OverviewView {
             matching.forEach(modelContext.delete)
         }
         PersistenceErrorReporter.save(modelContext, operation: "Habit-Abschluss ändern")
+    }
+
+    // MARK: - Gewicht
+
+    var weightCard: some View {
+        let latest = weightEntries.first
+        let previous = weightEntries.dropFirst().first
+        let recent = Array(weightEntries.prefix(14).reversed())
+        return HStack(spacing: 12) {
+            Button {
+                if latest == nil {
+                    onAddWeight()
+                } else {
+                    onOpenHealthMetric(.weight)
+                }
+            } label: {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Gewicht").font(.headline)
+                        if let latest {
+                            Text("\(latest.weightKilograms.formatted(.number.precision(.fractionLength(1)))) kg")
+                                .font(.title2.weight(.bold))
+                            if let previous {
+                                Text(weightChangeText(latest.weightKilograms - previous.weightKilograms))
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } else {
+                            Text("Noch keine Messung")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    if recent.count > 1 {
+                        Chart(recent) { entry in
+                            LineMark(
+                                x: .value("Datum", entry.date),
+                                y: .value("kg", entry.weightKilograms)
+                            )
+                            .foregroundStyle(accentColor)
+                            .interpolationMethod(.catmullRom)
+                        }
+                        .chartXAxis(.hidden)
+                        .chartYAxis(.hidden)
+                        .chartYScale(domain: .automatic(includesZero: false))
+                        .frame(width: 96, height: 40)
+                        .accessibilityHidden(true)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Button(action: onAddWeight) {
+                Image(systemName: "plus.circle.fill")
+                    .font(.title)
+                    .foregroundStyle(accentColor)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Gewicht erfassen")
+        }
+        .vitaCard()
+    }
+
+    private func weightChangeText(_ change: Double) -> String {
+        guard abs(change) >= 0.05 else { return "unverändert zur letzten Messung" }
+        let value = change.formatted(.number.precision(.fractionLength(1)).sign(strategy: .always()))
+        return "\(value) kg zur letzten Messung"
     }
 }

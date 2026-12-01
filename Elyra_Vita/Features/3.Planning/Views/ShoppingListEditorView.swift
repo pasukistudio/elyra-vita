@@ -22,7 +22,7 @@ struct ShoppingListEditorView: View {
                     TextField("Name der Einkaufsliste", text: $name)
                 }
             }
-            .navigationTitle(list == nil ? "Neue Liste" : "Liste bearbeiten")
+            .navigationTitle("Liste")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

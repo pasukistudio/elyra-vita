@@ -30,15 +30,19 @@ extension ContentView {
             showingAddWeight = true
         case .meal, .snack:
             selectedNutritionMealType = .snack
+            startNutritionWithScanner = false
             showingAddNutrition = true
         case .breakfast:
             selectedNutritionMealType = .breakfast
+            startNutritionWithScanner = false
             showingAddNutrition = true
         case .lunch:
             selectedNutritionMealType = .lunch
+            startNutritionWithScanner = false
             showingAddNutrition = true
         case .dinner:
             selectedNutritionMealType = .dinner
+            startNutritionWithScanner = false
             showingAddNutrition = true
         }
     }

@@ -93,7 +93,7 @@ struct ShoppingListItemEditorView: View {
                     }
                 }
             }
-            .navigationTitle(item == nil ? "Artikel hinzufügen" : "Artikel bearbeiten")
+            .navigationTitle("Artikel")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

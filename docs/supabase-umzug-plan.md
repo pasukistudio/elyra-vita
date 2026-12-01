@@ -91,8 +91,8 @@ Umzug: Sonst wandern falsche Werte auf den Server.
 2. **Falsche Daten verhindern:** F1, F2, C1, C8, F8, C5 erledigt.
 3. **Gewohnheiten und Listen:** erledigt (F5, F6, C2, C3, F11, C4).
 4. **Suche und Import:** erledigt (F4, F3, F7, C6; dazu C7).
-5. **Oberfläche:** F9, F10, App-Name und Icon, C7. Entscheiden, was mit der
-   Seite „Fortschritt“ geschieht.
+5. **Oberfläche:** F9, F10, Gewichtskarte, Scan-Knopf, Aufgaben und Rezeptseite
+   erledigt; offen: App-Icon, Seite „Fortschritt“ (nicht mehr erreichbar).
 6. **Vorarbeit 1** (IDs) erledigt; Vorarbeit 2 (Text-IDs bei eigenen und
    Favoriten-Lebensmitteln) offen.
 7. Supabase-Projekt anlegen (Konto, Passwörter und Verträge: selbst).

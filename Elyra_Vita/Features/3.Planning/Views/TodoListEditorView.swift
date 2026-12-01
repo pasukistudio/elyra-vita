@@ -18,7 +18,7 @@ struct TodoListEditorView: View {
             Form {
                 TextField("Name der To-do-Liste", text: $name)
             }
-            .navigationTitle(list == nil ? "Neue To-do-Liste" : "Liste bearbeiten")
+            .navigationTitle("Liste")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Abbrechen") { dismiss() }

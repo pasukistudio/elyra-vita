@@ -28,6 +28,7 @@ struct AddNutritionEntryView: View {
     let entryToEdit: NutritionEntry?
     let initialFood: NutritionFood?
     let initialMealType: NutritionMealType
+    let startWithScanner: Bool
 
     // MARK: - Zustand
 
@@ -52,6 +53,7 @@ struct AddNutritionEntryView: View {
     @State var saltText = ""
     @State var foodFilter: FoodFilter = .all
     @State var savedFoodCount = 0
+    @State private var didAutoStartScanner = false
     /// Stand beim Öffnen eines Eintrags. Solange er gleich bleibt, behalten die
     /// gespeicherten Nährwerte ihren Wert, statt neu berechnet zu werden.
     @State var editBaseline: EditBaseline?
@@ -61,13 +63,15 @@ struct AddNutritionEntryView: View {
         accentColor: Color,
         entryToEdit: NutritionEntry? = nil,
         initialFood: NutritionFood? = nil,
-        initialMealType: NutritionMealType = .snack
+        initialMealType: NutritionMealType = .snack,
+        startWithScanner: Bool = false
     ) {
         self.selectedDate = selectedDate
         self.accentColor = accentColor
         self.entryToEdit = entryToEdit
         self.initialFood = initialFood
         self.initialMealType = initialMealType
+        self.startWithScanner = startWithScanner
         _selectedFood = State(initialValue: initialFood)
     }
 
@@ -76,7 +80,7 @@ struct AddNutritionEntryView: View {
     var body: some View {
         NavigationStack {
             formContent
-                .navigationTitle(entryToEdit == nil ? "Mahlzeit erfassen" : "Mahlzeit bearbeiten")
+                .navigationTitle("Mahlzeit")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -390,6 +394,10 @@ extension AddNutritionEntryView {
             editBaseline = EditBaseline(amount: amountText, unit: selectedUnit, pieceWeight: pieceWeightText)
         } else {
             selectedMealType = initialMealType
+            if startWithScanner, !didAutoStartScanner {
+                didAutoStartScanner = true
+                scannerPresented = true
+            }
             if let initialFood {
                 pieceWeightText = initialFood.pieceWeight.map(NutritionNumberParser.format) ?? ""
                 selectedUnit = NutritionUnitFormatter.baseUnit(for: initialFood.unit)

@@ -33,6 +33,7 @@ struct ContentView: View {
 
     /// Mahlzeitentyp, der aus dem Toolbar-Menü vorgewählt wurde.
     @State var selectedNutritionMealType: NutritionMealType = .snack
+    @State var startNutritionWithScanner = false
 
     /// Gespeicherte Einstellungen, automatisch von SwiftData beobachtet.
     @Query var userSettings: [UserSettings]
@@ -125,7 +126,8 @@ struct ContentView: View {
                 AddNutritionEntryView(
                     selectedDate: selectedDate,
                     accentColor: selectedAccentColor,
-                    initialMealType: selectedNutritionMealType
+                    initialMealType: selectedNutritionMealType,
+                    startWithScanner: startNutritionWithScanner
                 )
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
@@ -179,6 +181,7 @@ struct ContentView: View {
             onAddMeal: { handleToolbarAction(.meal) },
             onQuickWater: { addWater($0, for: selectedDate) },
             onOtherWater: { showingAddWater = true },
+            onAddWeight: { showingAddWeight = true },
             onOpenWaterTrend: {
                 selectedHealthMetric = .water
                 selectedHealthMetricDate = selectedDate
@@ -203,8 +206,9 @@ struct ContentView: View {
             selectedDate: selectedDate,
             calorieGoal: userSettings.first?.calorieGoal ?? 1800,
             accentColor: selectedAccentColor,
-            onAddEntry: { mealType in
+            onAddEntry: { mealType, scan in
                 selectedNutritionMealType = mealType
+                startNutritionWithScanner = scan
                 showingAddNutrition = true
             }
         )
@@ -269,6 +273,7 @@ struct ContentView: View {
                 .day()
                 .month(.wide)
                 .year()
+                .locale(Locale(identifier: "de_DE"))
         )
     }
 
