@@ -3,8 +3,8 @@ import SwiftUI
 
 // MARK: - ShoppingListSection
 
-/// Eine Einkaufsliste direkt auf der Planungsseite: abhaken und tippen, ohne
-/// die Liste erst zu öffnen.
+/// Eine Einkaufsliste direkt auf der Planungsseite, nach Abteilungen sortiert:
+/// abhaken und eintippen, ohne die Liste erst zu öffnen.
 struct ShoppingListSection: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.elyraAccentColor) private var accentColor
@@ -17,13 +17,13 @@ struct ShoppingListSection: View {
 
     @State private var newItem = ""
 
-    private var sortedItems: [ShoppingListItem] {
-        items.sorted {
-            if $0.isCompleted != $1.isCompleted {
-                return !$0.isCompleted
-            }
-            return ShoppingListItem.isInDisplayOrder($0, $1)
-        }
+    private var suggestions: [String] {
+        ShoppingSuggestions.names(matching: entryName, listID: list.id, history: history, items: items)
+    }
+
+    /// Der Name ohne vorangestellte Menge („500 g Tomaten“ → „Tomaten“).
+    private var entryName: String {
+        QuickShoppingEntry(newItem).name
     }
 
     var body: some View {
@@ -56,33 +56,80 @@ struct ShoppingListSection: View {
                     Image(systemName: "plus.circle.fill").font(.title2)
                 }
                 .buttonStyle(.borderless)
-                .disabled(newItem.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(entryName.isEmpty)
                 .accessibilityLabel("Artikel zu \(list.name) hinzufügen")
             }
 
-            ForEach(sortedItems) { item in
-                Button { toggle(item) } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
-                            .font(.title3)
-                            .foregroundStyle(item.isCompleted ? accentColor : .secondary)
-                        Text(item.name)
-                            .strikethrough(item.isCompleted)
-                            .foregroundStyle(item.isCompleted ? .secondary : .primary)
-                        Spacer()
-                        Text("\(item.quantity.formatted(.number.precision(.fractionLength(0 ... 2)))) \(item.unit)")
-                            .foregroundStyle(.secondary)
-                    }
-                    .contentShape(Rectangle())
+            ForEach(suggestions, id: \.self) { suggestion in
+                Button {
+                    newItem = suggestion
+                } label: {
+                    Label(suggestion, systemImage: "clock.arrow.circlepath")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.plain)
-                .swipeActions {
-                    Button("Löschen", systemImage: "trash", role: .destructive) {
-                        modelContext.delete(item)
-                        PersistenceErrorReporter.save(modelContext, operation: "Einkaufsartikel löschen")
-                    }
+            }
+
+            ForEach(groups, id: \.category) { group in
+                Label(group.category.title, systemImage: group.category.icon)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(accentColor)
+                    .listRowSeparator(.hidden, edges: .bottom)
+                ForEach(group.items) { item in
+                    row(for: item)
                 }
             }
+
+            ForEach(completedItems) { item in
+                row(for: item)
+            }
+        }
+    }
+
+    // MARK: - Gruppen
+
+    private var groups: [(category: ShoppingCategory, items: [ShoppingListItem])] {
+        let open = items.filter { !$0.isCompleted }
+        let grouped = Dictionary(grouping: open) { $0.category(history: history) }
+        return ShoppingCategory.allCases.compactMap { category in
+            guard let members = grouped[category], !members.isEmpty else { return nil }
+            return (category, members.sorted(by: ShoppingListItem.isInDisplayOrder))
+        }
+    }
+
+    private var completedItems: [ShoppingListItem] {
+        items.filter(\.isCompleted).sorted {
+            ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast)
+        }
+    }
+
+    // MARK: - Zeile
+
+    private func row(for item: ShoppingListItem) -> some View {
+        Button { toggle(item) } label: {
+            HStack(spacing: 12) {
+                Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(item.isCompleted ? accentColor : .secondary)
+                Text(item.name)
+                    .strikethrough(item.isCompleted)
+                    .foregroundStyle(item.isCompleted ? .secondary : .primary)
+                Spacer()
+                Text("\(item.quantity.formatted(.number.precision(.fractionLength(0 ... 2)))) \(item.unit)")
+                    .foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .swipeActions {
+            Button("Löschen", systemImage: "trash", role: .destructive) {
+                modelContext.delete(item)
+                PersistenceErrorReporter.save(modelContext, operation: "Einkaufsartikel löschen")
+            }
+        }
+        .contextMenu {
+            ShoppingCategoryMenu(item: item)
         }
     }
 
@@ -95,25 +142,47 @@ struct ShoppingListSection: View {
         let entry = QuickShoppingEntry(newItem)
         guard !entry.name.isEmpty else { return }
 
-        modelContext.insert(ShoppingListItem(
-            listID: list.id,
+        ShoppingListEditing.add(
             name: entry.name,
             quantity: entry.quantity,
             unit: entry.unit,
-            sortOrder: (items.map(\.sortOrder).max() ?? -1) + 1
-        ))
-        let known = history.first {
-            $0.listID == list.id && $0.name.localizedCaseInsensitiveCompare(entry.name) == .orderedSame
-        }
-        if let known {
-            known.markUsed()
-        } else {
-            modelContext.insert(ShoppingListItemHistory(listID: list.id, name: entry.name))
-        }
+            to: list.id,
+            in: modelContext
+        )
         list.updatedAt = .now
         if PersistenceErrorReporter.save(modelContext, operation: "Einkaufsartikel speichern") {
             newItem = ""
         }
+    }
+}
+
+// MARK: - ShoppingCategoryMenu
+
+/// Lässt die erkannte Abteilung eines Artikels ändern; die Wahl gilt künftig
+/// auch für Artikel mit demselben Namen.
+struct ShoppingCategoryMenu: View {
+    @Environment(\.modelContext) private var modelContext
+    let item: ShoppingListItem
+
+    var body: some View {
+        Menu("Abteilung ändern", systemImage: "arrow.left.arrow.right") {
+            ForEach(ShoppingCategory.allCases) { category in
+                Button {
+                    set(category)
+                } label: {
+                    Label(category.title, systemImage: category.icon)
+                }
+            }
+            Divider()
+            Button("Automatisch erkennen", systemImage: "wand.and.stars") {
+                set(nil)
+            }
+        }
+    }
+
+    private func set(_ category: ShoppingCategory?) {
+        ShoppingListEditing.setCategory(category, for: item, in: modelContext)
+        PersistenceErrorReporter.save(modelContext, operation: "Abteilung ändern")
     }
 }
 
@@ -127,7 +196,7 @@ struct QuickShoppingEntry {
 
     init(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let pattern = /^(\d+(?:[.,]\d+)?)\s*(?:(g|kg|ml|l|Stück)\s+)?(.+)$/
+        let pattern = /^(\d+(?:[.,]\d+)*)\s*(?:(g|kg|ml|l|Stück|Packung)\s+)?(.+)$/
         if let match = trimmed.wholeMatch(of: pattern),
            let value = NutritionNumberParser.parse(String(match.1)) {
             quantity = value

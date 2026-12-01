@@ -118,18 +118,7 @@ struct RecipeNutritionCalculator {
     }
 
     private func parseAmount(_ text: String) -> Double? {
-        let cleaned = text
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: ",", with: ".")
-        if let value = Double(cleaned) {
-            return value
-        }
-        let parts = cleaned.split(separator: "/")
-        guard parts.count == 2,
-              let numerator = Double(parts[0].trimmingCharacters(in: .whitespaces)),
-              let denominator = Double(parts[1].trimmingCharacters(in: .whitespaces)),
-              denominator != 0 else { return nil }
-        return numerator / denominator
+        NutritionNumberParser.parseQuantity(text)
     }
 
     private func normalize(_ value: String) -> String {

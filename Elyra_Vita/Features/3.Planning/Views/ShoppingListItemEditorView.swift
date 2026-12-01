@@ -19,39 +19,13 @@ struct ShoppingListItemEditorView: View {
     private let units = ["Stück", "g", "kg", "ml", "l", "Packung"]
 
     private var nameSuggestions: [String] {
-        let query = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return [] }
-
-        var seenNames = Set<String>()
-        let activeNames = allItems
-            .filter { candidate in
-                candidate.listID == listID &&
-                    candidate.id != item?.id &&
-                    candidate.name.localizedCaseInsensitiveContains(query) &&
-                    candidate.name.compare(query, options: .caseInsensitive) != .orderedSame
-            }
-            .map(\.name)
-
-        let historyNames = itemHistory
-            .filter { candidate in
-                candidate.listID == listID &&
-                    candidate.name.localizedCaseInsensitiveContains(query) &&
-                    candidate.name.compare(query, options: .caseInsensitive) != .orderedSame
-            }
-            .sorted { $0.lastUsedAt > $1.lastUsedAt }
-            .map(\.name)
-
-        return (historyNames + activeNames)
-            .compactMap { candidate in
-                let key = candidate.folding(
-                    options: [.caseInsensitive, .diacriticInsensitive],
-                    locale: .current
-                )
-                guard seenNames.insert(key).inserted else { return nil }
-                return candidate
-            }
-            .prefix(5)
-            .map { $0 }
+        ShoppingSuggestions.names(
+            matching: name,
+            listID: listID,
+            history: itemHistory,
+            items: allItems,
+            excluding: item?.id
+        )
     }
 
     init(listID: UUID, item: ShoppingListItem? = nil) {
@@ -114,41 +88,20 @@ struct ShoppingListItemEditorView: View {
 
         if let item {
             item.update(name: trimmedName, quantity: max(0, quantity), unit: unit, note: note)
+            ShoppingListEditing.remember(trimmedName, listID: listID, in: modelContext)
         } else {
-            modelContext.insert(
-                ShoppingListItem(
-                    listID: listID,
-                    name: trimmedName,
-                    quantity: max(0, quantity),
-                    unit: unit,
-                    note: note
-                )
+            ShoppingListEditing.add(
+                name: trimmedName,
+                quantity: max(0, quantity),
+                unit: unit,
+                note: note,
+                to: listID,
+                in: modelContext
             )
         }
 
-        remember(trimmedName)
-
         if PersistenceErrorReporter.save(modelContext, operation: "Einkaufsartikel speichern") {
             dismiss()
-        }
-    }
-
-    private func remember(_ name: String) {
-        let normalizedName = name.folding(
-            options: [.caseInsensitive, .diacriticInsensitive],
-            locale: .current
-        )
-
-        if let existing = itemHistory.first(where: {
-            $0.listID == listID &&
-                $0.name.folding(
-                    options: [.caseInsensitive, .diacriticInsensitive],
-                    locale: .current
-                ) == normalizedName
-        }) {
-            existing.markUsed()
-        } else {
-            modelContext.insert(ShoppingListItemHistory(listID: listID, name: name))
         }
     }
 

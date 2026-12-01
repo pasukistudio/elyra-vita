@@ -64,6 +64,17 @@ iPhone 17e mit iOS 27.2, ohne iCloud und ohne Health-Freigabe, mit Testdaten.
   Kamera; im Simulator nicht prüfbar), Aufgaben als Karten mit Schnelleingabe,
   Rezeptseite mit Kacheln für Portionen, Zeit und Kalorien.
 
+- **Smarte Einkaufsliste:** Artikel werden automatisch Abteilungen zugeordnet
+  (Obst & Gemüse, Brot & Backwaren, Kühlregal, Fleisch & Fisch, Tiefkühl,
+  Vorrat, Getränke, Süßes & Snacks, Haushalt & Drogerie, Sonstiges), in der
+  Reihenfolge eines Supermarkt-Rundgangs, auf der Karte und in der Liste. Die
+  Abteilung lässt sich über das Kontextmenü ändern; die Wahl gilt künftig für
+  denselben Namen. Derselbe offene Artikel wird zusammengezählt (auch 200 g und
+  1 kg zu 1,2 kg), das Schnellfeld zeigt Vorschläge, Brüche wie „1/2“ und „1½“
+  aus Rezepten werden richtig gelesen. Die Erkennung beruht auf einer deutschen
+  Stichwortliste; unbekannte Wörter landen in „Sonstiges“. Nicht dabei:
+  Dauerartikel und Teilen (kommt mit Supabase).
+
 ## Was funktioniert
 
 Wasser erfassen und Verlauf, Mahlzeit aus der eingebauten Liste erfassen und

@@ -163,14 +163,8 @@ struct RecipeDetailView: View {
             let name = ingredient.name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty else { continue }
             let unit = ingredient.unit.isEmpty ? "Stück" : ingredient.unit
-            let amount = NutritionNumberParser.parse(ingredient.amount) ?? 1
-            if let existing = try? modelContext.fetch(FetchDescriptor<ShoppingListItem>()).first(where: {
-                $0.listID == list.id && $0.name.caseInsensitiveCompare(name) == .orderedSame && $0.unit == unit
-            }) {
-                existing.update(quantity: existing.quantity + amount)
-            } else {
-                modelContext.insert(ShoppingListItem(listID: list.id, name: name, quantity: amount, unit: unit))
-            }
+            let amount = NutritionNumberParser.parseQuantity(ingredient.amount) ?? 1
+            ShoppingListEditing.add(name: name, quantity: amount, unit: unit, to: list.id, in: modelContext)
         }
         list.updatedAt = .now
         if PersistenceErrorReporter.save(modelContext, operation: "Rezeptzutaten zur Einkaufsliste hinzufügen") {

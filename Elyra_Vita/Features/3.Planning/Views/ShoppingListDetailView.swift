@@ -7,6 +7,7 @@ struct ShoppingListDetailView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
     @Query private var allItems: [ShoppingListItem]
+    @Query private var history: [ShoppingListItemHistory]
 
     let list: ShoppingList
     @State private var showingAddItem = false
@@ -35,8 +36,14 @@ struct ShoppingListDetailView: View {
                     description: Text("Füge deine ersten Einkäufe hinzu.")
                 )
             } else {
-                itemSection("Offen", items: openItems)
-                itemSection("Erledigt", items: completedItems)
+                ForEach(ShoppingCategory.allCases) { category in
+                    itemSection(
+                        category.title,
+                        icon: category.icon,
+                        items: openItems.filter { $0.category(history: history) == category }
+                    )
+                }
+                itemSection("Erledigt", icon: "checkmark.circle", items: completedItems)
             }
         }
         .navigationTitle(list.name)
@@ -85,9 +92,9 @@ struct ShoppingListDetailView: View {
     }
 
     @ViewBuilder
-    private func itemSection(_ title: String, items: [ShoppingListItem]) -> some View {
+    private func itemSection(_ title: String, icon: String, items: [ShoppingListItem]) -> some View {
         if !items.isEmpty {
-            Section(title) {
+            Section {
                 ForEach(items) { item in
                     Button {
                         toggleCompletion(for: item)
@@ -123,11 +130,14 @@ struct ShoppingListDetailView: View {
                         ) {
                             toggleCompletion(for: item)
                         }
+                        ShoppingCategoryMenu(item: item)
                         Button("Löschen", systemImage: "trash", role: .destructive) {
                             delete(item)
                         }
                     }
                 }
+            } header: {
+                Label(title, systemImage: icon)
             }
         }
     }

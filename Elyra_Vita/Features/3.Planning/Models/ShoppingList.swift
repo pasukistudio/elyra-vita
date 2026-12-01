@@ -44,6 +44,8 @@ final class ShoppingListItem {
     var quantity: Double = 1
     var unit: String = "Stück"
     var note: String = ""
+    /// Eigene Abteilung; leer heißt: automatisch erkennen.
+    var categoryRawValue: String = ""
     var isCompleted: Bool = false
     var completedAt: Date?
     var sortOrder: Int = 0
@@ -122,6 +124,8 @@ final class ShoppingListItemHistory {
     var id: UUID = UUID()
     var listID: UUID = UUID()
     var name: String = ""
+    /// Früher gewählte Abteilung für diesen Namen; leer heißt: automatisch.
+    var categoryRawValue: String = ""
     var lastUsedAt: Date = Date()
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
