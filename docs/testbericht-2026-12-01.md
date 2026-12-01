@@ -1,0 +1,68 @@
+# Testbericht Elyra Vita (01.12.2026)
+
+Stand: Zweig `feature/icloud-household-sharing` (7afffaa), Simulator
+iPhone 17e mit iOS 27.2, ohne iCloud und ohne Health-Freigabe, mit Testdaten.
+
+## Wie geprüft
+
+- Build, 40 Unit-Tests, 6 UI-Testläufe: ohne Fehler.
+- Automatisierter Durchlauf durch die Bereiche in einer Wegwerf-Kopie.
+- Verdachtsfälle aus dem Code mit eigenen Tests nachgestellt.
+- Code durchgesehen, vor allem die Logik; nicht jede Zeile.
+
+## Was funktioniert
+
+Wasser erfassen und Verlauf, Mahlzeit aus der eingebauten Liste erfassen und
+zum Bearbeiten öffnen, Gewohnheit anlegen, Einkaufsliste mit Artikel,
+To-do-Liste mit Aufgabe, Rezept anlegen, Detailseite, Kochmodus bis zur Frage
+nach den Portionen, Einstellungen, Haushalt lokal anlegen.
+
+## Fehler, nachgestellt
+
+| Nr. | Fehler | Gewicht |
+|---|---|---|
+| F1 | Produkte aus Open Food Facts werden oft als Flüssigkeit (ml) geführt: „Schokolade“, „Vollkornbrot“, „Low Fat“, „Gouda Holland“. Grund: Die Suche nach „ol“ und „ l“ trifft Wortteile. | hoch |
+| F2 | Nährwertberechnung für Rezepte ordnet „Basmatireis“, „Weizenmehl“, „Eiswürfel“ und „Speiseöl“ dem Lebensmittel „Ei“ zu. | hoch |
+| F3 | Ein einziges Produkt mit Zahl als Text lässt die ganze Onlinesuche scheitern (mit nachgestellter Antwort). | mittel |
+| F4 | Onlinesuche war beim Test nicht nutzbar: Der Dienst antwortete der App mit Status 503. Die App nutzt dessen alte Suchadresse; ein Einzelabruf per Nummer ging. | mittel |
+| F5 | Serie bei „Bestimmte Wochentage“ überspringt verpasste Tage (Montag erledigt, Mittwoch verpasst: Serie bleibt 1). | mittel |
+| F6 | Gewohnheit gilt auch an Tagen vor ihrem Startdatum als fällig. | niedrig |
+| F7 | Rezeptimport: `&amp;` bleibt stehen, Dauer im Format `P0DT1H30M` ergibt 0 Minuten, gegliederte Anleitungen verlieren ihre Schritte, „1 große Zwiebel“ ergibt die Einheit „große“. | mittel |
+| F8 | „1.000“ wird als 1 gelesen, „1.000,5“ gar nicht. | niedrig |
+| F9 | Datum erscheint englisch („1. Dec 2026“), Knöpfe heißen „Edit“: Die App ist nicht als deutsch eingerichtet. | mittel |
+| F10 | Abgeschnittene Titel („Mahlzeit er…“, „Neue Gewoh…“, „Fertig gek…“), „Auswählen“ bricht um. | niedrig |
+| F11 | Bei abgelehnten Mitteilungen erscheint der Hinweis beim Öffnen der Planung immer wieder. | niedrig |
+
+## Fehler laut Code, nicht nachgestellt
+
+| Nr. | Fehler | Gewicht |
+|---|---|---|
+| C1 | Kochmodus: „Alle als gegessen eintragen“ und danach „Kochen abschließen“ trägt die gescannten Produkte doppelt ein. | hoch |
+| C2 | Erinnerungen für wöchentliche und monatliche Gewohnheiten: Es wird nur die nächste geplant. Ohne Öffnen der App folgt keine weitere. | mittel |
+| C3 | Tägliche Erinnerungen kommen auch, wenn die Gewohnheit schon erledigt ist. | niedrig |
+| C4 | Einkaufsliste: Die Sortierregel ist widersprüchlich, die Reihenfolge kann springen. | mittel |
+| C5 | Tageslogbuch rundet Mengen auf ganze Zahlen (1,5 Stück erscheint als 2; eine halbe Portion als 0). Einheit „portion“ steht unübersetzt da. | mittel |
+| C6 | Favoriten in der Lebensmittelauswahl zeigen höchstens 5. | niedrig |
+| C7 | Küchen-Timer läuft nur im geöffneten Kochmodus, ohne Mitteilung im Hintergrund. | mittel |
+| C8 | Beim Bearbeiten eines Eintrags können gespeicherte Nährwerte durch die des Lebensmittels ersetzt werden. Erst nachprüfen. | offen |
+| C9 | Haushaltsfreigabe über CloudKit: Einladen, Annehmen und Abgleich sind fehlerhaft angelegt. Entfällt mit Supabase. | entfällt |
+
+## Was fehlt oder unfertig ist
+
+- Kein App-Icon; der Name auf dem Gerät ist „Elyra_Vita“.
+- Pro: Kein Produkt verfügbar („Pro ist derzeit nicht verfügbar“, im
+  Simulator ohne Store-Konfiguration).
+- Die Seite „Fortschritt“ mit Gewichtsverlauf (`ProgressView`) wird nirgends
+  mehr aufgerufen.
+- Rezept lässt sich nur mit mindestens einer Zutat und einem Schritt sichern,
+  ohne Hinweis darauf.
+- Datenschutz- und Projektlinks in den Einstellungen nicht geprüft.
+- Icon-Entwürfe werden mit in die App gepackt.
+- README ist veraltet.
+
+## Nicht getestet
+
+Barcode-Scanner und Kamera, HealthKit mit Daten, Mitteilungen tatsächlich
+zugestellt, iCloud-Abgleich, Einladung mit zweitem Konto, Käufe, iPad,
+iOS 18.6, helles Erscheinungsbild, Bedienungshilfen, Gewicht erfassen,
+eigene Lebensmittel, Favoriten, Rezeptbücher, Löschen von Einträgen.

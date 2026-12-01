@@ -1,0 +1,114 @@
+# Umzug von iCloud zu Supabase (Entwurf)
+
+Stand: 01.12.2026. iCloud ist im Zweig `feature/supabase` entfernt.
+
+## Ziel
+
+Elyra Vita bekommt eine gemeinsame Datenbasis, die später auch eine
+Android-App nutzen kann. SwiftData bleibt die lokale Datenbank, die App
+funktioniert weiter ohne Netz und ohne Konto.
+
+## Von Elyra Budget übernehmen
+
+- Eigener Abgleich zwischen SwiftData und Supabase.
+- Region Frankfurt, Zugriffsregeln in der Datenbank (RLS), nur der
+  veröffentlichbare Schlüssel in der App.
+- Anmeldung mit Apple oder E-Mail-Code.
+- Haushalt mit Mitgliedern und Einladungscode.
+- IDs aus der App bleiben, Serverzeit entscheidet, Löschmarkierungen mit
+  Leeren nach 30 Tagen.
+- Prüfskripte für die Zugriffsregeln.
+
+In Budget steckt das bisher nur im Debug-Build. Der Abgleich hat dort rund
+1.750 Zeilen und ist auf die Budget-Tabellen zugeschnitten. Für den Anfang
+wird er kopiert und angepasst; ein gemeinsames Paket lohnt sich erst, wenn
+beide Apps stabil laufen.
+
+## Entscheidungen (01.12.2026)
+
+1. **Leer anfangen:** iCloud kommt ganz raus, bisherige Einträge werden nicht
+   übernommen. Eine Sicherung vom iPhone liegt auf dem Mac. Eine ältere,
+   unabhängige Version bei einer zweiten Person bleibt vorerst außen vor.
+2. **Eigenes Supabase-Projekt** für Vita, getrennt von Budget. Folge: eigenes
+   Konto je App und möglicherweise zusätzliche Kosten (im Dashboard prüfen).
+3. **Gesundheitswerte erst später** hochladen, siehe Stufe 4.
+4. **Teilen über den Haushalt:** ausgewählte Listen und Rezeptbücher liegen im
+   Haushalt. Kein „Nur ansehen“ je Liste, Mitglieder dürfen bearbeiten.
+
+## Daten
+
+| Gruppe | Modelle | Teilbar | Stufe |
+|---|---|---|---|
+| Planung | ShoppingList, ShoppingListItem, ShoppingListItemHistory, TodoList, TodoTask | ja | 1 |
+| Rezepte | Recipe, RecipeIngredient, RecipeStep, RecipeBook, RecipeBookMembership | ja | 2 |
+| Gewohnheiten | Habit, HabitCompletion | nein | 3 |
+| Einstellungen | UserSettings (Name, Darstellung, Ziele) | nein | 3 |
+| Ernährung und Körper | NutritionEntry, CustomFood, FavoriteFood, WaterEntry, WeightEntry | nein | 4 |
+
+`Household` und `SharedResourceGrant` werden durch Haushalt und Mitglieder vom
+Server ersetzt.
+
+### Gesundheitsdaten
+
+- Werte aus HealthKit werden heute nur gelesen und nicht gespeichert. Das
+  bleibt so, sie werden nie hochgeladen.
+- Gewicht, Ernährung und Wasser sind eigene Eingaben, aber trotzdem
+  Gesundheitsdaten (Art. 9 DSGVO). Vor Stufe 4 braucht es eine ausdrückliche
+  Einwilligung, eine angepasste Datenschutzerklärung und einen Blick in die
+  App-Store-Regeln zu Gesundheitsdaten. Rechtlich prüfen lassen.
+
+## Teilen
+
+Jeder Datensatz gehört auf dem Server zu einem Bereich: „Persönlich“ (nur die
+Person selbst) oder ein Haushalt. Eine Liste teilen heißt, sie in den Haushalt
+zu verschieben. Alles andere bleibt privat. So lassen sich Zugriffsregeln und
+Änderungszähler aus Budget weitgehend übernehmen, und es gibt keinen zweiten,
+gespiegelten Datenbestand wie in der CloudKit-Lösung.
+
+## Vorarbeiten in der App
+
+1. **IDs ergänzen:** `NutritionEntry`, `WaterEntry`, `WeightEntry` und
+   `UserSettings` haben keine eigene ID. Da leer angefangen wird, ist keine
+   Übernahme alter Datensätze nötig.
+2. `CustomFood.id` und `FavoriteFood.id` sind Texte: prüfen, wie sie gebildet
+   werden und ob sie über Geräte hinweg eindeutig sind.
+3. **Erledigt:** iCloud-Spiegelung, Berechtigungen und Anzeige entfernt. Das
+   CloudKit-Teilen liegt nur noch im Zweig `feature/icloud-household-sharing`.
+
+Vor der ersten Installation der neuen Version auf einem iPhone mit alter
+Version: App dort löschen (selbst), damit wirklich leer begonnen wird. Bis
+Supabase läuft, gibt es keinen Abgleich und keine Kopie durch die App.
+
+## Schritte
+
+Jeder Schritt endet mit etwas, das sich ausprobieren lässt. Die Nummern F und C
+stehen im [Testbericht](testbericht-2026-12-01.md). Erst die Fehler, dann der
+Umzug: Sonst wandern falsche Werte auf den Server.
+
+0. **Erledigt:** eigene Daten vom iPhone gesichert (Wiederherstellung nicht
+   erprobt).
+1. **Erledigt:** Zweig `feature/supabase` ab `78a7eaa`, ohne iCloud.
+2. **Falsche Daten verhindern:** F1, F2, C1, C8, F8, C5.
+3. **Gewohnheiten und Listen:** F5, F6, C2, C3, F11, C4.
+4. **Suche und Import:** F4, F3, F7, C6.
+5. **Oberfläche:** F9, F10, App-Name und Icon, C7. Entscheiden, was mit der
+   Seite „Fortschritt“ geschieht.
+6. **Vorarbeiten 1 und 2** (IDs).
+7. Supabase-Projekt anlegen (Konto, Passwörter und Verträge: selbst).
+8. Schema und Zugriffsregeln für Stufe 1, mit Prüfskripten.
+9. Anmeldung und Konto-Seite in der App.
+10. Abgleich für Listen, zuerst mit einem, dann mit zwei Geräten.
+11. Haushalt und Einladung.
+12. Stufen 2 und 3, danach Stufe 4 nach der Datenschutzprüfung.
+13. Vor der Veröffentlichung: Konto löschen in der App, Apple-Anmeldung
+    widerrufen, eigener Mailversand, Auftragsverarbeitungsvertrag, Backups,
+    App-Datenschutzangaben, README.
+
+## Zu beachten
+
+- Pro Datensatz gewinnt die zuletzt eingetroffene ganze Zeile. Ändern zwei
+  Personen offline denselben Eintrag, geht eine Änderung verloren.
+- Der Abgleich aus Budget liest jedes Mal alle Daten. Ernährungseinträge
+  wachsen täglich; vor Stufe 4 die Geschwindigkeit messen.
+- Supabase löst nur die Datenseite. Die SwiftUI-Oberfläche läuft nicht auf
+  Android; womit die Android-App gebaut wird, ist eine eigene Entscheidung.
