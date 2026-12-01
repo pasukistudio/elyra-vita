@@ -24,7 +24,6 @@ The nutrition, health, weight, and calorie features will be connected to real da
 - Swift
 - SwiftUI
 - SwiftData
-- CloudKit-ready project configuration
 - Xcode
 - iOS 18.6+
 
@@ -124,7 +123,7 @@ Planned development areas include:
 - HealthKit integration for activity and health metrics
 - Weight tracking and progress visualizations
 - Recipe and meal-planning workflows
-- CloudKit synchronization
+- Synchronization with Supabase
 - Expanded unit and UI test coverage
 - Accessibility and localization improvements
 - Empty, loading, and error states for every major feature

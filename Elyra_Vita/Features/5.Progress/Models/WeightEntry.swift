@@ -8,7 +8,7 @@ import SwiftData
 final class WeightEntry {
     // MARK: - Messung
 
-    // CloudKit-kompatible Standardwerte für den SwiftData-Store.
+    // Standardwerte für den SwiftData-Store.
     var date: Date = Date()
     var weightKilograms: Double = 0
 

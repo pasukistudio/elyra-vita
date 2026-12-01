@@ -270,8 +270,6 @@ struct AddWaterView: View {
     // MARK: - Löschen
 
     /// Löscht den bestätigten Eintrag aus SwiftData.
-    /// SwiftData/CloudKit übernimmt anschließend die geräteübergreifende
-    /// Löschung über den bestehenden nativen Synchronisations-Stack.
     private func deleteSelectedEntry() {
         guard let entryToDelete else { return }
 

@@ -4,7 +4,7 @@ import SwiftData
 // MARK: - ShoppingList
 
 /// Eine persönliche Einkaufsliste. Die Freigabefelder sind bereits Teil des
-/// Modells, damit spätere CloudKit-Einladungen ohne Modellbruch ergänzt werden.
+/// Modells, damit späteres Teilen ohne Modellbruch ergänzt werden kann.
 @Model
 final class ShoppingList {
     var id: UUID = UUID()
@@ -34,8 +34,8 @@ final class ShoppingList {
 // MARK: - ShoppingListItem
 
 /// Ein Eintrag einer Einkaufsliste. Die Zuordnung erfolgt bewusst über eine
-/// stabile ID statt über eine SwiftData-Beziehung, damit CloudKit-Freigaben
-/// und spätere Konfliktauflösung flexibel bleiben.
+/// stabile ID statt über eine SwiftData-Beziehung, damit spätere Freigaben
+/// und Konfliktauflösung flexibel bleiben.
 @Model
 final class ShoppingListItem {
     var id: UUID = UUID()

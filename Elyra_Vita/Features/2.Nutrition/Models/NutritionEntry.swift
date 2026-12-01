@@ -53,7 +53,7 @@ enum NutritionMealType: String, CaseIterable, Identifiable {
 final class NutritionEntry {
     // MARK: - Lebensmittel und Menge
 
-    // CloudKit-kompatible Standardwerte für alle nicht optionalen Attribute.
+    // Standardwerte für alle nicht optionalen Attribute.
     var foodName: String = ""
     var brand: String = ""
     var mealTypeRawValue: String = NutritionMealType.snack.rawValue

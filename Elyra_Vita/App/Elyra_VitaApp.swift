@@ -27,36 +27,6 @@ struct Elyra_VitaApp: App {
                 configuration: Self.proConfiguration
             )
         )
-        _syncMonitor = StateObject(
-            wrappedValue: PasukiCloudKitSyncMonitor(
-                isEnabled: !Self.cloudKitIsDisabled
-            )
-        )
-    }
-
-    // MARK: - CloudKit
-
-    /// Der von Apple verwaltete private CloudKit-Container für SwiftData.
-    private static let cloudKitContainerIdentifier =
-        "iCloud.de.pasukistudio.elyra-vita"
-
-    /// Deaktiviert CloudKit ausschließlich für isolierte Xcode-Testläufe.
-    /// Geräte-Builds verwenden weiterhin immer den privaten CloudKit-Container.
-    private static var cloudKitIsDisabled: Bool {
-        let environment = ProcessInfo.processInfo.environment
-        return environment["XCTestConfigurationFilePath"] != nil ||
-            environment["XCInjectBundleInto"] != nil ||
-            environment["ELYRA_VITA_DISABLE_CLOUDKIT"] == "YES" ||
-            ProcessInfo.processInfo.arguments.contains("--disable-cloudkit") ||
-            environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
-    }
-
-    private static var cloudKitDatabase: ModelConfiguration.CloudKitDatabase {
-        if cloudKitIsDisabled {
-            return .none
-        }
-
-        return .private(cloudKitContainerIdentifier)
     }
 
     // MARK: - Gemeinsamer ModelContainer
@@ -87,12 +57,12 @@ struct Elyra_VitaApp: App {
         ])
 
         // Die Daten bleiben auch nach dem Neustart der App erhalten.
-        // SwiftData übernimmt Synchronisierung, Offline-Pufferung und
-        // Konfliktverarbeitung über Apples NSPersistentCloudKitContainer.
+        // Sie liegen nur auf dem Gerät. `.none` muss ausdrücklich gesetzt sein,
+        // weil SwiftData sonst selbst über eine iCloud-Spiegelung entscheidet.
         let modelConfiguration = ModelConfiguration(
             schema: schema,
             isStoredInMemoryOnly: false,
-            cloudKitDatabase: cloudKitDatabase
+            cloudKitDatabase: .none
         )
 
         do {
@@ -103,17 +73,12 @@ struct Elyra_VitaApp: App {
         }
     }()
 
-    // MARK: - CloudKit-Status
-
-    @StateObject private var syncMonitor: PasukiCloudKitSyncMonitor
-
     // MARK: - App-Szene
 
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environmentObject(proAccess)
-                .environmentObject(syncMonitor)
                 .task {
                     await proAccess.refresh()
                 }

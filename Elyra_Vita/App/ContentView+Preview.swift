@@ -8,7 +8,6 @@ import SwiftUI
             featureByProductIdentifier: [:]
         )
     )
-    let syncMonitor = PasukiCloudKitSyncMonitor(isEnabled: false)
 
     ContentView()
         .modelContainer(
@@ -30,5 +29,4 @@ import SwiftUI
             inMemory: true
         )
         .environmentObject(proAccess)
-        .environmentObject(syncMonitor)
 }

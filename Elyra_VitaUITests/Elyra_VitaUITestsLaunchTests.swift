@@ -27,8 +27,6 @@ final class Elyra_VitaUITestsLaunchTests: XCTestCase {
     @MainActor
     func testLaunch() throws {
         let app = XCUIApplication()
-        // Der UI-Test prüft den App-Start isoliert von iCloud/CloudKit.
-        app.launchArguments.append("--disable-cloudkit")
         app.launchArguments.append("--disable-healthkit")
         app.launch()
 
@@ -76,7 +74,6 @@ final class Elyra_VitaUITestsLaunchTests: XCTestCase {
 
     private func launchedApp() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments.append("--disable-cloudkit")
         app.launchArguments.append("--disable-healthkit")
         app.launch()
         return app

@@ -6,7 +6,7 @@ import SwiftData
 /// Ein vom Nutzer gepflegtes Lebensmittel im persönlichen Katalog.
 ///
 /// Die Nährwerte gelten immer für 100 g beziehungsweise 100 ml. Alle
-/// Attribute besitzen CloudKit-kompatible Standardwerte; `updatedAt` macht
+/// Attribute besitzen Standardwerte; `updatedAt` macht
 /// spätere Konfliktprüfungen nachvollziehbar.
 @Model
 final class CustomFood {

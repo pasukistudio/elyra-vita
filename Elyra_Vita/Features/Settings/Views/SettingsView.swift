@@ -13,7 +13,6 @@ struct SettingsView: View {
 
     @Environment(\.modelContext) private var modelContext
     @EnvironmentObject private var proAccess: PasukiStoreKitProService
-    @EnvironmentObject private var syncMonitor: PasukiCloudKitSyncMonitor
 
     private let configuration = PasukiSettingsConfiguration(
         appName: "Elyra Vita",
@@ -51,7 +50,6 @@ struct SettingsView: View {
             dailyGoalsSection
             appearanceSection
             accentColorSection
-            syncSection
             proSection
             PasukiSupportSection(supportURL: url(configuration.supportURL))
             PasukiLegalSection(
@@ -116,14 +114,6 @@ struct SettingsView: View {
     }
 
     // MARK: - Tagesziele Sektion
-
-    // MARK: - Synchronisierung
-
-    private var syncSection: some View {
-        Section("Synchronisierung") {
-            PasukiCloudKitSyncStatusView(status: syncMonitor.status)
-        }
-    }
 
     private var dailyGoalsSection: some View {
         Section("Tagesziele") {

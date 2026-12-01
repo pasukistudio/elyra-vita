@@ -88,14 +88,6 @@ final class PasukiSharedSettingsTests: XCTestCase {
         )
     }
 
-    @MainActor
-    func testCloudKitMonitorCanRepresentDisabledSync() {
-        let monitor = PasukiCloudKitSyncMonitor(isEnabled: false)
-
-        XCTAssertEqual(monitor.status, .unavailable)
-        XCTAssertEqual(monitor.status.title, "iCloud nicht aktiv")
-    }
-
     func testTimestampConflictPolicyUsesNewestVersion() {
         let local = Date(timeIntervalSince1970: 100)
         let remote = Date(timeIntervalSince1970: 101)

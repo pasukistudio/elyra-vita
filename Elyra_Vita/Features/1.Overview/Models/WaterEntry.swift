@@ -6,8 +6,7 @@ import SwiftData
 final class WaterEntry {
     // MARK: - Trinkereignis
 
-    // CloudKit benötigt für alle nicht-optionalen Attribute einen
-    // direkt am Modell definierten Standardwert.
+    // Standardwerte direkt am Modell.
     var date: Date = Date()
     var amount: Int = 0
 
