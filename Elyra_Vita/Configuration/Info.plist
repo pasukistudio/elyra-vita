@@ -6,6 +6,8 @@
 	<string>Elyra Vita nutzt die Kamera, um Lebensmittel-Barcodes zu erkennen.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Elyra Vita liest deine Gesundheitsdaten, um deine Tageswerte in der Übersicht anzuzeigen.</string>
+	<key>CKSharingSupported</key>
+	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>

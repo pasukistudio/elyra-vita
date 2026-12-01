@@ -36,6 +36,8 @@ struct ContentView: View {
 
     /// Gespeicherte Einstellungen, automatisch von SwiftData beobachtet.
     @Query var userSettings: [UserSettings]
+    @Query private var households: [Household]
+    @StateObject private var sharedContentStore = SharedContentStore()
 
     /// Steuert die Navigation zur SettingsView.
     @State var showingSettings = false
@@ -66,6 +68,7 @@ struct ContentView: View {
                 planning
                 recipes
             }
+            .environmentObject(sharedContentStore)
             .toolbar {
                 sharedToolbar
             }
@@ -144,9 +147,13 @@ struct ContentView: View {
         .task {
             await synchronizeHabitNotifications()
         }
+        .task {
+            await sharedContentStore.refresh(households: households)
+        }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
                 Task { await synchronizeHabitNotifications() }
+                Task { await sharedContentStore.refresh(households: households) }
             }
         }
     }

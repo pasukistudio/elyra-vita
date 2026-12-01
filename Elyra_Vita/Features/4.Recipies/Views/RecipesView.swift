@@ -5,6 +5,7 @@ import SwiftUI
 struct RecipesView: View {
     @Environment(\.elyraAccentColor) private var accentColor
     @Environment(\.modelContext) var modelContext
+    @EnvironmentObject private var sharedContentStore: SharedContentStore
     @Query(sort: \Recipe.updatedAt, order: .reverse) private var recipes: [Recipe]
     @Query var ingredients: [RecipeIngredient]
     @Query var steps: [RecipeStep]
@@ -88,6 +89,15 @@ struct RecipesView: View {
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 0) {
+                            ForEach(sharedContentStore.items.filter { $0.type == "SharedRecipeBook" || $0.type == "SharedRecipe" }) { item in
+                                NavigationLink { SharedContentDetailView(item: item) } label: {
+                                    Label(item.title, systemImage: item.icon)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(.horizontal, 20)
+                                        .padding(.vertical, 14)
+                                        .badge("Geteilt")
+                                }
+                            }
                             ForEach(filteredRecipes) { recipe in
                                 NavigationLink {
                                     RecipeDetailView(

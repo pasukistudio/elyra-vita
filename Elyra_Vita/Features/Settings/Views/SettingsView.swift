@@ -52,6 +52,7 @@ struct SettingsView: View {
             appearanceSection
             accentColorSection
             syncSection
+            sharingSection
             proSection
             PasukiSupportSection(supportURL: url(configuration.supportURL))
             PasukiLegalSection(
@@ -122,6 +123,19 @@ struct SettingsView: View {
     private var syncSection: some View {
         Section("Synchronisierung") {
             PasukiCloudKitSyncStatusView(status: syncMonitor.status)
+        }
+    }
+
+    private var sharingSection: some View {
+        Section("Haushalt") {
+            NavigationLink {
+                HouseholdSharingView()
+            } label: {
+                Label("Haushalt & Teilen", systemImage: "person.2")
+            }
+            Text("Wähle später gezielt aus, welche Listen und Rezepte geteilt werden.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
     }
 

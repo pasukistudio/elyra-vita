@@ -28,6 +28,7 @@ struct PlanningView: View {
     @Environment(\.elyraAccentColor) var accentColor
     @Environment(\.modelContext) var modelContext
     @Environment(\.scenePhase) private var scenePhase
+    @EnvironmentObject private var sharedContentStore: SharedContentStore
     @Query(sort: \ShoppingList.updatedAt, order: .reverse) var shoppingLists: [ShoppingList]
     @Query var shoppingItems: [ShoppingListItem]
     @Query(sort: \TodoList.updatedAt, order: .reverse) var todoLists: [TodoList]
@@ -185,6 +186,25 @@ struct PlanningView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .accessibilityLabel("Planungsbereich auswählen")
+    }
+
+    @ViewBuilder
+    var sharedPlanningRows: some View {
+        let todoItems = sharedContentStore.items.filter { $0.type == "SharedTodoList" }
+        let shoppingItems = sharedContentStore.items.filter { $0.type == "SharedShoppingList" }
+        if selectedArea == .todos {
+            ForEach(todoItems) { item in
+                NavigationLink { SharedContentDetailView(item: item) } label: {
+                    Label(item.title, systemImage: item.icon).badge("Geteilt")
+                }
+            }
+        } else if selectedArea == .shopping {
+            ForEach(shoppingItems) { item in
+                NavigationLink { SharedContentDetailView(item: item) } label: {
+                    Label(item.title, systemImage: item.icon).badge("Geteilt")
+                }
+            }
+        }
     }
 
     private var addActionTitle: String {

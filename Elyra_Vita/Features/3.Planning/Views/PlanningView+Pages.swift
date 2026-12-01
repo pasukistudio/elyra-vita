@@ -3,6 +3,7 @@ import SwiftUI
 extension PlanningView {
     var shoppingPage: some View {
         List {
+            sharedPlanningRows
             if shoppingLists.isEmpty {
                 emptyPlanningCard(PlanningEmptyState(
                     title: "Noch keine Einkaufsliste",
@@ -35,6 +36,7 @@ extension PlanningView {
 
     var todoPage: some View {
         List {
+            sharedPlanningRows
             if todoLists.isEmpty {
                 emptyPlanningCard(PlanningEmptyState(
                     title: "Noch keine To-do-Liste",

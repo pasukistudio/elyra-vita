@@ -7,6 +7,8 @@ import SwiftUI
 /// Einstiegspunkt der App und Besitzer des gemeinsamen SwiftData-Containers.
 @main
 struct Elyra_VitaApp: App {
+    @UIApplicationDelegateAdaptor(CloudKitShareAcceptanceDelegate.self) private var cloudKitDelegate
+
     // MARK: - StoreKit / Pro
 
     /// Produktzuordnung der App. Die ID muss in App Store Connect exakt
@@ -84,6 +86,8 @@ struct Elyra_VitaApp: App {
             RecipeStep.self,
             RecipeBook.self,
             RecipeBookMembership.self,
+            Household.self,
+            SharedResourceGrant.self,
         ])
 
         // Die Daten bleiben auch nach dem Neustart der App erhalten.
