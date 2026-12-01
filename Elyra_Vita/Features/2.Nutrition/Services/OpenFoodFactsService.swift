@@ -33,7 +33,7 @@ struct OpenFoodFactsService {
         components?.queryItems = [
             URLQueryItem(
                 name: "fields",
-                value: "code,product_name,product_name_de,brands,nutriments"
+                value: "code,product_name,product_name_de,brands,quantity,nutriments"
             ),
         ]
 
@@ -67,7 +67,7 @@ struct OpenFoodFactsService {
             URLQueryItem(name: "action", value: "process"),
             URLQueryItem(name: "json", value: "1"),
             URLQueryItem(name: "page_size", value: "20"),
-            URLQueryItem(name: "fields", value: "code,product_name,product_name_de,brands,nutriments"),
+            URLQueryItem(name: "fields", value: "code,product_name,product_name_de,brands,quantity,nutriments"),
         ]
 
         guard let url = components?.url else { throw OpenFoodFactsError.invalidURL }
@@ -103,6 +103,46 @@ struct OpenFoodFactsService {
     }
 }
 
+// MARK: - LiquidProductDetector
+
+/// Entscheidet, ob ein Produkt in Millilitern geführt wird.
+///
+/// Die Packungsangabe gilt zuerst. Nur ohne sie wird der Name geprüft, und
+/// zwar wortweise: Getränkebegriffe zählen am Wortende, damit „Schokolade“
+/// oder „Wassermelone“ nicht als Flüssigkeit gelten.
+enum LiquidProductDetector {
+    private static let liquidEndings = [
+        "milch", "drink", "getränk", "wasser", "saft", "juice", "cola", "limonade",
+        "smoothie", "shake", "sirup", "öl", "oel", "essig",
+    ]
+
+    /// Wörter, nach denen nur noch eine Beigabe folgt („in Öl“, „mit Milch“).
+    private static let additionMarkers: Set<String> = ["in", "mit", "ohne"]
+
+    static func isLiquid(name: String, quantity: String?) -> Bool {
+        if let quantity = quantity?.lowercased() {
+            if matches(quantity, unitPattern: "ml|cl|dl|l|liter") {
+                return true
+            }
+            if matches(quantity, unitPattern: "mg|g|kg|gramm") {
+                return false
+            }
+        }
+
+        let words = name.lowercased()
+            .split(whereSeparator: { !$0.isLetter })
+            .map(String.init)
+
+        return words
+            .prefix { !additionMarkers.contains($0) }
+            .contains { word in liquidEndings.contains { word.hasSuffix($0) } }
+    }
+
+    private static func matches(_ text: String, unitPattern: String) -> Bool {
+        text.range(of: "[0-9]\\s*(\(unitPattern))\\b", options: .regularExpression) != nil
+    }
+}
+
 // MARK: - API-Modelle
 
 private struct ProductResponse: Decodable {
@@ -119,7 +159,6 @@ private struct Product: Decodable {
     let productNameGerman: String?
     let brands: String?
     let quantity: String?
-    let categories: String?
     let nutriments: Nutriments?
 
     enum CodingKeys: String, CodingKey {
@@ -128,7 +167,6 @@ private struct Product: Decodable {
         case productNameGerman = "product_name_de"
         case brands
         case quantity
-        case categories
         case nutriments
     }
 
@@ -138,7 +176,7 @@ private struct Product: Decodable {
             .first { !$0.isEmpty }
         guard let name, let nutriments, nutriments.hasNutritionData else { return nil }
 
-        let isLiquid = nutriments.isLiquid || isLikelyLiquid(name: name, quantity: quantity, categories: categories)
+        let isLiquid = nutriments.isLiquid || LiquidProductDetector.isLiquid(name: name, quantity: quantity)
 
         return NutritionFood(
             id: "off-\(barcode)",
@@ -156,21 +194,6 @@ private struct Product: Decodable {
             source: "openFoodFacts",
             barcode: barcode
         )
-    }
-
-    private func isLikelyLiquid(name: String, quantity: String?, categories: String?) -> Bool {
-        let searchableText = [name, quantity ?? "", categories ?? ""]
-            .joined(separator: " ")
-            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-            .lowercased()
-
-        let liquidTerms = [
-            "milch", "drink", "getrank", "wasser", "saft", "juice", "cola",
-            "limonade", "smoothie", "shake", "sirup", "ol", "oel", "essig",
-        ]
-        return liquidTerms.contains { searchableText.contains($0) }
-            || searchableText.contains(" ml")
-            || searchableText.contains(" l")
     }
 }
 

@@ -66,10 +66,17 @@ struct CookingModeView: View {
                                         .multilineTextAlignment(.trailing)
                                         .frame(width: 58)
                                     Text(product.unit).foregroundStyle(.secondary)
+                                    if product.isLogged {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(.green)
+                                            .accessibilityLabel("Eingetragen")
+                                    }
                                 }
+                                .disabled(product.isLogged)
                             }
                             Button("Alle als gegessen eintragen") { saveScannedProducts() }
                                 .buttonStyle(.bordered)
+                                .disabled(scannedProducts.allSatisfy(\.isLogged))
                         }
                         .padding(14)
                         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16))

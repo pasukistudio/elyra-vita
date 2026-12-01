@@ -41,7 +41,10 @@ extension CookingModeView {
     }
 
     func saveScannedProducts() {
-        for product in scannedProducts {
+        let pending = scannedProducts.filter { !$0.isLogged }
+        guard !pending.isEmpty else { return }
+
+        for product in pending {
             let amount = Double(product.amountText.replacingOccurrences(of: ",", with: ".")) ?? 100
             let factor = max(amount, 0) / 100
             modelContext.insert(NutritionEntry(
@@ -63,7 +66,10 @@ extension CookingModeView {
             ))
         }
         if PersistenceErrorReporter.save(modelContext, operation: "Gescannte Kochzutaten speichern") {
-            scanMessage = "\(scannedProducts.count) Produkt(e) wurden als gegessen eingetragen."
+            for index in scannedProducts.indices {
+                scannedProducts[index].isLogged = true
+            }
+            scanMessage = "\(pending.count) Produkt(e) wurden als gegessen eingetragen."
         }
     }
 

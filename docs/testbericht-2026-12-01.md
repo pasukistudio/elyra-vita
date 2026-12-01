@@ -10,6 +10,14 @@ iPhone 17e mit iOS 27.2, ohne iCloud und ohne Health-Freigabe, mit Testdaten.
 - Verdachtsfälle aus dem Code mit eigenen Tests nachgestellt.
 - Code durchgesehen, vor allem die Logik; nicht jede Zeile.
 
+## Seitdem behoben (Zweig `feature/supabase`)
+
+- **F1:** Die Packungsangabe entscheidet, sonst der Name wortweise.
+- **F2:** Zutaten werden nur noch über ganze Wörter zugeordnet. Zusammen-
+  setzungen wie „Vollmilch“ bleiben jetzt unerkannt statt falsch gerechnet.
+- **C1:** Eingetragene Produkte werden markiert und nicht erneut gebucht. Mit
+  dem Scanner nicht ausprobiert.
+
 ## Was funktioniert
 
 Wasser erfassen und Verlauf, Mahlzeit aus der eingebauten Liste erfassen und
