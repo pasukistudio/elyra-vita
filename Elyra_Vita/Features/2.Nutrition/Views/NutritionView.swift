@@ -84,23 +84,6 @@ struct NutritionView: View {
                 Text("Tagesziel")
             }
 
-            Section {
-                HStack(spacing: 10) {
-                    Button { onAddEntry(.snack, false) } label: {
-                        Label("Suchen", systemImage: "magnifyingglass")
-                            .frame(maxWidth: .infinity, minHeight: 34)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    Button { onAddEntry(.snack, true) } label: {
-                        Label("Scannen", systemImage: "barcode.viewfinder")
-                            .frame(maxWidth: .infinity, minHeight: 34)
-                    }
-                    .buttonStyle(.bordered)
-                }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
-            }
-
             ForEach(mealSections, id: \.self) { mealType in
                 let mealEntries = dayEntries.filter { $0.mealType == mealType }
                 Section {
@@ -187,6 +170,25 @@ struct NutritionView: View {
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(12)
+        // Außerhalb der Liste: Zwei Knöpfe in einer Listenzeile lösen sonst
+        // beide aus, und „Scannen“ würde von „Suchen“ überschrieben.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            HStack(spacing: 10) {
+                Button { onAddEntry(.snack, false) } label: {
+                    Label("Suchen", systemImage: "magnifyingglass")
+                        .frame(maxWidth: .infinity, minHeight: 34)
+                }
+                .buttonStyle(.borderedProminent)
+                Button { onAddEntry(.snack, true) } label: {
+                    Label("Scannen", systemImage: "barcode.viewfinder")
+                        .frame(maxWidth: .infinity, minHeight: 34)
+                }
+                .buttonStyle(.bordered)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .background(Color(uiColor: .systemGroupedBackground))
+        }
         .confirmationDialog(
             "Eintrag löschen?",
             isPresented: Binding(

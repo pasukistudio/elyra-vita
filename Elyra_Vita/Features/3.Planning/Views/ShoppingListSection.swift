@@ -247,7 +247,7 @@ struct ShoppingStapleBar: View {
                             .background(accentColor.opacity(0.14), in: Capsule())
                             .foregroundStyle(accentColor)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.borderless)
                     .contextMenu {
                         Button("Nicht mehr als Dauerartikel", systemImage: "pin.slash") {
                             ShoppingListEditing.setStaple(false, on: staple, quantity: 1, unit: "Stück")

@@ -29,11 +29,11 @@ struct ContentView: View {
     @State var showingAddWeight = false
 
     /// Steuert die Präsentation der Ansicht zum Ernährungseintrag.
-    @State var showingAddNutrition = false
+    /// Die Anfrage trägt Mahlzeit und Scan-Wunsch selbst; getrennte Zustände
+    /// kamen im Sheet nicht rechtzeitig an.
+    @State var nutritionRequest: NutritionRequest?
 
     /// Mahlzeitentyp, der aus dem Toolbar-Menü vorgewählt wurde.
-    @State var selectedNutritionMealType: NutritionMealType = .snack
-    @State var startNutritionWithScanner = false
 
     /// Gespeicherte Einstellungen, automatisch von SwiftData beobachtet.
     @Query var userSettings: [UserSettings]
@@ -122,12 +122,12 @@ struct ContentView: View {
                 .presentationDragIndicator(.visible)
                 .presentationBackground(.regularMaterial)
             }
-            .sheet(isPresented: $showingAddNutrition) {
+            .sheet(item: $nutritionRequest) { request in
                 AddNutritionEntryView(
                     selectedDate: selectedDate,
                     accentColor: selectedAccentColor,
-                    initialMealType: selectedNutritionMealType,
-                    startWithScanner: startNutritionWithScanner
+                    initialMealType: request.mealType,
+                    startWithScanner: request.scan
                 )
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
@@ -207,9 +207,7 @@ struct ContentView: View {
             calorieGoal: userSettings.first?.calorieGoal ?? 1800,
             accentColor: selectedAccentColor,
             onAddEntry: { mealType, scan in
-                selectedNutritionMealType = mealType
-                startNutritionWithScanner = scan
-                showingAddNutrition = true
+                nutritionRequest = NutritionRequest(mealType: mealType, scan: scan)
             }
         )
         .tabItem {
@@ -312,4 +310,13 @@ struct ContentView: View {
 
         PersistenceErrorReporter.save(modelContext, operation: "Wassereintrag speichern")
     }
+}
+
+// MARK: - NutritionRequest
+
+/// Wunsch, den Dialog „Mahlzeit“ zu öffnen, mit Mahlzeit und Scan-Wunsch.
+struct NutritionRequest: Identifiable {
+    let id = UUID()
+    let mealType: NutritionMealType
+    let scan: Bool
 }

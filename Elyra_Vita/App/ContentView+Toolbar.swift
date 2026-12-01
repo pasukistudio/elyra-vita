@@ -29,21 +29,13 @@ extension ContentView {
         case .weight:
             showingAddWeight = true
         case .meal, .snack:
-            selectedNutritionMealType = .snack
-            startNutritionWithScanner = false
-            showingAddNutrition = true
+            nutritionRequest = NutritionRequest(mealType: .snack, scan: false)
         case .breakfast:
-            selectedNutritionMealType = .breakfast
-            startNutritionWithScanner = false
-            showingAddNutrition = true
+            nutritionRequest = NutritionRequest(mealType: .breakfast, scan: false)
         case .lunch:
-            selectedNutritionMealType = .lunch
-            startNutritionWithScanner = false
-            showingAddNutrition = true
+            nutritionRequest = NutritionRequest(mealType: .lunch, scan: false)
         case .dinner:
-            selectedNutritionMealType = .dinner
-            startNutritionWithScanner = false
-            showingAddNutrition = true
+            nutritionRequest = NutritionRequest(mealType: .dinner, scan: false)
         }
     }
 }
