@@ -12,6 +12,8 @@ struct CookingModeView: View {
     @State var currentStep = 0
     @State var remainingSeconds = 0
     @State var timerRunning = false
+    @State var timerEndDate: Date?
+    @Environment(\.scenePhase) private var scenePhase
     @State var customTimerSheetPresented = false
     @State var scannerPresented = false
     @State var scannedProducts: [ScannedCookingProduct] = []
@@ -205,13 +207,18 @@ struct CookingModeView: View {
                 }
                 .presentationDetents([.medium])
             }
+            .onChange(of: scenePhase) { _, newPhase in
+                if newPhase == .active {
+                    refreshTimer()
+                }
+            }
+            .onDisappear { cancelTimerNotification() }
             .task(id: timerRunning) {
                 guard timerRunning else { return }
-                while remainingSeconds > 0 {
+                while timerRunning {
                     try? await Task.sleep(for: .seconds(1))
-                    remainingSeconds -= 1
+                    refreshTimer()
                 }
-                timerRunning = false
             }
         }
     }

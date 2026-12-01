@@ -41,6 +41,20 @@ iPhone 17e mit iOS 27.2, ohne iCloud und ohne Health-Freigabe, mit Testdaten.
 - **C4, F11:** Feste Sortierung der Einkaufsliste; der Hinweis zu abgelehnten
   Mitteilungen erscheint einmal statt bei jedem Öffnen.
 
+- **F4, F3:** Die Onlinesuche nutzt den neuen Suchdienst von Open Food Facts
+  (der alte antwortet seit Tagen mit Fehler 503) und fällt nur im Notfall auf
+  den alten zurück. Treffer zeigen zuerst Name, Marke und Einheit; die Nährwerte
+  lädt die App beim Antippen, weil der Dienst bei Abrufen je Treffer rasch
+  bremst (Fehler 429). Ein unlesbares Produkt verwirft nicht mehr die ganze
+  Antwort. Gegen den echten Dienst geprüft (15 Treffer in unter einer Sekunde),
+  nicht im Erfassen-Dialog der App von Hand.
+- **F7:** Rezeptimport liest `&amp;`/`&#39;`, Dauern wie `P0DT1H30M`, Anleitungen
+  in Abschnitten und trennt Menge, Einheit und Name („1 große Zwiebel“,
+  „½ TL Salz“). Nur mit nachgestellten Seiten geprüft, nicht mit einer echten.
+- **C6, C7:** Alle Favoriten stehen in der Auswahl. Der Kochtimer rechnet mit
+  einem Endzeitpunkt (stimmt nach dem Hintergrund) und meldet das Ende per
+  Mitteilung. Die Mitteilung selbst ist nicht auf einem Gerät geprüft.
+
 ## Was funktioniert
 
 Wasser erfassen und Verlauf, Mahlzeit aus der eingebauten Liste erfassen und

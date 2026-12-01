@@ -70,7 +70,7 @@ extension AddNutritionEntryView {
 
                     ForEach(filteredFoods) { food in
                         Button {
-                            selectFood(food)
+                            Task { await choose(food) }
                         } label: {
                             NutritionFoodRow(
                                 food: food,

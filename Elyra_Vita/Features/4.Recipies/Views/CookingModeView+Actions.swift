@@ -1,5 +1,6 @@
 import SwiftData
 import SwiftUI
+import UserNotifications
 
 extension CookingModeView {
     var timerText: String {
@@ -12,13 +13,55 @@ extension CookingModeView {
     }
 
     func startTimer(seconds: Int) {
-        remainingSeconds = max(1, seconds)
+        let duration = max(1, seconds)
+        timerEndDate = Date().addingTimeInterval(TimeInterval(duration))
+        remainingSeconds = duration
         timerRunning = true
+        scheduleTimerNotification(after: duration)
     }
 
     func stopTimer() {
         timerRunning = false
         remainingSeconds = 0
+        timerEndDate = nil
+        cancelTimerNotification()
+    }
+
+    /// Rechnet die Restzeit aus dem Endzeitpunkt, damit sie auch nach einer
+    /// Pause der App stimmt.
+    func refreshTimer() {
+        guard let end = timerEndDate else { return }
+        remainingSeconds = max(0, Int(end.timeIntervalSinceNow.rounded(.up)))
+        if remainingSeconds == 0 {
+            timerRunning = false
+            timerEndDate = nil
+        }
+    }
+
+    /// Eine Mitteilung meldet das Ende, auch wenn die App im Hintergrund ist.
+    private func scheduleTimerNotification(after seconds: Int) {
+        let center = UNUserNotificationCenter.current()
+        let title = recipe.title
+        Task {
+            guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "Timer abgelaufen"
+            content.body = title
+            content.sound = .default
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: TimeInterval(seconds), repeats: false)
+            center.removePendingNotificationRequests(withIdentifiers: [Self.timerNotificationID])
+            // Nur planen, wenn der Timer in der Zwischenzeit nicht gestoppt wurde.
+            guard timerRunning else { return }
+            try? await center.add(UNNotificationRequest(identifier: Self.timerNotificationID, content: content, trigger: trigger))
+        }
+    }
+
+    func cancelTimerNotification() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.timerNotificationID])
+    }
+
+    static var timerNotificationID: String {
+        "cooking-timer"
     }
 
     func loadProduct(barcode: String) async {

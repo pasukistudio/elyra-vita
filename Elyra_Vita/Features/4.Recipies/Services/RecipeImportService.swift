@@ -32,6 +32,12 @@ enum RecipeImportError: LocalizedError {
 }
 
 struct RecipeImportService {
+    private let session: URLSession
+
+    init(session: URLSession = .shared) {
+        self.session = session
+    }
+
     func importRecipe(from rawURL: String) async throws -> ImportedRecipe {
         guard let url = URL(string: rawURL.trimmingCharacters(in: .whitespacesAndNewlines)),
               url.scheme == "http" || url.scheme == "https"
@@ -41,7 +47,7 @@ struct RecipeImportService {
 
         var request = URLRequest(url: url)
         request.setValue("Elyra Vita Recipe Import/1.0", forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await session.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse,
               (200 ..< 400).contains(httpResponse.statusCode),
               let html = String(data: data, encoding: .utf8)
@@ -113,36 +119,74 @@ struct RecipeImportService {
 
     private func instructionStrings(_ value: Any?) -> [String] {
         if let text = value as? String {
-            return [text].filter { !$0.isEmpty }
+            let cleaned = text.htmlDecoded.trimmingCharacters(in: .whitespacesAndNewlines)
+            return cleaned.isEmpty ? [] : [cleaned]
         }
-        if let values = value as? [String] {
+        if let values = value as? [Any] {
             return values.flatMap { instructionStrings($0) }
         }
-        if let values = value as? [[String: Any]] {
-            return values.flatMap { instructionStrings($0["text"] ?? $0["name"]) }
+        if let dictionary = value as? [String: Any] {
+            // Ein Abschnitt („HowToSection“) enthält seine Schritte als Liste.
+            if let steps = dictionary["itemListElement"] {
+                return instructionStrings(steps)
+            }
+            return instructionStrings(dictionary["text"] ?? dictionary["name"])
         }
         return []
     }
 
+    /// Einheiten, die als solche erkannt werden. Alles andere gehört zum Namen
+    /// („1 große Zwiebel“).
+    private static let knownUnits: Set<String> = [
+        "g", "kg", "mg", "ml", "cl", "dl", "l", "el", "tl", "prise", "prisen", "msp", "bund", "stück",
+        "stk", "pck", "päckchen", "packung", "dose", "dosen", "zehe", "zehen", "scheibe", "scheiben",
+        "tasse", "tassen", "becher", "handvoll", "glas", "gläser", "stange", "stangen", "zweig", "zweige",
+        "tbsp", "tsp", "cup", "cups", "oz", "lb", "pinch",
+    ]
+
     private func parseIngredient(_ value: String) -> ImportedIngredient {
-        let cleaned = value.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+        let cleaned = value.htmlDecoded
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let pattern = #"^([\d\s.,\/-]+)\s*([A-Za-zÄÖÜäöüß]+)?\s+(.+)$"#
-        if let expression = try? NSRegularExpression(pattern: pattern),
-           let match = expression.firstMatch(
-               in: cleaned,
-               range: NSRange(cleaned.startIndex ..< cleaned.endIndex, in: cleaned)
-           ),
-           let amountRange = Range(match.range(at: 1), in: cleaned),
-           let nameRange = Range(match.range(at: 3), in: cleaned) {
-            let unitRange = Range(match.range(at: 2), in: cleaned)
-            return ImportedIngredient(
-                amount: String(cleaned[amountRange]).trimmingCharacters(in: .whitespaces),
-                unit: unitRange.map { String(cleaned[$0]) } ?? "",
-                name: String(cleaned[nameRange])
-            )
+        let normalized = normalizeFractions(cleaned)
+        let pattern = #"^([\d][\d\s.,\/-]*|[.][\d]+)\s*([A-Za-zÄÖÜäöüß.]+)?\s*(.*)$"#
+        guard let expression = try? NSRegularExpression(pattern: pattern),
+              let match = expression.firstMatch(
+                  in: normalized,
+                  range: NSRange(normalized.startIndex ..< normalized.endIndex, in: normalized)
+              ),
+              let amountRange = Range(match.range(at: 1), in: normalized) else {
+            return ImportedIngredient(amount: "", unit: "", name: cleaned)
         }
-        return ImportedIngredient(amount: "", unit: "", name: cleaned)
+
+        let amount = String(normalized[amountRange]).trimmingCharacters(in: .whitespaces)
+        let word = Range(match.range(at: 2), in: normalized).map { String(normalized[$0]) }
+        let rest = Range(match.range(at: 3), in: normalized)
+            .map { String(normalized[$0]).trimmingCharacters(in: .whitespaces) } ?? ""
+
+        if let word, Self.knownUnits.contains(word.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))) {
+            let name = rest.isEmpty ? word : rest
+            return ImportedIngredient(amount: amount, unit: rest.isEmpty ? "" : word, name: name)
+        }
+        let name = [word, rest.isEmpty ? nil : rest].compactMap { $0 }.joined(separator: " ")
+        return ImportedIngredient(amount: amount, unit: "", name: name.isEmpty ? cleaned : name)
+    }
+
+    /// Macht aus „½“ oder „1½“ Dezimalzahlen („0.5“, „1.5“).
+    private func normalizeFractions(_ text: String) -> String {
+        let fractions: [Character: String] = ["½": ".5", "¼": ".25", "¾": ".75", "⅓": ".33", "⅔": ".67"]
+        var result = ""
+        var previousIsDigit = false
+        for character in text {
+            if let decimal = fractions[character] {
+                result += previousIsDigit ? decimal : "0" + decimal
+                previousIsDigit = true
+            } else {
+                result.append(character)
+                previousIsDigit = character.isNumber
+            }
+        }
+        return result
     }
 
     private func string(_ value: Any?) -> String {
@@ -174,32 +218,52 @@ struct RecipeImportService {
 
     private func parseMinutes(_ value: String) -> Int? {
         guard !value.isEmpty else { return nil }
-        if value.uppercased().hasPrefix("PT") {
-            let pattern = #"^PT(?:(\d+)H)?(?:(\d+)M)?$"#
+        if value.uppercased().hasPrefix("P") {
+            let upper = value.uppercased()
+            let pattern = #"^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:\d+S)?)?$"#
             guard let expression = try? NSRegularExpression(pattern: pattern),
                   let match = expression.firstMatch(
-                      in: value.uppercased(),
-                      range: NSRange(value.startIndex ..< value.endIndex, in: value)
+                      in: upper,
+                      range: NSRange(upper.startIndex ..< upper.endIndex, in: upper)
                   ) else { return nil }
-            let hours = match.range(at: 1).location == NSNotFound
-                ? 0
-                : Int((value as NSString).substring(with: match.range(at: 1))) ?? 0
-            let minutes = match.range(at: 2).location == NSNotFound
-                ? 0
-                : Int((value as NSString).substring(with: match.range(at: 2))) ?? 0
-            return hours * 60 + minutes
+            func part(_ index: Int) -> Int {
+                let range = match.range(at: index)
+                guard range.location != NSNotFound else { return 0 }
+                return Int((upper as NSString).substring(with: range)) ?? 0
+            }
+            let minutes = part(1) * 1440 + part(2) * 60 + part(3)
+            return minutes > 0 ? minutes : nil
         }
         return firstInteger(in: value)
     }
 }
 
 private extension String {
+    /// Wandelt gängige HTML-Zeichen („&amp;“, „&#39;“, „&#x27;“) in Text um.
     var htmlDecoded: String {
-        guard let data = data(using: .utf8) else { return self }
-        return String(bytes: data, encoding: .utf8) ?? replacingOccurrences(of: "&amp;", with: "&")
-            .replacingOccurrences(of: "&quot;", with: "\"")
-            .replacingOccurrences(of: "&#39;", with: "'")
-            .replacingOccurrences(of: "&lt;", with: "<")
-            .replacingOccurrences(of: "&gt;", with: ">")
+        var result = self
+        let named = [
+            "&quot;": "\"", "&apos;": "'", "&lt;": "<", "&gt;": ">", "&nbsp;": " ",
+            "&auml;": "ä", "&ouml;": "ö", "&uuml;": "ü", "&Auml;": "Ä", "&Ouml;": "Ö", "&Uuml;": "Ü",
+            "&szlig;": "ß", "&ndash;": "–", "&mdash;": "—", "&deg;": "°",
+        ]
+        for (entity, character) in named {
+            result = result.replacingOccurrences(of: entity, with: character)
+        }
+        let expression = try? NSRegularExpression(pattern: "&#(x[0-9A-Fa-f]+|[0-9]+);")
+        let matches = expression?.matches(in: result, range: NSRange(result.startIndex ..< result.endIndex, in: result)) ?? []
+        for match in matches.reversed() {
+            guard let range = Range(match.range, in: result),
+                  let codeRange = Range(match.range(at: 1), in: result) else { continue }
+            let code = String(result[codeRange])
+            let value = code.hasPrefix("x") || code.hasPrefix("X")
+                ? UInt32(code.dropFirst(), radix: 16)
+                : UInt32(code)
+            if let value, let scalar = Unicode.Scalar(value) {
+                result.replaceSubrange(range, with: String(Character(scalar)))
+            }
+        }
+        // „&amp;“ zuletzt, damit „&amp;lt;“ nicht doppelt umgewandelt wird.
+        return result.replacingOccurrences(of: "&amp;", with: "&")
     }
 }

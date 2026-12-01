@@ -25,6 +25,26 @@ extension AddNutritionEntryView {
         }
     }
 
+    /// Wählt ein Lebensmittel aus der Liste. Treffer der Onlinesuche laden ihre
+    /// Nährwerte erst jetzt, damit die Suche selbst schnell und sparsam bleibt.
+    func choose(_ food: NutritionFood) async {
+        guard food.needsDetails, let barcode = food.barcode else {
+            selectFood(food)
+            return
+        }
+        isLoadingRemoteFoods = true
+        defer { isLoadingRemoteFoods = false }
+        do {
+            if let loaded = try await OpenFoodFactsService().product(for: barcode) {
+                selectFood(loaded)
+            } else {
+                errorMessage = "Dieses Produkt wurde nicht gefunden."
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     func loadBarcode(_ barcode: String) async {
         do {
             guard let food = try await OpenFoodFactsService().product(for: barcode) else {

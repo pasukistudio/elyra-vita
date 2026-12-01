@@ -60,6 +60,39 @@ struct OpenFoodFactsService {
         let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmedQuery.count >= 2 else { return [] }
 
+        do {
+            return try await candidateSearch(trimmedQuery)
+        } catch {
+            // Die alte Suche dient als Rückfall, falls die neue nicht antwortet.
+            do {
+                return try await legacySearch(trimmedQuery)
+            } catch {
+                throw OpenFoodFactsError.httpError
+            }
+        }
+    }
+
+    /// Die neue Suche liefert Name, Marke und Packungsgröße, aber keine Nährwerte.
+    /// Die Treffer sind deshalb Platzhalter; die Werte lädt die App beim Auswählen.
+    private func candidateSearch(_ query: String) async throws -> [NutritionFood] {
+        var components = URLComponents(string: "https://search.openfoodfacts.org/search")
+        components?.queryItems = [
+            URLQueryItem(name: "q", value: query),
+            URLQueryItem(name: "page_size", value: "\(Self.candidateCount)"),
+            URLQueryItem(name: "fields", value: "code,product_name,product_name_de,brands,quantity"),
+            URLQueryItem(name: "langs", value: "de"),
+        ]
+        guard let url = components?.url else { throw OpenFoodFactsError.invalidURL }
+        let response: CandidateResponse = try await request(url)
+        return response.hits.compactMap { $0.value?.placeholderFood }
+    }
+
+    private static let candidateCount = 15
+
+    private func legacySearch(_ query: String) async throws -> [NutritionFood] {
+        let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmedQuery.count >= 2 else { return [] }
+
         var components = URLComponents(string: "https://world.openfoodfacts.org/cgi/search.pl")
         components?.queryItems = [
             URLQueryItem(name: "search_terms", value: trimmedQuery),
@@ -73,8 +106,8 @@ struct OpenFoodFactsService {
         guard let url = components?.url else { throw OpenFoodFactsError.invalidURL }
         let response: SearchResponse = try await request(url)
 
-        return response.products.compactMap { product in
-            guard let barcode = product.code, !barcode.isEmpty else { return nil }
+        return response.products.compactMap { lossy in
+            guard let product = lossy.value, let barcode = product.code, !barcode.isEmpty else { return nil }
             return product.food(barcode: barcode)
         }
     }
@@ -149,8 +182,79 @@ private struct ProductResponse: Decodable {
     let product: Product?
 }
 
+/// Ein einzelnes unlesbares Produkt soll nicht die ganze Antwort verwerfen.
+private struct Lossy<Value: Decodable>: Decodable {
+    let value: Value?
+
+    init(from decoder: Decoder) throws {
+        value = try? Value(from: decoder)
+    }
+}
+
 private struct SearchResponse: Decodable {
-    let products: [Product]
+    let products: [Lossy<Product>]
+}
+
+private struct CandidateResponse: Decodable {
+    let hits: [Lossy<Candidate>]
+}
+
+private struct Candidate: Decodable {
+    let code: String?
+    let productName: String?
+    let productNameGerman: String?
+    let brands: [String]?
+    let quantity: String?
+
+    enum CodingKeys: String, CodingKey {
+        case code
+        case productName = "product_name"
+        case productNameGerman = "product_name_de"
+        case brands
+        case quantity
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        code = try? container.decodeIfPresent(String.self, forKey: .code)
+        productName = try? container.decodeIfPresent(String.self, forKey: .productName)
+        productNameGerman = try? container.decodeIfPresent(String.self, forKey: .productNameGerman)
+        quantity = try? container.decodeIfPresent(String.self, forKey: .quantity)
+        // Marken kommen als Liste („xx:kinder“) oder als Text.
+        if let list = try? container.decodeIfPresent([String].self, forKey: .brands) {
+            brands = list
+        } else if let text = try? container.decodeIfPresent(String.self, forKey: .brands) {
+            brands = text.split(separator: ",").map(String.init)
+        } else {
+            brands = nil
+        }
+    }
+
+    /// Ein Treffer ohne Nährwerte; „needsDetails“ lädt sie beim Auswählen nach.
+    var placeholderFood: NutritionFood? {
+        let name = [productNameGerman, productName]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
+        guard let code, !code.isEmpty, let name else { return nil }
+        let brand = (brands ?? [])
+            .map { $0.replacingOccurrences(of: #"^[a-z]{2}:"#, with: "", options: .regularExpression) }
+            .map { $0.trimmingCharacters(in: .whitespaces).capitalized }
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
+        return NutritionFood(
+            id: "off-\(code)",
+            name: name,
+            brand: brand,
+            unit: LiquidProductDetector.isLiquid(name: name, quantity: quantity) ? "ml" : "g",
+            caloriesPer100: 0,
+            proteinPer100: 0,
+            carbohydratesPer100: 0,
+            fatPer100: 0,
+            source: "openFoodFacts",
+            barcode: code,
+            needsDetails: true
+        )
+    }
 }
 
 private struct Product: Decodable {
@@ -214,6 +318,36 @@ private struct Nutriments: Decodable {
     let fiber100ml: Double?
     let saturatedFat100ml: Double?
     let salt100ml: Double?
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        // Manche Produkte liefern Zahlen als Text; beides wird gelesen.
+        func number(_ key: CodingKeys) -> Double? {
+            if let value = try? container.decodeIfPresent(Double.self, forKey: key) {
+                return value
+            }
+            if let text = try? container.decodeIfPresent(String.self, forKey: key) {
+                return NutritionNumberParser.parse(text)
+            }
+            return nil
+        }
+        energyKcal100g = number(.energyKcal100g)
+        proteins100g = number(.proteins100g)
+        carbohydrates100g = number(.carbohydrates100g)
+        fat100g = number(.fat100g)
+        sugars100g = number(.sugars100g)
+        fiber100g = number(.fiber100g)
+        saturatedFat100g = number(.saturatedFat100g)
+        salt100g = number(.salt100g)
+        energyKcal100ml = number(.energyKcal100ml)
+        proteins100ml = number(.proteins100ml)
+        carbohydrates100ml = number(.carbohydrates100ml)
+        fat100ml = number(.fat100ml)
+        sugars100ml = number(.sugars100ml)
+        fiber100ml = number(.fiber100ml)
+        saturatedFat100ml = number(.saturatedFat100ml)
+        salt100ml = number(.salt100ml)
+    }
 
     enum CodingKeys: String, CodingKey {
         case energyKcal100g = "energy-kcal_100g"

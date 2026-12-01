@@ -207,7 +207,7 @@ extension AddNutritionEntryView {
     }
 
     private var favoriteFoodsForDisplay: [NutritionFood] {
-        Array(favoriteFoods.map(\.nutritionFood).prefix(5))
+        favoriteFoods.map(\.nutritionFood)
     }
 
     /// Liefert die zuletzt geloggten Lebensmittel aus allen Quellen.

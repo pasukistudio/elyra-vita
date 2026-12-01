@@ -10,19 +10,32 @@ struct NutritionFoodRow: View {
             Image(systemName: "fork.knife")
                 .foregroundStyle(accentColor)
                 .frame(width: 28)
-            Text(food.name)
-                .foregroundStyle(.primary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(food.name)
+                    .foregroundStyle(.primary)
+                if food.needsDetails, !food.brand.isEmpty {
+                    Text(food.brand)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
             Spacer()
             if isFavorite {
                 Image(systemName: "star.fill")
                     .foregroundStyle(.yellow)
                     .accessibilityLabel("Favorit")
             }
-            Text(food.caloriesPer100, format: .number.precision(.fractionLength(0)))
-                .foregroundStyle(.secondary)
-            Text("kcal/100")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            if food.needsDetails {
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            } else {
+                Text(food.caloriesPer100, format: .number.precision(.fractionLength(0)))
+                    .foregroundStyle(.secondary)
+                Text("kcal/100")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 }

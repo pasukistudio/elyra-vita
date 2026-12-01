@@ -36,6 +36,9 @@ struct NutritionFood: Identifiable, Hashable {
     let saltPer100: Double
     let source: String
     let barcode: String?
+    /// Treffer der Onlinesuche kennen zunächst nur den Namen; die Nährwerte
+    /// werden erst beim Auswählen geladen.
+    let needsDetails: Bool
 
     init(
         id: String,
@@ -52,7 +55,8 @@ struct NutritionFood: Identifiable, Hashable {
         saturatedFatPer100: Double = 0,
         saltPer100: Double = 0,
         source: String = "local",
-        barcode: String? = nil
+        barcode: String? = nil,
+        needsDetails: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -69,6 +73,7 @@ struct NutritionFood: Identifiable, Hashable {
         self.saltPer100 = saltPer100
         self.source = source
         self.barcode = barcode
+        self.needsDetails = needsDetails
     }
 
     /// Rekonstruiert ein Lebensmittel aus dem gespeicherten Snapshot.
