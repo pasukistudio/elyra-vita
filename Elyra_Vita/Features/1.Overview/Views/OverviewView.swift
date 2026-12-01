@@ -1,3 +1,4 @@
+import PasukiUI
 import SwiftData
 import SwiftUI
 
@@ -145,6 +146,7 @@ struct OverviewView: View {
             .padding(.top, 8)
             .padding(.bottom, 100)
         }
+        .appBackground()
         .task(id: selectedDate) {
             await loadHealthMetrics()
         }
