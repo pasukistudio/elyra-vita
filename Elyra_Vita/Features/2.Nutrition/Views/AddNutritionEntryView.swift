@@ -396,7 +396,12 @@ extension AddNutritionEntryView {
             selectedMealType = initialMealType
             if startWithScanner, !didAutoStartScanner {
                 didAutoStartScanner = true
-                scannerPresented = true
+                // Erst wenn der Dialog fertig eingeblendet ist; direkt beim
+                // Öffnen würde iOS den Scanner nicht zeigen.
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(800))
+                    scannerPresented = true
+                }
             }
             if let initialFood {
                 pieceWeightText = initialFood.pieceWeight.map(NutritionNumberParser.format) ?? ""
