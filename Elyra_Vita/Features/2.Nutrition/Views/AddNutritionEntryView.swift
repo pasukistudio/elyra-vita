@@ -140,7 +140,7 @@ struct AddNutritionEntryView: View {
                     setNutritionFields(for: selectedFood, amount: amount, unit: selectedUnit)
                 }
                 .fullScreenCover(isPresented: $scannerPresented) {
-                    BarcodeScannerView(
+                    BarcodeScannerScreen(
                         onBarcode: { barcode in
                             scannerPresented = false
                             Task { @MainActor in
@@ -156,7 +156,6 @@ struct AddNutritionEntryView: View {
                             errorMessage = "Der Barcode-Scanner ist auf diesem Gerät nicht verfügbar."
                         }
                     )
-                    .ignoresSafeArea()
                 }
                 .sheet(isPresented: $customFoodSheetPresented) {
                     AddCustomFoodView { food in

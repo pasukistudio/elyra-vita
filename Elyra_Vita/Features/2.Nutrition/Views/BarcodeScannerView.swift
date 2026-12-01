@@ -109,3 +109,36 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
         }
     }
 }
+
+// MARK: - BarcodeScannerScreen
+
+/// Der Scanner im Vollbild mit einem Knopf zum Schließen.
+struct BarcodeScannerScreen: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let onBarcode: (String) -> Void
+    let onUnavailable: () -> Void
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            BarcodeScannerView(onBarcode: onBarcode, onUnavailable: onUnavailable)
+                .ignoresSafeArea()
+
+            Button {
+                dismiss()
+            } label: {
+                Label("Schließen", systemImage: "xmark")
+                    .labelStyle(.titleAndIcon)
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                    .background(.black.opacity(0.55), in: Capsule())
+            }
+            .padding(.leading, 16)
+            .padding(.top, 8)
+            .accessibilityLabel("Scanner schließen")
+        }
+        .background(Color.black.ignoresSafeArea())
+    }
+}

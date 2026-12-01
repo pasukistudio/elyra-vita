@@ -175,7 +175,7 @@ struct CookingModeView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Schließen") { dismiss() } } }
             .fullScreenCover(isPresented: $scannerPresented) {
-                BarcodeScannerView(
+                BarcodeScannerScreen(
                     onBarcode: { barcode in
                         scannerPresented = false
                         Task { @MainActor in
@@ -188,7 +188,6 @@ struct CookingModeView: View {
                         scanMessage = "Der Barcode-Scanner ist auf diesem Gerät nicht verfügbar."
                     }
                 )
-                .ignoresSafeArea()
             }
             .alert("Produkt scannen", isPresented: scanMessagePresented) {
                 Button("OK", role: .cancel) { scanMessage = nil }
