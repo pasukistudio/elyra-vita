@@ -79,6 +79,10 @@ struct NutritionFood: Identifiable, Hashable {
             amountFactor = max(entry.amount, 1) * entry.pieceWeight / 100
         } else if entry.unit == "g" || entry.unit == "ml" {
             amountFactor = max(entry.amount, 1) / 100
+        } else if entry.unit == "portion" {
+            // „Pro 100“ heißt hier: pro 100 Portionen. So rechnet jede Menge
+            // anteilig aus dem gespeicherten Wert.
+            amountFactor = max(entry.amount, 0.01) / 100
         } else {
             amountFactor = 1
         }
@@ -111,6 +115,9 @@ struct NutritionFood: Identifiable, Hashable {
     /// Liefert die Basis- und – falls sinnvoll – eine Stückeinheit.
     var unitOptions: [NutritionUnitOption] {
         let baseUnit = unit == "piece" ? "g" : unit
+        if baseUnit == "portion" {
+            return [NutritionUnitOption(id: "portion", title: "Portion", symbol: "Portion", baseAmount: 1)]
+        }
         var options = [
             NutritionUnitOption(
                 id: baseUnit,

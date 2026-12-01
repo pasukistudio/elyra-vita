@@ -6,6 +6,7 @@ enum NutritionUnitFormatter {
     static func title(for unit: String) -> String {
         switch unit {
         case "piece": "Stück"
+        case "portion": "Portion"
         case "ml": "Milliliter"
         default: "Gramm"
         }
@@ -14,6 +15,7 @@ enum NutritionUnitFormatter {
     static func symbol(for unit: String) -> String {
         switch unit {
         case "piece": "Stück"
+        case "portion": "Portion"
         case "ml": "ml"
         default: "g"
         }

@@ -132,7 +132,7 @@ struct QuickShoppingEntry {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let pattern = /^(\d+(?:[.,]\d+)?)\s*(?:(g|kg|ml|l|Stück)\s+)?(.+)$/
         if let match = trimmed.wholeMatch(of: pattern),
-           let value = Double(match.1.replacingOccurrences(of: ",", with: ".")) {
+           let value = NutritionNumberParser.parse(String(match.1)) {
             quantity = value
             unit = match.2.map(String.init) ?? "Stück"
             name = String(match.3).trimmingCharacters(in: .whitespaces)

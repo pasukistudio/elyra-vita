@@ -54,6 +54,7 @@ final class NutritionEntry {
     // MARK: - Lebensmittel und Menge
 
     // Standardwerte für alle nicht optionalen Attribute.
+    var id: UUID = UUID()
     var foodName: String = ""
     var brand: String = ""
     var mealTypeRawValue: String = NutritionMealType.snack.rawValue
@@ -103,6 +104,7 @@ final class NutritionEntry {
         externalFoodID: String = ""
     ) {
         let timestamp = Date()
+        id = UUID()
         self.foodName = foodName
         self.brand = brand
         mealTypeRawValue = mealType.rawValue

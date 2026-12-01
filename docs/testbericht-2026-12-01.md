@@ -18,6 +18,17 @@ iPhone 17e mit iOS 27.2, ohne iCloud und ohne Health-Freigabe, mit Testdaten.
 - **C1:** Eingetragene Produkte werden markiert und nicht erneut gebucht. Mit
   dem Scanner nicht ausprobiert.
 
+- **C8:** Beim Öffnen eines Eintrags bleiben die gespeicherten Nährwerte
+  unverändert. Bei Rezepteinträgen („Portion“) wären sie sonst auf rund ein
+  Hundertstel gefallen; jetzt rechnen sie sich anteilig aus dem gespeicherten
+  Wert. Nur mit Tests geprüft, nicht in der Oberfläche.
+- **F8:** „1.000“ gilt als 1000, „1.000,5“ als 1000,5; „0.500“ bleibt 0,5. Alle
+  Zahlenfelder nutzen dieselbe Regel.
+- **C5:** Mengen mit Dezimalstellen und „Portion(en)“ im Tageslogbuch.
+- **IDs:** Ernährung, Wasser, Gewicht und Einstellungen haben jetzt eine eigene
+  ID (Vorbereitung für Supabase). Auf einem Gerät mit alten Daten müssen die
+  Einträge vorher weg, sonst bekommen sie alle dieselbe ID.
+
 ## Was funktioniert
 
 Wasser erfassen und Verlauf, Mahlzeit aus der eingebauten Liste erfassen und

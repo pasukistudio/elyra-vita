@@ -150,7 +150,7 @@ struct RecipeDetailView: View {
             let name = ingredient.name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty else { continue }
             let unit = ingredient.unit.isEmpty ? "Stück" : ingredient.unit
-            let amount = Double(ingredient.amount.replacingOccurrences(of: ",", with: ".")) ?? 1
+            let amount = NutritionNumberParser.parse(ingredient.amount) ?? 1
             if let existing = try? modelContext.fetch(FetchDescriptor<ShoppingListItem>()).first(where: {
                 $0.listID == list.id && $0.name.caseInsensitiveCompare(name) == .orderedSame && $0.unit == unit
             }) {

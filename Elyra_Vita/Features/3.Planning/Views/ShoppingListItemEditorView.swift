@@ -110,7 +110,7 @@ struct ShoppingListItemEditorView: View {
     private func save() {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty else { return }
-        let quantity = Double(quantityText.replacingOccurrences(of: ",", with: ".")) ?? 1
+        let quantity = NutritionNumberParser.parse(quantityText) ?? 1
 
         if let item {
             item.update(name: trimmedName, quantity: max(0, quantity), unit: unit, note: note)

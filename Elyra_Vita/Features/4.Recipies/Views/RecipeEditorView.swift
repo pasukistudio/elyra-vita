@@ -187,7 +187,7 @@ struct RecipeEditorView: View {
     }
 
     func parsed(_ value: String) -> Double {
-        Double(value.replacingOccurrences(of: ",", with: ".")) ?? 0
+        NutritionNumberParser.parse(value) ?? 0
     }
 
     private func calculateNutrition() {

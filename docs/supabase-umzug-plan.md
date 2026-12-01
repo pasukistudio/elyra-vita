@@ -88,12 +88,13 @@ Umzug: Sonst wandern falsche Werte auf den Server.
 0. **Erledigt:** eigene Daten vom iPhone gesichert (Wiederherstellung nicht
    erprobt).
 1. **Erledigt:** Zweig `feature/supabase` ab `78a7eaa`, ohne iCloud.
-2. **Falsche Daten verhindern:** F1, F2, C1 erledigt; offen: C8, F8, C5.
+2. **Falsche Daten verhindern:** F1, F2, C1, C8, F8, C5 erledigt.
 3. **Gewohnheiten und Listen:** F5, F6, C2, C3, F11, C4.
 4. **Suche und Import:** F4, F3, F7, C6.
 5. **Oberfläche:** F9, F10, App-Name und Icon, C7. Entscheiden, was mit der
    Seite „Fortschritt“ geschieht.
-6. **Vorarbeiten 1 und 2** (IDs).
+6. **Vorarbeit 1** (IDs) erledigt; Vorarbeit 2 (Text-IDs bei eigenen und
+   Favoriten-Lebensmitteln) offen.
 7. Supabase-Projekt anlegen (Konto, Passwörter und Verträge: selbst).
 8. Schema und Zugriffsregeln für Stufe 1, mit Prüfskripten.
 9. Anmeldung und Konto-Seite in der App.

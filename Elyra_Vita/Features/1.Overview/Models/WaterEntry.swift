@@ -7,6 +7,7 @@ final class WaterEntry {
     // MARK: - Trinkereignis
 
     // Standardwerte direkt am Modell.
+    var id: UUID = UUID()
     var date: Date = Date()
     var amount: Int = 0
 
@@ -20,6 +21,7 @@ final class WaterEntry {
 
     init(date: Date = .now, amount: Int) {
         let timestamp = Date()
+        id = UUID()
         self.date = date
         self.amount = amount
         createdAt = timestamp

@@ -33,11 +33,11 @@ struct FavoriteQuickAddView: View {
     }
 
     private var amount: Double? {
-        Double(amountText.replacingOccurrences(of: ",", with: "."))
+        NutritionNumberParser.parse(amountText)
     }
 
     private var pieceWeight: Double? {
-        guard let value = Double(pieceWeightText.replacingOccurrences(of: ",", with: ".")),
+        guard let value = NutritionNumberParser.parse(pieceWeightText),
               value > 0,
               value.isFinite
         else {

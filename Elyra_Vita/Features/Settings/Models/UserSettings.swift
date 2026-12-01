@@ -9,6 +9,7 @@ import SwiftData
 final class UserSettings {
     // MARK: - Profil-Daten
 
+    var id: UUID = UUID()
     var name: String = ""
 
     // MARK: - Erscheinungsbild
@@ -54,6 +55,7 @@ final class UserSettings {
         waterGoalML: Int = 2500,
         calorieGoal: Int = 1800
     ) {
+        id = UUID()
         self.name = name
         self.appearanceRawValue = appearanceRawValue
         self.accentColorRawValue = accentColorRawValue

@@ -9,6 +9,7 @@ final class WeightEntry {
     // MARK: - Messung
 
     // Standardwerte für den SwiftData-Store.
+    var id: UUID = UUID()
     var date: Date = Date()
     var weightKilograms: Double = 0
 
@@ -24,6 +25,7 @@ final class WeightEntry {
 
     init(date: Date = .now, weightKilograms: Double) {
         let timestamp = Date()
+        id = UUID()
         self.date = date
         self.weightKilograms = max(0.1, weightKilograms)
         createdAt = timestamp

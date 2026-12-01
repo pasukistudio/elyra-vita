@@ -52,6 +52,9 @@ struct AddNutritionEntryView: View {
     @State var saltText = ""
     @State var foodFilter: FoodFilter = .all
     @State var savedFoodCount = 0
+    /// Stand beim Öffnen eines Eintrags. Solange er gleich bleibt, behalten die
+    /// gespeicherten Nährwerte ihren Wert, statt neu berechnet zu werden.
+    @State var editBaseline: EditBaseline?
 
     init(
         selectedDate: Date,
@@ -109,13 +112,13 @@ struct AddNutritionEntryView: View {
                     }
                 }
                 .onChange(of: amountText) { _, newValue in
-                    guard let selectedFood,
+                    guard hasChangedSinceOpening, let selectedFood,
                           let amount = NutritionNumberParser.parse(newValue),
                           amount > 0 else { return }
                     setNutritionFields(for: selectedFood, amount: amount, unit: selectedUnit)
                 }
                 .onChange(of: selectedUnit) { _, newUnit in
-                    guard let selectedFood else { return }
+                    guard hasChangedSinceOpening, let selectedFood else { return }
                     if entryToEdit == nil {
                         amountText = newUnit == NutritionUnitFormatter.baseUnit(for: selectedFood.unit) ? "100" : "1"
                     }
@@ -123,6 +126,7 @@ struct AddNutritionEntryView: View {
                     setNutritionFields(for: selectedFood, amount: amount, unit: newUnit)
                 }
                 .onChange(of: pieceWeightText) { _, _ in
+                    guard hasChangedSinceOpening else { return }
                     if !selectedUnitOptions.contains(where: { $0.id == selectedUnit }) {
                         selectedUnit = selectedFood?.unit ?? "g"
                     }
@@ -238,6 +242,17 @@ extension AddNutritionEntryView {
         return NutritionFood.from(entry: entry)
     }
 
+    /// Wahr, sobald Menge, Einheit oder Stückgewicht anders sind als beim Öffnen.
+    var hasChangedSinceOpening: Bool {
+        guard let baseline = editBaseline else { return true }
+        let current = EditBaseline(amount: amountText, unit: selectedUnit, pieceWeight: pieceWeightText)
+        if current == baseline {
+            return false
+        }
+        editBaseline = nil
+        return true
+    }
+
     var parsedAmount: Double? {
         NutritionNumberParser.parse(amountText)
     }
@@ -264,6 +279,9 @@ extension AddNutritionEntryView {
     var selectedUnitOptions: [NutritionUnitOption] {
         guard let selectedFood else { return [] }
         let baseUnit = NutritionUnitFormatter.baseUnit(for: selectedFood.unit)
+        if baseUnit == "portion" {
+            return selectedFood.unitOptions
+        }
         var options = [NutritionUnitOption(
             id: baseUnit,
             title: NutritionUnitFormatter.title(for: baseUnit),
@@ -369,6 +387,7 @@ extension AddNutritionEntryView {
                 selectedUnit = selectedFood.unit
             }
             setNutritionFields(from: entryToEdit)
+            editBaseline = EditBaseline(amount: amountText, unit: selectedUnit, pieceWeight: pieceWeightText)
         } else {
             selectedMealType = initialMealType
             if let initialFood {
@@ -379,4 +398,12 @@ extension AddNutritionEntryView {
             }
         }
     }
+}
+
+// MARK: - EditBaseline
+
+struct EditBaseline: Equatable {
+    let amount: String
+    let unit: String
+    let pieceWeight: String
 }

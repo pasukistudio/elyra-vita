@@ -45,7 +45,7 @@ extension CookingModeView {
         guard !pending.isEmpty else { return }
 
         for product in pending {
-            let amount = Double(product.amountText.replacingOccurrences(of: ",", with: ".")) ?? 100
+            let amount = NutritionNumberParser.parse(product.amountText) ?? 100
             let factor = max(amount, 0) / 100
             modelContext.insert(NutritionEntry(
                 foodName: product.food.name,

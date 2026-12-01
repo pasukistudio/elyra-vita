@@ -32,7 +32,7 @@ struct CookingCompletionSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Speichern") {
-                        let portions = Double(portionsText.replacingOccurrences(of: ",", with: ".")) ?? 1
+                        let portions = NutritionNumberParser.parse(portionsText) ?? 1
                         onComplete(max(portions, 0.1))
                         dismiss()
                     }
