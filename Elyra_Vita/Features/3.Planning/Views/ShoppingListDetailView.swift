@@ -15,7 +15,7 @@ struct ShoppingListDetailView: View {
     private var items: [ShoppingListItem] {
         allItems
             .filter { $0.listID == list.id }
-            .sorted { $0.sortOrder < $1.sortOrder || $0.createdAt < $1.createdAt }
+            .sorted(by: ShoppingListItem.isInDisplayOrder)
     }
 
     private var openItems: [ShoppingListItem] {

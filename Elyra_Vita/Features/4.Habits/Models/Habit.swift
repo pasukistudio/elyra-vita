@@ -138,6 +138,8 @@ final class Habit {
 
     func isDue(on date: Date, calendar: Calendar = .current, completionDays: [Date] = []) -> Bool {
         guard !isArchived else { return false }
+        // Vor dem Startdatum ist noch nichts fällig.
+        guard calendar.startOfDay(for: date) >= calendar.startOfDay(for: anchorDate) else { return false }
         switch recurrence {
         case .daily: return true
         case .weekly, .monthly:
@@ -195,51 +197,42 @@ final class Habit {
         return streak
     }
 
+    /// Zählt erledigte Pflichttage in Folge. Ein heute noch offener Tag bricht die
+    /// Serie nicht, ein verpasster früherer Pflichttag schon.
     private func selectedDaysStreak(endingAt date: Date, completed: Set<Date>, calendar: Calendar) -> Int {
         func isScheduled(_ day: Date) -> Bool {
             let weekday = calendar.component(.weekday, from: day)
             return selectedWeekdaysMask & (1 << (weekday - 1)) != 0
         }
 
-        var cursor = date
-        if !isScheduled(cursor) || !completed.contains(cursor) {
-            guard let previous = previousScheduledDay(
-                before: cursor,
-                isScheduled: isScheduled,
-                calendar: calendar,
-                requireCompletionIn: completed
-            ) else { return 0 }
+        func previousScheduledDay(before day: Date) -> Date? {
+            var cursor = day
+            for _ in 0 ..< 7 {
+                guard let previous = calendar.date(byAdding: .day, value: -1, to: cursor) else { return nil }
+                cursor = previous
+                if isScheduled(cursor) {
+                    return cursor
+                }
+            }
+            return nil
+        }
+
+        var cursor: Date
+        if isScheduled(date), completed.contains(date) {
+            cursor = date
+        } else if let previous = previousScheduledDay(before: date) {
             cursor = previous
+        } else {
+            return 0
         }
 
         var streak = 0
-        while isScheduled(cursor) && completed.contains(cursor) {
+        while completed.contains(cursor) {
             streak += 1
-            guard let previous = previousScheduledDay(
-                before: cursor,
-                isScheduled: isScheduled,
-                calendar: calendar
-            ) else { break }
+            guard let previous = previousScheduledDay(before: cursor) else { break }
             cursor = previous
         }
         return streak
-    }
-
-    private func previousScheduledDay(
-        before date: Date,
-        isScheduled: (Date) -> Bool,
-        calendar: Calendar,
-        requireCompletionIn completed: Set<Date>? = nil
-    ) -> Date? {
-        var cursor = date
-        for _ in 0 ..< 7 {
-            guard let previous = calendar.date(byAdding: .day, value: -1, to: cursor) else { return nil }
-            cursor = previous
-            if isScheduled(cursor), completed.map({ $0.contains(cursor) }) ?? true {
-                return cursor
-            }
-        }
-        return nil
     }
 
     private func periodStreak(endingAt date: Date, completed: Set<Date>, calendar: Calendar) -> Int {

@@ -1,6 +1,7 @@
 @testable import Elyra_Vita
 import Foundation
 import SwiftData
+import UserNotifications
 import XCTest
 
 @MainActor
@@ -156,5 +157,100 @@ final class HabitTests: XCTestCase {
         }
 
         XCTAssertEqual(planned.count, 1)
+    }
+
+    // MARK: - Serie und Startdatum
+
+    func testFixedWeekdayStreakBreaksWhenAScheduledDayWasMissed() throws {
+        let calendar = Calendar(identifier: .gregorian)
+        let monday = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 23)))
+        let wednesday = try XCTUnwrap(calendar.date(byAdding: .day, value: 2, to: monday))
+        let thursday = try XCTUnwrap(calendar.date(byAdding: .day, value: 3, to: monday))
+        let habit = Habit(name: "Training", recurrence: .selectedDays)
+        habit.selectedWeekdaysMask = (1 << (calendar.component(.weekday, from: monday) - 1))
+            | (1 << (calendar.component(.weekday, from: wednesday) - 1))
+
+        // Montag erledigt, Mittwoch verpasst: die Serie ist weg.
+        XCTAssertEqual(habit.currentStreak(on: thursday, calendar: calendar, completionDays: [monday]), 0)
+        // Heute (Mittwoch) noch offen: die Serie lebt.
+        XCTAssertEqual(habit.currentStreak(on: wednesday, calendar: calendar, completionDays: [monday]), 1)
+        // Beide erledigt, am Donnerstag zählt sie weiter.
+        XCTAssertEqual(habit.currentStreak(on: thursday, calendar: calendar, completionDays: [monday, wednesday]), 2)
+    }
+
+    func testHabitIsNotDueBeforeItsStartDate() throws {
+        let calendar = Calendar(identifier: .gregorian)
+        let start = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 20)))
+        let before = try XCTUnwrap(calendar.date(byAdding: .day, value: -3, to: start))
+        let habit = Habit(name: "Lesen", recurrence: .daily, anchorDate: start)
+
+        XCTAssertFalse(habit.isDue(on: before, calendar: calendar))
+        XCTAssertTrue(habit.isDue(on: start, calendar: calendar))
+    }
+
+    // MARK: - Erinnerungen
+
+    private func reminderCalendar() throws -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        return calendar
+    }
+
+    func testDailyReminderRepeatsWhenNotYetDone() throws {
+        let calendar = try reminderCalendar()
+        let start = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 6)))
+        let habit = Habit(name: "Lesen", recurrence: .daily, anchorDate: start)
+        habit.reminderHour = 8
+
+        let requests = HabitNotificationService.requests(for: habit, completionDays: [], startDate: start, calendar: calendar)
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertTrue((requests[0].request.trigger as? UNCalendarNotificationTrigger)?.repeats == true)
+    }
+
+    func testDailyReminderSkipsTodayWhenAlreadyDone() throws {
+        let calendar = try reminderCalendar()
+        let start = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 6)))
+        let habit = Habit(name: "Lesen", recurrence: .daily, anchorDate: start)
+        habit.reminderHour = 8
+
+        let requests = HabitNotificationService.requests(for: habit, completionDays: [start], startDate: start, calendar: calendar)
+        XCTAssertEqual(requests.count, 14)
+        XCTAssertTrue(requests.allSatisfy { ($0.request.trigger as? UNCalendarNotificationTrigger)?.repeats == false })
+        let first = try XCTUnwrap(requests.map(\.date).min())
+        XCTAssertEqual(calendar.component(.day, from: first), 2)
+    }
+
+    func testDailyReminderStaysRepeatingWhenDoneAfterItsTime() throws {
+        let calendar = try reminderCalendar()
+        let start = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 20)))
+        let habit = Habit(name: "Lesen", recurrence: .daily, anchorDate: start)
+        habit.reminderHour = 8
+
+        let requests = HabitNotificationService.requests(for: habit, completionDays: [start], startDate: start, calendar: calendar)
+        XCTAssertEqual(requests.count, 1)
+    }
+
+    func testWeeklyReminderPlansSeveralUpcomingReminders() throws {
+        let calendar = try reminderCalendar()
+        let start = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 6)))
+        let habit = Habit(name: "Sport", recurrence: .weekly, anchorDate: start)
+        habit.targetCount = 2
+
+        let requests = HabitNotificationService.requests(for: habit, completionDays: [], startDate: start, calendar: calendar)
+        XCTAssertEqual(requests.count, 6)
+        XCTAssertEqual(Set(requests.map(\.request.identifier)).count, 6)
+    }
+
+    // MARK: - Einkaufsliste
+
+    func testShoppingItemsKeepAConsistentOrder() {
+        let older = ShoppingListItem(listID: UUID(), name: "A", sortOrder: 1)
+        let newer = ShoppingListItem(listID: older.listID, name: "B", sortOrder: 0)
+        newer.createdAt = older.createdAt.addingTimeInterval(60)
+        let items = [older, newer]
+
+        // Die eigene Sortierung gewinnt, auch wenn das Anlegedatum dagegen spricht.
+        XCTAssertEqual(items.sorted(by: ShoppingListItem.isInDisplayOrder).map(\.name), ["B", "A"])
+        XCTAssertFalse(ShoppingListItem.isInDisplayOrder(older, older))
     }
 }

@@ -22,10 +22,7 @@ struct ShoppingListSection: View {
             if $0.isCompleted != $1.isCompleted {
                 return !$0.isCompleted
             }
-            if $0.sortOrder != $1.sortOrder {
-                return $0.sortOrder < $1.sortOrder
-            }
-            return $0.createdAt < $1.createdAt
+            return ShoppingListItem.isInDisplayOrder($0, $1)
         }
     }
 

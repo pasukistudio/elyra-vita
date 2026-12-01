@@ -128,7 +128,7 @@ struct HabitEditorView: View {
             note: note,
             recurrence: recurrence,
             weekdaysMask: weekdaysMask,
-            anchorDate: .now,
+            anchorDate: habit?.anchorDate ?? .now,
             targetCount: targetCount,
             preset: preset,
             hour: hour,

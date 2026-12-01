@@ -101,7 +101,11 @@ enum HabitNotificationService {
             }
     }
 
-    private static func requests(
+    /// Tage, für die einzelne Erinnerungen vorausgeplant werden.
+    private static let upcomingDays = 14
+    private static let upcomingFlexibleReminders = 6
+
+    static func requests(
         for habit: Habit,
         completionDays: [Date],
         startDate: Date,
@@ -110,6 +114,9 @@ enum HabitNotificationService {
         let content = notificationContent(for: habit)
         switch habit.recurrence {
         case .daily:
+            if isDoneBeforeTodaysReminder(habit, completionDays: completionDays, startDate: startDate, calendar: calendar) {
+                return oneOffRequests(for: habit, content: content, weekdays: nil, startDate: startDate, calendar: calendar)
+            }
             let components = DateComponents(hour: habit.reminderHour, minute: habit.reminderMinute)
             return [(.distantFuture, UNNotificationRequest(
                 identifier: "habit-\(habit.id.uuidString)-daily",
@@ -117,39 +124,90 @@ enum HabitNotificationService {
                 trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: true)
             ))]
         case .selectedDays:
-            return (1 ... 7)
-                .filter { habit.selectedWeekdaysMask & (1 << ($0 - 1)) != 0 }
-                .map { weekday in
-                    let components = DateComponents(
-                        hour: habit.reminderHour,
-                        minute: habit.reminderMinute,
-                        weekday: weekday
-                    )
-                    return (.distantFuture, UNNotificationRequest(
-                        identifier: "habit-\(habit.id.uuidString)-weekday-\(weekday)",
-                        content: content,
-                        trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: true)
-                    ))
-                }
+            let weekdays = Set((1 ... 7).filter { habit.selectedWeekdaysMask & (1 << ($0 - 1)) != 0 })
+            let todayWeekday = calendar.component(.weekday, from: startDate)
+            if weekdays.contains(todayWeekday),
+               isDoneBeforeTodaysReminder(habit, completionDays: completionDays, startDate: startDate, calendar: calendar) {
+                return oneOffRequests(for: habit, content: content, weekdays: weekdays, startDate: startDate, calendar: calendar)
+            }
+            return weekdays.sorted().map { weekday in
+                let components = DateComponents(
+                    hour: habit.reminderHour,
+                    minute: habit.reminderMinute,
+                    weekday: weekday
+                )
+                return (.distantFuture, UNNotificationRequest(
+                    identifier: "habit-\(habit.id.uuidString)-weekday-\(weekday)",
+                    content: content,
+                    trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: true)
+                ))
+            }
         case .weekly, .monthly:
-            return nextFlexibleRequest(
+            return upcomingFlexibleRequests(
                 for: habit,
                 content: content,
                 completionDays: completionDays,
                 startDate: startDate,
                 calendar: calendar
-            ).map { [$0] } ?? []
+            )
         }
     }
 
-    private static func nextFlexibleRequest(
+    /// Heute schon erledigt, und die Uhrzeit der Erinnerung liegt noch vor uns:
+    /// Eine wiederkehrende Erinnerung würde trotzdem noch einmal klingeln.
+    private static func isDoneBeforeTodaysReminder(
+        _ habit: Habit,
+        completionDays: [Date],
+        startDate: Date,
+        calendar: Calendar
+    ) -> Bool {
+        guard completionDays.contains(where: { calendar.isDate($0, inSameDayAs: startDate) }),
+              let fireDate = calendar.date(
+                  bySettingHour: habit.reminderHour,
+                  minute: habit.reminderMinute,
+                  second: 0,
+                  of: startDate
+              ) else { return false }
+        return fireDate > startDate
+    }
+
+    /// Einzelne Erinnerungen für die kommenden Tage, ohne heute.
+    private static func oneOffRequests(
+        for habit: Habit,
+        content: UNMutableNotificationContent,
+        weekdays: Set<Int>?,
+        startDate: Date,
+        calendar: Calendar
+    ) -> [(date: Date, request: UNNotificationRequest)] {
+        (1 ... upcomingDays).compactMap { offset in
+            guard let day = calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: startDate)),
+                  weekdays?.contains(calendar.component(.weekday, from: day)) ?? true,
+                  let fireDate = calendar.date(
+                      bySettingHour: habit.reminderHour,
+                      minute: habit.reminderMinute,
+                      second: 0,
+                      of: day
+                  ) else { return nil }
+            let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fireDate)
+            return (fireDate, UNNotificationRequest(
+                identifier: "habit-\(habit.id.uuidString)-day-\(offset)",
+                content: content,
+                trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+            ))
+        }
+    }
+
+    /// Die nächsten Erinnerungen einer Gewohnheit mit Häufigkeit pro Woche oder
+    /// Monat. Mehrere liegen im Voraus bereit, damit sie auch ohne App-Start kommen.
+    private static func upcomingFlexibleRequests(
         for habit: Habit,
         content: UNMutableNotificationContent,
         completionDays: [Date],
         startDate: Date,
         calendar: Calendar
-    ) -> (date: Date, request: UNNotificationRequest)? {
-        for offset in 0 ..< 370 {
+    ) -> [(date: Date, request: UNNotificationRequest)] {
+        var result: [(date: Date, request: UNNotificationRequest)] = []
+        for offset in 0 ..< 370 where result.count < upcomingFlexibleReminders {
             guard let day = calendar.date(
                 byAdding: .day,
                 value: offset,
@@ -168,16 +226,16 @@ enum HabitNotificationService {
                     second: 0,
                     of: day
                 ),
-                fireDate > Date() else { continue }
+                fireDate > startDate else { continue }
 
             let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fireDate)
-            return (fireDate, UNNotificationRequest(
-                identifier: "habit-\(habit.id.uuidString)-next",
+            result.append((fireDate, UNNotificationRequest(
+                identifier: "habit-\(habit.id.uuidString)-next-\(result.count)",
                 content: content,
                 trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
-            ))
+            )))
         }
-        return nil
+        return result
     }
 
     private static func add(

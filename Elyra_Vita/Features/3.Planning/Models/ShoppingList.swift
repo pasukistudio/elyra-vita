@@ -99,6 +99,14 @@ final class ShoppingListItem {
         updatedAt = .now
     }
 
+    /// Anzeigereihenfolge: erst die eigene Sortierung, dann das Anlegedatum.
+    static func isInDisplayOrder(_ first: ShoppingListItem, _ second: ShoppingListItem) -> Bool {
+        if first.sortOrder != second.sortOrder {
+            return first.sortOrder < second.sortOrder
+        }
+        return first.createdAt < second.createdAt
+    }
+
     func shouldBeRemoved(on date: Date, calendar: Calendar = .current) -> Bool {
         guard isCompleted, let completedAt else { return false }
         return completedAt < calendar.startOfDay(for: date)

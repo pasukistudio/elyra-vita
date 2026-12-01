@@ -29,6 +29,18 @@ iPhone 17e mit iOS 27.2, ohne iCloud und ohne Health-Freigabe, mit Testdaten.
   ID (Vorbereitung für Supabase). Auf einem Gerät mit alten Daten müssen die
   Einträge vorher weg, sonst bekommen sie alle dieselbe ID.
 
+- **F5, F6:** Die Serie bei „Bestimmte Wochentage“ bricht bei einem verpassten
+  Pflichttag ab (ein heute noch offener Tag zählt nicht als verpasst).
+  Gewohnheiten sind vor ihrem Startdatum nicht fällig; Bearbeiten setzt das
+  Startdatum nicht mehr zurück.
+- **C2, C3:** Wöchentliche und monatliche Gewohnheiten planen die nächsten sechs
+  Erinnerungen voraus. Ist eine tägliche Gewohnheit schon erledigt, bevor die
+  Erinnerung fällig wäre, klingelt sie heute nicht mehr; dann liegen die
+  nächsten 14 Tage einzeln bereit. Nur im Plan geprüft, nicht als zugestellte
+  Mitteilung.
+- **C4, F11:** Feste Sortierung der Einkaufsliste; der Hinweis zu abgelehnten
+  Mitteilungen erscheint einmal statt bei jedem Öffnen.
+
 ## Was funktioniert
 
 Wasser erfassen und Verlauf, Mahlzeit aus der eingebauten Liste erfassen und

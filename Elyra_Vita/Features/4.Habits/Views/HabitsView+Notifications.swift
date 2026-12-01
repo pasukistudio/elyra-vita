@@ -39,11 +39,17 @@ extension HabitsView {
         }
 
         let settings = await UNUserNotificationCenter.current().notificationSettings()
+        let hintKey = "habits.notificationHintShown"
         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
-            notificationMessage = "Benachrichtigungen sind deaktiviert. Aktiviere sie in den iPhone-"
-                + "Einstellungen, damit Habit-Erinnerungen angezeigt werden."
+            // Der Hinweis erscheint einmal, nicht bei jedem Öffnen.
+            if !UserDefaults.standard.bool(forKey: hintKey) {
+                UserDefaults.standard.set(true, forKey: hintKey)
+                notificationMessage = "Benachrichtigungen sind deaktiviert. Aktiviere sie in den iPhone-"
+                    + "Einstellungen, damit Habit-Erinnerungen angezeigt werden."
+            }
             return
         }
+        UserDefaults.standard.set(false, forKey: hintKey)
 
         if result.failedCount > 0 {
             notificationMessage = "\(result.failedCount) Erinnerung(en) konnten nicht geplant werden."

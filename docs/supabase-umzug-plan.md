@@ -89,7 +89,7 @@ Umzug: Sonst wandern falsche Werte auf den Server.
    erprobt).
 1. **Erledigt:** Zweig `feature/supabase` ab `78a7eaa`, ohne iCloud.
 2. **Falsche Daten verhindern:** F1, F2, C1, C8, F8, C5 erledigt.
-3. **Gewohnheiten und Listen:** F5, F6, C2, C3, F11, C4.
+3. **Gewohnheiten und Listen:** erledigt (F5, F6, C2, C3, F11, C4).
 4. **Suche und Import:** F4, F3, F7, C6.
 5. **Oberfläche:** F9, F10, App-Name und Icon, C7. Entscheiden, was mit der
    Seite „Fortschritt“ geschieht.
