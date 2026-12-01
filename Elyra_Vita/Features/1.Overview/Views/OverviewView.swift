@@ -9,6 +9,10 @@ struct OverviewView: View {
 
     /// Ermöglicht einen erneuten HealthKit-Ladevorgang nach dem App-Wechsel.
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.modelContext) var modelContext
+
+    @Query(sort: \Habit.createdAt) var habits: [Habit]
+    @Query var habitCompletions: [HabitCompletion]
 
     /// Das Datum, für das die Übersicht den Wasserverbrauch zeigt.
     let selectedDate: Date
@@ -32,16 +36,28 @@ struct OverviewView: View {
     let waterGoal: Int
     let onOpenWaterTrend: () -> Void
     let onOpenHealthMetric: (HealthTrendMetric) -> Void
+    var userName = ""
+    var onAddMeal: () -> Void = {}
+    var onQuickWater: (Int) -> Void = { _ in }
+    var onOtherWater: () -> Void = {}
 
     init(
         selectedDate: Date = .now,
         calorieGoal: Int = 1800,
         waterGoal: Int = 2500,
         accentColor: Color,
+        userName: String = "",
+        onAddMeal: @escaping () -> Void = {},
+        onQuickWater: @escaping (Int) -> Void = { _ in },
+        onOtherWater: @escaping () -> Void = {},
         onOpenWaterTrend: @escaping () -> Void = {},
         onOpenHealthMetric: @escaping (HealthTrendMetric) -> Void = { _ in }
     ) {
         self.selectedDate = selectedDate
+        self.userName = userName
+        self.onAddMeal = onAddMeal
+        self.onQuickWater = onQuickWater
+        self.onOtherWater = onOtherWater
         self.calorieGoal = calorieGoal
         self.waterGoal = waterGoal
         self.accentColor = accentColor
@@ -51,14 +67,14 @@ struct OverviewView: View {
 
     // MARK: - Berechnete Werte
 
-    private var consumedWater: Int {
+    var consumedWater: Int {
         waterEntries
             .filter { Calendar.current.isDate($0.date, inSameDayAs: selectedDate) }
             .reduce(0) { $0 + $1.amount }
     }
 
     /// Summiert die gespeicherten Ernährungseinträge des ausgewählten Tages.
-    private var consumedCalories: Int {
+    var consumedCalories: Int {
         Int(dayNutritionEntries.reduce(0) { $0 + $1.calories }.rounded())
     }
 
@@ -78,7 +94,7 @@ struct OverviewView: View {
 
     /// Summiert einen Nährwert des Tages. Ohne Einträge bleibt der Wert nil,
     /// damit die Übersicht „– g“ statt eines irreführenden Nullwerts zeigt.
-    private func nutritionTotal(
+    func nutritionTotal(
         _ keyPath: KeyPath<NutritionEntry, Double>
     ) -> Double? {
         guard !dayNutritionEntries.isEmpty else { return nil }
@@ -86,29 +102,25 @@ struct OverviewView: View {
     }
 
     var body: some View {
-        List {
-            // MARK: - Tagesziele
+        ScrollView {
+            VStack(spacing: 12) {
+                greetingHeader
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                calorieCard
+                waterCard
+                habitsCard
 
-            // Kalorien und Wasser werden kompakt in einer gemeinsamen Karte angezeigt.
-            Section {
-                CalorieWaterSummaryCard(
-                    consumedCalories: consumedCalories,
-                    calorieGoal: calorieGoal,
-                    consumedWater: consumedWater,
-                    waterGoal: waterGoal,
-                    accentColor: accentColor,
-                    onWaterTrendTap: onOpenWaterTrend,
-                    onCalorieTrendTap: { onOpenHealthMetric(.calories) }
-                )
-                .listRowInsets(EdgeInsets())
-            } header: {
-                Text("Tagesziele")
-            }
+                HStack {
+                    Text("Tageswerte")
+                        .font(.headline)
+                    Spacer()
+                    Text(healthStatusText)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 4)
+                .padding(.top, 8)
 
-            // MARK: - Tageswerte
-
-            // Die Tageswertekarte bildet den zweiten Abschnitt der Übersicht.
-            Section {
                 DailyMetricsSummaryCard(
                     accentColor: accentColor,
                     healthMetrics: healthMetrics,
@@ -118,32 +130,17 @@ struct OverviewView: View {
                     nutritionFatGrams: nutritionTotal(\.fatGrams),
                     onMetricTap: onOpenHealthMetric
                 )
-                .listRowInsets(EdgeInsets())
-            } header: {
-                HStack {
-                    Text("Tageswerte")
 
-                    Spacer()
-
-                    Text(healthStatusText)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(accentColor)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(
-                            accentColor.opacity(0.12),
-                            in: Capsule()
-                        )
-                }
-            } footer: {
                 if let healthErrorMessage {
                     Text("Apple Health: \(healthErrorMessage)")
-                } else if healthMetrics?.containsData == false {
-                    Text("Für diesen Tag wurden in Apple Health keine passenden Daten gefunden.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
             }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 100)
         }
-        .listStyle(.insetGrouped)
         .task(id: selectedDate) {
             await loadHealthMetrics()
         }
@@ -200,7 +197,7 @@ struct OverviewView: View {
 #Preview("OverviewView") {
     OverviewView(accentColor: .blue)
         .modelContainer(
-            for: [WaterEntry.self, NutritionEntry.self, CustomFood.self, WeightEntry.self],
+            for: [WaterEntry.self, NutritionEntry.self, CustomFood.self, WeightEntry.self, Habit.self, HabitCompletion.self],
             inMemory: true
         )
 }

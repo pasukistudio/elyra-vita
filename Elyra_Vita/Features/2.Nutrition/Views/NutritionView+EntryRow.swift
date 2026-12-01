@@ -18,9 +18,8 @@ extension NutritionView {
                 Text(entry.foodName)
                     .font(.body.weight(.semibold))
                 Text(
-                    "\(entry.mealType.title) · "
-                        + "\(entry.amount.formatted(.number.precision(.fractionLength(0)))) "
-                        + displayUnit(for: entry.unit)
+                    "\(entry.amount.formatted(.number.precision(.fractionLength(0 ... 2)))) "
+                        + (entry.unit == "portion" ? "Portion(en)" : displayUnit(for: entry.unit))
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)

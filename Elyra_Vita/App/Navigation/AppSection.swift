@@ -22,7 +22,7 @@ enum AppSection: String, CaseIterable, Identifiable {
     var title: LocalizedStringResource {
         switch self {
         case .overview:
-            return "Übersicht"
+            return "Heute"
 
         case .nutrition:
             return "Ernährung"

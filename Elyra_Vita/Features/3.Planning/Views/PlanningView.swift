@@ -58,7 +58,7 @@ struct PlanningView: View {
         ZStack(alignment: .bottomTrailing) {
             VStack(spacing: 0) {
                 HStack(alignment: .center) {
-                    Text(selectedArea.title)
+                    Text("Planung")
                         .font(.largeTitle.weight(.bold))
                         .foregroundStyle(.primary)
                     Spacer()

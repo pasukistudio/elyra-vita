@@ -85,6 +85,11 @@ struct PresetColorSelectionView: View {
     }
 
     /// Baut einen runden Button fuer eine Preset-Farbe.
+    /// „Blau“ ist die Voreinstellung jedes Profils und steht für die Hausfarbe.
+    private func displayColor(for preset: ColorPreset) -> Color {
+        preset == .blue ? VitaBrand.color : preset.color
+    }
+
     private func presetButton(_ preset: ColorPreset) -> some View {
         let isSelected = selection.caseInsensitiveCompare(preset.hex) == .orderedSame
 
@@ -96,7 +101,7 @@ struct PresetColorSelectionView: View {
         } label: {
             ZStack {
                 Circle()
-                    .fill(preset.color)
+                    .fill(displayColor(for: preset))
                     .frame(width: 36, height: 36)
 
                 if isSelected {
@@ -108,7 +113,7 @@ struct PresetColorSelectionView: View {
             .frame(width: 44, height: 44)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(preset.title)
+        .accessibilityLabel(preset == .blue ? Text("Türkis (Standard)") : Text(preset.title))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

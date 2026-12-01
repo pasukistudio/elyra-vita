@@ -87,7 +87,7 @@ struct RecipesView: View {
                     emptyState
                 } else {
                     ScrollView {
-                        LazyVStack(spacing: 0) {
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                             ForEach(filteredRecipes) { recipe in
                                 NavigationLink {
                                     RecipeDetailView(

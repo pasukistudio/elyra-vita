@@ -14,19 +14,12 @@ extension PlanningView {
                 ))
             } else {
                 ForEach(shoppingLists) { list in
-                    NavigationLink { ShoppingListDetailView(list: list) } label: { listRow(list) }
-                        .swipeActions {
-                            Button("Bearbeiten", systemImage: "pencil") { editingList = list }.tint(.blue)
-                            Button(role: .destructive) { pendingShoppingListDeletion = list } label: {
-                                Label("Löschen", systemImage: "trash")
-                            }
-                        }
-                        .contextMenu {
-                            Button("Bearbeiten", systemImage: "pencil") { editingList = list }
-                            Button("Löschen", systemImage: "trash", role: .destructive) {
-                                pendingShoppingListDeletion = list
-                            }
-                        }
+                    ShoppingListSection(
+                        list: list,
+                        items: shoppingItems.filter { $0.listID == list.id },
+                        onEdit: { editingList = list },
+                        onDelete: { pendingShoppingListDeletion = list }
+                    )
                 }
             }
         }

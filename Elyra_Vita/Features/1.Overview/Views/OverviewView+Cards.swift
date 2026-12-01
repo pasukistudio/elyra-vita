@@ -1,0 +1,178 @@
+import SwiftData
+import SwiftUI
+
+// MARK: - Karten der Heute-Seite
+
+extension OverviewView {
+    var greetingHeader: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(selectedDate.formatted(
+                .dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "de_DE"))
+            ))
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            Text(userName.isEmpty ? greeting : "\(greeting), \(userName)")
+                .font(.title.weight(.bold))
+        }
+        .padding(.horizontal, 4)
+    }
+
+    private var greeting: String {
+        switch Calendar.current.component(.hour, from: .now) {
+        case 5 ..< 11: "Guten Morgen"
+        case 11 ..< 18: "Hallo"
+        default: "Guten Abend"
+        }
+    }
+
+    var calorieCard: some View {
+        let remaining = calorieGoal - consumedCalories
+        return VStack(alignment: .leading, spacing: 16) {
+            Button { onOpenHealthMetric(.calories) } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(remaining >= 0 ? "Noch übrig" : "Über dem Ziel")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        Text("\(abs(remaining)) kcal")
+                            .font(.system(size: 38, weight: .bold))
+                        Text("\(consumedCalories) von \(calorieGoal) gegessen")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    VitaRing(
+                        progress: calorieGoal > 0 ? Double(consumedCalories) / Double(calorieGoal) : 0,
+                        color: accentColor
+                    )
+                }
+            }
+            .buttonStyle(.plain)
+
+            macroRow
+
+            Button(action: onAddMeal) {
+                Text("Mahlzeit erfassen")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 34)
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .vitaCard()
+    }
+
+    /// Die Balken zeigen den Anteil an der gegessenen Energie.
+    private var macroRow: some View {
+        let protein = nutritionTotal(\.proteinGrams) ?? 0
+        let carbohydrates = nutritionTotal(\.carbohydratesGrams) ?? 0
+        let fat = nutritionTotal(\.fatGrams) ?? 0
+        let energy = max(protein * 4 + carbohydrates * 4 + fat * 9, 1)
+        return HStack(spacing: 12) {
+            macro("Eiweiß", grams: protein, share: protein * 4 / energy, color: accentColor)
+            macro("Kohlenh.", grams: carbohydrates, share: carbohydrates * 4 / energy, color: .orange)
+            macro("Fett", grams: fat, share: fat * 9 / energy, color: .purple)
+        }
+    }
+
+    private func macro(_ title: String, grams: Double, share: Double, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("\(title) \(grams.formatted(.number.precision(.fractionLength(0)))) g")
+                .font(.caption.weight(.semibold))
+            SwiftUI.ProgressView(value: min(share, 1))
+                .tint(color)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    var waterCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Button(action: onOpenWaterTrend) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Wasser").font(.headline)
+                    Spacer()
+                    Text("\(consumedWater) / \(waterGoal) ml")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .buttonStyle(.plain)
+            SwiftUI.ProgressView(value: waterGoal > 0 ? min(Double(consumedWater) / Double(waterGoal), 1) : 0)
+                .tint(.blue)
+            HStack(spacing: 8) {
+                waterButton("+ 250 ml") { onQuickWater(250) }
+                waterButton("+ 500 ml") { onQuickWater(500) }
+                waterButton("Andere", action: onOtherWater)
+            }
+        }
+        .vitaCard()
+    }
+
+    private func waterButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity, minHeight: 28)
+        }
+        .buttonStyle(.bordered)
+        .tint(.blue)
+    }
+
+    @ViewBuilder
+    var habitsCard: some View {
+        let due = dueHabits
+        if !due.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("Gewohnheiten").font(.headline)
+                    Spacer()
+                    Text("\(due.filter(isDone).count) von \(due.count)")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(due) { habit in
+                    Button { toggle(habit) } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: isDone(habit) ? "checkmark.circle.fill" : "circle")
+                                .font(.title3)
+                                .foregroundStyle(isDone(habit) ? accentColor : .secondary)
+                            Text(habit.name)
+                                .strikethrough(isDone(habit))
+                                .foregroundStyle(isDone(habit) ? .secondary : .primary)
+                            Spacer()
+                        }
+                        .frame(minHeight: 40)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .vitaCard()
+        }
+    }
+
+    private var dueHabits: [Habit] {
+        habits.filter { habit in
+            guard !habit.isArchived else { return false }
+            let days = habitCompletions.filter { $0.habitID == habit.id }.map(\.day)
+            return isDone(habit) || habit.isDue(on: selectedDate, completionDays: days)
+        }
+    }
+
+    private func isDone(_ habit: Habit) -> Bool {
+        habitCompletions.contains {
+            $0.habitID == habit.id && Calendar.current.isDate($0.day, inSameDayAs: selectedDate)
+        }
+    }
+
+    private func toggle(_ habit: Habit) {
+        let matching = habitCompletions.filter {
+            $0.habitID == habit.id && Calendar.current.isDate($0.day, inSameDayAs: selectedDate)
+        }
+        if matching.isEmpty {
+            modelContext.insert(HabitCompletion(habitID: habit.id, day: selectedDate))
+        } else {
+            matching.forEach(modelContext.delete)
+        }
+        PersistenceErrorReporter.save(modelContext, operation: "Habit-Abschluss ändern")
+    }
+}

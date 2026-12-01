@@ -175,6 +175,10 @@ struct ContentView: View {
             calorieGoal: userSettings.first?.calorieGoal ?? 1800,
             waterGoal: userSettings.first?.waterGoalML ?? 2500,
             accentColor: selectedAccentColor,
+            userName: userSettings.first?.name ?? "",
+            onAddMeal: { handleToolbarAction(.meal) },
+            onQuickWater: { addWater($0, for: selectedDate) },
+            onOtherWater: { showingAddWater = true },
             onOpenWaterTrend: {
                 selectedHealthMetric = .water
                 selectedHealthMetricDate = selectedDate
@@ -198,7 +202,11 @@ struct ContentView: View {
         NutritionView(
             selectedDate: selectedDate,
             calorieGoal: userSettings.first?.calorieGoal ?? 1800,
-            accentColor: selectedAccentColor
+            accentColor: selectedAccentColor,
+            onAddEntry: { mealType in
+                selectedNutritionMealType = mealType
+                showingAddNutrition = true
+            }
         )
         .tabItem {
             Label(

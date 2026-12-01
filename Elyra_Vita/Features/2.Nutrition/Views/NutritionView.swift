@@ -24,6 +24,7 @@ struct NutritionView: View {
     let selectedDate: Date
     let calorieGoal: Int
     let accentColor: Color
+    var onAddEntry: (NutritionMealType) -> Void = { _ in }
 
     // MARK: - Zustand
 
@@ -47,6 +48,10 @@ struct NutritionView: View {
             }
     }
 
+    private var mealSections: [NutritionMealType] {
+        [.breakfast, .lunch, .dinner, .snack]
+    }
+
     private var consumedCalories: Int {
         Int(dayEntries.reduce(0) { $0 + $1.calories }.rounded())
     }
@@ -59,11 +64,13 @@ struct NutritionView: View {
     init(
         selectedDate: Date = .now,
         calorieGoal: Int = 1800,
-        accentColor: Color
+        accentColor: Color,
+        onAddEntry: @escaping (NutritionMealType) -> Void = { _ in }
     ) {
         self.selectedDate = selectedDate
         self.calorieGoal = calorieGoal
         self.accentColor = accentColor
+        self.onAddEntry = onAddEntry
     }
 
     // MARK: - Ansicht
@@ -77,6 +84,55 @@ struct NutritionView: View {
                 Text("Tagesziel")
             }
 
+            ForEach(mealSections, id: \.self) { mealType in
+                let mealEntries = dayEntries.filter { $0.mealType == mealType }
+                Section {
+                    HStack {
+                        Text(mealType.title)
+                            .font(.headline)
+                        if !mealEntries.isEmpty {
+                            Text("· \(Int(mealEntries.reduce(0) { $0 + $1.calories }.rounded())) kcal")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button { onAddEntry(mealType) } label: {
+                            Image(systemName: "plus.circle.fill")
+                                .font(.title2)
+                                .foregroundStyle(accentColor)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Zu \(mealType.title) hinzufügen")
+                    }
+                    ForEach(mealEntries) { entry in
+                        entryRow(entry)
+                    }
+                }
+            }
+
+            if !dayEntries.isEmpty {
+                Section {
+                    Button(isSelectingEntries ? "Auswahl abbrechen" : "Einträge auswählen") {
+                        isSelectingEntries.toggle()
+                        if !isSelectingEntries {
+                            selectedEntryIDs.removeAll()
+                        }
+                    }
+                }
+            }
+
+            if isSelectingEntries && !selectedEntryIDs.isEmpty {
+                Section {
+                    Button {
+                        showingRecipeEditor = true
+                    } label: {
+                        Label("Als Rezept speichern", systemImage: "book.badge.plus")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                } footer: {
+                    Text("Die ausgewählten Lebensmittel und Mengen werden in den Rezepteditor übernommen.")
+                }
+            }
             Section {
                 NavigationLink {
                     CustomFoodsView(accentColor: accentColor)
@@ -111,48 +167,9 @@ struct NutritionView: View {
                     Text("Meine Favoriten")
                 }
             }
-
-            Section {
-                if dayEntries.isEmpty {
-                    ContentUnavailableView(
-                        "Noch keine Mahlzeiten",
-                        systemImage: "fork.knife.circle",
-                        description: Text("Erfasse deine erste Mahlzeit für diesen Tag.")
-                    )
-                    .listRowBackground(Color.clear)
-                } else {
-                    ForEach(dayEntries) { entry in
-                        entryRow(entry)
-                    }
-                }
-            } header: {
-                HStack {
-                    Text("Tageslogbuch")
-                    Spacer()
-                    Button(isSelectingEntries ? "Abbrechen" : "Auswählen") {
-                        isSelectingEntries.toggle()
-                        if !isSelectingEntries {
-                            selectedEntryIDs.removeAll()
-                        }
-                    }
-                    .font(.subheadline.weight(.semibold))
-                }
-            }
-
-            if isSelectingEntries && !selectedEntryIDs.isEmpty {
-                Section {
-                    Button {
-                        showingRecipeEditor = true
-                    } label: {
-                        Label("Als Rezept speichern", systemImage: "book.badge.plus")
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                } footer: {
-                    Text("Die ausgewählten Lebensmittel und Mengen werden in den Rezepteditor übernommen.")
-                }
-            }
         }
         .listStyle(.insetGrouped)
+        .listSectionSpacing(12)
         .confirmationDialog(
             "Eintrag löschen?",
             isPresented: Binding(

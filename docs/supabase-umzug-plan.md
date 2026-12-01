@@ -110,6 +110,11 @@ Die App darf grundlegend überarbeitet werden, auch das Design. Elyra Budget
 kann als Vorbild dienen, muss aber nicht. Noch offen: Vorschlag erstellen,
 bevor die Oberfläche (Schritt 5) angefasst wird.
 
+Stand: Ein Entwurf liegt im Zweig `feature/design-test` (Heute, Ernährung,
+Einkauf, Rezepte). Hausfarbe ist Türkis; die Voreinstellung „Blau“ der Profile
+steht dafür. Noch offen: Haushalt-Seite, Gewichtskarte, Feinschliff der
+Detailseiten.
+
 ## Zu beachten
 
 - Pro Datensatz gewinnt die zuletzt eingetroffene ganze Zeile. Ändern zwei
