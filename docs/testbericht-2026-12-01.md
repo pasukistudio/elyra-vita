@@ -77,6 +77,14 @@ iPhone 17e mit iOS 27.2, ohne iCloud und ohne Health-Freigabe, mit Testdaten.
   Einheit); fehlt er später auf der Liste, steht er als Chip zum Antippen bereit.
   Nicht dabei: Teilen (kommt mit Supabase).
 
+- **Barcode:** Ein unbekannter Barcode (Status 404) gilt nicht mehr als
+  „nicht erreichbar“, sondern führt zu „Eigenes Lebensmittel anlegen“. Auf dem
+  iPhone bestätigt: Frischkäse und die Suche funktionieren, ebenso Einkaufsliste
+  und Gewohnheitserinnerung.
+- **Aufgeräumt:** Die unerreichbare alte Seite „Fortschritt“ ist entfernt (die
+  Gewichtskarte öffnet die Gesundheitsansicht mit Logbuch). Das Rezeptformular
+  nennt jetzt, was zum Sichern fehlt. README aktualisiert.
+
 ## Was funktioniert
 
 Wasser erfassen und Verlauf, Mahlzeit aus der eingebauten Liste erfassen und
@@ -116,16 +124,10 @@ nach den Portionen, Einstellungen, Haushalt lokal anlegen.
 
 ## Was fehlt oder unfertig ist
 
-- Kein App-Icon (Entwürfe liegen im Zweig `feature/icloud-household-sharing`).
 - Pro: Kein Produkt verfügbar („Pro ist derzeit nicht verfügbar“, im
   Simulator ohne Store-Konfiguration).
-- Die Seite „Fortschritt“ mit Gewichtsverlauf (`ProgressView`) wird nirgends
-  mehr aufgerufen.
-- Rezept lässt sich nur mit mindestens einer Zutat und einem Schritt sichern,
-  ohne Hinweis darauf.
 - Datenschutz- und Projektlinks in den Einstellungen nicht geprüft.
 - Icon-Entwürfe werden mit in die App gepackt.
-- README ist veraltet.
 
 ## Nicht getestet
 

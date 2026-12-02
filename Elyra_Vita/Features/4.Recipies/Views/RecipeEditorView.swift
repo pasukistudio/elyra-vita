@@ -153,6 +153,10 @@ struct RecipeEditorView: View {
                     }
                 } header: {
                     Text("Zubereitung")
+                } footer: {
+                    if !canSave {
+                        Text("Zum Sichern braucht das Rezept einen Titel, mindestens eine Zutat und einen Schritt.")
+                    }
                 }
             }
             .navigationTitle("Rezept")

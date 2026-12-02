@@ -6,18 +6,14 @@ This repository contains the current learning and development version of the pro
 
 ## Current status
 
-Elyra Vita is an active work in progress. The project currently contains the foundation of the app experience:
+Elyra Vita is a working app for everyday health tracking. Data is stored locally on the device with SwiftData (no iCloud); synchronisation through Supabase is planned.
 
-- A tab-based iOS interface for Overview, Nutrition, Planning, Recipes, and Progress
-- Shared date navigation for the Overview and Nutrition areas
-- A reusable toolbar and date picker flow
-- User settings stored with SwiftData
-- Preset and custom accent colors
-- Light and dark appearance preferences
-- Reusable app background, card, and UI components
-- SwiftUI previews and initial unit/UI test targets
-
-The nutrition, health, weight, and calorie features will be connected to real data as development continues. Placeholder values are intentionally used while the interface is being designed.
+- **Today:** calories and macros, water, habits and weight at a glance
+- **Nutrition:** meals by type, food search and barcode scanning through Open Food Facts, custom foods and favourites
+- **Planning:** habits with reminders and streaks, shopping lists sorted by supermarket department with staple items, to-do lists
+- **Recipes:** own recipes and imports from websites, recipe books, nutrition per serving, cooking mode with timers
+- **Health:** weight log and trends, read-only HealthKit values
+- Turquoise accent colour, light and dark appearance, German interface
 
 ## Technology
 
@@ -26,6 +22,7 @@ The nutrition, health, weight, and calorie features will be connected to real da
 - SwiftData
 - Xcode
 - iOS 18.6+
+- Open Food Facts (food data), HealthKit (read-only)
 
 ## Project structure
 
