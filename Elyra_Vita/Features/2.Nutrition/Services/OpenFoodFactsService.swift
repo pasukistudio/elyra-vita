@@ -38,7 +38,13 @@ struct OpenFoodFactsService {
         ]
 
         guard let url = components?.url else { throw OpenFoodFactsError.invalidURL }
-        let response: ProductResponse = try await request(url)
+        let response: ProductResponse
+        do {
+            response = try await request(url)
+        } catch OpenFoodFactsError.notFound {
+            // Unbekannte Barcodes beantwortet der Dienst mit Status 404.
+            return nil
+        }
 
         // Die aktuelle v3-API liefert `status` als Text (z. B. "success").
         // Für die Produktentscheidung ist das Vorhandensein des Produktobjekts
@@ -122,9 +128,13 @@ struct OpenFoodFactsService {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
 
         let (data, response) = try await session.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse,
-              200 ..< 300 ~= httpResponse.statusCode
-        else {
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw OpenFoodFactsError.httpError
+        }
+        if httpResponse.statusCode == 404 {
+            throw OpenFoodFactsError.notFound
+        }
+        guard 200 ..< 300 ~= httpResponse.statusCode else {
             throw OpenFoodFactsError.httpError
         }
 
@@ -419,6 +429,7 @@ private struct Nutriments: Decodable {
 enum OpenFoodFactsError: LocalizedError {
     case invalidURL
     case httpError
+    case notFound
     case invalidResponse
     case missingNutritionData
 
@@ -426,6 +437,7 @@ enum OpenFoodFactsError: LocalizedError {
         switch self {
         case .invalidURL: "Die Open-Food-Facts-Adresse ist ungültig."
         case .httpError: "Open Food Facts ist momentan nicht erreichbar."
+        case .notFound: "Dieses Produkt wurde nicht gefunden."
         case .invalidResponse: "Open Food Facts hat keine verwertbaren Daten geliefert."
         case .missingNutritionData: "Für dieses Produkt sind keine ausreichenden Nährwerte hinterlegt."
         }

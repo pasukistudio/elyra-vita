@@ -73,6 +73,19 @@ final class SearchAndImportTests: XCTestCase {
         XCTAssertEqual(loaded?.needsDetails, false)
     }
 
+    func testUnknownBarcodeIsNotTreatedAsAnOutage() async throws {
+        RoutedURLProtocol.handler = { _ in (404, #"{"status":"failure","result":{"id":"product_not_found"}}"#) }
+        let service = OpenFoodFactsService(session: RoutedURLProtocol.session)
+        let food = try await service.product(for: "4056489000000")
+        XCTAssertNil(food)
+
+        RoutedURLProtocol.handler = { _ in (503, "") }
+        do {
+            _ = try await service.product(for: "4056489000000")
+            XCTFail("Ein Ausfall muss als Fehler gemeldet werden")
+        } catch OpenFoodFactsError.httpError {}
+    }
+
     func testSearchFallsBackToTheOldSearchWhenTheNewOneFails() async throws {
         RoutedURLProtocol.handler = { url in
             if url.host == "search.openfoodfacts.org" {

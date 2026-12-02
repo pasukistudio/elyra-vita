@@ -166,7 +166,7 @@ struct AddNutritionEntryView: View {
                     .presentationBackground(Color(.systemBackground))
                     .presentationDragIndicator(.visible)
                 }
-                .alert("Lebensmittel nicht gefunden", isPresented: Binding(
+                .alert("Hinweis", isPresented: Binding(
                     get: { errorMessage != nil },
                     set: {
                         if !$0 {
