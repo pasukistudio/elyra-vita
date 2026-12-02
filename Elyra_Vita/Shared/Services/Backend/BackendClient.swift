@@ -8,9 +8,9 @@ import Supabase
 enum BackendClient {
     static let projectURL = URL(string: "https://mvzpwfnyajhmfdiyzlrm.supabase.co")!
 
-    /// "sb_publishable_…" aus Supabase > Project Settings > API Keys. Solange
-    /// er leer ist, bleibt die Anmeldung ausgeschaltet.
-    static let publishableKey = ""
+    /// "sb_publishable_…" aus Supabase > Project Settings > API Keys. Ist
+    /// er leer, bleibt die Anmeldung ausgeschaltet.
+    static let publishableKey = "sb_publishable_Z_eXJQCGYwfLfzWB-PXX4g_LgOcDlIP"
 
     static var isConfigured: Bool {
         !publishableKey.isEmpty
