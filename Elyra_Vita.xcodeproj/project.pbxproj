@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		7B5C1B000000000000000003 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 7B5C1B000000000000000002 /* Supabase */; };
 		506DD9F8303706B0001A3523 /* PasukiUI in Frameworks */ = {isa = PBXBuildFile; productRef = 9A6E3C2A4061A00100000001 /* PasukiUI */; };
 /* End PBXBuildFile section */
 
@@ -70,6 +71,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				506DD9F8303706B0001A3523 /* PasukiUI in Frameworks */,
+				7B5C1B000000000000000003 /* Supabase in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -131,6 +133,7 @@
 			name = Elyra_Vita;
 			packageProductDependencies = (
 				9A6E3C2A4061A00100000001 /* PasukiUI */,
+				7B5C1B000000000000000002 /* Supabase */,
 			);
 			productName = Elyra_Vita;
 			productReference = 50C536EC302F94320002EE51 /* Elyra_Vita.app */;
@@ -216,6 +219,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				9A6E3C2A4061A00200000001 /* XCLocalSwiftPackageReference "Packages/PasukiUI" */,
+				7B5C1B000000000000000001 /* XCRemoteSwiftPackageReference "supabase-swift" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 50C536ED302F94320002EE51 /* Products */;
@@ -628,7 +632,23 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		7B5C1B000000000000000001 /* XCRemoteSwiftPackageReference "supabase-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/supabase/supabase-swift.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.55.8;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
+		7B5C1B000000000000000002 /* Supabase */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7B5C1B000000000000000001 /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			productName = Supabase;
+		};
 		9A6E3C2A4061A00100000001 /* PasukiUI */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 9A6E3C2A4061A00200000001 /* XCLocalSwiftPackageReference "Packages/PasukiUI" */;

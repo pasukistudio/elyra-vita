@@ -47,6 +47,9 @@ struct SettingsView: View {
     var body: some View {
         Form {
             profileSection
+            #if DEBUG
+                AccountSection()
+            #endif
             dailyGoalsSection
             appearanceSection
             accentColorSection
