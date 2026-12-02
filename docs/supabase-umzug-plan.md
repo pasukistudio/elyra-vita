@@ -59,6 +59,14 @@ Server ersetzt.
 
 ## Teilen
 
+Technisch: Jeder Datensatz hat `owner_id` und `household_id` (leer = persönlich).
+Beides ändert sich nach dem Anlegen nie (ein Trigger verbietet es). Eine Liste
+zu teilen bedeutet deshalb: Kopie im Haushalt anlegen, persönliche Liste als
+gelöscht markieren; das macht später eine Funktion auf dem Server (Schritt 11).
+Kinder (Artikel, Aufgaben) müssen im selben Bereich liegen wie ihre Liste.
+Der Änderungszähler läuft je Bereich (Haushalt-ID oder Konto-ID), abgefragt mit
+`scope_seq(bereich)`.
+
 Jeder Datensatz gehört auf dem Server zu einem Bereich: „Persönlich“ (nur die
 Person selbst) oder ein Haushalt. Eine Liste teilen heißt, sie in den Haushalt
 zu verschieben. Alles andere bleibt privat. So lassen sich Zugriffsregeln und
@@ -99,8 +107,13 @@ Umzug: Sonst wandern falsche Werte auf den Server.
    erledigt, App-Icon liegt vor, die unerreichbare Seite „Fortschritt“ ist
    entfernt.
 6. **Vorarbeiten 1 und 2** (IDs) erledigt.
-7. Supabase-Projekt anlegen (Konto, Passwörter und Verträge: selbst).
-8. Schema und Zugriffsregeln für Stufe 1, mit Prüfskripten.
+7. **Erledigt:** Projekt `elyra-vita` (Kennung `mvzpwfnyajhmfdiyzlrm`, Free-Plan,
+   Region Europa) angelegt, Passwort beim Besitzer.
+8. **Erledigt:** Schema und Zugriffsregeln für Stufe 1 liegen in
+   `supabase/migrations/` und sind im Projekt eingespielt (beide Dateien, in
+   dieser Reihenfolge). `supabase/checks/check-stage1.sql` prüft mit
+   erfundenen Nutzern 19 Punkte (alle erfüllt, 02.12.2026); der Block endet
+   immer mit einer Ausnahme, es bleibt nichts gespeichert.
 9. Anmeldung und Konto-Seite in der App.
 10. Abgleich für Listen, zuerst mit einem, dann mit zwei Geräten.
 11. Haushalt und Einladung.
