@@ -70,8 +70,12 @@ gespiegelten Datenbestand wie in der CloudKit-Lösung.
 1. **IDs ergänzen:** `NutritionEntry`, `WaterEntry`, `WeightEntry` und
    `UserSettings` haben keine eigene ID. Da leer angefangen wird, ist keine
    Übernahme alter Datensätze nötig.
-2. `CustomFood.id` und `FavoriteFood.id` sind Texte: prüfen, wie sie gebildet
-   werden und ob sie über Geräte hinweg eindeutig sind.
+2. **Geprüft, keine Änderung nötig:** `CustomFood.id` ist eine UUID als Text.
+   `FavoriteFood.id` ist die ID des Lebensmittels (`custom-<UUID>`,
+   `off-<Barcode>` oder ein fester Name der eingebauten Lebensmittel) und
+   damit auf jedem Gerät gleich. Auf dem Server gilt sie je Haushalt als
+   Schlüssel: Derselbe Favorit auf zwei Geräten wird zu einer Zeile. Ein Test
+   sichert das ab.
 3. **Erledigt:** iCloud-Spiegelung, Berechtigungen und Anzeige entfernt. Das
    CloudKit-Teilen liegt nur noch im Zweig `feature/icloud-household-sharing`.
 
@@ -92,9 +96,9 @@ Umzug: Sonst wandern falsche Werte auf den Server.
 3. **Gewohnheiten und Listen:** erledigt (F5, F6, C2, C3, F11, C4).
 4. **Suche und Import:** erledigt (F4, F3, F7, C6; dazu C7).
 5. **Oberfläche:** F9, F10, Gewichtskarte, Scan-Knopf, Aufgaben und Rezeptseite
-   erledigt; offen: App-Icon, Seite „Fortschritt“ (nicht mehr erreichbar).
-6. **Vorarbeit 1** (IDs) erledigt; Vorarbeit 2 (Text-IDs bei eigenen und
-   Favoriten-Lebensmitteln) offen.
+   erledigt, App-Icon liegt vor, die unerreichbare Seite „Fortschritt“ ist
+   entfernt.
+6. **Vorarbeiten 1 und 2** (IDs) erledigt.
 7. Supabase-Projekt anlegen (Konto, Passwörter und Verträge: selbst).
 8. Schema und Zugriffsregeln für Stufe 1, mit Prüfskripten.
 9. Anmeldung und Konto-Seite in der App.

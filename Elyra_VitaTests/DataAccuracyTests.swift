@@ -122,4 +122,17 @@ final class DataAccuracyTests: XCTestCase {
         XCTAssertEqual(Set(weights.map(\.id)).count, 3)
         XCTAssertNotEqual(UserSettings().id, UserSettings().id)
     }
+
+    func testFoodIdentifiersAreStableAndUniqueAcrossDevices() throws {
+        let first = CustomFood(name: "Müsli")
+        let second = CustomFood(name: "Müsli")
+        XCTAssertNotNil(UUID(uuidString: first.id))
+        XCTAssertNotEqual(first.id, second.id)
+
+        // Derselbe Favorit trägt auf jedem Gerät dieselbe ID.
+        let favorite = FavoriteFood(food: first.nutritionFood)
+        XCTAssertEqual(favorite.id, "custom-\(first.id)")
+        XCTAssertEqual(FavoriteFood(food: first.nutritionFood).id, favorite.id)
+        XCTAssertNotEqual(FavoriteFood(food: second.nutritionFood).id, favorite.id)
+    }
 }
