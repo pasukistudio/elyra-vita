@@ -121,7 +121,7 @@ struct WeightEntryView: View {
                 Text("Wartet aufs iPhone")
                     .font(.headline)
                     .multilineTextAlignment(.center)
-                Text("Der Eintrag ist gemerkt und geht raus, sobald das iPhone da ist.")
+                Text("Geht raus, sobald das iPhone da ist.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
