@@ -1,0 +1,54 @@
+import XCTest
+
+/// Die Tastatur muss sich überall gleich schließen lassen.
+final class KeyboardDismissalUITests: XCTestCase {
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    @MainActor
+    private func openWaterSheetAndFocusField() -> (XCUIApplication, XCUIElement) {
+        let app = XCUIApplication()
+        app.launchArguments.append("--disable-healthkit")
+        app.launch()
+
+        app.buttons["toolbar.addMenu"].tap()
+        app.buttons["toolbar.action.water"].tap()
+
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 3), app.debugDescription)
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "Tastatur muss erscheinen")
+        return (app, field)
+    }
+
+    @MainActor
+    func testTapOutsideClosesTheKeyboard() {
+        let (app, _) = openWaterSheetAndFocusField()
+
+        // Ein Tipp auf freie Fläche des Dialogs (Titelleiste).
+        app.navigationBars.firstMatch.tap()
+
+        let gone = NSPredicate(format: "exists == false")
+        expectation(for: gone, evaluatedWith: app.keyboards.firstMatch)
+        waitForExpectations(timeout: 3)
+    }
+
+    @MainActor
+    func testReturnClosesTheKeyboard() {
+        let (app, field) = openWaterSheetAndFocusField()
+        field.typeText("\n")
+
+        let gone = NSPredicate(format: "exists == false")
+        expectation(for: gone, evaluatedWith: app.keyboards.firstMatch)
+        waitForExpectations(timeout: 3)
+    }
+
+    @MainActor
+    func testTappingTheFieldAgainKeepsTheKeyboard() {
+        let (app, field) = openWaterSheetAndFocusField()
+        field.tap()
+        sleep(1)
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "Tipp ins Feld darf die Tastatur nicht schließen")
+    }
+}

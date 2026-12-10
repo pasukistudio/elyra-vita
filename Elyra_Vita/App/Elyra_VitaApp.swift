@@ -80,6 +80,9 @@ struct Elyra_VitaApp: App {
             ContentView()
                 .environment(\.locale, Locale(identifier: "de_DE"))
                 .environmentObject(proAccess)
+                // Wischen in Listen und Formularen schließt die Tastatur.
+                .scrollDismissesKeyboard(.interactively)
+                .onAppear { KeyboardDismissal.install() }
                 .task {
                     await proAccess.refresh()
                 }
