@@ -144,8 +144,6 @@ struct NutritionView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-            } header: {
-                Text("Meine Lebensmittel")
             }
 
             if !favoriteFoods.isEmpty {
@@ -163,8 +161,6 @@ struct NutritionView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                } header: {
-                    Text("Meine Favoriten")
                 }
             }
         }
