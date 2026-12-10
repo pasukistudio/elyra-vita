@@ -7,9 +7,13 @@ extension CookingModeView {
         String(format: "%02d:%02d", remainingSeconds / 60, remainingSeconds % 60)
     }
 
+    var safeStep: Int {
+        Self.clampedStep(currentStep, stepCount: steps.count)
+    }
+
     var currentStepDuration: Int {
-        guard !steps.isEmpty, steps.indices.contains(currentStep) else { return 0 }
-        return max(0, steps.sorted { $0.position < $1.position }[currentStep].durationSeconds)
+        guard !steps.isEmpty else { return 0 }
+        return max(0, steps.sorted { $0.position < $1.position }[safeStep].durationSeconds)
     }
 
     func startTimer(seconds: Int) {
@@ -116,25 +120,38 @@ extension CookingModeView {
         }
     }
 
+    /// „Kochen abschließen“ bucht immer das Rezept nach Portionen. Gescannte
+    /// Produkte tragen sich über ihre eigene Schaltfläche ein.
+    static func completionEntries(
+        recipe: Recipe,
+        portions: Double,
+        scannedProducts _: [ScannedCookingProduct]
+    ) -> [NutritionEntry] {
+        let multiplier = max(portions, 0)
+        return [NutritionEntry(
+            foodName: recipe.title,
+            mealType: .snack,
+            amount: multiplier,
+            unit: "portion",
+            calories: recipe.caloriesPerServing * multiplier,
+            proteinGrams: recipe.proteinPerServing * multiplier,
+            carbohydratesGrams: recipe.carbohydratesPerServing * multiplier,
+            fatGrams: recipe.fatPerServing * multiplier,
+            source: "recipe",
+            externalFoodID: recipe.id.uuidString
+        )]
+    }
+
+    /// Hält den Schrittindex im gültigen Bereich, auch wenn sich die Schritte ändern.
+    static func clampedStep(_ step: Int, stepCount: Int) -> Int {
+        min(max(step, 0), max(stepCount - 1, 0))
+    }
+
     func finishCooking(portions: Double) {
-        if scannedProducts.isEmpty {
-            let multiplier = max(portions, 0)
-            modelContext.insert(NutritionEntry(
-                foodName: recipe.title,
-                mealType: .snack,
-                amount: multiplier,
-                unit: "portion",
-                calories: recipe.caloriesPerServing * multiplier,
-                proteinGrams: recipe.proteinPerServing * multiplier,
-                carbohydratesGrams: recipe.carbohydratesPerServing * multiplier,
-                fatGrams: recipe.fatPerServing * multiplier,
-                source: "recipe",
-                externalFoodID: recipe.id.uuidString
-            ))
-            _ = PersistenceErrorReporter.save(modelContext, operation: "Rezept kochen abschließen")
-        } else {
-            saveScannedProducts()
+        for entry in Self.completionEntries(recipe: recipe, portions: portions, scannedProducts: scannedProducts) {
+            modelContext.insert(entry)
         }
+        _ = PersistenceErrorReporter.save(modelContext, operation: "Rezept kochen abschließen")
         dismiss()
     }
 

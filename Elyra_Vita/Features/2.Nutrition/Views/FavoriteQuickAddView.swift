@@ -14,7 +14,7 @@ struct FavoriteQuickAddView: View {
     let accentColor: Color
     let food: NutritionFood
 
-    @State private var amountText = "100"
+    @State private var amountText: String
     @State private var pieceWeightText: String
     @State private var selectedUnit: String
     @State private var selectedMealType: NutritionMealType = .snack
@@ -29,7 +29,10 @@ struct FavoriteQuickAddView: View {
                 $0.formatted(.number.precision(.fractionLength(0 ... 2)))
             } ?? ""
         )
-        _selectedUnit = State(initialValue: food.unit == "piece" ? "g" : food.unit)
+        _selectedUnit = State(initialValue: food.inputUnit)
+        _amountText = State(
+            initialValue: food.defaultAmount.formatted(.number.precision(.fractionLength(0)))
+        )
     }
 
     private var amount: Double? {
@@ -49,7 +52,7 @@ struct FavoriteQuickAddView: View {
     /// NutritionFood stores values per 100 g/ml. Older favorites may still
     /// contain `piece` as their base unit, which is normalized for input.
     private var baseUnit: String {
-        food.unit == "piece" ? "g" : food.unit
+        food.inputUnit
     }
 
     private var unitOptions: [NutritionUnitOption] {
@@ -60,7 +63,7 @@ struct FavoriteQuickAddView: View {
             baseAmount: 1
         )]
 
-        if let pieceWeight, pieceWeight > 0 {
+        if let pieceWeight, pieceWeight > 0, baseUnit != "portion" {
             options.append(NutritionUnitOption(
                 id: "piece",
                 title: "Stück",
@@ -130,10 +133,11 @@ struct FavoriteQuickAddView: View {
                         columns: [GridItem(.flexible()), GridItem(.flexible())],
                         spacing: 8
                     ) {
-                        quickAmountButton(100, unit: baseUnit)
-                        quickAmountButton(200, unit: baseUnit)
+                        ForEach(food.quickAmounts, id: \.self) { value in
+                            quickAmountButton(value, unit: baseUnit)
+                        }
 
-                        if pieceWeight != nil {
+                        if pieceWeight != nil, baseUnit != "portion" {
                             quickAmountButton(1, unit: "piece", title: "1 Stück")
                         }
 
@@ -163,7 +167,9 @@ struct FavoriteQuickAddView: View {
                 }
             }
             .onChange(of: selectedUnit) { _, newUnit in
-                amountText = newUnit == baseUnit ? "100" : "1"
+                amountText = newUnit == baseUnit
+                    ? food.defaultAmount.formatted(.number.precision(.fractionLength(0)))
+                    : "1"
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -195,12 +201,20 @@ struct FavoriteQuickAddView: View {
         unit: String,
         title: String? = nil
     ) -> some View {
-        Button(title ?? "\(value.formatted(.number.precision(.fractionLength(0)))) \(displayUnit(for: unit))") {
+        Button(title ?? quickAmountTitle(value, unit: unit)) {
             amountText = value.formatted(.number.precision(.fractionLength(0)))
             selectedUnit = unit
         }
         .buttonStyle(.bordered)
         .tint(accentColor)
+    }
+
+    private func quickAmountTitle(_ value: Double, unit: String) -> String {
+        let number = value.formatted(.number.precision(.fractionLength(0)))
+        if unit == "portion" {
+            return "\(number) \(value == 1 ? "Portion" : "Portionen")"
+        }
+        return "\(number) \(displayUnit(for: unit))"
     }
 
     private func displayUnit(for unit: String) -> String {
@@ -210,6 +224,7 @@ struct FavoriteQuickAddView: View {
     private func displayUnitTitle(for unit: String) -> String {
         switch unit {
         case "piece": return "Stück"
+        case "portion": return "Portion"
         case "ml": return "Milliliter"
         default: return "Gramm"
         }
@@ -218,6 +233,7 @@ struct FavoriteQuickAddView: View {
     private func displayUnitSymbol(for unit: String) -> String {
         switch unit {
         case "piece": return "Stück"
+        case "portion": return "Portion"
         case "ml": return "ml"
         default: return "g"
         }

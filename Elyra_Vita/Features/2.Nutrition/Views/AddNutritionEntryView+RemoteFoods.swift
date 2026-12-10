@@ -19,6 +19,8 @@ extension AddNutritionEntryView {
         do {
             remoteFoods = try await OpenFoodFactsService().search(query)
         } catch {
+            // Weitertippen bricht die alte Suche ab; das ist kein Fehler.
+            if OpenFoodFactsService.isCancellation(error) || Task.isCancelled { return }
             remoteFoods = []
             errorMessage = "Die Online-Lebensmittelsuche ist momentan nicht erreichbar. "
                 + "Lokale Lebensmittel kannst du weiterhin verwenden."
@@ -41,6 +43,7 @@ extension AddNutritionEntryView {
                 errorMessage = "Dieses Produkt wurde nicht gefunden."
             }
         } catch {
+            if OpenFoodFactsService.isCancellation(error) { return }
             errorMessage = error.localizedDescription
         }
     }

@@ -31,7 +31,53 @@ enum RecipeImportError: LocalizedError {
     }
 }
 
+/// Bricht den Abruf ab, sobald mehr als `limit` Bytes ankommen.
+private final class SizeLimitDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private let limit: Int
+    private let lock = NSLock()
+    private var received = 0
+    private var didExceed = false
+
+    init(limit: Int) {
+        self.limit = limit
+    }
+
+    var exceeded: Bool {
+        lock.withLock { didExceed }
+    }
+
+    func urlSession(
+        _: URLSession,
+        dataTask _: URLSessionDataTask,
+        didReceive response: URLResponse,
+        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+    ) {
+        if response.expectedContentLength > Int64(limit) {
+            lock.withLock { didExceed = true }
+            completionHandler(.cancel)
+        } else {
+            completionHandler(.allow)
+        }
+    }
+
+    func urlSession(_: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        let tooBig = lock.withLock {
+            received += data.count
+            if received > limit { didExceed = true }
+            return didExceed
+        }
+        if tooBig { dataTask.cancel() }
+    }
+}
+
 struct RecipeImportService {
+    /// Zeitlimit einer Importanfrage in Sekunden.
+    static let requestTimeout: TimeInterval = 15
+    /// Größte angenommene Seite (5 MB).
+    static let maxResponseBytes = 5 * 1024 * 1024
+    /// Längste übernommene Dauer (ein Jahr); größere Angaben werden gekappt.
+    static let maxPrepMinutes = 525_600
+
     private let session: URLSession
 
     init(session: URLSession = .shared) {
@@ -46,10 +92,26 @@ struct RecipeImportService {
         }
 
         var request = URLRequest(url: url)
+        request.timeoutInterval = Self.requestTimeout
         request.setValue("Elyra Vita Recipe Import/1.0", forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await session.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse,
-              (200 ..< 400).contains(httpResponse.statusCode),
+        let limiter = SizeLimitDelegate(limit: Self.maxResponseBytes)
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request, delegate: limiter)
+        } catch {
+            // Wird die Seite wegen der Größe abgebrochen, ist das eine ungültige Antwort.
+            if limiter.exceeded { throw RecipeImportError.invalidResponse }
+            throw error
+        }
+        guard !limiter.exceeded,
+              data.count <= Self.maxResponseBytes,
+              let httpResponse = response as? HTTPURLResponse,
+              (200 ..< 300).contains(httpResponse.statusCode),
+              httpResponse.value(forHTTPHeaderField: "Content-Type")?
+              .lowercased()
+              .trimmingCharacters(in: .whitespaces)
+              .hasPrefix("text/html") == true,
               let html = String(data: data, encoding: .utf8)
         else {
             throw RecipeImportError.invalidResponse
@@ -229,9 +291,10 @@ struct RecipeImportService {
             func part(_ index: Int) -> Int {
                 let range = match.range(at: index)
                 guard range.location != NSNotFound else { return 0 }
-                return Int((upper as NSString).substring(with: range)) ?? 0
+                // Zu große Zahlen werden gekappt, damit nichts überläuft.
+                return min(Int((upper as NSString).substring(with: range)) ?? Self.maxPrepMinutes, Self.maxPrepMinutes)
             }
-            let minutes = part(1) * 1440 + part(2) * 60 + part(3)
+            let minutes = min(part(1) * 1440 + part(2) * 60 + part(3), Self.maxPrepMinutes)
             return minutes > 0 ? minutes : nil
         }
         return firstInteger(in: value)
