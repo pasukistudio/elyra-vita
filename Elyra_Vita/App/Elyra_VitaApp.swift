@@ -28,6 +28,11 @@ struct Elyra_VitaApp: App {
                 configuration: Self.proConfiguration
             )
         )
+        // Sitzung zur Uhr und Speicher sofort, noch vor jeder Oberfläche: Weckt die
+        // Uhr das iPhone im Hintergrund, wird nie eine Szene gebaut.
+        if case let .success(container) = containerResult, !HealthKitService.isDisabledForCurrentProcess {
+            WatchSync.shared.start(container: container)
+        }
     }
 
     // MARK: - Gemeinsamer ModelContainer

@@ -22,7 +22,9 @@ final class WeightHealthWriter {
 
     /// Legt das Gewicht an oder aktualisiert es. Die Version steigt mit dem
     /// Änderungszeitpunkt, damit Health den alten Wert ersetzt.
-    func write(_ entry: WeightEntry) async {
+    /// `true`, wenn der Wert geschrieben wurde (oder es nichts zu schreiben gibt).
+    @discardableResult
+    func write(_ entry: WeightEntry) async -> Bool {
         await write(
             id: entry.id,
             kilograms: entry.weightKilograms,
@@ -31,8 +33,9 @@ final class WeightHealthWriter {
         )
     }
 
-    func write(id: UUID, kilograms: Double, date: Date, updatedAt: Date) async {
-        guard let store else { return }
+    @discardableResult
+    func write(id: UUID, kilograms: Double, date: Date, updatedAt: Date) async -> Bool {
+        guard let store else { return true }
         do {
             try await store.save(
                 id: id,
@@ -40,8 +43,10 @@ final class WeightHealthWriter {
                 date: date,
                 version: Self.version(for: updatedAt)
             )
+            return true
         } catch {
             logger.error("Gewicht nicht nach Health geschrieben: \(error.localizedDescription)")
+            return false
         }
     }
 

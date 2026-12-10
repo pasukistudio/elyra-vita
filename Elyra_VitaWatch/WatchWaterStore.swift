@@ -64,6 +64,11 @@ final class WatchWaterStore {
             if let sentAt = queue[index].sentAt, now.timeIntervalSince(sentAt) < Self.resendAfter { continue }
             guard let info = try? WatchWaterMessage.userInfo(for: queue[index].request) else { continue }
             WCSession.default.transferUserInfo(info)
+            // Ist das iPhone erreichbar, weckt eine direkte Nachricht die App auch im
+            // Hintergrund sofort. Die ID macht die doppelte Zustellung unschädlich.
+            if WCSession.default.isReachable {
+                WCSession.default.sendMessage(info, replyHandler: nil, errorHandler: nil)
+            }
             queue[index].sentAt = now
         }
         persistQueue()
