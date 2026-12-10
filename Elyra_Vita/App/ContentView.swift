@@ -42,12 +42,12 @@ struct ContentView: View {
     @State var showingSettings = false
 
     /// Steuert das Anlegen einer Einkaufsliste aus der Planning-Toolbar.
-    @State private var showingNewShoppingList = false
+    @State var showingNewShoppingList = false
 
     /// Steuert das Anlegen einer To-do-Liste aus der Planning-Toolbar.
-    @State private var showingNewTodoList = false
-    @State private var showingNewHabit = false
-    @State private var selectedPlanningArea: PlanningArea = .habits
+    @State var showingNewTodoList = false
+    @State var showingNewHabit = false
+    @State var selectedPlanningArea: PlanningArea = .habits
     @State private var persistenceErrorMessage: String?
     @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \Habit.updatedAt, order: .reverse) private var habits: [Habit]
@@ -72,7 +72,7 @@ struct ContentView: View {
                 sharedToolbar
             }
             .toolbar(
-                selectedSection == .overview || selectedSection == .nutrition
+                selectedSection == .overview || selectedSection == .nutrition || selectedSection == .planning
                     ? .visible
                     : .hidden,
                 for: .navigationBar

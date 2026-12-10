@@ -47,29 +47,19 @@ struct HabitCardView: View {
 
             Spacer(minLength: 0)
 
-            VStack(spacing: 5) {
-                Circle()
-                    .fill(isDue ? Color.orange.opacity(0.14) : Color.secondary.opacity(0.10))
-                    .frame(width: 34, height: 34)
-                    .overlay {
-                        Image(systemName: isDue ? "bell.fill" : "calendar")
-                            .font(.caption)
-                            .foregroundStyle(isDue ? .orange : .secondary)
-                    }
-                if streak > 0 {
-                    Label("\(streak)", systemImage: "flame.fill")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.orange)
-                        .accessibilityLabel("\(streak) in Folge")
-                }
+            if streak > 0 {
+                Label("\(streak)", systemImage: "flame.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.orange)
+                    .accessibilityLabel("\(streak) in Folge")
             }
         }
-        .padding(16)
-        .background(
-            Color(uiColor: .secondarySystemGroupedBackground),
-            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-        )
+        .padding(.vertical, 4)
         .contentShape(Rectangle())
+        .swipeActions {
+            Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
+            Button("Bearbeiten", systemImage: "pencil", action: onEdit).tint(.blue)
+        }
         .contextMenu {
             Button("Bearbeiten", systemImage: "pencil", action: onEdit)
             Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
