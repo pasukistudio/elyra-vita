@@ -166,7 +166,7 @@ struct RecipeEditorView: View {
                     Button("Abbrechen") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Sichern", action: save)
+                    Button("Speichern", action: save)
                         .disabled(!canSave)
                 }
             }
