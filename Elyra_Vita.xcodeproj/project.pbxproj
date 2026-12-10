@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A1B2C3D4E5F60718293A4B5C /* WatchWaterMessages.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* WatchWaterMessages.swift */; };
 		506DD9F8303706B0001A3523 /* PasukiUI in Frameworks */ = {isa = PBXBuildFile; productRef = 9A6E3C2A4061A00100000001 /* PasukiUI */; };
 		7B5C1B000000000000000003 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 7B5C1B000000000000000002 /* Supabase */; };
 		94174863C9183CFF9B6FCB6C /* WatchWeightMessages.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6941FD578C586E06A4C78E5 /* WatchWeightMessages.swift */; };
@@ -53,6 +54,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A1B2C3D4E5F60718293A4B5D /* WatchWaterMessages.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WatchWaterMessages.swift; path = Elyra_Vita/Shared/Watch/WatchWaterMessages.swift; sourceTree = "<group>"; };
 		38293DD39A3B4772523166D5 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/WatchOS.platform/Developer/SDKs/WatchOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		50C536EC302F94320002EE51 /* Elyra_Vita.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Elyra_Vita.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		50C536FD302F94340002EE51 /* Elyra_VitaTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = Elyra_VitaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -156,6 +158,7 @@
 				33328D56E6CC0EC052E1E50F /* Frameworks */,
 				D585E3F200C1ED41548A6D9C /* Elyra_VitaWatch */,
 				F6941FD578C586E06A4C78E5 /* WatchWeightMessages.swift */,
+				A1B2C3D4E5F60718293A4B5D /* WatchWaterMessages.swift */,
 			);
 			sourceTree = "<group>";
 		};
@@ -376,6 +379,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				94174863C9183CFF9B6FCB6C /* WatchWeightMessages.swift in Sources */,
+				A1B2C3D4E5F60718293A4B5C /* WatchWaterMessages.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -19,21 +19,29 @@ protocol WatchWeightTransport: AnyObject {
 
 // MARK: - WatchConnector
 
-/// Nimmt Gewichte von der Uhr an, schreibt sie nach Apple Health und schickt
+/// Nimmt Gewichte und Wasser von der Uhr an, schreibt sie nach Apple Health und schickt
 /// der Uhr den letzten Stand.
 @MainActor
 final class WatchConnector {
     private let transport: WatchWeightTransport
     private let health: WeightHealthWriter
+    private let waterHealth: WaterHealthWriter
     private let logger = Logger(subsystem: "de.pasukistudio.elyra-vita", category: "WatchWeight")
 
     private var context: ModelContext?
     private var waiting: [WatchWeightRequest] = []
+    private var waitingWater: [WatchWaterRequest] = []
     private var lastSentState: WatchWeightState?
+    private var lastSentWaterState: WatchWaterState?
 
-    init(transport: WatchWeightTransport, health: WeightHealthWriter? = nil) {
+    init(
+        transport: WatchWeightTransport,
+        health: WeightHealthWriter? = nil,
+        waterHealth: WaterHealthWriter? = nil
+    ) {
         self.transport = transport
         self.health = health ?? .shared
+        self.waterHealth = waterHealth ?? .shared
     }
 
     /// Der Speicher ist bekannt: Wartendes buchen, Stand senden.
@@ -41,8 +49,11 @@ final class WatchConnector {
         self.context = context
         let requests = waiting
         waiting = []
+        let waterRequests = waitingWater
+        waitingWater = []
         Task {
             for request in requests { await process(request) }
+            for request in waterRequests { await process(request) }
             pushState(force: false)
         }
     }
@@ -54,6 +65,31 @@ final class WatchConnector {
             return
         }
         Task { await process(request) }
+    }
+
+    /// Eine Wassermenge der Uhr ist da. Ohne Speicher wartet sie.
+    func receive(_ request: WatchWaterRequest) {
+        guard context != nil else {
+            waitingWater.append(request)
+            return
+        }
+        Task { await process(request) }
+    }
+
+    /// Prüft und bucht eine Wassermenge, schreibt nach Health und antwortet.
+    func process(_ request: WatchWaterRequest) async {
+        guard let context else {
+            waitingWater.append(request)
+            return
+        }
+        let result = WatchWaterIntake.book(request, in: context)
+        if let entry = result.entry {
+            await waterHealth.write(entry)
+        }
+        if let info = try? WatchWaterMessage.userInfo(for: result.reply) {
+            transport.send(reply: info)
+        }
+        pushState(force: false)
     }
 
     /// Prüft und bucht, schreibt nach Health und antwortet der Uhr.
@@ -76,10 +112,16 @@ final class WatchConnector {
     func pushState(force: Bool) {
         guard let context, transport.canSend else { return }
         let state = WatchWeightIntake.latestState(in: context)
-        if !force, state == lastSentState { return }
+        let waterState = WatchWaterIntake.todayState(in: context)
+        if !force, state == lastSentState, waterState == lastSentWaterState { return }
         do {
-            try transport.send(context: try WatchWeightMessage.context(for: state))
+            // Der Application Context ersetzt den früheren ganz: beide
+            // Stände gehören in dieselbe Nachricht.
+            var info = try WatchWeightMessage.context(for: state)
+            info.merge(try WatchWaterMessage.context(for: waterState)) { first, _ in first }
+            try transport.send(context: info)
             lastSentState = state
+            lastSentWaterState = waterState
         } catch {
             logger.error("Stand nicht an die Uhr gesendet: \(error.localizedDescription)")
         }
@@ -94,6 +136,7 @@ final class WCSessionWeightTransport: NSObject, WatchWeightTransport, WCSessionD
     /// Die Sitzung ist bereit oder der Koppelstatus hat sich geändert.
     var onReady: (() -> Void)?
     var onRequest: ((WatchWeightRequest) -> Void)?
+    var onWaterRequest: ((WatchWaterRequest) -> Void)?
 
     private var session: WCSession? {
         WCSession.isSupported() ? WCSession.default : nil
@@ -145,16 +188,24 @@ final class WCSessionWeightTransport: NSObject, WatchWeightTransport, WCSessionD
     }
 
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
-        guard let request = WatchWeightMessage.request(from: userInfo) else { return }
-        Task { @MainActor in self.onRequest?(request) }
+        if let request = WatchWeightMessage.request(from: userInfo) {
+            Task { @MainActor in self.onRequest?(request) }
+        }
+        if let request = WatchWaterMessage.request(from: userInfo) {
+            Task { @MainActor in self.onWaterRequest?(request) }
+        }
     }
 
     nonisolated func session(
         _ session: WCSession,
         didReceiveMessage message: [String: Any]
     ) {
-        guard let request = WatchWeightMessage.request(from: message) else { return }
-        Task { @MainActor in self.onRequest?(request) }
+        if let request = WatchWeightMessage.request(from: message) {
+            Task { @MainActor in self.onRequest?(request) }
+        }
+        if let request = WatchWaterMessage.request(from: message) {
+            Task { @MainActor in self.onWaterRequest?(request) }
+        }
     }
 }
 
@@ -193,6 +244,7 @@ private final class WatchConnectorModel {
         guard !started, !HealthKitService.isDisabledForCurrentProcess else { return }
         started = true
         transport.onRequest = { [connector] request in connector.receive(request) }
+        transport.onWaterRequest = { [connector] request in connector.receive(request) }
         transport.onReady = { [connector] in connector.pushState(force: true) }
         connector.attach(context: context)
         transport.start()

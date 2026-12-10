@@ -26,7 +26,7 @@ struct CookingModeView: View {
             ScrollView {
                 VStack(spacing: 24) {
                     Text(recipe.title).font(.title2.weight(.bold)).multilineTextAlignment(.center)
-                    SwiftUI.ProgressView(value: Double(currentStep + 1), total: Double(max(steps.count, 1)))
+                    SwiftUI.ProgressView(value: Double(safeStep + 1), total: Double(max(steps.count, 1)))
                         .tint(accentColor)
                     HStack {
                         Button { scannerPresented = true } label: {
@@ -128,9 +128,9 @@ struct CookingModeView: View {
                     if steps.isEmpty {
                         Text("Keine Zubereitungsschritte vorhanden.").foregroundStyle(.secondary)
                     } else {
-                        Text("Schritt \(currentStep + 1) von \(steps.count)")
+                        Text("Schritt \(safeStep + 1) von \(steps.count)")
                             .font(.headline).foregroundStyle(.secondary)
-                        Text(steps.sorted { $0.position < $1.position }[currentStep].instruction)
+                        Text(steps.sorted { $0.position < $1.position }[safeStep].instruction)
                             .font(.title3).multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity)
@@ -140,14 +140,14 @@ struct CookingModeView: View {
                                 .monospacedDigit()
                         }
                         HStack {
-                            Button("Zurück") { currentStep = max(0, currentStep - 1) }
-                                .disabled(currentStep == 0)
+                            Button("Zurück") { currentStep = max(0, safeStep - 1) }
+                                .disabled(safeStep == 0)
                             Spacer()
-                            Button(currentStep == steps.count - 1 ? "Fertig" : "Weiter") {
-                                if currentStep == steps.count - 1 {
+                            Button(safeStep == steps.count - 1 ? "Fertig" : "Weiter") {
+                                if safeStep == steps.count - 1 {
                                     dismiss()
                                 } else {
-                                    currentStep += 1
+                                    currentStep = safeStep + 1
                                 }
                             }
                             .buttonStyle(.borderedProminent).tint(accentColor)

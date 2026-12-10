@@ -32,6 +32,8 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
     private(set) var lastSavedConfirmed = false
     /// Das iPhone hat einen Eintrag abgelehnt.
     var showsRejection = false
+    /// Wasser nutzt dieselbe Sitzung zum iPhone.
+    let water = WatchWaterStore()
 
     override init() {
         super.init()
@@ -84,6 +86,7 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
             queue[index].sentAt = now
         }
         persistQueue()
+        water.flush()
     }
 
     // MARK: - Antworten
@@ -132,22 +135,32 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
     ) {
         guard activationState == .activated else { return }
         let received = WatchWeightMessage.state(from: session.receivedApplicationContext)
+        let receivedWater = WatchWaterMessage.state(from: session.receivedApplicationContext)
         Task { @MainActor in
             if let received { self.apply(state: received) }
+            if let receivedWater { self.water.apply(state: receivedWater) }
             self.flush()
         }
     }
 
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
-        guard let reply = WatchWeightMessage.reply(from: userInfo) else { return }
-        Task { @MainActor in self.handle(reply) }
+        if let reply = WatchWeightMessage.reply(from: userInfo) {
+            Task { @MainActor in self.handle(reply) }
+        }
+        if let reply = WatchWaterMessage.reply(from: userInfo) {
+            Task { @MainActor in self.water.handle(reply) }
+        }
     }
 
     nonisolated func session(
         _ session: WCSession,
         didReceiveApplicationContext applicationContext: [String: Any]
     ) {
-        guard let received = WatchWeightMessage.state(from: applicationContext) else { return }
-        Task { @MainActor in self.apply(state: received) }
+        if let received = WatchWeightMessage.state(from: applicationContext) {
+            Task { @MainActor in self.apply(state: received) }
+        }
+        if let received = WatchWaterMessage.state(from: applicationContext) {
+            Task { @MainActor in self.water.apply(state: received) }
+        }
     }
 }

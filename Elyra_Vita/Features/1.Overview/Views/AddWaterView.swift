@@ -257,6 +257,7 @@ struct AddWaterView: View {
 
         do {
             try modelContext.save()
+            WaterHealthWriter.shared.scheduleWrite(editingEntry)
             self.editingEntry = nil
             customAmountText = ""
             customAmountFocused = false
@@ -273,11 +274,13 @@ struct AddWaterView: View {
     private func deleteSelectedEntry() {
         guard let entryToDelete else { return }
 
+        let removedID = entryToDelete.id
         modelContext.delete(entryToDelete)
         self.entryToDelete = nil
 
         do {
             try modelContext.save()
+            WaterHealthWriter.shared.scheduleRemove(id: removedID)
         } catch {
             modelContext.rollback()
             logger.error(
