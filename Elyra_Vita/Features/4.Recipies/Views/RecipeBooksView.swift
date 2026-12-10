@@ -97,7 +97,7 @@ struct RecipeBookEditorView: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Sichern") { save() }
+                        Button("Speichern") { save() }
                             .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }

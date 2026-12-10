@@ -62,16 +62,27 @@ extension OverviewView {
         .vitaCard()
     }
 
-    /// Die Balken zeigen den Anteil an der gegessenen Energie.
+    /// Die Balken zeigen den Anteil an der gegessenen Energie, nicht ein Ziel.
     private var macroRow: some View {
         let protein = nutritionTotal(\.proteinGrams) ?? 0
         let carbohydrates = nutritionTotal(\.carbohydratesGrams) ?? 0
         let fat = nutritionTotal(\.fatGrams) ?? 0
         let energy = max(protein * 4 + carbohydrates * 4 + fat * 9, 1)
-        return HStack(spacing: 12) {
-            macro("Eiweiß", grams: protein, share: protein * 4 / energy, color: accentColor)
-            macro("Kohlenh.", grams: carbohydrates, share: carbohydrates * 4 / energy, color: .orange)
-            macro("Fett", grams: fat, share: fat * 9 / energy, color: .purple)
+        let items = {
+            Group {
+                macro("Eiweiß", grams: protein, share: protein * 4 / energy, color: accentColor)
+                macro("Kohlenh.", grams: carbohydrates, share: carbohydrates * 4 / energy, color: .orange)
+                macro("Fett", grams: fat, share: fat * 9 / energy, color: .purple)
+            }
+        }
+        return VStack(alignment: .leading, spacing: 6) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { items() }
+                VStack(spacing: 8) { items() }
+            }
+            Text("Anteil an der gegessenen Energie")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -81,6 +92,9 @@ extension OverviewView {
                 .font(.caption.weight(.semibold))
             SwiftUI.ProgressView(value: min(share, 1))
                 .tint(color)
+            Text("\(Int((min(share, 1) * 100).rounded())) %")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -99,13 +113,19 @@ extension OverviewView {
             .buttonStyle(.plain)
             SwiftUI.ProgressView(value: waterGoal > 0 ? min(Double(consumedWater) / Double(waterGoal), 1) : 0)
                 .tint(.blue)
-            HStack(spacing: 8) {
-                waterButton("+ 250 ml") { onQuickWater(250) }
-                waterButton("+ 500 ml") { onQuickWater(500) }
-                waterButton("Andere", action: onOtherWater)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { waterButtons }
+                VStack(spacing: 8) { waterButtons }
             }
         }
         .vitaCard()
+    }
+
+    @ViewBuilder
+    private var waterButtons: some View {
+        waterButton("+ 250 ml") { onQuickWater(250) }
+        waterButton("+ 500 ml") { onQuickWater(500) }
+        waterButton("Andere", action: onOtherWater)
     }
 
     private func waterButton(_ title: String, action: @escaping () -> Void) -> some View {
