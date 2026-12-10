@@ -30,6 +30,26 @@ struct WatchHomeView: View {
                     )
                 }
                 NavigationLink {
+                    ListsView(kind: .shopping)
+                } label: {
+                    row(
+                        title: "Einkauf",
+                        detail: "\(store.lists.openCount(.shopping)) offen",
+                        systemImage: "cart.fill",
+                        tint: .blue
+                    )
+                }
+                NavigationLink {
+                    ListsView(kind: .todo)
+                } label: {
+                    row(
+                        title: "Aufgaben",
+                        detail: "\(store.lists.openCount(.todo)) offen",
+                        systemImage: "checklist",
+                        tint: .purple
+                    )
+                }
+                NavigationLink {
                     WeightEntryView()
                 } label: {
                     row(title: "Gewicht", detail: weightDetail, systemImage: "scalemass.fill", tint: .teal)

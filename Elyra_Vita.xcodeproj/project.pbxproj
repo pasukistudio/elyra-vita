@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		A1B2C3D4E5F60718293A4B5C /* WatchWaterMessages.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* WatchWaterMessages.swift */; };
 		B1C2D3E4F5A60718293A4B5C /* WatchHabitMessages.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5A60718293A4B5D /* WatchHabitMessages.swift */; };
+		C1D2E3F4A5B60718293A4B5C /* WatchListMessages.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1D2E3F4A5B60718293A4B5D /* WatchListMessages.swift */; };
 		506DD9F8303706B0001A3523 /* PasukiUI in Frameworks */ = {isa = PBXBuildFile; productRef = 9A6E3C2A4061A00100000001 /* PasukiUI */; };
 		7B5C1B000000000000000003 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 7B5C1B000000000000000002 /* Supabase */; };
 		94174863C9183CFF9B6FCB6C /* WatchWeightMessages.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6941FD578C586E06A4C78E5 /* WatchWeightMessages.swift */; };
@@ -55,6 +56,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		C1D2E3F4A5B60718293A4B5D /* WatchListMessages.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WatchListMessages.swift; path = Elyra_Vita/Shared/Watch/WatchListMessages.swift; sourceTree = "<group>"; };
 		B1C2D3E4F5A60718293A4B5D /* WatchHabitMessages.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WatchHabitMessages.swift; path = Elyra_Vita/Shared/Watch/WatchHabitMessages.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B5D /* WatchWaterMessages.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WatchWaterMessages.swift; path = Elyra_Vita/Shared/Watch/WatchWaterMessages.swift; sourceTree = "<group>"; };
 		38293DD39A3B4772523166D5 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/WatchOS.platform/Developer/SDKs/WatchOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
@@ -162,6 +164,7 @@
 				F6941FD578C586E06A4C78E5 /* WatchWeightMessages.swift */,
 				A1B2C3D4E5F60718293A4B5D /* WatchWaterMessages.swift */,
 				B1C2D3E4F5A60718293A4B5D /* WatchHabitMessages.swift */,
+				C1D2E3F4A5B60718293A4B5D /* WatchListMessages.swift */,
 			);
 			sourceTree = "<group>";
 		};
@@ -384,6 +387,7 @@
 				94174863C9183CFF9B6FCB6C /* WatchWeightMessages.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5C /* WatchWaterMessages.swift in Sources */,
 				B1C2D3E4F5A60718293A4B5C /* WatchHabitMessages.swift in Sources */,
+				C1D2E3F4A5B60718293A4B5C /* WatchListMessages.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
