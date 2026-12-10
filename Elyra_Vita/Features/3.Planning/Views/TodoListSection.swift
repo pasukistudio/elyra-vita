@@ -15,6 +15,7 @@ struct TodoListSection: View {
     let onDelete: () -> Void
 
     @State private var newTask = ""
+    @FocusState private var fieldFocused: Bool
 
     private var sortedTasks: [TodoTask] {
         tasks.sorted {
@@ -56,9 +57,14 @@ struct TodoListSection: View {
             HStack {
                 TextField("Neue Aufgabe", text: $newTask)
                     .submitLabel(.done)
-                    .onSubmit(add)
+                    .focused($fieldFocused)
+                    .autocorrectionDisabled()
+                    .onSubmit {
+                        add()
+                        fieldFocused = true
+                    }
                 Button(action: add) {
-                    Image(systemName: "plus.circle.fill").font(.title2)
+                    Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(accentColor)
                 }
                 .buttonStyle(.borderless)
                 .disabled(newTask.trimmingCharacters(in: .whitespaces).isEmpty)
