@@ -28,6 +28,26 @@ enum HabitNotificationService {
         return await schedule(for: activeHabits, completions: completions)
     }
 
+    static func registerCategory() {
+        let done = UNNotificationAction(
+            identifier: HabitNotificationAction.done,
+            title: "Erledigt",
+            options: []
+        )
+        let snooze = UNNotificationAction(
+            identifier: HabitNotificationAction.snooze,
+            title: "In 10 Minuten erinnern",
+            options: []
+        )
+        let category = UNNotificationCategory(
+            identifier: HabitNotificationAction.categoryIdentifier,
+            actions: [done, snooze],
+            intentIdentifiers: [],
+            options: []
+        )
+        UNUserNotificationCenter.current().setNotificationCategories([category])
+    }
+
     static func requestPermission() async -> Bool {
         let options: UNAuthorizationOptions = [.alert, .sound, .badge]
         return (try? await UNUserNotificationCenter.current().requestAuthorization(options: options)) ?? false
@@ -263,6 +283,8 @@ enum HabitNotificationService {
         content.title = "Gewohnheit fällig"
         content.body = habit.name
         content.sound = .default
+        content.categoryIdentifier = HabitNotificationAction.categoryIdentifier
+        content.userInfo = [HabitNotificationAction.habitIDKey: habit.id.uuidString]
         return content
     }
 
