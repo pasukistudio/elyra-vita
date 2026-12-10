@@ -66,6 +66,7 @@ struct ContentView: View {
                 nutrition
                 planning
                 recipes
+                analysis
             }
             .toolbar {
                 sharedToolbar
@@ -246,6 +247,26 @@ struct ContentView: View {
                 )
             }
             .tag(AppSection.recipes)
+    }
+
+    /// Der Analyse-Tab.
+    private var analysis: some View {
+        AnalysisView(
+            accentColor: selectedAccentColor,
+            calorieGoal: userSettings.first?.calorieGoal ?? 1800,
+            waterGoal: userSettings.first?.waterGoalML ?? 2500,
+            onOpenMetric: { metric in
+                selectedHealthMetric = metric
+                selectedHealthMetricDate = .now
+            }
+        )
+        .tabItem {
+            Label(
+                AppSection.analysis.title,
+                systemImage: AppSection.analysis.icon
+            )
+        }
+        .tag(AppSection.analysis)
     }
 
     // MARK: - Datumsnavigation

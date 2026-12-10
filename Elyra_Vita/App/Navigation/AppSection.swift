@@ -2,7 +2,7 @@ import SwiftUI
 
 // MARK: - AppSection
 
-/// Die vier Hauptbereiche der Tab-Navigation.
+/// Die fünf Hauptbereiche der Tab-Navigation.
 enum AppSection: String, CaseIterable, Identifiable {
     // MARK: - Tab-Bereiche
 
@@ -10,6 +10,7 @@ enum AppSection: String, CaseIterable, Identifiable {
     case nutrition
     case planning
     case recipes
+    case analysis
 
     // MARK: - Identifiable
 
@@ -32,6 +33,9 @@ enum AppSection: String, CaseIterable, Identifiable {
 
         case .recipes:
             return "Rezepte"
+
+        case .analysis:
+            return "Analyse"
         }
     }
 
@@ -50,6 +54,9 @@ enum AppSection: String, CaseIterable, Identifiable {
 
         case .recipes:
             return "book.closed.fill"
+
+        case .analysis:
+            return "chart.xyaxis.line"
         }
     }
 }
