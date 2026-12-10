@@ -2,6 +2,7 @@ import Foundation
 import OSLog
 import SwiftData
 import SwiftUI
+import UIKit
 import WatchConnectivity
 
 // MARK: - Transport
@@ -15,6 +16,13 @@ protocol WatchWeightTransport: AnyObject {
     func send(context: [String: Any]) throws
     /// Antwort auf einen Eintrag der Uhr (garantierte Zustellung).
     func send(reply: [String: Any])
+
+    /// Die Sitzung ist bereit oder der Koppelstatus hat sich geändert.
+    var onReady: (() -> Void)? { get set }
+    var onRequest: ((WatchWeightRequest) -> Void)? { get set }
+    var onWaterRequest: ((WatchWaterRequest) -> Void)? { get set }
+    /// Setzt den Delegaten und aktiviert die Sitzung.
+    func start()
 }
 
 // MARK: - WatchConnector
@@ -33,15 +41,21 @@ final class WatchConnector {
     private var waitingWater: [WatchWaterRequest] = []
     private var lastSentState: WatchWeightState?
     private var lastSentWaterState: WatchWaterState?
+    private let pendingDefaults: UserDefaults
+
+    private static let pendingWeightKey = "watch.pendingHealthWeight"
+    private static let pendingWaterKey = "watch.pendingHealthWater"
 
     init(
         transport: WatchWeightTransport,
         health: WeightHealthWriter? = nil,
-        waterHealth: WaterHealthWriter? = nil
+        waterHealth: WaterHealthWriter? = nil,
+        pendingDefaults: UserDefaults = .standard
     ) {
         self.transport = transport
         self.health = health ?? .shared
         self.waterHealth = waterHealth ?? .shared
+        self.pendingDefaults = pendingDefaults
     }
 
     /// Der Speicher ist bekannt: Wartendes buchen, Stand senden.
@@ -83,13 +97,16 @@ final class WatchConnector {
             return
         }
         let result = WatchWaterIntake.book(request, in: context)
-        if let entry = result.entry {
-            await waterHealth.write(entry)
-        }
+        // Erst der Uhr antworten: Health kann im Hintergrund oder bei
+        // gesperrtem iPhone lange brauchen oder scheitern.
         if let info = try? WatchWaterMessage.userInfo(for: result.reply) {
             transport.send(reply: info)
         }
         pushState(force: false)
+        if let entry = result.entry {
+            let id = entry.id
+            if await !waterHealth.write(entry) { addPending(id, key: Self.pendingWaterKey) }
+        }
     }
 
     /// Prüft und bucht, schreibt nach Health und antwortet der Uhr.
@@ -99,13 +116,52 @@ final class WatchConnector {
             return
         }
         let result = WatchWeightIntake.book(request, in: context)
-        if let entry = result.entry {
-            await health.write(entry)
-        }
         if let info = try? WatchWeightMessage.userInfo(for: result.reply) {
             transport.send(reply: info)
         }
         pushState(force: false)
+        if let entry = result.entry {
+            let id = entry.id
+            if await !health.write(entry) { addPending(id, key: Self.pendingWeightKey) }
+        }
+    }
+
+    // MARK: - Health nachholen
+
+    /// Einträge der Uhr, die Health beim ersten Versuch nicht annahm (zum
+    /// Beispiel bei gesperrtem iPhone), werden später noch einmal geschrieben.
+    func retryPendingHealthWrites() async {
+        guard let context else { return }
+        for idText in pendingIDs(key: Self.pendingWeightKey) {
+            guard let id = UUID(uuidString: idText) else { removePending(idText, key: Self.pendingWeightKey); continue }
+            let entries = (try? context.fetch(FetchDescriptor<WeightEntry>(predicate: #Predicate { $0.id == id }))) ?? []
+            guard let entry = entries.first else { removePending(idText, key: Self.pendingWeightKey); continue }
+            if await health.write(entry) { removePending(idText, key: Self.pendingWeightKey) }
+        }
+        for idText in pendingIDs(key: Self.pendingWaterKey) {
+            guard let id = UUID(uuidString: idText) else { removePending(idText, key: Self.pendingWaterKey); continue }
+            let entries = (try? context.fetch(FetchDescriptor<WaterEntry>(predicate: #Predicate { $0.id == id }))) ?? []
+            guard let entry = entries.first else { removePending(idText, key: Self.pendingWaterKey); continue }
+            if await waterHealth.write(entry) { removePending(idText, key: Self.pendingWaterKey) }
+        }
+    }
+
+    var hasPendingHealthWrites: Bool {
+        !pendingIDs(key: Self.pendingWeightKey).isEmpty || !pendingIDs(key: Self.pendingWaterKey).isEmpty
+    }
+
+    private func pendingIDs(key: String) -> [String] {
+        pendingDefaults.stringArray(forKey: key) ?? []
+    }
+
+    private func addPending(_ id: UUID, key: String) {
+        var ids = pendingIDs(key: key)
+        if !ids.contains(id.uuidString) { ids.append(id.uuidString) }
+        pendingDefaults.set(ids, forKey: key)
+    }
+
+    private func removePending(_ idText: String, key: String) {
+        pendingDefaults.set(pendingIDs(key: key).filter { $0 != idText }, forKey: key)
     }
 
     /// Schickt den letzten Wert und das Datum, wenn sie sich geändert haben.
@@ -209,50 +265,113 @@ final class WCSessionWeightTransport: NSObject, WatchWeightTransport, WCSessionD
     }
 }
 
-// MARK: - SwiftUI
+// MARK: - WatchSync
 
-/// Hält die Uhr auf dem Stand des iPhones: beim Start, nach jedem Speichern
-/// und wenn die App aktiv wird.
-private struct WatchConnectorModifier: ViewModifier {
-    @Environment(\.modelContext) private var modelContext
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var model = WatchConnectorModel()
+/// Langlebiger Besitzer von Sitzung, Connector und Speicher. Entsteht beim
+/// Start der App, unabhängig von Szene und Oberfläche: Weckt WatchConnectivity
+/// das iPhone im Hintergrund, ist die Sitzung aktiv und der Speicher bekannt,
+/// bevor die erste Nachricht ankommt.
+@MainActor
+final class WatchSync {
+    static let shared = WatchSync()
 
-    func body(content: Content) -> some View {
-        content
-            .task { model.start(context: modelContext) }
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .active { model.connector.pushState(force: false) }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in
-                model.connector.pushState(force: false)
-            }
+    private let transport: WatchWeightTransport
+    let connector: WatchConnector
+    private var started = false
+    /// Hält den Speicher am Leben, solange der Connector seinen Kontext nutzt.
+    private var container: ModelContainer?
+    private var saveObserver: NSObjectProtocol?
+
+    init(
+        transport: WatchWeightTransport? = nil,
+        health: WeightHealthWriter? = nil,
+        waterHealth: WaterHealthWriter? = nil,
+        pendingDefaults: UserDefaults = .standard
+    ) {
+        let transport = transport ?? WCSessionWeightTransport()
+        self.transport = transport
+        connector = WatchConnector(
+            transport: transport,
+            health: health,
+            waterHealth: waterHealth,
+            pendingDefaults: pendingDefaults
+        )
+    }
+
+    /// Verbindet Speicher und Sitzung. Gehört in den Start der App.
+    func start(container: ModelContainer) {
+        guard !started else { return }
+        started = true
+        self.container = container
+        // Der Speicher zuerst: Nachrichten, die gleich nach dem Aktivieren
+        // der Sitzung eintreffen, werden sofort gebucht.
+        connector.attach(context: container.mainContext)
+        transport.onRequest = { [weak self] request in self?.run { await $0.process(request) } }
+        transport.onWaterRequest = { [weak self] request in self?.run { await $0.process(request) } }
+        transport.onReady = { [weak self] in self?.run { $0.pushState(force: true) } }
+        saveObserver = NotificationCenter.default.addObserver(
+            forName: ModelContext.didSave,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.connector.pushState(force: false) }
+        }
+        transport.start()
+    }
+
+    /// Die App ist aktiv geworden: Stand senden, Health nachholen.
+    func didBecomeActive() {
+        connector.pushState(force: false)
+        run { await $0.retryPendingHealthWrites() }
+    }
+
+    /// Führt die Arbeit mit einer Hintergrundaufgabe aus, damit sie auch
+    /// zu Ende läuft, wenn das iPhone nur kurz für die Uhr aufgeweckt wurde.
+    private func run(_ work: @escaping @MainActor (WatchConnector) async -> Void) {
+        let connector = connector
+        let task = BackgroundTask(name: "watch-sync")
+        Task { @MainActor in
+            await work(connector)
+            task.end()
+        }
     }
 }
 
+/// Hält die App im Hintergrund wach, bis `end()` gerufen wird.
 @MainActor
-private final class WatchConnectorModel {
-    let transport = WCSessionWeightTransport()
-    let connector: WatchConnector
-    private var started = false
+private final class BackgroundTask {
+    private var identifier = UIBackgroundTaskIdentifier.invalid
 
-    init() {
-        connector = WatchConnector(transport: transport)
+    init(name: String) {
+        identifier = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+            MainActor.assumeIsolated { self?.end() }
+        }
     }
 
-    func start(context: ModelContext) {
-        guard !started, !HealthKitService.isDisabledForCurrentProcess else { return }
-        started = true
-        transport.onRequest = { [connector] request in connector.receive(request) }
-        transport.onWaterRequest = { [connector] request in connector.receive(request) }
-        transport.onReady = { [connector] in connector.pushState(force: true) }
-        connector.attach(context: context)
-        transport.start()
+    func end() {
+        guard identifier != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(identifier)
+        identifier = .invalid
+    }
+}
+
+// MARK: - SwiftUI
+
+/// Wenn die App aktiv wird: Stand an die Uhr, ausstehende Health-Einträge nachholen.
+private struct WatchConnectorModifier: ViewModifier {
+    @Environment(\.scenePhase) private var scenePhase
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { WatchSync.shared.didBecomeActive() }
+            }
+            .task { WatchSync.shared.didBecomeActive() }
     }
 }
 
 extension View {
-    /// Nimmt Gewichte von der Uhr an und schickt ihr den letzten Stand.
+    /// Hält die Uhr auf dem Stand des iPhones, sobald die App aktiv ist.
     func syncsWithWatch() -> some View {
         modifier(WatchConnectorModifier())
     }

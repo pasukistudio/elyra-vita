@@ -87,12 +87,15 @@ final class WaterHealthWriter {
         self.store = store
     }
 
-    func write(_ entry: WaterEntry) async {
+    /// `true`, wenn der Wert geschrieben wurde (oder es nichts zu schreiben gibt).
+    @discardableResult
+    func write(_ entry: WaterEntry) async -> Bool {
         await write(id: entry.id, milliliters: entry.amount, date: entry.date, updatedAt: entry.updatedAt)
     }
 
-    func write(id: UUID, milliliters: Int, date: Date, updatedAt: Date) async {
-        guard let store else { return }
+    @discardableResult
+    func write(id: UUID, milliliters: Int, date: Date, updatedAt: Date) async -> Bool {
+        guard let store else { return true }
         do {
             try await store.save(
                 id: id,
@@ -100,8 +103,10 @@ final class WaterHealthWriter {
                 date: date,
                 version: WeightHealthWriter.version(for: updatedAt)
             )
+            return true
         } catch {
             logger.error("Wasser nicht nach Health geschrieben: \(error.localizedDescription)")
+            return false
         }
     }
 
