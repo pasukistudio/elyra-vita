@@ -42,7 +42,7 @@ struct AddNutritionEntryView: View {
     @State var amountText = "100"
     @State var pieceWeightText = ""
     @State var selectedUnit = "g"
-    @State var selectedMealType: NutritionMealType = .snack
+    @State var selectedMealType: NutritionMealType = .suggested()
     @State var caloriesText = ""
     @State var proteinText = ""
     @State var carbohydratesText = ""
@@ -63,7 +63,7 @@ struct AddNutritionEntryView: View {
         accentColor: Color,
         entryToEdit: NutritionEntry? = nil,
         initialFood: NutritionFood? = nil,
-        initialMealType: NutritionMealType = .snack,
+        initialMealType: NutritionMealType = .suggested(),
         startWithScanner: Bool = false
     ) {
         self.selectedDate = selectedDate

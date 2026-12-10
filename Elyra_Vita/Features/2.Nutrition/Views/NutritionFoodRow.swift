@@ -37,5 +37,6 @@ struct NutritionFoodRow: View {
                     .foregroundStyle(.secondary)
             }
         }
+        .contentShape(Rectangle())
     }
 }

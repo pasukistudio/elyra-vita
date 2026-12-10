@@ -174,12 +174,12 @@ struct NutritionView: View {
         // beide aus, und „Scannen“ würde von „Suchen“ überschrieben.
         .safeAreaInset(edge: .top, spacing: 0) {
             HStack(spacing: 10) {
-                Button { onAddEntry(.snack, false) } label: {
+                Button { onAddEntry(.suggested(), false) } label: {
                     Label("Suchen", systemImage: "magnifyingglass")
                         .frame(maxWidth: .infinity, minHeight: 34)
                 }
                 .buttonStyle(.borderedProminent)
-                Button { onAddEntry(.snack, true) } label: {
+                Button { onAddEntry(.suggested(), true) } label: {
                     Label("Scannen", systemImage: "barcode.viewfinder")
                         .frame(maxWidth: .infinity, minHeight: 34)
                 }

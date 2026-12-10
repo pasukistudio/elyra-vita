@@ -97,7 +97,7 @@ extension CookingModeView {
             modelContext.insert(NutritionEntry(
                 foodName: product.food.name,
                 brand: product.food.brand,
-                mealType: .snack,
+                mealType: .suggested(),
                 amount: max(amount, 0),
                 unit: product.unit,
                 calories: product.food.caloriesPer100 * factor,
@@ -130,7 +130,7 @@ extension CookingModeView {
         let multiplier = max(portions, 0)
         return [NutritionEntry(
             foodName: recipe.title,
-            mealType: .snack,
+            mealType: .suggested(),
             amount: multiplier,
             unit: "portion",
             calories: recipe.caloriesPerServing * multiplier,
