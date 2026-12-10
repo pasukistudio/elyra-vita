@@ -15,6 +15,9 @@ struct NutritionValueField: View {
                 .multilineTextAlignment(.trailing)
                 .frame(minWidth: 72)
                 .accessibilityLabel(title)
+                .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
+                    (note.object as? UITextField)?.selectAll(nil)
+                }
             Text(unit)
                 .foregroundStyle(.secondary)
         }

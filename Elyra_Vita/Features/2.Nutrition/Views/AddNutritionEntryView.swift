@@ -83,6 +83,16 @@ struct AddNutritionEntryView: View {
                 .navigationTitle("Mahlzeit")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
+                    ToolbarItemGroup(placement: .keyboard) {
+                        Spacer()
+                        Button("Fertig") {
+                            UIApplication.shared.sendAction(
+                                #selector(UIResponder.resignFirstResponder),
+                                to: nil, from: nil, for: nil
+                            )
+                        }
+                    }
+
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Abbrechen") { dismiss() }
                     }
@@ -352,7 +362,7 @@ extension AddNutritionEntryView {
             .first(where: { $0.id == unit })
             .map { amount * $0.baseAmount / 100 }
             ?? food.baseAmount(for: amount, unit: unit) / 100
-        caloriesText = NutritionNumberParser.format(food.caloriesPer100 * factor)
+        caloriesText = NutritionNumberParser.format((food.caloriesPer100 * factor).rounded())
         proteinText = NutritionNumberParser.format(food.proteinPer100 * factor)
         carbohydratesText = NutritionNumberParser.format(food.carbohydratesPer100 * factor)
         fatText = NutritionNumberParser.format(food.fatPer100 * factor)
@@ -363,7 +373,7 @@ extension AddNutritionEntryView {
     }
 
     private func setNutritionFields(from entry: NutritionEntry) {
-        caloriesText = NutritionNumberParser.format(entry.calories)
+        caloriesText = NutritionNumberParser.format(entry.calories.rounded())
         proteinText = NutritionNumberParser.format(entry.proteinGrams)
         carbohydratesText = NutritionNumberParser.format(entry.carbohydratesGrams)
         fatText = NutritionNumberParser.format(entry.fatGrams)
