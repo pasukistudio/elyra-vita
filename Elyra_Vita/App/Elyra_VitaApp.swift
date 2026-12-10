@@ -83,6 +83,7 @@ struct Elyra_VitaApp: App {
                 // Wischen in Listen und Formularen schließt die Tastatur.
                 .scrollDismissesKeyboard(.interactively)
                 .onAppear { KeyboardDismissal.install() }
+                .syncsWithWatch()
                 .task {
                     await proAccess.refresh()
                 }

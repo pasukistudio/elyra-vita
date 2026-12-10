@@ -42,6 +42,11 @@ final class HealthKitService {
         return Set(identifiers.compactMap { HKObjectType.quantityType(forIdentifier: $0) })
     }
 
+    /// Datentypen, die die App nach Apple Health schreibt.
+    private var shareTypes: Set<HKSampleType> {
+        Set([HKObjectType.quantityType(forIdentifier: .bodyMass)].compactMap { $0 })
+    }
+
     func requestAuthorization() async throws {
         guard !Self.isDisabledForCurrentProcess else { return }
 
@@ -49,7 +54,7 @@ final class HealthKitService {
             throw HealthKitError.unavailable
         }
 
-        try await healthStore.requestAuthorization(toShare: [], read: readTypes)
+        try await healthStore.requestAuthorization(toShare: shareTypes, read: readTypes)
     }
 }
 

@@ -6,5 +6,7 @@
 	<string>Elyra Vita nutzt die Kamera, um Lebensmittel-Barcodes zu erkennen.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Elyra Vita liest deine Gesundheitsdaten, um deine Tageswerte in der Übersicht anzuzeigen.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Elyra Vita schreibt dein Körpergewicht nach Apple Health, damit es dort neben deinen anderen Werten steht.</string>
 </dict>
 </plist>

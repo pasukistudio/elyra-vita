@@ -223,6 +223,7 @@ struct AddWeightView: View {
             editingEntry.update(weightKilograms: parsedWeight)
             do {
                 try modelContext.save()
+                WeightHealthWriter.shared.scheduleWrite(editingEntry)
                 self.editingEntry = nil
                 weightText = ""
                 weightFocused = false
@@ -253,12 +254,12 @@ struct AddWeightView: View {
             of: selectedDate
         ) ?? selectedDate
 
-        modelContext.insert(
-            WeightEntry(date: entryDate, weightKilograms: parsedWeight)
-        )
+        let newEntry = WeightEntry(date: entryDate, weightKilograms: parsedWeight)
+        modelContext.insert(newEntry)
 
         do {
             try modelContext.save()
+            WeightHealthWriter.shared.scheduleWrite(newEntry)
             weightText = ""
             weightFocused = false
         } catch {
@@ -279,6 +280,7 @@ struct AddWeightView: View {
 
         do {
             try modelContext.save()
+            WeightHealthWriter.shared.scheduleWrite(existingEntry)
             self.pendingReplacementWeight = nil
             weightText = ""
             weightFocused = false
@@ -295,11 +297,13 @@ struct AddWeightView: View {
     private func deleteSelectedEntry() {
         guard let entryToDelete else { return }
 
+        let removedID = entryToDelete.id
         modelContext.delete(entryToDelete)
         self.entryToDelete = nil
 
         do {
             try modelContext.save()
+            WeightHealthWriter.shared.scheduleRemove(id: removedID)
         } catch {
             modelContext.rollback()
             logger.error("Gewicht konnte nicht gelöscht werden: \(error.localizedDescription)")
