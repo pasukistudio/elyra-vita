@@ -1,6 +1,7 @@
 // Noch nicht veröffentlicht: gibt es nur im Debug-Build.
 #if DEBUG
 import AuthenticationServices
+import SwiftData
 import SwiftUI
 
 // MARK: - AccountSection
@@ -8,7 +9,9 @@ import SwiftUI
 /// Konto in den Einstellungen: anmelden mit Apple oder einem Code per E-Mail,
 /// abmelden. Das Konto ist freiwillig.
 struct AccountSection: View {
+    @Environment(\.modelContext) private var modelContext
     @State private var account = AccountService()
+    @State private var sync = SyncCoordinator()
     @State private var email = ""
     @State private var code = ""
     @State private var codeSent = false
@@ -41,11 +44,36 @@ struct AccountSection: View {
             }
         }
         .task { await account.observeSession() }
+        .task { await sync.loadLastSync() }
     }
 
     private var signedInSection: some View {
         Section {
             LabeledContent("Angemeldet", value: account.email ?? "mit Apple")
+            Button {
+                Task { await sync.sync(context: modelContext) }
+            } label: {
+                HStack {
+                    Text("Jetzt abgleichen")
+                    if sync.isSyncing {
+                        Spacer()
+                        ProgressView()
+                    }
+                }
+            }
+            .disabled(sync.isSyncing)
+            if let message = sync.errorMessage {
+                Text(message).font(.footnote).foregroundStyle(.red)
+            } else if let report = sync.lastReport {
+                Text("Hochgeladen: \(report.uploaded), empfangen: \(report.received), gelöscht: \(report.deletedOnServer + report.removedLocally)")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            if let last = sync.lastSyncAt {
+                LabeledContent("Zuletzt abgeglichen") {
+                    Text(last, format: .dateTime.day().month().hour().minute())
+                }
+                .font(.footnote)
+            }
             Button("Abmelden", role: .destructive) {
                 Task { await account.signOut() }
             }
@@ -53,7 +81,7 @@ struct AccountSection: View {
         } header: {
             Text("Konto")
         } footer: {
-            Text("Deine Daten bleiben auf diesem Gerät. Der Abgleich zwischen Geräten kommt später.")
+            Text("Einkaufs- und To-do-Listen werden mit deinem Konto abgeglichen. Alles andere bleibt auf diesem Gerät.")
         }
     }
 

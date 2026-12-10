@@ -122,6 +122,30 @@ Umzug: Sonst wandern falsche Werte auf den Server.
     widerrufen, eigener Mailversand, Auftragsverarbeitungsvertrag, Backups,
     App-Datenschutzangaben, README.
 
+## Abgleich (Stufe 1, 10.12.2026)
+
+Gebaut unter `Elyra_Vita/Shared/Services/Backend/Sync`, nur im Debug-Build,
+Start über *Einstellungen > Konto > Jetzt abgleichen*. Angelehnt an den Abgleich
+in Elyra Budget, aber ohne Belege, Bereiche und Haushalte (kommen mit #33).
+
+- SwiftData bleibt die lokale Datenbank, Löschen bleibt lokal hart.
+- Je Zeile merkt sich das Gerät einen Fingerabdruck des zuletzt abgeglichenen
+  Inhalts (`SyncState`, eine Datei je Konto). Weicht er ab oder fehlt er:
+  hochladen. Bekannt, aber lokal weg: auf dem Server als gelöscht markieren.
+- Erst herunterladen (Zeilen mit `change_seq` über dem gemerkten Stand, bis zum
+  Stand von `scope_seq`), dann hochladen, Listen vor ihren Einträgen.
+- Eine hier geänderte, noch nicht hochgeladene Zeile wird beim Herunterladen
+  nicht überschrieben und danach hochgeladen: pro Zeile gewinnt die zuletzt
+  eingetroffene ganze Zeile. Auf dem Server Gelöschtes bleibt gelöscht.
+- Schutz: Sollen mehr als 20 und mehr als die Hälfte der bekannten Einträge auf
+  dem Server gelöscht werden, hält der Abgleich an (zum Beispiel nach einem
+  zurückgesetzten lokalen Speicher).
+- Einträge, deren Liste lokal fehlt, bleiben lokal und blockieren nichts.
+- Jeder Schritt darf wiederholt werden, der Zustand wird nach jeder Tabelle
+  gesichert.
+- Getestet gegen einen nachgebildeten Server mit zwei Geräten
+  (`SyncEngineTests`, 10 Fälle). Gegen die echte Datenbank: siehe Issue #32.
+
 ## Gestaltung
 
 Die App darf grundlegend überarbeitet werden, auch das Design. Elyra Budget

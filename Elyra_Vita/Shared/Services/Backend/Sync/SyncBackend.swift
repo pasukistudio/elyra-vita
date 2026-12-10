@@ -1,0 +1,69 @@
+// Noch nicht veröffentlicht: gibt es nur im Debug-Build.
+#if DEBUG
+import Foundation
+import Supabase
+
+/// Was der Abgleich vom Server braucht. Ein Bereich ist die Konto-ID
+/// (persönlich) oder später die Haushalt-ID.
+protocol SyncBackend {
+    /// Aktuelle Nummer des Änderungszählers.
+    func sequence(of scope: UUID) async throws -> Int
+    /// Zeilen mit `after < change_seq <= upTo`, auch gelöschte.
+    func rows(_ table: SyncTable, scope: UUID, after: Int, upTo: Int) async throws -> [SyncRow]
+    func upsert(_ rows: [SyncRow], into table: SyncTable) async throws
+    func markDeleted(_ ids: [String], in table: SyncTable) async throws
+}
+
+/// Der Abgleich gegen das Supabase-Projekt.
+struct SupabaseSyncBackend: SyncBackend {
+    private let client = BackendClient.shared
+    private let pageSize = 500
+
+    func sequence(of scope: UUID) async throws -> Int {
+        // Die Funktion liefert nichts für Bereiche, die der Person nicht gehören.
+        let value: Int? = try await client
+            .rpc("scope_seq", params: ["scope": SyncFormat.key(scope)])
+            .execute()
+            .value
+        return value ?? 0
+    }
+
+    func rows(_ table: SyncTable, scope: UUID, after: Int, upTo: Int) async throws -> [SyncRow] {
+        var result: [SyncRow] = []
+        var cursor = after
+        while true {
+            let page: [SyncRow] = try await client.from(table.rawValue)
+                .select()
+                .is("household_id", value: nil)
+                .eq("owner_id", value: SyncFormat.key(scope))
+                .gt("change_seq", value: cursor)
+                .lte("change_seq", value: upTo)
+                .order("change_seq")
+                .limit(pageSize)
+                .execute()
+                .value
+            result += page
+            guard page.count == pageSize, let last = page.last?.int("change_seq") else { return result }
+            cursor = last
+        }
+    }
+
+    func upsert(_ rows: [SyncRow], into table: SyncTable) async throws {
+        try await client.from(table.rawValue)
+            .upsert(rows, returning: .minimal)
+            .execute()
+    }
+
+    func markDeleted(_ ids: [String], in table: SyncTable) async throws {
+        guard case let .string(now) = SyncFormat.timestamp(.now) else { return }
+        // Die IDs stehen in der Adresse, deshalb in Portionen.
+        for start in stride(from: 0, to: ids.count, by: 100) {
+            let portion = Array(ids[start ..< min(start + 100, ids.count)])
+            try await client.from(table.rawValue)
+                .update(["deleted_at": now], returning: .minimal)
+                .in("id", values: portion)
+                .execute()
+        }
+    }
+}
+#endif
