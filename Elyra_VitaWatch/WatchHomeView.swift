@@ -20,6 +20,16 @@ struct WatchHomeView: View {
                     )
                 }
                 NavigationLink {
+                    HabitsListView()
+                } label: {
+                    row(
+                        title: "Gewohnheiten",
+                        detail: habitsDetail,
+                        systemImage: "checkmark.circle.fill",
+                        tint: .green
+                    )
+                }
+                NavigationLink {
                     WeightEntryView()
                 } label: {
                     row(title: "Gewicht", detail: weightDetail, systemImage: "scalemass.fill", tint: .teal)
@@ -27,6 +37,12 @@ struct WatchHomeView: View {
             }
             .navigationTitle("Elyra Vita")
         }
+    }
+
+    private var habitsDetail: String {
+        let habits = store.habits
+        guard !habits.items.isEmpty else { return "Heute nichts fällig" }
+        return "\(habits.doneCount) von \(habits.items.count) heute"
     }
 
     private var weightDetail: String {

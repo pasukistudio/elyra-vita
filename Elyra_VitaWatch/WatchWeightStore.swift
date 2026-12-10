@@ -34,6 +34,7 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
     var showsRejection = false
     /// Wasser nutzt dieselbe Sitzung zum iPhone.
     let water = WatchWaterStore()
+    let habits = WatchHabitStore()
 
     override init() {
         super.init()
@@ -92,6 +93,7 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
         }
         persistQueue()
         water.flush()
+        habits.flush()
     }
 
     // MARK: - Antworten
@@ -141,9 +143,11 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
         guard activationState == .activated else { return }
         let received = WatchWeightMessage.state(from: session.receivedApplicationContext)
         let receivedWater = WatchWaterMessage.state(from: session.receivedApplicationContext)
+        let receivedHabits = WatchHabitMessage.state(from: session.receivedApplicationContext)
         Task { @MainActor in
             if let received { self.apply(state: received) }
             if let receivedWater { self.water.apply(state: receivedWater) }
+            if let receivedHabits { self.habits.apply(state: receivedHabits) }
             self.flush()
         }
     }
@@ -166,6 +170,9 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
         }
         if let received = WatchWaterMessage.state(from: applicationContext) {
             Task { @MainActor in self.water.apply(state: received) }
+        }
+        if let received = WatchHabitMessage.state(from: applicationContext) {
+            Task { @MainActor in self.habits.apply(state: received) }
         }
     }
 }
