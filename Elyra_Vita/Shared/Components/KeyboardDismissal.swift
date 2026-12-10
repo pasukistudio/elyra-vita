@@ -69,6 +69,10 @@ enum KeyboardDismissal {
         @objc func tapped(_ recognizer: UITapGestureRecognizer) {
             guard recognizer.state == .ended else { return }
             recognizer.view?.window?.endEditing(true)
+            // Zweiter Weg: das System fragt den aktuellen Fokus selbst nach Abgabe.
+            UIApplication.shared.sendAction(
+                #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil
+            )
         }
 
         func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
@@ -91,3 +95,4 @@ enum KeyboardDismissal {
         }
     }
 }
+

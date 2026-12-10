@@ -52,3 +52,39 @@ final class KeyboardDismissalUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.exists, "Tipp ins Feld darf die Tastatur nicht schließen")
     }
 }
+
+// MARK: - Planung
+
+extension KeyboardDismissalUITests {
+    @MainActor
+    func testTapOutsideClosesTheKeyboardInTheShoppingList() {
+        let app = XCUIApplication()
+        app.launchArguments.append("--disable-healthkit")
+        app.launch()
+
+        app.tabBars.buttons["Planung"].tap()
+        app.buttons["Einkauf"].tap()
+        let newList = app.buttons["Neue Einkaufsliste"]
+        XCTAssertTrue(newList.waitForExistence(timeout: 3),
+                      "Knöpfe: \(app.buttons.allElementsBoundByIndex.map { "\($0.identifier)|\($0.label)" })")
+        newList.tap()
+
+        let name = app.textFields.firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 3))
+        name.tap()
+        name.typeText("Test")
+        app.buttons["Speichern"].tap()
+
+        let quickAdd = app.textFields["Neuer Artikel, z. B. 500 g Tomaten"].firstMatch
+        XCTAssertTrue(quickAdd.waitForExistence(timeout: 3), app.debugDescription)
+        quickAdd.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
+
+        // Tipp auf freie Fläche weiter unten (kein Eingabefeld, kein Knopf).
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
+
+        let gone = NSPredicate(format: "exists == false")
+        expectation(for: gone, evaluatedWith: app.keyboards.firstMatch)
+        waitForExpectations(timeout: 3)
+    }
+}
