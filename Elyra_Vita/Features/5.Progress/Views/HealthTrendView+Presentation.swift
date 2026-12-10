@@ -5,9 +5,12 @@ import SwiftUI
 extension HealthTrendView {
     func deleteWaterEntry() {
         guard let deletingWaterEntry else { return }
+        let removedID = deletingWaterEntry.id
         modelContext.delete(deletingWaterEntry)
         self.deletingWaterEntry = nil
-        saveLocalChanges(errorMessage: "Der Wassereintrag konnte nicht gelöscht werden.")
+        if saveLocalChanges(errorMessage: "Der Wassereintrag konnte nicht gelöscht werden.") {
+            WaterHealthWriter.shared.scheduleRemove(id: removedID)
+        }
     }
 
     func deleteWeightEntry() {

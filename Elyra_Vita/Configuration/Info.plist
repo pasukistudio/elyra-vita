@@ -7,6 +7,6 @@
 	<key>NSHealthShareUsageDescription</key>
 	<string>Elyra Vita liest deine Gesundheitsdaten, um deine Tageswerte in der Übersicht anzuzeigen.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>Elyra Vita schreibt dein Körpergewicht nach Apple Health, damit es dort neben deinen anderen Werten steht.</string>
+	<string>Elyra Vita schreibt dein Körpergewicht und deine Trinkmengen nach Apple Health, damit sie dort neben deinen anderen Werten stehen.</string>
 </dict>
 </plist>

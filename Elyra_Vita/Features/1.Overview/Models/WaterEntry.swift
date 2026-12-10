@@ -19,9 +19,9 @@ final class WaterEntry {
     /// Zeitpunkt der letzten fachlichen Änderung am Eintrag.
     var updatedAt: Date = Date()
 
-    init(date: Date = .now, amount: Int) {
+    init(id: UUID = UUID(), date: Date = .now, amount: Int) {
         let timestamp = Date()
-        id = UUID()
+        self.id = id
         self.date = date
         self.amount = amount
         createdAt = timestamp

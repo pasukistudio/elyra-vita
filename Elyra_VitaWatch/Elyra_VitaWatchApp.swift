@@ -7,7 +7,7 @@ struct Elyra_VitaWatchApp: App {
 
     var body: some Scene {
         WindowGroup {
-            WeightEntryView()
+            WatchHomeView()
                 .environment(store)
                 .task { store.start() }
                 .onChange(of: scenePhase) { _, phase in

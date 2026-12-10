@@ -22,6 +22,7 @@ struct Elyra_VitaApp: App {
     // MARK: - Initialisierung
 
     init() {
+        HabitNotificationResponder.install()
         _proAccess = StateObject(
             wrappedValue: PasukiStoreKitProService(
                 configuration: Self.proConfiguration
@@ -32,7 +33,7 @@ struct Elyra_VitaApp: App {
     // MARK: - Gemeinsamer ModelContainer
 
     /// Der zentrale SwiftData-Container der App oder der Grund, warum er fehlt.
-    private let containerResult = AppDatabase.makeContainer()
+    private let containerResult = AppModelContainer.result()
 
     // MARK: - App-Szene
 

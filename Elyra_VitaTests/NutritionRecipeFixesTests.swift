@@ -244,14 +244,14 @@ final class NutritionRecipeFixesTests: XCTestCase {
         try Data("x".utf8).write(to: blocker)
         defer { try? FileManager.default.removeItem(at: blocker) }
 
-        let result = AppDatabase.makeContainer(storeURL: blocker.appendingPathComponent("store.sqlite"))
+        let result = AppModelContainer.result(storeURL: blocker.appendingPathComponent("store.sqlite"))
         guard case .failure = result else {
             return XCTFail("Ein Fehler wurde erwartet")
         }
     }
 
     func testDatabaseOpensInMemory() {
-        guard case .success = AppDatabase.makeContainer(inMemory: true) else {
+        guard case .success = AppModelContainer.result(inMemory: true) else {
             return XCTFail("Die Datenbank sollte sich öffnen lassen")
         }
     }

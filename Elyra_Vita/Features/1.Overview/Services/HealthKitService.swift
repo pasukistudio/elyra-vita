@@ -44,7 +44,10 @@ final class HealthKitService {
 
     /// Datentypen, die die App nach Apple Health schreibt.
     private var shareTypes: Set<HKSampleType> {
-        Set([HKObjectType.quantityType(forIdentifier: .bodyMass)].compactMap { $0 })
+        Set([
+            HKObjectType.quantityType(forIdentifier: .bodyMass),
+            HKObjectType.quantityType(forIdentifier: .dietaryWater)
+        ].compactMap { $0 })
     }
 
     func requestAuthorization() async throws {

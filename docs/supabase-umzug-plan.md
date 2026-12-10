@@ -112,8 +112,10 @@ Umzug: Sonst wandern falsche Werte auf den Server.
 8. **Erledigt:** Schema und Zugriffsregeln für Stufe 1 liegen in
    `supabase/migrations/` und sind im Projekt eingespielt (beide Dateien, in
    dieser Reihenfolge). `supabase/checks/check-stage1.sql` prüft mit
-   erfundenen Nutzern 19 Punkte (alle erfüllt, 02.12.2026); der Block endet
-   immer mit einer Ausnahme, es bleibt nichts gespeichert.
+   erfundenen Nutzern; der Block endet immer mit einer Ausnahme, es bleibt
+   nichts gespeichert. Nachgeschärft mit `20261210100000_harden_stage1.sql`
+   (Issue #43, noch **nicht eingespielt**, braucht das Ja des Besitzers): siehe
+   „Server nachgeschärft“.
 9. Anmeldung und Konto-Seite in der App.
 10. Abgleich für Listen, zuerst mit einem, dann mit zwei Geräten.
 11. Haushalt und Einladung.
@@ -148,6 +150,37 @@ in Elyra Budget, aber ohne Belege, Bereiche und Haushalte (kommen mit #33).
   10.12.2026 vom iPhone: 1 Einkaufsliste, 4 Artikel, 6 gemerkte Namen, 1 To-do-
   Liste und 1 Aufgabe kamen an. Ändern, Löschen und ein zweites Gerät sind gegen
   die echte Datenbank noch nicht geprüft (Issue #32).
+
+## Server nachgeschärft (Issue #43, 10.12.2026)
+
+Migration `20261210100000_harden_stage1.sql`, geprüft mit 80 Punkten in
+`check-stage1.sql` gegen ein lokales Postgres 17 mit nachgebauten
+Supabase-Teilen (auth, Rollen, Standardrechte). Gegen das echte Projekt noch
+nicht gelaufen.
+
+- **Anlegen durch Mitglieder:** Ein Mitglied darf Artikel in gemeinsamen Listen
+  anderer Mitglieder anlegen. Die Bereichsprüfung vergleicht im Haushalt nur
+  noch die `household_id`; persönliche Zeilen müssen dem Besitzer der Liste
+  gehören. Der Besitzer einer Zeile bleibt unveränderlich.
+- **Besitzerrolle:** Je Haushalt genau ein Besitzer (eindeutiger Index). Rollen
+  ändern nur Funktionen, nie Clients: `transfer_household_ownership(haushalt,
+  neuer_besitzer)`.
+- **Konto löschen:** Ein Auslöser auf `auth.users` gibt vorher die Besitzerrolle
+  an das dienstälteste Mitglied weiter (oder löst einen Haushalt ohne weitere
+  Mitglieder auf) und überträgt gemeinsame Zeilen der Person an den Besitzer.
+  Das ist eine normale Änderung mit neuer Nummer, andere Geräte laden sie beim
+  Abgleich. Persönliche Zeilen entfallen mit dem Konto; eine Löschmarkierung
+  sähe niemand. Wird ein Haushalt gelöscht, verlieren alle Mitglieder zugleich
+  den Zugriff: Die App muss lokale Kopien dann selbst aufräumen.
+- **Einladungen:** `create_invitation(haushalt)` erzeugt den Code auf dem Server
+  (32 Zeichen, 122 Zufallsbits), speichert nur den Hash und setzt den Ablauf auf
+  7 Tage; höchstens 10 offene je Haushalt. Direktes Anlegen und Ändern von
+  Einladungen ist gesperrt. **Geändert:** `accept_invitation(code)` gibt bei
+  falschem oder abgelaufenem Code `null` zurück statt einer Ausnahme (eine
+  Ausnahme würde den Fehlversuchszähler zurückrollen). Nach 5 Fehlversuchen in
+  15 Minuten sperrt der Server das Konto 15 Minuten (`too many failed attempts`).
+- **Rechte:** Zuerst alles entziehen (`revoke all`), dann gezielt vergeben;
+  Zugriffsregeln je Befehl. Es gibt kein delete-Recht auf Planungsdaten.
 
 ## Gestaltung
 

@@ -1,0 +1,152 @@
+import Foundation
+import OSLog
+import SwiftData
+import UserNotifications
+
+enum HabitNotificationAction {
+    static let categoryIdentifier = "habit-reminder"
+    static let done = "habit-done"
+    static let snooze = "habit-snooze"
+    static let habitIDKey = "habitID"
+    static let snoozeMinutes = 10
+    /// Beginnt bewusst nicht mit „habit-“: Das neue Planen der Erinnerungen
+    /// entfernt alle „habit-“-Anfragen und würde die spätere Erinnerung löschen.
+    static let snoozePrefix = "snooze-habit-"
+}
+
+/// Führt die Aktionen der Gewohnheits-Mitteilung aus, ohne die App zu öffnen.
+@MainActor
+enum HabitNotificationActionHandler {
+    enum Outcome: Equatable {
+        case completed
+        case alreadyCompleted
+        case habitMissing
+        case snoozed
+        case ignored
+    }
+
+    private static let logger = Logger(
+        subsystem: "de.pasukistudio.elyra-vita",
+        category: "HabitNotificationActions"
+    )
+
+    /// Öffnet den Speicher erst, wenn eine Aktion eintrifft.
+    static func handle(
+        actionIdentifier: String,
+        habitID idText: String?,
+        title: String,
+        body: String,
+        notificationIdentifier: String,
+        now: Date = .now,
+        center: UNUserNotificationCenter = .current(),
+        makeContainer: () throws -> ModelContainer = AppModelContainer.make
+    ) async -> Outcome {
+        guard let idText, let habitID = UUID(uuidString: idText) else { return .ignored }
+        switch actionIdentifier {
+        case HabitNotificationAction.done:
+            do {
+                let context = ModelContext(try makeContainer())
+                let outcome = try complete(habitID: habitID, in: context, now: now)
+                center.removeDeliveredNotifications(withIdentifiers: [notificationIdentifier])
+                center.removePendingNotificationRequests(
+                    withIdentifiers: [HabitNotificationAction.snoozePrefix + idText]
+                )
+                return outcome
+            } catch {
+                logger.error("Abschluss aus Mitteilung fehlgeschlagen: \(error.localizedDescription, privacy: .public)")
+                return .ignored
+            }
+        case HabitNotificationAction.snooze:
+            await snooze(idText: idText, title: title, body: body, now: now, center: center)
+            return .snoozed
+        default:
+            return .ignored
+        }
+    }
+
+    /// Gleicher Weg wie das Abhaken in der Liste: ein Abschluss pro Gewohnheit und Tag.
+    static func complete(habitID: UUID, in context: ModelContext, now: Date) throws -> Outcome {
+        let habits = try context.fetch(FetchDescriptor<Habit>(predicate: #Predicate { $0.id == habitID }))
+        guard let habit = habits.first, !habit.isArchived else { return .habitMissing }
+        let completions = try context.fetch(
+            FetchDescriptor<HabitCompletion>(predicate: #Predicate { $0.habitID == habitID })
+        )
+        let calendar = Calendar.current
+        if completions.contains(where: { calendar.isDate($0.day, inSameDayAs: now) }) {
+            return .alreadyCompleted
+        }
+        context.insert(HabitCompletion(habitID: habitID, day: now))
+        try context.save()
+        return .completed
+    }
+
+    static func snoozeRequest(idText: String, title: String, body: String) -> UNNotificationRequest {
+        let copy = UNMutableNotificationContent()
+        copy.title = title
+        copy.body = body
+        copy.sound = .default
+        copy.categoryIdentifier = HabitNotificationAction.categoryIdentifier
+        copy.userInfo = [HabitNotificationAction.habitIDKey: idText]
+        return UNNotificationRequest(
+            identifier: HabitNotificationAction.snoozePrefix + idText,
+            content: copy,
+            trigger: UNTimeIntervalNotificationTrigger(
+                timeInterval: TimeInterval(HabitNotificationAction.snoozeMinutes * 60),
+                repeats: false
+            )
+        )
+    }
+
+    private static func snooze(
+        idText: String,
+        title: String,
+        body: String,
+        now: Date,
+        center: UNUserNotificationCenter
+    ) async {
+        let request = snoozeRequest(idText: idText, title: title, body: body)
+        do {
+            try await center.add(request)
+        } catch {
+            logger.error("Spätere Erinnerung fehlgeschlagen: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+}
+
+/// Empfängt die Antworten auf Mitteilungen. Muss beim Start gesetzt sein, weil
+/// iOS die App für eine Aktion im Hintergrund startet.
+final class HabitNotificationResponder: NSObject, UNUserNotificationCenterDelegate {
+    @MainActor static let shared = HabitNotificationResponder()
+
+    @MainActor
+    static func install() {
+        HabitNotificationService.registerCategory()
+        UNUserNotificationCenter.current().delegate = shared
+    }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        [.banner, .list, .sound]
+    }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
+        let action = response.actionIdentifier
+        let content = response.notification.request.content
+        let habitID = content.userInfo[HabitNotificationAction.habitIDKey] as? String
+        let title = content.title
+        let body = content.body
+        let identifier = response.notification.request.identifier
+        _ = await HabitNotificationActionHandler.handle(
+            actionIdentifier: action,
+            habitID: habitID,
+            title: title,
+            body: body,
+            notificationIdentifier: identifier
+        )
+    }
+}
