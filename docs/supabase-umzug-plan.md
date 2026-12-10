@@ -139,12 +139,19 @@ in Elyra Budget, aber ohne Belege, Bereiche und Haushalte (kommen mit #33).
   eingetroffene ganze Zeile. Auf dem Server Gelöschtes bleibt gelöscht.
 - Schutz: Sollen mehr als 20 und mehr als die Hälfte der bekannten Einträge auf
   dem Server gelöscht werden, hält der Abgleich an (zum Beispiel nach einem
-  zurückgesetzten lokalen Speicher).
+  zurückgesetzten lokalen Speicher). Einträge, die mit ihrer Liste weggehen,
+  zählen nicht mit. In den Einstellungen lässt sich der Abgleich dann mit
+  „Trotzdem abgleichen“ bestätigen.
+- Kontowechsel: Gehören die lokalen Daten einem anderen Konto, bleiben sie hier
+  liegen und gehen nicht ins neue Konto (`SyncState.ignored`). Beim Abmelden
+  fragt die App, ob die Listen auf dem Gerät bleiben oder gelöscht werden.
 - Einträge, deren Liste lokal fehlt, bleiben lokal und blockieren nichts.
-- Jeder Schritt darf wiederholt werden, der Zustand wird nach jeder Tabelle
-  gesichert.
+- Jeder Schritt darf wiederholt werden. Beim Herunterladen werden die
+  Fingerabdrücke nach jeder empfangenen Tabelle gesichert, der Zählerstand erst
+  am Ende; beim Hochladen nach jedem Stapel. (Früher stand hier „nach jeder
+  Tabelle“, das stimmte beim Herunterladen nicht.)
 - Getestet gegen einen nachgebildeten Server mit zwei Geräten
-  (`SyncEngineTests`, 10 Fälle). Erster Lauf gegen die echte Datenbank am
+  (`SyncEngineTests`, mit Bereichen und Besitzern). Erster Lauf gegen die echte Datenbank am
   10.12.2026 vom iPhone: 1 Einkaufsliste, 4 Artikel, 6 gemerkte Namen, 1 To-do-
   Liste und 1 Aufgabe kamen an. Ändern, Löschen und ein zweites Gerät sind gegen
   die echte Datenbank noch nicht geprüft (Issue #32).

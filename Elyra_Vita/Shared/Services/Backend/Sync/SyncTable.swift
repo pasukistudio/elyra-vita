@@ -166,6 +166,16 @@ enum SyncLocalStore {
         return model
     }
 
+    /// Entfernt alle abgeglichenen Daten von diesem Gerät.
+    static func removeAll(in context: ModelContext) throws {
+        try context.fetch(FetchDescriptor<ShoppingListItem>()).forEach(context.delete)
+        try context.fetch(FetchDescriptor<ShoppingListItemHistory>()).forEach(context.delete)
+        try context.fetch(FetchDescriptor<ShoppingList>()).forEach(context.delete)
+        try context.fetch(FetchDescriptor<TodoTask>()).forEach(context.delete)
+        try context.fetch(FetchDescriptor<TodoList>()).forEach(context.delete)
+        try context.save()
+    }
+
     /// Entfernt lokale Zeilen. Beim Löschen einer Liste gehen ihre Einträge mit.
     static func delete(ids: [String], from table: SyncTable, in context: ModelContext) throws {
         let uuids = Set(ids.compactMap(UUID.init(uuidString:)))
