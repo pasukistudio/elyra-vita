@@ -74,25 +74,20 @@ struct HabitsView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                progressCard
-                if activeHabits.isEmpty {
-                    emptyState
-                } else {
-                    habitSection("Täglich", systemImage: "sun.max.fill", habits: dailyHabits)
-                    habitSection("Wöchentlich", systemImage: "calendar.badge.clock", habits: weeklyHabits)
-                    habitSection("Monatlich", systemImage: "calendar", habits: monthlyHabits)
-                }
+        List {
+            Section { progressCard }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+            if activeHabits.isEmpty {
+                emptyState
+                    .listRowBackground(Color.clear)
+            } else {
+                habitSection("Täglich", habits: dailyHabits)
+                habitSection("Wöchentlich", habits: weeklyHabits)
+                habitSection("Monatlich", habits: monthlyHabits)
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 16)
         }
-        .scrollIndicators(.hidden)
-        .contentMargins(.bottom, 80, for: .scrollContent)
-        .background(Color(uiColor: .systemGroupedBackground))
-        .navigationTitle("Gewohnheiten")
-        .navigationBarTitleDisplayMode(.inline)
+        .listStyle(.insetGrouped)
         .sheet(isPresented: $showingNewHabit) { HabitEditorView().presentationDetents([.medium, .large]) }
         .sheet(item: $editingHabit) { HabitEditorView(habit: $0).presentationDetents([.medium, .large]) }
         .alert("Gewohnheit löschen?", isPresented: deletingAlert, presenting: deletingHabit) { habit in
@@ -134,37 +129,37 @@ struct HabitsView: View {
     }
 
     private var progressCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 3) {
-                    Label("Heute", systemImage: "sun.max.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.orange)
-                    Text(
-                        completedCount == progressTotal && progressTotal > 0
-                            ? "Alles erledigt"
-                            : "Dein Tagesfortschritt"
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Text("\(completedCount)/\(progressTotal)")
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(.green)
+        let fraction = progressTotal == 0 ? 0 : Double(completedCount) / Double(progressTotal)
+        let allDone = completedCount == progressTotal && progressTotal > 0
+        return HStack(spacing: 18) {
+            ZStack {
+                Circle().stroke(Color.green.opacity(0.18), lineWidth: 10)
+                Circle()
+                    .trim(from: 0, to: fraction)
+                    .stroke(Color.green, style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(.easeOut(duration: 0.3), value: fraction)
+                Image(systemName: allDone ? "checkmark" : "sun.max.fill")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(allDone ? .green : .orange)
             }
-            SwiftUI.ProgressView(
-                value: progressTotal == 0 ? 0 : Double(completedCount),
-                total: Double(max(progressTotal, 1))
-            )
-            .tint(.green)
+            .frame(width: 72, height: 72)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(completedCount) von \(progressTotal) erledigt")
+                    .font(.title3.weight(.bold))
+                Text(allDone ? "Alles geschafft für heute" : "Dein Tagesfortschritt")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
         }
         .padding(18)
+        .frame(maxWidth: .infinity)
         .background(
             Color(uiColor: .secondarySystemGroupedBackground),
-            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+            in: RoundedRectangle(cornerRadius: 20, style: .continuous)
         )
-        .shadow(color: .black.opacity(0.04), radius: 12, y: 5)
+        .accessibilityElement(children: .combine)
     }
 
     private var emptyState: some View {
@@ -183,28 +178,12 @@ struct HabitsView: View {
     }
 
     @ViewBuilder
-    private func habitSection(_ title: String, systemImage: String, habits: [Habit]) -> some View {
+    private func habitSection(_ title: String, habits: [Habit]) -> some View {
         if !habits.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Image(systemName: systemImage)
-                        .foregroundStyle(.orange)
-                    Text(title)
-                        .font(.title3.weight(.bold))
-                    Spacer()
-                    Text("\(habits.count)")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+            Section(title) {
+                ForEach(habits) { habit in
+                    habitCard(habit)
                 }
-                habitList(habits)
-            }
-        }
-    }
-
-    private func habitList(_ habits: [Habit]) -> some View {
-        VStack(spacing: 10) {
-            ForEach(habits) { habit in
-                habitCard(habit)
             }
         }
     }

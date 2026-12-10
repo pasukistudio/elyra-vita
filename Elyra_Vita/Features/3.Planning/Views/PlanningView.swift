@@ -40,7 +40,6 @@ struct PlanningView: View {
     @State var pendingShoppingListDeletion: ShoppingList?
     @State var pendingTodoListDeletion: TodoList?
     @Binding private var selectedArea: PlanningArea
-    @State private var isEditing = false
 
     init(
         selectedArea: Binding<PlanningArea> = .constant(.habits),
@@ -54,70 +53,18 @@ struct PlanningView: View {
         _showingNewHabit = showingNewHabit
     }
 
-    private var planningTitle: some View {
-        Text("Planung")
-            .font(.largeTitle.weight(.bold))
-            .foregroundStyle(.primary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.6)
-    }
-
-    @ViewBuilder
-    private var editButton: some View {
-        if selectedArea == .habits {
-            Button(isEditing ? "Fertig" : "Bearbeiten") {
-                isEditing.toggle()
-            }
-            .font(.headline.weight(.semibold))
-            .foregroundStyle(accentColor)
-            .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 10)
-            .background(accentColor.opacity(0.14), in: Capsule())
-            .accessibilityLabel(isEditing ? "Bearbeiten beenden" : "Gewohnheiten bearbeiten")
-        }
-    }
-
     var body: some View {
-        ZStack(alignment: .bottomTrailing) {
-            VStack(spacing: 0) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .center) {
-                        planningTitle
-                        Spacer()
-                        editButton
-                    }
-                    VStack(alignment: .leading, spacing: 10) {
-                        planningTitle
-                        editButton
-                    }
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 10)
-                .padding(.bottom, 14)
+        VStack(spacing: 0) {
+            areaPicker
 
-                areaPicker
-
-                TabView(selection: $selectedArea) {
-                    HabitsView(showingNewHabit: $showingNewHabit)
-                        .tag(PlanningArea.habits)
-
-                    todoPage
-                        .tag(PlanningArea.todos)
-
-                    shoppingPage
-                        .tag(PlanningArea.shopping)
-                }
-                .tabViewStyle(.page(indexDisplayMode: .never))
+            switch selectedArea {
+            case .habits:
+                HabitsView(showingNewHabit: $showingNewHabit)
+            case .todos:
+                todoPage
+            case .shopping:
+                shoppingPage
             }
-
-            ElyraFloatingActionButton(
-                accessibilityLabel: addActionTitle,
-                action: addAction
-            )
-            .padding(.trailing, 22)
-            .padding(.bottom, 18)
         }
         .sheet(isPresented: $showingNewList) {
             ShoppingListEditorView()
@@ -202,24 +149,8 @@ struct PlanningView: View {
         }
         .pickerStyle(.segmented)
         .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(.bottom, 8)
         .accessibilityLabel("Planungsbereich auswählen")
-    }
-
-    private var addActionTitle: String {
-        switch selectedArea {
-        case .habits: "Neue Gewohnheit"
-        case .shopping: "Neue Einkaufsliste"
-        case .todos: "Neue To-do-Liste"
-        }
-    }
-
-    private var addAction: () -> Void {
-        switch selectedArea {
-        case .habits: { showingNewHabit = true }
-        case .shopping: { showingNewList = true }
-        case .todos: { showingNewTodoList = true }
-        }
     }
 
     private var todoListDeletionAlertIsPresented: Binding<Bool> {
