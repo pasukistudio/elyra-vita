@@ -117,6 +117,30 @@ struct NutritionFood: Identifiable, Hashable {
 
     // MARK: - Eingabeeinheiten
 
+    /// Einheit, in der die Menge zunächst eingegeben wird. Ältere Favoriten
+    /// mit „piece“ als Basis werden in Gramm erfasst.
+    var inputUnit: String {
+        unit == "piece" ? "g" : unit
+    }
+
+    var inputUnitSymbol: String {
+        switch inputUnit {
+        case "portion": "Portion"
+        case "ml": "ml"
+        default: "g"
+        }
+    }
+
+    /// Rezept-Favoriten rechnen in Portionen und starten mit einer Portion,
+    /// alles andere mit 100 g/ml.
+    var defaultAmount: Double {
+        inputUnit == "portion" ? 1 : 100
+    }
+
+    var quickAmounts: [Double] {
+        inputUnit == "portion" ? [1, 2] : [100, 200]
+    }
+
     /// Liefert die Basis- und – falls sinnvoll – eine Stückeinheit.
     var unitOptions: [NutritionUnitOption] {
         let baseUnit = unit == "piece" ? "g" : unit

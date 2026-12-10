@@ -32,33 +32,30 @@ struct Elyra_VitaApp: App {
 
     // MARK: - Gemeinsamer ModelContainer
 
-    /// Der zentrale SwiftData-Container der App.
-    /// Er kennt alle Modelle und verwaltet den dauerhaften Speicher.
-    var sharedModelContainer: ModelContainer = {
-        do {
-            return try AppModelContainer.make()
-        } catch {
-            // Ohne Container kann die App nicht mit SwiftData arbeiten.
-            fatalError("Could not create ModelContainer: \(error)")
-        }
-    }()
+    /// Der zentrale SwiftData-Container der App oder der Grund, warum er fehlt.
+    private let containerResult = AppModelContainer.result()
 
     // MARK: - App-Szene
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .environment(\.locale, Locale(identifier: "de_DE"))
-                .environmentObject(proAccess)
-                // Wischen in Listen und Formularen schließt die Tastatur.
-                .scrollDismissesKeyboard(.interactively)
-                .onAppear { KeyboardDismissal.install() }
-                .syncsWithWatch()
-                .task {
-                    await proAccess.refresh()
-                }
+            switch containerResult {
+            case let .success(container):
+                ContentView()
+                    .environment(\.locale, Locale(identifier: "de_DE"))
+                    .environmentObject(proAccess)
+                    // Wischen in Listen und Formularen schließt die Tastatur.
+                    .scrollDismissesKeyboard(.interactively)
+                    .onAppear { KeyboardDismissal.install() }
+                    .syncsWithWatch()
+                    .task {
+                        await proAccess.refresh()
+                    }
+                    // Macht den Container fuer alle untergeordneten Views verfuegbar.
+                    .modelContainer(container)
+            case let .failure(error):
+                DatabaseErrorView(message: error.localizedDescription)
+            }
         }
-        // Macht den Container fuer alle untergeordneten Views verfuegbar.
-        .modelContainer(sharedModelContainer)
     }
 }

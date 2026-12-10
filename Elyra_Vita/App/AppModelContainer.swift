@@ -1,3 +1,4 @@
+import Foundation
 import SwiftData
 
 /// Baut den SwiftData-Container der App. Die App und die Mitteilungsaktionen
@@ -28,11 +29,26 @@ enum AppModelContainer {
     /// `.none` muss ausdrücklich gesetzt sein, weil SwiftData sonst selbst über
     /// eine iCloud-Spiegelung entscheidet.
     static func make() throws -> ModelContainer {
-        let configuration = ModelConfiguration(
-            schema: schema,
-            isStoredInMemoryOnly: false,
-            cloudKitDatabase: .none
-        )
+        try make(storeURL: nil, inMemory: false)
+    }
+
+    static func make(storeURL: URL?, inMemory: Bool) throws -> ModelContainer {
+        let configuration: ModelConfiguration
+        if let storeURL {
+            configuration = ModelConfiguration(schema: schema, url: storeURL, cloudKitDatabase: .none)
+        } else {
+            configuration = ModelConfiguration(
+                schema: schema,
+                isStoredInMemoryOnly: inMemory,
+                cloudKitDatabase: .none
+            )
+        }
         return try ModelContainer(for: schema, configurations: [configuration])
+    }
+
+    /// Wie `make`, liefert aber den Fehler zurück. Die App zeigt dann eine
+    /// Fehlerseite, statt abzustürzen.
+    static func result(storeURL: URL? = nil, inMemory: Bool = false) -> Result<ModelContainer, Error> {
+        Result { try make(storeURL: storeURL, inMemory: inMemory) }
     }
 }

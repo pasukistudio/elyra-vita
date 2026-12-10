@@ -69,10 +69,12 @@ struct OpenFoodFactsService {
         do {
             return try await candidateSearch(trimmedQuery)
         } catch {
+            if Self.isCancellation(error) { throw CancellationError() }
             // Die alte Suche dient als Rückfall, falls die neue nicht antwortet.
             do {
                 return try await legacySearch(trimmedQuery)
             } catch {
+                if Self.isCancellation(error) { throw CancellationError() }
                 throw OpenFoodFactsError.httpError
             }
         }
@@ -120,6 +122,14 @@ struct OpenFoodFactsService {
 
     // MARK: - HTTP
 
+    /// Ein abgebrochener Auftrag (z. B. weil weitergetippt wurde) ist kein
+    /// Netzfehler und soll still enden.
+    static func isCancellation(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        if let urlError = error as? URLError, urlError.code == .cancelled { return true }
+        return (error as NSError).domain == NSURLErrorDomain && (error as NSError).code == NSURLErrorCancelled
+    }
+
     private func request<Response: Decodable>(_ url: URL) async throws -> Response {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
@@ -127,7 +137,13 @@ struct OpenFoodFactsService {
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
 
-        let (data, response) = try await session.data(for: request)
+        let (data, response): (Data, URLResponse)
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            if Self.isCancellation(error) { throw CancellationError() }
+            throw error
+        }
         guard let httpResponse = response as? HTTPURLResponse else {
             throw OpenFoodFactsError.httpError
         }
