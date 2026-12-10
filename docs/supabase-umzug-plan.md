@@ -144,7 +144,10 @@ in Elyra Budget, aber ohne Belege, Bereiche und Haushalte (kommen mit #33).
 - Jeder Schritt darf wiederholt werden, der Zustand wird nach jeder Tabelle
   gesichert.
 - Getestet gegen einen nachgebildeten Server mit zwei Geräten
-  (`SyncEngineTests`, 10 Fälle). Gegen die echte Datenbank: siehe Issue #32.
+  (`SyncEngineTests`, 10 Fälle). Erster Lauf gegen die echte Datenbank am
+  10.12.2026 vom iPhone: 1 Einkaufsliste, 4 Artikel, 6 gemerkte Namen, 1 To-do-
+  Liste und 1 Aufgabe kamen an. Ändern, Löschen und ein zweites Gerät sind gegen
+  die echte Datenbank noch nicht geprüft (Issue #32).
 
 ## Gestaltung
 
