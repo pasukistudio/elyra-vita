@@ -131,6 +131,7 @@ enum HabitNotificationService {
         startDate: Date,
         calendar: Calendar
     ) -> [(date: Date, request: UNNotificationRequest)] {
+        guard habit.hasReminder else { return [] }
         let content = notificationContent(for: habit)
         switch habit.recurrence {
         case .daily:

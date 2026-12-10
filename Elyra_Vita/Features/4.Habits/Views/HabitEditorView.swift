@@ -4,6 +4,7 @@ import SwiftUI
 struct HabitEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.elyraAccentColor) private var accentColor
     let habit: Habit?
     @State private var name: String
     @State private var note: String
@@ -57,7 +58,9 @@ struct HabitEditorView: View {
                     Picker("Zeitpunkt", selection: $preset) {
                         ForEach(HabitTimePreset.allCases) { Text($0.title).tag($0) }
                     }
-                    if preset == .custom {
+                    if preset == .noReminder {
+                        EmptyView()
+                    } else if preset == .custom {
                         DatePicker("Uhrzeit", selection: $reminderTime, displayedComponents: .hourAndMinute)
                     } else {
                         Text(reminderTime.formatted(date: .omitted, time: .shortened))
@@ -78,7 +81,7 @@ struct HabitEditorView: View {
                 }
             }
             .onChange(of: preset) { _, newValue in
-                if newValue != .custom {
+                if newValue != .custom, newValue != .noReminder {
                     reminderTime = Calendar.current.date(from: newValue.defaultComponents) ?? reminderTime
                 }
             }
@@ -92,15 +95,16 @@ struct HabitEditorView: View {
 
     private var weekdayPicker: some View {
         let symbols = Calendar.current.veryShortWeekdaySymbols
+        let first = Calendar.current.firstWeekday
         return HStack {
-            ForEach(1 ... 7, id: \.self) { weekday in
+            ForEach((0 ..< 7).map { (first - 1 + $0) % 7 + 1 }, id: \.self) { weekday in
                 let selected = weekdaysMask & (1 << (weekday - 1)) != 0
                 Button { weekdaysMask ^= 1 << (weekday - 1) } label: {
                     Text(symbols[weekday - 1])
                         .font(.caption.weight(.semibold))
                         .frame(width: 34, height: 34)
                         .foregroundStyle(selected ? .white : .primary)
-                        .background(selected ? Color.accentColor : Color.secondary.opacity(0.12), in: Circle())
+                        .background(selected ? accentColor : Color.secondary.opacity(0.12), in: Circle())
                 }
                 .buttonStyle(.plain)
             }

@@ -16,6 +16,7 @@ struct ShoppingListSection: View {
     let onDelete: () -> Void
 
     @State private var newItem = ""
+    @FocusState private var fieldFocused: Bool
 
     private var suggestions: [String] {
         ShoppingSuggestions.names(matching: entryName, listID: list.id, history: history, items: items)
@@ -51,9 +52,14 @@ struct ShoppingListSection: View {
             HStack {
                 TextField("Neuer Artikel, z. B. 500 g Tomaten", text: $newItem)
                     .submitLabel(.done)
-                    .onSubmit(add)
+                    .focused($fieldFocused)
+                    .autocorrectionDisabled()
+                    .onSubmit {
+                        add()
+                        fieldFocused = true
+                    }
                 Button(action: add) {
-                    Image(systemName: "plus.circle.fill").font(.title2)
+                    Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(accentColor)
                 }
                 .buttonStyle(.borderless)
                 .disabled(entryName.isEmpty)

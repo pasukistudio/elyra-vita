@@ -39,7 +39,7 @@ struct HabitCardView: View {
                 HStack(spacing: 6) {
                     Label(habit.recurrenceText, systemImage: "repeat")
                     Text("·")
-                    Label(habit.reminderTimeText, systemImage: "bell")
+                    Label(habit.reminderTimeText, systemImage: habit.hasReminder ? "bell" : "bell.slash")
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -56,6 +56,7 @@ struct HabitCardView: View {
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())
+        .onTapGesture(perform: onEdit)
         .swipeActions {
             Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
             Button("Bearbeiten", systemImage: "pencil", action: onEdit).tint(.blue)

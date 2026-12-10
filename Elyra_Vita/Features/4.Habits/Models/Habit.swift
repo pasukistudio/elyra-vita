@@ -26,6 +26,7 @@ enum HabitTimePreset: String, CaseIterable, Identifiable {
     case noon
     case evening
     case custom
+    case noReminder
 
     var id: Self {
         self
@@ -37,6 +38,7 @@ enum HabitTimePreset: String, CaseIterable, Identifiable {
         case .noon: return "Mittags"
         case .evening: return "Abends"
         case .custom: return "Eigene Uhrzeit"
+        case .noReminder: return "Keine Erinnerung"
         }
     }
 
@@ -45,7 +47,7 @@ enum HabitTimePreset: String, CaseIterable, Identifiable {
         case .morning: return DateComponents(hour: 8, minute: 0)
         case .noon: return DateComponents(hour: 12, minute: 0)
         case .evening: return DateComponents(hour: 20, minute: 0)
-        case .custom: return DateComponents(hour: 9, minute: 0)
+        case .custom, .noReminder: return DateComponents(hour: 9, minute: 0)
         }
     }
 }
@@ -97,7 +99,12 @@ final class Habit {
         DateComponents(hour: reminderHour, minute: reminderMinute)
     }
 
+    var hasReminder: Bool {
+        timePreset != .noReminder
+    }
+
     var reminderTimeText: String {
+        guard hasReminder else { return "Keine Erinnerung" }
         var components = DateComponents()
         components.hour = reminderHour
         components.minute = reminderMinute
