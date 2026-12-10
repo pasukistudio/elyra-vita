@@ -306,9 +306,11 @@ struct ContentView: View {
             of: day
         ) ?? day
 
-        modelContext.insert(WaterEntry(date: entryDate, amount: amount))
+        let entry = WaterEntry(date: entryDate, amount: amount)
+        modelContext.insert(entry)
 
         PersistenceErrorReporter.save(modelContext, operation: "Wassereintrag speichern")
+        WaterHealthWriter.shared.scheduleWrite(entry)
     }
 }
 
