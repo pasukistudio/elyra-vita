@@ -22,6 +22,7 @@ struct Elyra_VitaApp: App {
     // MARK: - Initialisierung
 
     init() {
+        HabitNotificationResponder.install()
         _proAccess = StateObject(
             wrappedValue: PasukiStoreKitProService(
                 configuration: Self.proConfiguration
@@ -34,39 +35,8 @@ struct Elyra_VitaApp: App {
     /// Der zentrale SwiftData-Container der App.
     /// Er kennt alle Modelle und verwaltet den dauerhaften Speicher.
     var sharedModelContainer: ModelContainer = {
-        // Das Schema beschreibt die Modelle, die SwiftData speichern darf.
-        let schema = Schema([
-            UserSettings.self,
-            WaterEntry.self,
-            WeightEntry.self,
-            NutritionEntry.self,
-            CustomFood.self,
-            FavoriteFood.self,
-            ShoppingList.self,
-            ShoppingListItem.self,
-            ShoppingListItemHistory.self,
-            TodoList.self,
-            TodoTask.self,
-            Habit.self,
-            HabitCompletion.self,
-            Recipe.self,
-            RecipeIngredient.self,
-            RecipeStep.self,
-            RecipeBook.self,
-            RecipeBookMembership.self,
-        ])
-
-        // Die Daten bleiben auch nach dem Neustart der App erhalten.
-        // Sie liegen nur auf dem Gerät. `.none` muss ausdrücklich gesetzt sein,
-        // weil SwiftData sonst selbst über eine iCloud-Spiegelung entscheidet.
-        let modelConfiguration = ModelConfiguration(
-            schema: schema,
-            isStoredInMemoryOnly: false,
-            cloudKitDatabase: .none
-        )
-
         do {
-            return try ModelContainer(for: schema, configurations: [modelConfiguration])
+            return try AppModelContainer.make()
         } catch {
             // Ohne Container kann die App nicht mit SwiftData arbeiten.
             fatalError("Could not create ModelContainer: \(error)")

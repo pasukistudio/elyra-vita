@@ -254,3 +254,136 @@ final class HabitTests: XCTestCase {
         XCTAssertFalse(ShoppingListItem.isInDisplayOrder(older, older))
     }
 }
+
+@MainActor
+final class HabitNotificationActionTests: XCTestCase {
+    private func makeContainer() throws -> ModelContainer {
+        let schema = Schema([Habit.self, HabitCompletion.self])
+        return try ModelContainer(
+            for: schema,
+            configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+        )
+    }
+
+    func testDoneCreatesCompletionForToday() async throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let habit = Habit(name: "Lesen")
+        context.insert(habit)
+        try context.save()
+
+        let outcome = await HabitNotificationActionHandler.handle(
+            actionIdentifier: HabitNotificationAction.done,
+            habitID: habit.id.uuidString,
+            title: "Gewohnheit fällig",
+            body: "Lesen",
+            notificationIdentifier: "test-done",
+            makeContainer: { container }
+        )
+
+        XCTAssertEqual(outcome, .completed)
+        let completions = try ModelContext(container).fetch(FetchDescriptor<HabitCompletion>())
+        XCTAssertEqual(completions.count, 1)
+        XCTAssertEqual(completions.first?.habitID, habit.id)
+        XCTAssertTrue(Calendar.current.isDateInToday(try XCTUnwrap(completions.first).day))
+    }
+
+    func testDoneTwiceDoesNotCreateDuplicate() async throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let habit = Habit(name: "Lesen")
+        context.insert(habit)
+        try context.save()
+
+        for _ in 0 ..< 2 {
+            _ = await HabitNotificationActionHandler.handle(
+                actionIdentifier: HabitNotificationAction.done,
+                habitID: habit.id.uuidString,
+                title: "",
+                body: "",
+                notificationIdentifier: "test-twice",
+                makeContainer: { container }
+            )
+        }
+        let count = try ModelContext(container).fetchCount(FetchDescriptor<HabitCompletion>())
+        XCTAssertEqual(count, 1)
+    }
+
+    func testDoneAfterManualCompletionIsReportedAsAlreadyDone() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let habit = Habit(name: "Lesen")
+        context.insert(habit)
+        context.insert(HabitCompletion(habitID: habit.id, day: .now))
+        try context.save()
+
+        let outcome = try HabitNotificationActionHandler.complete(habitID: habit.id, in: context, now: .now)
+        XCTAssertEqual(outcome, .alreadyCompleted)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<HabitCompletion>()), 1)
+    }
+
+    func testDoneForDeletedHabitIsIgnored() async throws {
+        let container = try makeContainer()
+        let outcome = await HabitNotificationActionHandler.handle(
+            actionIdentifier: HabitNotificationAction.done,
+            habitID: UUID().uuidString,
+            title: "",
+            body: "",
+            notificationIdentifier: "test-deleted",
+            makeContainer: { container }
+        )
+        XCTAssertEqual(outcome, .habitMissing)
+        XCTAssertEqual(try ModelContext(container).fetchCount(FetchDescriptor<HabitCompletion>()), 0)
+    }
+
+    func testDoneForArchivedHabitIsIgnored() throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let habit = Habit(name: "Alt")
+        habit.isArchived = true
+        context.insert(habit)
+        try context.save()
+        XCTAssertEqual(
+            try HabitNotificationActionHandler.complete(habitID: habit.id, in: context, now: .now),
+            .habitMissing
+        )
+    }
+
+    func testSnoozeRequestFiresOnceInTenMinutes() throws {
+        let id = UUID().uuidString
+        let request = HabitNotificationActionHandler.snoozeRequest(idText: id, title: "Gewohnheit fällig", body: "Lesen")
+        let trigger = try XCTUnwrap(request.trigger as? UNTimeIntervalNotificationTrigger)
+        XCTAssertEqual(trigger.timeInterval, 600)
+        XCTAssertFalse(trigger.repeats)
+        XCTAssertFalse(request.identifier.hasPrefix("habit-"))
+        XCTAssertEqual(request.content.categoryIdentifier, HabitNotificationAction.categoryIdentifier)
+        XCTAssertEqual(request.content.userInfo[HabitNotificationAction.habitIDKey] as? String, id)
+        XCTAssertEqual(request.content.body, "Lesen")
+    }
+
+    func testSnoozeActionNeedsNoStore() async {
+        let id = UUID().uuidString
+        defer {
+            UNUserNotificationCenter.current()
+                .removePendingNotificationRequests(withIdentifiers: [HabitNotificationAction.snoozePrefix + id])
+        }
+        let outcome = await HabitNotificationActionHandler.handle(
+            actionIdentifier: HabitNotificationAction.snooze,
+            habitID: id,
+            title: "", body: "",
+            notificationIdentifier: "x",
+            makeContainer: { throw CocoaError(.fileNoSuchFile) }
+        )
+        XCTAssertEqual(outcome, .snoozed)
+    }
+
+    func testReminderContentCarriesCategoryAndHabitID() throws {
+        let habit = Habit(name: "Lesen")
+        let requests = HabitNotificationService.requests(
+            for: habit, completionDays: [], startDate: .now, calendar: .current
+        )
+        let content = try XCTUnwrap(requests.first).request.content
+        XCTAssertEqual(content.categoryIdentifier, HabitNotificationAction.categoryIdentifier)
+        XCTAssertEqual(content.userInfo[HabitNotificationAction.habitIDKey] as? String, habit.id.uuidString)
+    }
+}
