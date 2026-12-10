@@ -24,6 +24,7 @@ extension PlanningView {
             }
         }
         .listStyle(.insetGrouped)
+        .contentMargins(.bottom, 80, for: .scrollContent)
     }
 
     var todoPage: some View {
@@ -49,5 +50,6 @@ extension PlanningView {
             }
         }
         .listStyle(.insetGrouped)
+        .contentMargins(.bottom, 80, for: .scrollContent)
     }
 }

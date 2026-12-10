@@ -29,6 +29,8 @@ struct OverviewView: View {
 
     @State private var healthMetrics: HealthMetrics?
     @State private var healthErrorMessage: String?
+    /// Die Health-Freigabe wird erst nach dieser kurzen Erklärung abgefragt.
+    @AppStorage("health.introShown") private var healthIntroShown = false
 
     // MARK: - Eingaben
 
@@ -136,6 +138,10 @@ struct OverviewView: View {
                     onMetricTap: onOpenHealthMetric
                 )
 
+                if !healthIntroShown, !HealthKitService.isDisabledForCurrentProcess {
+                    healthIntroCard
+                }
+
                 if let healthErrorMessage {
                     Text("Apple Health: \(healthErrorMessage)")
                         .font(.footnote)
@@ -163,7 +169,26 @@ struct OverviewView: View {
 
     // MARK: - Apple Health
 
+    private var healthIntroCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Mit Apple Health verbinden", systemImage: "heart.text.square.fill")
+                .font(.headline)
+            Text("Elyra Vita liest Schritte, Aktivität und Schlaf aus Apple Health und schreibt dein Gewicht und dein Wasser dorthin. Die Daten bleiben auf deinem Gerät und in deinem Konto.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Button("Weiter") {
+                healthIntroShown = true
+                Task { await loadHealthMetrics() }
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+    }
+
     private var healthStatusText: String {
+        if !healthIntroShown { return "Health · nicht verbunden" }
         if healthMetrics?.containsData == true {
             return "Health · geladen"
         }
@@ -184,7 +209,7 @@ struct OverviewView: View {
         healthMetrics = nil
         healthErrorMessage = nil
 
-        guard !HealthKitService.isDisabledForCurrentProcess else {
+        guard healthIntroShown, !HealthKitService.isDisabledForCurrentProcess else {
             return
         }
 

@@ -197,6 +197,7 @@ struct RecipesView: View {
     private var emptyState: some View {
         VStack(spacing: 14) {
             Image(systemName: "fork.knife.circle.fill").font(.system(size: 42)).foregroundStyle(.orange)
+                .accessibilityHidden(true)
             Text(recipes.isEmpty ? "Noch keine Rezepte" : "Keine Rezepte in diesem Rezeptbuch")
                 .font(.title3.weight(.bold))
             Text("Speichere deine Lieblingsrezepte mit Zutaten und Zubereitung.")
