@@ -20,3 +20,4 @@ Package.resolved
 # Local IDE and tooling files
 .vscode/
 .idea/
+.claude/
