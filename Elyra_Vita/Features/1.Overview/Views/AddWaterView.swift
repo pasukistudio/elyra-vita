@@ -174,7 +174,7 @@ struct AddWaterView: View {
 
             HStack(spacing: 12) {
                 TextField("z. B. 330", text: $customAmountText)
-                    .keyboardType(.numberPad)
+                    .keyboardType(.decimalPad)
                     .focused($customAmountFocused)
                     .submitLabel(.done)
                     .textFieldStyle(.plain)
@@ -211,6 +211,12 @@ struct AddWaterView: View {
                     editingEntry == nil ? "Eigene Menge hinzufügen" : "Wassermenge speichern"
                 )
             }
+
+            if let amountHint {
+                Text(amountHint)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+            }
         }
         .appCard()
     }
@@ -223,9 +229,13 @@ struct AddWaterView: View {
     }
 
     private var customAmount: Int? {
-        let digits = customAmountText.filter(\.isNumber)
-        guard let amount = Int(digits), amount > 0 else { return nil }
-        return amount
+        InputLimits.waterAmount(from: customAmountText)
+    }
+
+    private var amountHint: String? {
+        let trimmed = customAmountText.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty, customAmount == nil else { return nil }
+        return "Bitte zwischen 1 und 5000 ml eingeben (1,5 steht für 1,5 Liter)."
     }
 
     var entriesForSelectedDay: [WaterEntry] {

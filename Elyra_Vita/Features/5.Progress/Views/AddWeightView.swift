@@ -58,6 +58,14 @@ struct AddWeightView: View {
             }
             .scrollIndicators(.hidden)
             .background(Color(.systemGroupedBackground))
+            .task {
+                if editingEntry == nil, weightText.isEmpty, let last = entries.first {
+                    weightText = last.weightKilograms.formatted(
+                        .number.precision(.fractionLength(0 ... 1)).locale(Locale(identifier: "de_DE"))
+                    )
+                }
+                weightFocused = true
+            }
             .navigationTitle("Gewicht")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -172,6 +180,12 @@ struct AddWeightView: View {
                 )
             }
 
+            if let weightHint {
+                Text(weightHint)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+            }
+
             if editingEntry != nil {
                 Button("Bearbeitung abbrechen") {
                     editingEntry = nil
@@ -188,12 +202,13 @@ struct AddWeightView: View {
     // MARK: - Aktionen und Werte
 
     private var parsedWeight: Double? {
-        let normalized = weightText
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: ",", with: ".")
+        InputLimits.weight(from: weightText)
+    }
 
-        guard let value = Double(normalized), value > 0 else { return nil }
-        return value
+    private var weightHint: String? {
+        let trimmed = weightText.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty, parsedWeight == nil else { return nil }
+        return "Bitte ein Gewicht zwischen 20 und 400 kg eingeben."
     }
 
     var entriesForSelectedDay: [WeightEntry] {
