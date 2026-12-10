@@ -41,6 +41,12 @@ final class FakeWatchTransport: WatchWeightTransport {
 
     func send(context: [String: Any]) throws { contexts.append(context) }
     func send(reply: [String: Any]) { replies.append(reply) }
+
+    var onReady: (() -> Void)?
+    var onRequest: ((WatchWeightRequest) -> Void)?
+    var onWaterRequest: ((WatchWaterRequest) -> Void)?
+    var startCount = 0
+    func start() { startCount += 1 }
 }
 
 // MARK: - WatchWeightTests
