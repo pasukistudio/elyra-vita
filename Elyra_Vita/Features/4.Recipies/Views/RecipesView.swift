@@ -19,6 +19,7 @@ struct RecipesView: View {
     @State private var matchAllIngredients = false
     @State private var maximumMinutes: Int?
     @State private var searchText = ""
+    @State private var selectedBookID: UUID?
     @State private var sortOption: RecipeSort = .recent
 
     private var filteredRecipes: [Recipe] {
@@ -35,7 +36,13 @@ struct RecipesView: View {
         case .title: sorted = matching.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         case .time: sorted = matching.sorted { $0.prepMinutes < $1.prepMinutes }
         }
-        return filteredByDetails(sorted)
+        return filteredByDetails(inSelectedBook(sorted))
+    }
+
+    private func inSelectedBook(_ candidates: [Recipe]) -> [Recipe] {
+        guard let selectedBookID else { return candidates }
+        let ids = Set(memberships.filter { $0.bookID == selectedBookID }.map(\.recipeID))
+        return candidates.filter { ids.contains($0.id) }
     }
 
     private func filteredByDetails(_ candidates: [Recipe]) -> [Recipe] {
@@ -80,6 +87,8 @@ struct RecipesView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 20)
                     .padding(.top, 4)
+
+                searchField
 
                 filterBar
 
@@ -150,21 +159,17 @@ struct RecipesView: View {
         } message: { recipe in
             Text("\"\(recipe.title)\" wird dauerhaft entfernt.")
         }
-        .searchable(text: $searchText, prompt: "Rezepte oder Zutaten suchen")
         .appBackground()
     }
 
     private var filterBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
-                Button {} label: {
-                    Label("Alle", systemImage: "books.vertical")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 16).padding(.vertical, 10)
-                        .background(accentColor, in: Capsule())
+                Button { selectedBookID = nil } label: {
+                    chipLabel("Alle", systemImage: "books.vertical", selected: selectedBookID == nil)
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(selectedBookID == nil ? .isSelected : [])
                 ForEach(recipeBooks) { book in
                     bookButton(book)
                 }
@@ -181,24 +186,54 @@ struct RecipesView: View {
     }
 
     private func bookButton(_ book: RecipeBook) -> some View {
-        NavigationLink {
-            RecipeBookDetailView(book: book)
-        } label: {
-            Label(book.name, systemImage: "book")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(Color.secondary.opacity(0.12), in: Capsule())
+        Button { selectedBookID = selectedBookID == book.id ? nil : book.id } label: {
+            chipLabel(book.name, systemImage: "book", selected: selectedBookID == book.id)
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(selectedBookID == book.id ? .isSelected : [])
+        .contextMenu {
+            NavigationLink {
+                RecipeBookDetailView(book: book)
+            } label: {
+                Label("Rezeptbuch öffnen", systemImage: "book")
+            }
+        }
+    }
+
+    private func chipLabel(_ title: String, systemImage: String, selected: Bool) -> some View {
+        Label(title, systemImage: systemImage)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(selected ? Color.white : Color.primary)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(selected ? accentColor : Color.secondary.opacity(0.12), in: Capsule())
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Rezepte oder Zutaten suchen", text: $searchText)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+            if !searchText.isEmpty {
+                Button { searchText = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+                .accessibilityLabel("Suche löschen")
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 44)
+        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
     }
 
     private var emptyState: some View {
         VStack(spacing: 14) {
             Image(systemName: "fork.knife.circle.fill").font(.system(size: 42)).foregroundStyle(.orange)
                 .accessibilityHidden(true)
-            Text(recipes.isEmpty ? "Noch keine Rezepte" : "Keine Rezepte in diesem Rezeptbuch")
+            Text(recipes.isEmpty ? "Noch keine Rezepte" : "Keine passenden Rezepte")
                 .font(.title3.weight(.bold))
             Text("Speichere deine Lieblingsrezepte mit Zutaten und Zubereitung.")
                 .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
