@@ -29,7 +29,7 @@ extension ContentView {
         case .weight:
             showingAddWeight = true
         case .meal, .snack:
-            nutritionRequest = NutritionRequest(mealType: .snack, scan: false)
+            nutritionRequest = NutritionRequest(mealType: .suggested(), scan: false)
         case .breakfast:
             nutritionRequest = NutritionRequest(mealType: .breakfast, scan: false)
         case .lunch:

@@ -17,7 +17,7 @@ struct FavoriteQuickAddView: View {
     @State private var amountText: String
     @State private var pieceWeightText: String
     @State private var selectedUnit: String
-    @State private var selectedMealType: NutritionMealType = .snack
+    @State private var selectedMealType: NutritionMealType = .suggested()
     @State private var errorMessage: String?
 
     init(selectedDate: Date, accentColor: Color, food: NutritionFood) {
@@ -53,6 +53,33 @@ struct FavoriteQuickAddView: View {
     /// contain `piece` as their base unit, which is normalized for input.
     private var baseUnit: String {
         food.inputUnit
+    }
+
+    /// Wechselt der Nutzer die Einheit im Menü, beginnt die Menge neu. Die
+    /// Mengenknöpfe setzen Einheit und Menge selbst und nutzen `selectedUnit` direkt.
+    private var unitSelection: Binding<String> {
+        Binding(
+            get: { selectedUnit },
+            set: { newUnit in
+                selectedUnit = newUnit
+                amountText = newUnit == baseUnit
+                    ? food.defaultAmount.formatted(.number.precision(.fractionLength(0)))
+                    : "1"
+            }
+        )
+    }
+
+    /// Nährwerte der gewählten Menge, damit man vor dem Buchen sieht, was gebucht wird.
+    private var preview: (calories: Double, protein: Double, carbs: Double, fat: Double)? {
+        guard let amount, amount > 0 else { return nil }
+        let factor: Double
+        if let option = unitOptions.first(where: { $0.id == selectedUnit }) {
+            factor = amount * option.baseAmount / 100
+        } else {
+            factor = food.baseAmount(for: amount, unit: selectedUnit) / 100
+        }
+        return (food.caloriesPer100 * factor, food.proteinPer100 * factor,
+                food.carbohydratesPer100 * factor, food.fatPer100 * factor)
     }
 
     private var unitOptions: [NutritionUnitOption] {
@@ -103,7 +130,7 @@ struct FavoriteQuickAddView: View {
                             .keyboardType(.decimalPad)
 
                         if unitOptions.count > 1 {
-                            Picker("Einheit", selection: $selectedUnit) {
+                            Picker("Einheit", selection: unitSelection) {
                                 ForEach(unitOptions) { option in
                                     Text(option.symbol).tag(option.id)
                                 }
@@ -142,11 +169,19 @@ struct FavoriteQuickAddView: View {
                         }
 
                         Button("Eigene Menge") {
-                            amountText = ""
                             selectedUnit = baseUnit
+                            amountText = ""
                         }
                         .buttonStyle(.bordered)
                         .tint(accentColor)
+                    }
+                }
+
+                if let preview {
+                    Section {
+                        Text("= \(preview.calories.formatted(.number.precision(.fractionLength(0)))) kcal · \(preview.protein.formatted(.number.precision(.fractionLength(0 ... 1)))) g Eiweiß · \(preview.carbs.formatted(.number.precision(.fractionLength(0 ... 1)))) g Kohlenhydrate · \(preview.fat.formatted(.number.precision(.fractionLength(0 ... 1)))) g Fett")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                     }
                 }
 
@@ -159,17 +194,12 @@ struct FavoriteQuickAddView: View {
                     }
                 }
             }
-            .navigationTitle("Hinzufügen")
+            .navigationTitle(food.name)
             .navigationBarTitleDisplayMode(.inline)
             .onChange(of: pieceWeightText) { _, _ in
                 if !unitOptions.contains(where: { $0.id == selectedUnit }) {
                     selectedUnit = baseUnit
                 }
-            }
-            .onChange(of: selectedUnit) { _, newUnit in
-                amountText = newUnit == baseUnit
-                    ? food.defaultAmount.formatted(.number.precision(.fractionLength(0)))
-                    : "1"
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

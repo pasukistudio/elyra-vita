@@ -42,12 +42,33 @@ extension NutritionView {
         .padding(.vertical, 4)
         .contentShape(Rectangle())
         .onTapGesture {
-            guard isSelectingEntries else { return }
+            guard isSelectingEntries else {
+                editingEntry = entry
+                return
+            }
             let id = ObjectIdentifier(entry)
             if isSelected {
                 selectedEntryIDs.remove(id)
             } else {
                 selectedEntryIDs.insert(id)
+            }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if !isSelectingEntries {
+                Button("Löschen", systemImage: "trash", role: .destructive) {
+                    deletingEntry = entry
+                }
+            }
+        }
+        .swipeActions(edge: .leading) {
+            if !isSelectingEntries {
+                Button(
+                    isFavorite(entry) ? "Kein Favorit" : "Favorit",
+                    systemImage: isFavorite(entry) ? "star.slash" : "star"
+                ) {
+                    toggleFavorite(entry)
+                }
+                .tint(.yellow)
             }
         }
     }

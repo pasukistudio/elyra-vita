@@ -67,6 +67,17 @@ struct FavoritesView: View {
         }
     }
 
+    /// „52 kcal / 100 g“, bei Portionen „520 kcal / Portion“; mit Marke davor.
+    static func subtitle(for favorite: FavoriteFood) -> String {
+        let kcal: String
+        if favorite.unit == "portion" {
+            kcal = "\((favorite.caloriesPer100 / 100).formatted(.number.precision(.fractionLength(0)))) kcal / Portion"
+        } else {
+            kcal = "\(favorite.caloriesPer100.formatted(.number.precision(.fractionLength(0)))) kcal / 100 \(favorite.unit)"
+        }
+        return favorite.brand.isEmpty ? kcal : "\(favorite.brand) · \(kcal)"
+    }
+
     private func favoriteRow(_ favorite: FavoriteFood) -> some View {
         HStack(spacing: 12) {
             Image(systemName: "star.fill")
@@ -78,10 +89,7 @@ struct FavoritesView: View {
                 Text(favorite.name)
                     .font(.body.weight(.semibold))
                 Text(
-                    favorite.brand.isEmpty
-                        ? "\(favorite.caloriesPer100.formatted(.number.precision(.fractionLength(0)))) kcal / 100 "
-                        + favorite.unit
-                        : favorite.brand
+                    Self.subtitle(for: favorite)
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)

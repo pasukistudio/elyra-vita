@@ -183,7 +183,7 @@ struct RecipeDetailView: View {
     private func logAsEaten() {
         modelContext.insert(NutritionEntry(
             foodName: recipe.title,
-            mealType: .snack,
+            mealType: .suggested(),
             amount: 1,
             unit: "portion",
             calories: recipe.caloriesPerServing,

@@ -14,6 +14,19 @@ enum NutritionMealType: String, CaseIterable, Identifiable {
         rawValue
     }
 
+    /// Die Mahlzeit, die zur Uhrzeit passt: bis 10:30 Frühstück, bis 14:30
+    /// Mittagessen, von 17:30 bis 21:30 Abendessen, sonst Snack.
+    static func suggested(at date: Date = .now, calendar: Calendar = .current) -> NutritionMealType {
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        let minutes = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+        switch minutes {
+        case 5 * 60 ..< 10 * 60 + 30: return .breakfast
+        case 10 * 60 + 30 ..< 14 * 60 + 30: return .lunch
+        case 17 * 60 + 30 ..< 21 * 60 + 30: return .dinner
+        default: return .snack
+        }
+    }
+
     var title: String {
         switch self {
         case .breakfast: "Frühstück"
