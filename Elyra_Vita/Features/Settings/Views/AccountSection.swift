@@ -15,6 +15,7 @@ struct AccountSection: View {
     @State private var email = ""
     @State private var code = ""
     @State private var codeSent = false
+    @State private var askAboutSignOut = false
     @Environment(\.colorScheme) private var colorScheme
 
     private var cleanedEmail: String {
@@ -43,8 +44,38 @@ struct AccountSection: View {
                 }
             }
         }
+        .confirmationDialog("Listen auf diesem Gerät behalten?", isPresented: $askAboutSignOut, titleVisibility: .visible) {
+            Button("Listen behalten") {
+                Task { await signOut(keepingLocalData: true) }
+            }
+            Button("Listen von diesem Gerät löschen", role: .destructive) {
+                Task { await signOut(keepingLocalData: false) }
+            }
+            Button("Abbrechen", role: .cancel) {}
+        } message: {
+            Text("Einkaufs- und To-do-Listen bleiben auf dem Server in deinem Konto. Behalten sie hier, werden sie nicht in ein anderes Konto übernommen.")
+        }
+        .confirmationDialog(
+            "Viele Einträge löschen?", isPresented: deletionConfirmation, titleVisibility: .visible
+        ) {
+            Button("Trotzdem abgleichen", role: .destructive) {
+                Task { await sync.sync(context: modelContext, force: true) }
+            }
+            Button("Abbrechen", role: .cancel) {}
+        } message: {
+            Text("Der Abgleich würde \(sync.pendingDeletions ?? 0) Einträge auf dem Server löschen. Das passiert zum Beispiel, wenn der Speicher dieses Geräts zurückgesetzt wurde.")
+        }
         .task { await account.observeSession() }
         .task { await sync.loadLastSync() }
+    }
+
+    private var deletionConfirmation: Binding<Bool> {
+        Binding(get: { sync.pendingDeletions != nil }, set: { if !$0 { sync.pendingDeletions = nil } })
+    }
+
+    private func signOut(keepingLocalData: Bool) async {
+        await sync.prepareSignOut(keepingLocalData: keepingLocalData, context: modelContext)
+        await account.signOut()
     }
 
     private var signedInSection: some View {
@@ -75,7 +106,7 @@ struct AccountSection: View {
                 .font(.footnote)
             }
             Button("Abmelden", role: .destructive) {
-                Task { await account.signOut() }
+                askAboutSignOut = true
             }
             .disabled(account.isWorking)
         } header: {

@@ -11,6 +11,7 @@ struct SyncReport: Equatable {
 }
 
 enum SyncError: Error, LocalizedError, Equatable {
+    /// Mit Bestätigung (`force`) darf der Abgleich trotzdem löschen.
     case tooManyDeletions(count: Int)
 
     var errorDescription: String? {
@@ -36,9 +37,10 @@ struct SyncEngine {
     var deletionLimit = 20
 
     @MainActor
-    func run(scope: UUID, context: ModelContext) async throws -> SyncReport {
+    func run(scope: UUID, context: ModelContext, force: Bool = false) async throws -> SyncReport {
         var state = store.load()
         var report = SyncReport()
+        try claimLocalData(for: scope, state: &state, context: context)
 
         // Zuerst den Zählerstand, dann die Zeilen: Was dazwischen geändert wird,
         // kommt beim nächsten Mal.
@@ -50,15 +52,38 @@ struct SyncEngine {
                 let rows = try await backend.rows(table, scope: scope, after: state.cursor, upTo: upTo)
                 try receive(rows, table: table, state: &state, context: context,
                             report: &report, deletedRemotely: &deletedRemotely)
+                // Was schon übernommen ist, muss als bekannt gelten, auch wenn es
+                // später abbricht. Der Zählerstand folgt erst am Ende.
+                try store.save(state)
             }
             state.cursor = upTo
             try store.save(state)
         }
 
-        try await upload(state: &state, context: context, report: &report, deletedRemotely: deletedRemotely)
+        try await upload(state: &state, context: context, report: &report, deletedRemotely: deletedRemotely, force: force)
         state.lastSyncAt = .now
         try store.save(state)
         return report
+    }
+
+    /// Gehören die lokalen Daten einem anderen Konto, bleiben sie hier liegen
+    /// und gehen nicht ins neue Konto.
+    @MainActor
+    private func claimLocalData(for user: UUID, state: inout SyncState, context: ModelContext) throws {
+        let me = SyncFormat.key(user)
+        let owner = store.owner()
+        if let owner, owner != me {
+            for table in SyncTable.allCases {
+                for id in try SyncLocalStore.rows(of: table, in: context).keys {
+                    let key = SyncState.key(table, id)
+                    if state.fingerprints[key] == nil { state.ignored.insert(key) }
+                }
+            }
+        }
+        if owner != me {
+            try store.saveOwner(user)
+            try store.save(state)
+        }
     }
 
     // MARK: - Herunterladen
@@ -81,6 +106,8 @@ struct SyncEngine {
             if row.isDeleted {
                 if local[id] != nil { toRemove.append(id) }
                 state.fingerprints[key] = nil
+                state.parents[key] = nil
+                state.ignored.remove(key)
                 deletedRemotely.insert(key)
                 continue
             }
@@ -106,7 +133,10 @@ struct SyncEngine {
         for (id, before) in applied {
             guard let row = local[id] else { continue }
             let after = SyncFingerprint.of(row)
-            state.fingerprints[SyncState.key(table, id)] = after
+            let key = SyncState.key(table, id)
+            state.fingerprints[key] = after
+            state.ignored.remove(key)
+            if table.parent != nil, let list = row.uuid("list_id") { state.parents[key] = SyncFormat.key(list) }
             // Die eigenen Änderungen kommen noch einmal zurück: sie zählen nicht.
             if after != before { report.received += 1 }
         }
@@ -117,25 +147,40 @@ struct SyncEngine {
     @MainActor
     private func upload(
         state: inout SyncState, context: ModelContext, report: inout SyncReport,
-        deletedRemotely: Set<String>
+        deletedRemotely: Set<String>, force: Bool
     ) async throws {
         var localByTable: [SyncTable: [String: SyncRow]] = [:]
         for table in SyncTable.allCases {
             localByTable[table] = try SyncLocalStore.rows(of: table, in: context)
         }
 
+        // Fremdes, das nicht mehr da ist, muss nicht mehr gemerkt werden.
+        state.ignored = state.ignored.filter { key in
+            SyncTable.allCases.contains { table in
+                key.hasPrefix("\(table.rawValue)/")
+                    && localByTable[table]?[String(key.dropFirst(table.rawValue.count + 1))] != nil
+            }
+        }
+
         // Schutz: nicht viele Einträge auf einmal auf dem Server löschen.
+        // Einträge, die mit ihrer Liste weggehen, zählen nicht mit.
         var deletions: [SyncTable: [String]] = [:]
         var known = 0
+        var counted = 0
         for table in SyncTable.allCases {
             let prefix = "\(table.rawValue)/"
             let ids = state.fingerprints.keys.filter { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }
-            known += ids.count
-            deletions[table] = ids.filter { localByTable[table]?[$0] == nil }
+            let gone = ids.filter { localByTable[table]?[$0] == nil }
+            deletions[table] = gone
+            let goneWithList = gone.filter { id in
+                guard let parent = table.parent, let list = state.parents[SyncState.key(table, id)] else { return false }
+                return localByTable[parent]?[list] == nil && state.fingerprints[SyncState.key(parent, list)] != nil
+            }
+            known += ids.count - goneWithList.count
+            counted += gone.count - goneWithList.count
         }
-        let total = deletions.values.reduce(0) { $0 + $1.count }
-        if total > deletionLimit, total * 2 > known {
-            throw SyncError.tooManyDeletions(count: total)
+        if !force, counted > deletionLimit, counted * 2 > known {
+            throw SyncError.tooManyDeletions(count: counted)
         }
 
         for table in SyncTable.allCases {
@@ -145,9 +190,11 @@ struct SyncEngine {
             var changed: [(id: String, row: SyncRow, fingerprint: String)] = []
             for (id, row) in local {
                 let key = SyncState.key(table, id)
-                if deletedRemotely.contains(key) { continue }
+                if deletedRemotely.contains(key) || state.ignored.contains(key) { continue }
                 // Ohne Liste lässt der Server den Eintrag nicht zu; er bleibt hier.
                 if let parentIDs, let parent = row.uuid("list_id"), !parentIDs.contains(SyncFormat.key(parent)) { continue }
+                if let parentTable = table.parent, let parent = row.uuid("list_id"),
+                   state.ignored.contains(SyncState.key(parentTable, SyncFormat.key(parent))) { continue }
                 let fingerprint = SyncFingerprint.of(row)
                 if state.fingerprints[key] != fingerprint { changed.append((id, row, fingerprint)) }
             }
@@ -157,7 +204,9 @@ struct SyncEngine {
                 let batch = Array(changed[start ..< min(start + 200, changed.count)])
                 try await backend.upsert(batch.map(\.row), into: table)
                 for item in batch {
-                    state.fingerprints[SyncState.key(table, item.id)] = item.fingerprint
+                    let key = SyncState.key(table, item.id)
+                    state.fingerprints[key] = item.fingerprint
+                    if table.parent != nil, let list = item.row.uuid("list_id") { state.parents[key] = SyncFormat.key(list) }
                 }
                 report.uploaded += batch.count
                 try store.save(state)
@@ -167,6 +216,7 @@ struct SyncEngine {
                 try await backend.markDeleted(ids, in: table)
                 for id in ids {
                     state.fingerprints[SyncState.key(table, id)] = nil
+                    state.parents[SyncState.key(table, id)] = nil
                 }
                 report.deletedOnServer += ids.count
                 try store.save(state)

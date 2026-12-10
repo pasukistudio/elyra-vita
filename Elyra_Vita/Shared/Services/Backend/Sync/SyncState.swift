@@ -11,6 +11,23 @@ struct SyncState: Codable, Equatable {
     /// "Tabelle/ID" zum Fingerabdruck der Zeile beim letzten Abgleich.
     var fingerprints: [String: String] = [:]
     var lastSyncAt: Date?
+    /// "Tabelle/ID" eines Eintrags zur ID seiner Liste, solange er bekannt ist.
+    /// Damit weiß der Abgleich auch nach dem Löschen, zu welcher Liste er gehörte.
+    var parents: [String: String] = [:]
+    /// Zeilen, die zu einem anderen Konto gehören: bleiben hier, nichts davon
+    /// geht hoch.
+    var ignored: Set<String> = []
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        cursor = try container.decodeIfPresent(Int.self, forKey: .cursor) ?? 0
+        fingerprints = try container.decodeIfPresent([String: String].self, forKey: .fingerprints) ?? [:]
+        lastSyncAt = try container.decodeIfPresent(Date.self, forKey: .lastSyncAt)
+        parents = try container.decodeIfPresent([String: String].self, forKey: .parents) ?? [:]
+        ignored = try container.decodeIfPresent(Set<String>.self, forKey: .ignored) ?? []
+    }
 
     static func key(_ table: SyncTable, _ id: String) -> String {
         "\(table.rawValue)/\(id)"
@@ -30,11 +47,25 @@ nonisolated enum SyncFingerprint {
 /// Eine Datei je Konto, damit ein Kontowechsel nichts vermischt.
 struct SyncStateStore {
     let url: URL
+    /// Wem die lokalen Daten zuletzt gehörten (eine Datei für das ganze Gerät).
+    let ownerURL: URL
 
     init(user: UUID, directory: URL? = nil) {
         let base = directory
             ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         url = base.appendingPathComponent("SyncState-\(SyncFormat.key(user)).json")
+        ownerURL = base.appendingPathComponent("SyncOwner.txt")
+    }
+
+    func owner() -> String? {
+        try? String(contentsOf: ownerURL, encoding: .utf8)
+    }
+
+    func saveOwner(_ user: UUID) throws {
+        try FileManager.default.createDirectory(
+            at: ownerURL.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        try Data(SyncFormat.key(user).utf8).write(to: ownerURL, options: .atomic)
     }
 
     func load() -> SyncState {
@@ -50,8 +81,10 @@ struct SyncStateStore {
         try JSONEncoder().encode(state).write(to: url, options: .atomic)
     }
 
+    /// Vergisst den Stand dieses Kontos und wem die lokalen Daten gehörten.
     func remove() {
         try? FileManager.default.removeItem(at: url)
+        try? FileManager.default.removeItem(at: ownerURL)
     }
 }
 #endif

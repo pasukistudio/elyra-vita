@@ -14,7 +14,10 @@ final class AccountServiceTests: XCTestCase {
     }
 
     func testSignInStaysOffUntilTheKeyIsSet() {
-        XCTAssertEqual(BackendClient.isConfigured, !BackendClient.publishableKey.isEmpty)
+        // Ohne Schlüssel ist die Anmeldung aus, mit Schlüssel an.
+        let key = BackendClient.publishableKey
+        XCTAssertEqual(BackendClient.isConfigured, !key.isEmpty)
+        XCTAssertEqual(AccountService().isAvailable, !key.isEmpty)
     }
 }
 #endif
