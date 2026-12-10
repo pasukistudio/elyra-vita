@@ -43,10 +43,10 @@ public struct PasukiDatePickerSheet: View {
                 displayedComponents: .date
             )
             .datePickerStyle(.graphical)
-            .onChange(of: selectedDate, perform: { _ in
+            .onChange(of: selectedDate) { _, _ in
                 guard dismissOnSelection else { return }
                 dismiss()
-            })
+            }
             .toolbar {
                 titleToolbarItem
 

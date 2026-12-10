@@ -4,12 +4,13 @@ import UIKit
 // MARK: - VitaBrand
 
 /// Die Hausfarbe von Elyra Vita; im dunklen Modus heller, damit sie lesbar bleibt.
+/// Hausfarbe. Hell: 0A7C7F, auf Weiß etwa 5:1 Kontrast (WCAG AA verlangt 4,5:1).
 enum VitaBrand {
     static var color: Color {
         Color(uiColor: UIColor { traits in
             traits.userInterfaceStyle == .dark
                 ? UIColor(red: 0x1F / 255, green: 0xA6 / 255, blue: 0xA9 / 255, alpha: 1)
-                : UIColor(red: 0x0A / 255, green: 0x8A / 255, blue: 0x8D / 255, alpha: 1)
+                : UIColor(red: 0x0A / 255, green: 0x7C / 255, blue: 0x7F / 255, alpha: 1)
         })
     }
 }

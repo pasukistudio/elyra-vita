@@ -54,24 +54,43 @@ struct PlanningView: View {
         _showingNewHabit = showingNewHabit
     }
 
+    private var planningTitle: some View {
+        Text("Planung")
+            .font(.largeTitle.weight(.bold))
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+    }
+
+    @ViewBuilder
+    private var editButton: some View {
+        if selectedArea == .habits {
+            Button(isEditing ? "Fertig" : "Bearbeiten") {
+                isEditing.toggle()
+            }
+            .font(.headline.weight(.semibold))
+            .foregroundStyle(accentColor)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 10)
+            .background(accentColor.opacity(0.14), in: Capsule())
+            .accessibilityLabel(isEditing ? "Bearbeiten beenden" : "Gewohnheiten bearbeiten")
+        }
+    }
+
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             VStack(spacing: 0) {
-                HStack(alignment: .center) {
-                    Text("Planung")
-                        .font(.largeTitle.weight(.bold))
-                        .foregroundStyle(.primary)
-                    Spacer()
-                    if selectedArea == .habits {
-                        Button(isEditing ? "Fertig" : "Bearbeiten") {
-                            isEditing.toggle()
-                        }
-                        .font(.headline.weight(.semibold))
-                        .foregroundStyle(accentColor)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 10)
-                        .background(accentColor.opacity(0.14), in: Capsule())
-                        .accessibilityLabel(isEditing ? "Bearbeiten beenden" : "Gewohnheiten bearbeiten")
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center) {
+                        planningTitle
+                        Spacer()
+                        editButton
+                    }
+                    VStack(alignment: .leading, spacing: 10) {
+                        planningTitle
+                        editButton
                     }
                 }
                 .padding(.horizontal, 20)

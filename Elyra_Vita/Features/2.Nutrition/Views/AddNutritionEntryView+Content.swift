@@ -30,7 +30,10 @@ extension AddNutritionEntryView {
                                 Image(systemName: "barcode.viewfinder")
                                     .font(.title3)
                                     .foregroundStyle(accentColor)
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
                             .accessibilityLabel("Barcode scannen")
                         }
 

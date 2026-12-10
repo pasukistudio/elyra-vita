@@ -89,6 +89,7 @@ struct HabitsView: View {
             .padding(.vertical, 16)
         }
         .scrollIndicators(.hidden)
+        .contentMargins(.bottom, 80, for: .scrollContent)
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("Gewohnheiten")
         .navigationBarTitleDisplayMode(.inline)
