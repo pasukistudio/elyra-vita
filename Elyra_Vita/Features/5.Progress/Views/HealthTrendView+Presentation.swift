@@ -12,17 +12,23 @@ extension HealthTrendView {
 
     func deleteWeightEntry() {
         guard let deletingWeightEntry else { return }
+        let removedID = deletingWeightEntry.id
         modelContext.delete(deletingWeightEntry)
         self.deletingWeightEntry = nil
-        saveLocalChanges(errorMessage: "Der Gewichtseintrag konnte nicht gelöscht werden.")
+        if saveLocalChanges(errorMessage: "Der Gewichtseintrag konnte nicht gelöscht werden.") {
+            WeightHealthWriter.shared.scheduleRemove(id: removedID)
+        }
     }
 
-    private func saveLocalChanges(errorMessage: String) {
+    @discardableResult
+    private func saveLocalChanges(errorMessage: String) -> Bool {
         do {
             try modelContext.save()
+            return true
         } catch {
             modelContext.rollback()
             self.errorMessage = errorMessage
+            return false
         }
     }
 

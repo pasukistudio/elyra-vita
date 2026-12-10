@@ -23,9 +23,11 @@ final class WeightEntry {
 
     // MARK: - Initialisierung
 
-    init(date: Date = .now, weightKilograms: Double) {
+    /// `id` kommt von außen, wenn der Eintrag schon eine feste Kennung hat
+    /// (zum Beispiel von der Uhr).
+    init(id: UUID = UUID(), date: Date = .now, weightKilograms: Double) {
         let timestamp = Date()
-        id = UUID()
+        self.id = id
         self.date = date
         self.weightKilograms = max(0.1, weightKilograms)
         createdAt = timestamp
