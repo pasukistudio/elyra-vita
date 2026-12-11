@@ -554,16 +554,11 @@ final class WaterAndHealthTests: XCTestCase {
 
     // MARK: - Gemeinsame UI-Konfiguration
 
-    /// Prüft, dass die beiden Bereiche ihre vorgesehenen Plus-Menüs erhalten.
-    func testToolbarActionsMatchOverviewAndNutrition() {
-        XCTAssertEqual(
-            SharedToolbarAction.overview,
-            [.meal, .water, .weight]
-        )
-        XCTAssertEqual(
-            SharedToolbarAction.nutrition,
-            [.breakfast, .lunch, .dinner, .snack, .water]
-        )
+    /// Vier Bereiche plus Erfassen; Rezepte sind ein Bereich unter Essen.
+    func testTabSectionsMatchNavigationConcept() {
+        XCTAssertEqual(AppSection.allCases, [.overview, .nutrition, .planning, .analysis, .capture])
+        XCTAssertEqual(AppSection.allCases.map { String(localized: $0.title) }, ["Heute", "Essen", "Planen", "Analyse", "Erfassen"])
+        XCTAssertEqual(FoodArea.allCases.map(\.title), ["Tagebuch", "Rezepte"])
     }
 
     // MARK: - Gesundheitstrends

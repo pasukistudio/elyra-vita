@@ -41,33 +41,50 @@ final class Elyra_VitaUITestsLaunchTests: XCTestCase {
         add(attachment)
     }
 
-    // MARK: - Toolbar-Menüs
+    // MARK: - Navigation
 
-    func testOverviewToolbarMenuContainsOverviewActions() {
+    func testTabBarHasFourTabsAndCapture() {
         let app = launchedApp()
 
-        app.buttons["toolbar.addMenu"].tap()
-
-        XCTAssertTrue(app.buttons["toolbar.action.meal"].waitForExistence(timeout: 2))
-        XCTAssertTrue(app.buttons["toolbar.action.water"].exists)
-        XCTAssertTrue(app.buttons["toolbar.action.weight"].exists)
-        XCTAssertFalse(app.buttons["toolbar.action.breakfast"].exists)
+        for title in ["Heute", "Essen", "Planen", "Analyse", "Erfassen"] {
+            XCTAssertTrue(app.tabBars.buttons[title].waitForExistence(timeout: 3), "Tab \(title) fehlt")
+        }
+        XCTAssertFalse(app.tabBars.buttons["Rezepte"].exists)
     }
 
-    func testNutritionToolbarMenuContainsNutritionActions() {
+    func testCaptureTabOpensQuickActions() {
         let app = launchedApp()
-        let nutritionTab = app.tabBars.buttons["Ernährung"]
 
-        XCTAssertTrue(nutritionTab.waitForExistence(timeout: 2))
-        nutritionTab.tap()
-        app.buttons["toolbar.addMenu"].tap()
+        app.tabBars.buttons["Erfassen"].tap()
 
-        XCTAssertTrue(app.buttons["toolbar.action.breakfast"].waitForExistence(timeout: 2))
-        XCTAssertTrue(app.buttons["toolbar.action.lunch"].exists)
-        XCTAssertTrue(app.buttons["toolbar.action.dinner"].exists)
-        XCTAssertTrue(app.buttons["toolbar.action.snack"].exists)
-        XCTAssertTrue(app.buttons["toolbar.action.water"].exists)
-        XCTAssertFalse(app.buttons["toolbar.action.weight"].exists)
+        XCTAssertTrue(app.buttons["capture.meal"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["capture.water"].exists)
+        XCTAssertTrue(app.buttons["capture.weight"].exists)
+        XCTAssertTrue(app.buttons["capture.habits"].exists)
+        XCTAssertTrue(app.buttons["capture.scan"].exists)
+        // Der zuvor gewählte Tab bleibt aktiv.
+        XCTAssertTrue(app.tabBars.buttons["Heute"].isSelected)
+    }
+
+    func testEveryTabHasProfileButton() {
+        let app = launchedApp()
+
+        for title in ["Heute", "Essen", "Planen", "Analyse"] {
+            app.tabBars.buttons[title].tap()
+            XCTAssertTrue(app.buttons["toolbar.profile"].waitForExistence(timeout: 3), "Profil fehlt auf \(title)")
+        }
+    }
+
+    func testRecipesLiveUnderFood() {
+        let app = launchedApp()
+
+        app.tabBars.buttons["Essen"].tap()
+        let recipes = app.segmentedControls["nutrition.areaPicker"].buttons["Rezepte"]
+        XCTAssertTrue(recipes.waitForExistence(timeout: 3), app.debugDescription)
+        recipes.tap()
+
+        XCTAssertTrue(app.buttons["Neues Rezept"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["toolbar.profile"].exists)
     }
 
     // MARK: - Test-Helfer
