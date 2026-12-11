@@ -18,6 +18,8 @@ final class SyncCoordinator {
     private(set) var isSyncing = false
     private(set) var lastReport: SyncReport?
     private(set) var lastSyncAt: Date?
+    /// IDs der Listen, die mit einem Haushalt geteilt sind (nach dem letzten Abgleich).
+    private(set) var sharedListIDs: Set<UUID> = []
     var errorMessage: String?
     /// Gesetzt, wenn der Abgleich wegen vieler Löschungen angehalten hat und
     /// eine Bestätigung braucht.
@@ -89,7 +91,17 @@ final class SyncCoordinator {
     /// Zeigt, wann zuletzt abgeglichen wurde, auch nach einem Neustart.
     func loadLastSync() async {
         guard let user = try? await BackendClient.shared.auth.session.user.id else { return }
-        lastSyncAt = SyncStateStore(user: user).load().lastSyncAt
+        let state = SyncStateStore(user: user).load()
+        lastSyncAt = state.lastSyncAt
+        sharedListIDs = Self.sharedLists(in: state)
+    }
+
+    private static func sharedLists(in state: SyncState) -> Set<UUID> {
+        let prefixes = [SyncTable.shoppingLists, SyncTable.todoLists].map { "\($0.rawValue)/" }
+        return Set(state.householdOf.keys.compactMap { key in
+            guard let prefix = prefixes.first(where: key.hasPrefix) else { return nil }
+            return UUID(uuidString: String(key.dropFirst(prefix.count)))
+        })
     }
 
     /// Löscht den lokalen Abgleichstand und, wenn gewünscht, die Listendaten dieses Geräts.
@@ -102,6 +114,7 @@ final class SyncCoordinator {
             }
             lastSyncAt = nil
             lastReport = nil
+            sharedListIDs = []
         } catch {
             context.rollback()
             logger.error("Lokale Listen entfernen fehlgeschlagen: \(error.localizedDescription)")
@@ -117,9 +130,11 @@ final class SyncCoordinator {
         defer { isSyncing = false }
         do {
             let user = try await BackendClient.shared.auth.session.user.id
-            let engine = SyncEngine(backend: SupabaseSyncBackend(), store: SyncStateStore(user: user))
+            let store = SyncStateStore(user: user)
+            let engine = SyncEngine(backend: SupabaseSyncBackend(), store: store)
             lastReport = try await engine.run(scope: user, context: context, force: force)
             lastSyncAt = .now
+            sharedListIDs = Self.sharedLists(in: store.load())
         } catch let SyncError.tooManyDeletions(count) {
             pendingDeletions = count
         } catch {

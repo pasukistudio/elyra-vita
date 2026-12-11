@@ -102,7 +102,8 @@ struct PlanningView: View {
                 pendingShoppingListDeletion = nil
             }
         } message: { list in
-            Text("\"\(list.name)\" und alle enthaltenen Artikel werden dauerhaft entfernt.")
+            Text("\"\(list.name)\" und alle enthaltenen Artikel werden dauerhaft entfernt."
+                + (SharedLists.isShared(list.id) ? " Die Liste ist geteilt: Sie verschwindet damit für alle im Haushalt." : ""))
         }
         .confirmationDialog(
             "To-do-Liste löschen?",
@@ -118,7 +119,8 @@ struct PlanningView: View {
                 pendingTodoListDeletion = nil
             }
         } message: { list in
-            Text("\"\(list.name)\" und alle enthaltenen Aufgaben werden dauerhaft entfernt.")
+            Text("\"\(list.name)\" und alle enthaltenen Aufgaben werden dauerhaft entfernt."
+                + (SharedLists.isShared(list.id) ? " Die Liste ist geteilt: Sie verschwindet damit für alle im Haushalt." : ""))
         }
         .appBackground()
         .task {

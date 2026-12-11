@@ -41,6 +41,7 @@ struct TodoListSection: View {
             } label: {
                 HStack {
                     Text(list.name).font(.title3.weight(.bold))
+                    SharedListBadge(listID: list.id)
                     Spacer()
                     Text("\(tasks.filter { !$0.isCompleted }.count) offen")
                         .font(.subheadline)
@@ -50,10 +51,13 @@ struct TodoListSection: View {
             .swipeActions {
                 Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
                 Button("Bearbeiten", systemImage: "pencil", action: onEdit)
+                if let onShare, !SharedLists.isShared(list.id) {
+                    Button("Teilen", systemImage: "person.2", action: onShare).tint(.indigo)
+                }
             }
             .contextMenu {
                 Button("Bearbeiten", systemImage: "pencil", action: onEdit)
-                if let onShare {
+                if let onShare, !SharedLists.isShared(list.id) {
                     Button("Im Haushalt teilen", systemImage: "person.2", action: onShare)
                 }
                 Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
