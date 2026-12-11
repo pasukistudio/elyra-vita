@@ -51,6 +51,7 @@ struct SettingsView: View {
                 AccountSection()
             #endif
             dailyGoalsSection
+            waterFavoritesSection
             appearanceSection
             accentColorSection
             proSection
@@ -172,6 +173,20 @@ struct SettingsView: View {
                 Text("Wasserziel 2.500 ml pro Tag")
                     .redacted(reason: .placeholder)
             }
+        }
+    }
+
+    // MARK: - Wasser-Favoriten
+
+    private var waterFavoritesSection: some View {
+        Section {
+            NavigationLink {
+                WaterFavoritesView()
+            } label: {
+                Label("Wasser-Favoriten", systemImage: "drop.fill")
+            }
+        } footer: {
+            Text("Eigene Mengen für die Schnellwahl auf der Uhr.")
         }
     }
 

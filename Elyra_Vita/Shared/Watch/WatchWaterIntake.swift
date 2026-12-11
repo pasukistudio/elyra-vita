@@ -47,6 +47,10 @@ enum WatchWaterIntake {
         let entries = (try? context.fetch(FetchDescriptor<WaterEntry>(
             predicate: #Predicate { $0.date >= start && $0.date < end }
         ))) ?? []
-        return WatchWaterState(totalMilliliters: entries.reduce(0) { $0 + $1.amount }, day: start)
+        return WatchWaterState(
+            totalMilliliters: entries.reduce(0) { $0 + $1.amount },
+            day: start,
+            favorites: WaterFavorites.load()
+        )
     }
 }

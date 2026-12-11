@@ -1,12 +1,30 @@
 import SwiftUI
 
-/// Wasser trinken: ein Tipp bucht 250 ml, mit der Digital Crown wählst du
-/// eine andere Menge (50–1000 ml). Danach „Wartet aufs iPhone", dann Haken.
+/// Wasser trinken: Schnellwahl mit festen Gläsern (ein Tipp bucht), „Andere Menge"
+/// öffnet die Digital Crown (50–1000 ml). Danach „Wartet aufs iPhone", dann Haken.
 struct WaterEntryView: View {
     @Environment(WatchWeightStore.self) private var weightStore
-    @State private var amount = Double(WatchWaterRequest.defaultAmount)
+    /// Crown in Stufen (1 Stufe = 50 ml), nicht in Millilitern: so reicht eine
+    /// kleine Drehung für einen Schritt. Der Rohwert läuft stufenlos.
+    @State private var crownValue = Double(WatchWaterRequest.defaultAmount / WatchWaterRequest.step)
     @State private var showsConfirmation = false
+    @State private var showsCustomAmount = false
+    /// Favoriten vom iPhone, sonst die Standardmengen.
+    private var presets: [Int] {
+        guard let favorites = store.state?.favorites, !favorites.isEmpty else { return WaterFavorites.defaults }
+        return favorites
+    }
     @FocusState private var crownFocused: Bool
+
+    private static let stepRange: ClosedRange<Double> = {
+        let range = WatchWaterRequest.allowedRange
+        return Double(range.lowerBound / WatchWaterRequest.step)...Double(range.upperBound / WatchWaterRequest.step)
+    }()
+
+    /// Auf die nächste Stufe gerundet, in Millilitern.
+    private var amount: Int {
+        Int(crownValue.rounded()) * WatchWaterRequest.step
+    }
 
     private var store: WatchWaterStore { weightStore.water }
     private static let locale = Locale(identifier: "de_DE")
@@ -15,23 +33,53 @@ struct WaterEntryView: View {
         VStack(spacing: 4) {
             if showsConfirmation {
                 statusView
-            } else {
+            } else if showsCustomAmount {
                 entryView
+            } else {
+                presetList
             }
         }
         .navigationTitle("Wasser")
     }
 
-    // MARK: - Eingabe
+    // MARK: - Schnellwahl
+
+    private var presetList: some View {
+        List {
+            ForEach(presets, id: \.self) { milliliters in
+                Button {
+                    store.save(milliliters: milliliters)
+                    showsConfirmation = true
+                } label: {
+                    Label {
+                        Text("\(milliliters.formatted(.number.locale(Self.locale))) ml")
+                    } icon: {
+                        Image(systemName: "drop.fill").foregroundStyle(.cyan)
+                    }
+                }
+            }
+            Button {
+                showsCustomAmount = true
+            } label: {
+                Label("Andere Menge", systemImage: "digitalcrown.horizontal.arrow.clockwise")
+            }
+            Text("Heute \(store.todayMilliliters.formatted(.number.locale(Self.locale))) ml")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .listRowBackground(Color.clear)
+        }
+    }
+
+    // MARK: - Andere Menge (Crown)
 
     private var entryView: some View {
         VStack(spacing: 6) {
             Button {
-                store.save(milliliters: Int(amount))
+                store.save(milliliters: amount)
                 showsConfirmation = true
             } label: {
                 VStack(spacing: 0) {
-                    Text(Int(amount), format: .number.locale(Self.locale))
+                    Text(amount, format: .number.locale(Self.locale))
                         .font(.system(size: 40, weight: .semibold, design: .rounded).monospacedDigit())
                         .minimumScaleFactor(0.6)
                         .lineLimit(1)
@@ -46,10 +94,10 @@ struct WaterEntryView: View {
             .focusable()
             .focused($crownFocused)
             .digitalCrownRotation(
-                $amount,
-                from: Double(WatchWaterRequest.allowedRange.lowerBound),
-                through: Double(WatchWaterRequest.allowedRange.upperBound),
-                by: Double(WatchWaterRequest.step),
+                $crownValue,
+                from: Self.stepRange.lowerBound,
+                through: Self.stepRange.upperBound,
+                by: 1,
                 sensitivity: .medium,
                 isContinuous: false,
                 isHapticFeedbackEnabled: true
@@ -59,7 +107,7 @@ struct WaterEntryView: View {
             Text("Heute \(store.todayMilliliters.formatted(.number.locale(Self.locale))) ml")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-            Text("Crown: andere Menge")
+            Text("Crown drehen")
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
         }
@@ -103,6 +151,7 @@ struct WaterEntryView: View {
 
     private func close() {
         showsConfirmation = false
-        amount = Double(WatchWaterRequest.defaultAmount)
+        showsCustomAmount = false
+        crownValue = Double(WatchWaterRequest.defaultAmount / WatchWaterRequest.step)
     }
 }

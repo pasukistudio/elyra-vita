@@ -9,6 +9,8 @@ nonisolated struct WatchWaterRequest: Codable, Equatable, Identifiable, Sendable
     /// Erlaubter Bereich und Schritt der Eingabe in Millilitern.
     static let allowedRange: ClosedRange<Int> = 50...1000
     static let step = 50
+    /// Feinste zulässige Einheit (Schnellwahl wie 330 ml), die Crown rastet in `step`.
+    static let validStep = 10
     /// Menge des Haupt-Tipps.
     static let defaultAmount = 250
 
@@ -23,9 +25,9 @@ nonisolated struct WatchWaterRequest: Codable, Equatable, Identifiable, Sendable
         self.createdAt = createdAt
     }
 
-    /// Im erlaubten Bereich und in 50er-Schritten.
+    /// Im erlaubten Bereich und in 10er-Schritten.
     var isValid: Bool {
-        Self.allowedRange.contains(milliliters) && milliliters % Self.step == 0
+        Self.allowedRange.contains(milliliters) && milliliters % Self.validStep == 0
     }
 }
 
@@ -53,6 +55,8 @@ nonisolated struct WatchWaterState: Codable, Equatable, Sendable {
     var totalMilliliters: Int
     /// Tag, zu dem die Summe gehört (Beginn des Tages).
     var day: Date
+    /// Favoriten vom iPhone für die Schnellwahl; fehlt bei älteren Ständen.
+    var favorites: [Int]? = nil
 }
 
 // MARK: - Nachrichten
