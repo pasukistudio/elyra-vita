@@ -84,6 +84,16 @@ struct NutritionView: View {
                 Text("Tagesziel")
             }
 
+            // Jede Zeile hat nur einen Knopf, damit „Scannen“ nicht von „Suchen“ überschrieben wird.
+            Section {
+                Button { onAddEntry(.suggested(), false) } label: {
+                    Label("Lebensmittel suchen", systemImage: "magnifyingglass")
+                }
+                Button { onAddEntry(.suggested(), true) } label: {
+                    Label("Barcode scannen", systemImage: "barcode.viewfinder")
+                }
+            }
+
             ForEach(mealSections, id: \.self) { mealType in
                 let mealEntries = dayEntries.filter { $0.mealType == mealType }
                 Section {
@@ -166,25 +176,6 @@ struct NutritionView: View {
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(12)
-        // Außerhalb der Liste: Zwei Knöpfe in einer Listenzeile lösen sonst
-        // beide aus, und „Scannen“ würde von „Suchen“ überschrieben.
-        .safeAreaInset(edge: .top, spacing: 0) {
-            HStack(spacing: 10) {
-                Button { onAddEntry(.suggested(), false) } label: {
-                    Label("Suchen", systemImage: "magnifyingglass")
-                        .frame(maxWidth: .infinity, minHeight: 34)
-                }
-                .buttonStyle(.borderedProminent)
-                Button { onAddEntry(.suggested(), true) } label: {
-                    Label("Scannen", systemImage: "barcode.viewfinder")
-                        .frame(maxWidth: .infinity, minHeight: 34)
-                }
-                .buttonStyle(.bordered)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .background(Color(uiColor: .systemGroupedBackground))
-        }
         .confirmationDialog(
             "Eintrag löschen?",
             isPresented: Binding(
@@ -332,16 +323,18 @@ private extension NutritionView {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Image(systemName: "flame.fill")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(VitaPalette.calories)
                     .frame(width: 42, height: 42)
-                    .background(.orange.opacity(0.12), in: Circle())
+                    .background(VitaPalette.calories.opacity(0.12), in: Circle())
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Kalorien")
                         .font(.subheadline.weight(.semibold))
                     Text("\(consumedCalories) kcal")
                         .font(.title3.weight(.bold))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(VitaPalette.calories)
+                        .contentTransition(.numericText(value: Double(consumedCalories)))
+                        .animation(.smooth, value: consumedCalories)
                 }
 
                 Spacer()
@@ -355,7 +348,7 @@ private extension NutritionView {
                 progress: calorieGoal > 0
                     ? min(Double(consumedCalories) / Double(calorieGoal), 1)
                     : 0,
-                color: .orange
+                color: VitaPalette.calories
             )
 
             LazyVGrid(
@@ -371,7 +364,7 @@ private extension NutritionView {
                 nutrientTile("Salz", total(\.saltGrams), unit: "g")
             }
         }
-        .appCard()
+        .padding(VitaMetrics.cardPadding)
     }
 
     func nutrientTile(_ title: String, _ value: Double, unit: String) -> some View {
