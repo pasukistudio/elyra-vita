@@ -140,7 +140,7 @@ extension CookingModeView {
                 .font(.headline)
                 .foregroundStyle(.primary)
         }
-        .tint(accentColor)
+        .tint(accentColor.vitaReadable)
         .vitaCard()
     }
 

@@ -13,6 +13,14 @@ extension ContentView {
         return appearance.colorScheme
     }
 
+    /// Akzentfarbe als Systemfarbe (`tint`) für Textknöpfe, Links, Tab-Leiste und
+    /// Schalter: bei hellen Farben (Türkis, Orange, eigenes Gelb) so weit
+    /// abgedunkelt bzw. im Dunkelmodus aufgehellt, dass Schrift 4,5:1 erreicht.
+    /// Flächen mit Schrift darauf nutzen weiter `elyraAccentColor` mit `vitaOnColor`.
+    var selectedAccentTint: Color {
+        selectedAccentColor.vitaReadable
+    }
+
     /// Ermittelt die Preset- oder eigene Akzentfarbe des Profils.
     var selectedAccentColor: Color {
         guard let settings = userSettings.first else {
