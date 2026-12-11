@@ -40,7 +40,7 @@ extension AddWeightView {
                         } label: {
                             Image(systemName: "pencil")
                                 .foregroundStyle(accentColor)
-                                .frame(width: 32, height: 32)
+                                .frame(width: 44, height: 44)
                         }
                         .buttonStyle(.borderless)
                         .accessibilityLabel("Gewichtseintrag bearbeiten")
@@ -50,7 +50,7 @@ extension AddWeightView {
                         } label: {
                             Image(systemName: "trash")
                                 .foregroundStyle(.red)
-                                .frame(width: 32, height: 32)
+                                .frame(width: 44, height: 44)
                         }
                         .buttonStyle(.borderless)
                         .accessibilityLabel("Gewichtseintrag löschen")

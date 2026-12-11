@@ -153,7 +153,8 @@ struct VitaRing: View {
                 .contentTransition(.numericText(value: progress))
                 .animation(.smooth, value: progress)
         }
-        .frame(width: size, height: size)
+        .frame(width: min(size, 130), height: min(size, 130))
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Kalorienziel")
         .accessibilityValue(Text(progress, format: .percent.precision(.fractionLength(0))))

@@ -30,13 +30,19 @@ extension OverviewView {
         let remaining = calorieGoal - consumedCalories
         return VStack(alignment: .leading, spacing: 16) {
             Button { onOpenHealthMetric(.calories) } label: {
-                HStack {
+                // Bei sehr großer Schrift steht der Ring unter dem Text statt daneben.
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                    : AnyLayout(HStackLayout())
+                layout {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(remaining >= 0 ? "Noch übrig" : "Über dem Ziel")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                         Text("\(abs(remaining)) kcal")
                             .font(.largeTitle.weight(.bold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
                             .contentTransition(.numericText(value: Double(remaining)))
                             .animation(.smooth, value: remaining)
                         Text("\(consumedCalories) von \(calorieGoal) gegessen")

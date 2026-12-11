@@ -187,6 +187,8 @@ struct RecipesView: View {
                     Image(systemName: "plus")
                         .frame(width: 36, height: 36)
                         .background(Color.secondary.opacity(0.12), in: Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Rezeptbuch anlegen")
             }

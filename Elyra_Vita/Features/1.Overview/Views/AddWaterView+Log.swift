@@ -36,7 +36,7 @@ extension AddWaterView {
                                 Image(systemName: "trash")
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(.red)
-                                    .frame(width: 32, height: 32)
+                                    .frame(width: 44, height: 44)
                             }
                             .buttonStyle(.borderless)
                             .accessibilityLabel(

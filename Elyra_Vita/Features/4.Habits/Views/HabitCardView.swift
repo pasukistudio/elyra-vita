@@ -9,6 +9,7 @@ struct HabitCardView: View {
     let onEdit: () -> Void
     let onDelete: () -> Void
     @Environment(\.elyraAccentColor) private var accentColor
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var isDue: Bool {
         habit.isDue(on: selectedDate, completionDays: completionDays)
@@ -18,42 +19,80 @@ struct HabitCardView: View {
         habit.currentStreak(on: selectedDate, completionDays: completionDays)
     }
 
+    private var isLargeText: Bool {
+        dynamicTypeSize.isAccessibilitySize
+    }
+
+    private var toggleButton: some View {
+        Button(action: onToggle) {
+            Image(systemName: isCompleted ? "checkmark.circle.fill" : "circle")
+                .vitaCheck(isOn: isCompleted)
+                .font(.title)
+                .foregroundStyle(
+                    isCompleted
+                        ? AnyShapeStyle(accentColor)
+                        : (isDue ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
+                )
+        }
+        .buttonStyle(.plain)
+        .disabled(!isDue)
+    }
+
+    private var title: some View {
+        Text(habit.name)
+            .font(.headline)
+            .strikethrough(isCompleted)
+            .foregroundStyle(isCompleted ? .secondary : .primary)
+    }
+
+    /// Wiederholung und Erinnerung; bei sehr großer Schrift untereinander.
+    private var info: some View {
+        let layout = isLargeText
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 6))
+        return layout {
+            Label(habit.recurrenceText, systemImage: "repeat")
+            if !isLargeText {
+                Text("·")
+            }
+            Label(habit.reminderTimeText, systemImage: habit.hasReminder ? "bell" : "bell.slash")
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder
+    private var streakBadge: some View {
+        if streak > 0 {
+            Label("\(streak)", systemImage: "flame.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(VitaPalette.streak)
+                .accessibilityLabel("\(streak) in Folge")
+        }
+    }
+
     var body: some View {
-        HStack(spacing: 14) {
-            Button(action: onToggle) {
-                Image(systemName: isCompleted ? "checkmark.circle.fill" : "circle")
-                    .vitaCheck(isOn: isCompleted)
-                    .font(.title)
-                    .foregroundStyle(
-                        isCompleted
-                            ? AnyShapeStyle(accentColor)
-                            : (isDue ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
-                    )
-            }
-            .buttonStyle(.plain)
-            .disabled(!isDue)
-
-            VStack(alignment: .leading, spacing: 7) {
-                Text(habit.name)
-                    .font(.headline)
-                    .strikethrough(isCompleted)
-                    .foregroundStyle(isCompleted ? .secondary : .primary)
-                HStack(spacing: 6) {
-                    Label(habit.recurrenceText, systemImage: "repeat")
-                    Text("·")
-                    Label(habit.reminderTimeText, systemImage: habit.hasReminder ? "bell" : "bell.slash")
+        Group {
+            if isLargeText {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 14) {
+                        toggleButton
+                        title
+                        Spacer(minLength: 0)
+                    }
+                    info
+                    streakBadge
                 }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
-
-            Spacer(minLength: 0)
-
-            if streak > 0 {
-                Label("\(streak)", systemImage: "flame.fill")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(VitaPalette.streak)
-                    .accessibilityLabel("\(streak) in Folge")
+            } else {
+                HStack(spacing: 14) {
+                    toggleButton
+                    VStack(alignment: .leading, spacing: 7) {
+                        title
+                        info
+                    }
+                    Spacer(minLength: 0)
+                    streakBadge
+                }
             }
         }
         .padding(.vertical, 4)
