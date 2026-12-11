@@ -115,7 +115,7 @@ struct AnalysisView: View {
 
     // MARK: - Zeitraum
 
-    /// Zeitraum als Chips; bei sehr großer Schrift umbrechend statt abgeschnitten.
+    /// Zeitraum als Chips; umbrechend statt abgeschnitten.
     private var rangePicker: some View {
         VitaFlowLayout(spacing: VitaSpacing.small) {
             ForEach(AnalysisRange.allCases) { option in
@@ -132,6 +132,9 @@ struct AnalysisView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // Die Leiste bleibt beim Scrollen stehen: bei sehr großer Schrift nicht
+        // weiter wachsen, sonst verdeckt sie die halbe Seite (wie zuvor der Umschalter).
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .sensoryFeedback(.selection, trigger: range)
     }
 

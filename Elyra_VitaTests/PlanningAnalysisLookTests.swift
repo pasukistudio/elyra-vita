@@ -87,7 +87,7 @@ final class PlanningAnalysisLookTests: XCTestCase {
         XCTAssertEqual(HabitProgress.Day(done: 3, total: 3, longestStreak: 0).title, "Alles geschafft")
         XCTAssertEqual(HabitProgress.Day(done: 0, total: 0, longestStreak: 0).title, "Heute nichts fällig")
         XCTAssertEqual(HabitProgress.Day(done: 0, total: 0, longestStreak: 0).fraction, 0)
-        XCTAssertEqual(HabitProgress.Day(done: 1, total: 4, longestStreak: 12).subtitle, "Längste laufende Serie: 12 in Folge")
+        XCTAssertEqual(HabitProgress.Day(done: 1, total: 4, longestStreak: 12).subtitle, "Längste Serie: 12 in Folge")
     }
 
     func testSymbolFollowsReminderTime() {

@@ -60,12 +60,12 @@ enum HabitProgress {
             return allDone ? "Alles geschafft" : "Noch \(open) offen"
         }
 
-        /// „Längste laufende Serie: 12 in Folge“; ohne Serie ein Hinweis. Ohne
+        /// „Längste Serie: 12 in Folge“; ohne Serie ein Hinweis. Ohne
         /// Einheit „Tage“, weil Wochen- und Monatsziele in Zeiträumen zählen.
         var subtitle: String {
             longestStreak == 0
                 ? "Hake heute ab, um eine Serie zu starten."
-                : "Längste laufende Serie: \(longestStreak) in Folge"
+                : "Längste Serie: \(longestStreak) in Folge"
         }
     }
 }

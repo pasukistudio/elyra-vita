@@ -39,6 +39,7 @@ struct VitaListHeader: View {
     let listID: UUID
     /// 0…1; ohne Wert kein Balken.
     var progress: Double?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: VitaSpacing.small) {
@@ -49,13 +50,24 @@ struct VitaListHeader: View {
                     Spacer(minLength: VitaSpacing.small)
                     detailText
                 }
-                HStack(alignment: .top, spacing: VitaSpacing.medium) {
-                    VitaIconTile(systemImage: systemImage, color: color)
-                    VStack(alignment: .leading, spacing: VitaSpacing.xxSmall) {
+                // Bei sehr großer Schrift die Kachel über dem Namen, damit er
+                // nicht mitten im Wort umbricht („Haus-halt“).
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: VitaSpacing.xSmall) {
+                        VitaIconTile(systemImage: systemImage, color: color)
                         name
                         detailText
                     }
-                    Spacer(minLength: 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    HStack(alignment: .top, spacing: VitaSpacing.medium) {
+                        VitaIconTile(systemImage: systemImage, color: color)
+                        VStack(alignment: .leading, spacing: VitaSpacing.xxSmall) {
+                            name
+                            detailText
+                        }
+                        Spacer(minLength: 0)
+                    }
                 }
             }
             if let progress {

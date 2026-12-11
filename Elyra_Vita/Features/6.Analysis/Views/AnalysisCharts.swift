@@ -71,7 +71,11 @@ struct AnalysisBarChart: View {
         .chartYAxis {
             AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) {
                 AxisGridLine().foregroundStyle(.secondary.opacity(0.2))
-                AxisValueLabel()
+                // Bei sehr großer Schrift fräßen die Achsenzahlen das halbe Diagramm;
+                // die Werte stehen dann in der Blase beim Antippen.
+                if !dynamicTypeSize.isAccessibilitySize {
+                    AxisValueLabel()
+                }
             }
         }
         .frame(height: dynamicTypeSize.isAccessibilitySize ? 240 : 150)
