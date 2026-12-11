@@ -105,7 +105,10 @@ struct HabitEditorView: View {
                         .frame(width: 34, height: 34)
                         .foregroundStyle(selected ? .white : .primary)
                         .background(selected ? accentColor : Color.secondary.opacity(0.12), in: Circle())
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
+                .accessibilityAddTraits(selected ? .isSelected : [])
                 .buttonStyle(.plain)
             }
         }

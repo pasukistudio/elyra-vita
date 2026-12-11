@@ -11,6 +11,7 @@ struct OverviewView: View {
     /// Ermöglicht einen erneuten HealthKit-Ladevorgang nach dem App-Wechsel.
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.modelContext) var modelContext
+    @Environment(\.dynamicTypeSize) var dynamicTypeSize
 
     @Query(sort: \Habit.createdAt) var habits: [Habit]
     @Query var habitCompletions: [HabitCompletion]

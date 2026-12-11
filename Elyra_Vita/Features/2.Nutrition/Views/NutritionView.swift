@@ -6,6 +6,7 @@ import SwiftUI
 
 /// Tagesansicht für die erste lokale Ernährungserfassung.
 struct NutritionView: View {
+    @Environment(\.dynamicTypeSize) var dynamicTypeSize
     // MARK: - Abhängigkeiten
 
     @Environment(\.modelContext) private var modelContext
@@ -321,7 +322,10 @@ struct NutritionView: View {
 private extension NutritionView {
     var calorieSummary: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
+            let headerLayout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout())
+            headerLayout {
                 Image(systemName: "flame.fill")
                     .foregroundStyle(VitaPalette.calories)
                     .frame(width: 42, height: 42)
@@ -352,7 +356,9 @@ private extension NutritionView {
             )
 
             LazyVGrid(
-                columns: [GridItem(.flexible()), GridItem(.flexible())],
+                columns: dynamicTypeSize.isAccessibilitySize
+                    ? [GridItem(.flexible())]
+                    : [GridItem(.flexible()), GridItem(.flexible())],
                 spacing: 8
             ) {
                 nutrientTile("Eiweiß", total(\.proteinGrams), unit: "g")
