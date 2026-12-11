@@ -160,7 +160,7 @@ extension AddNutritionEntryView {
                         Button("Weiteres Lebensmittel hinzufügen", systemImage: "plus") {
                             save(finishBatch: false)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.vitaProminent)
                         .frame(maxWidth: .infinity)
                     } footer: {
                         Text(

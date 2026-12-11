@@ -74,7 +74,7 @@ struct CookingModeView: View {
                             } label: {
                                 Text(safeStep == steps.count - 1 ? "Fertig" : "Weiter").frame(maxWidth: .infinity)
                             }
-                            .buttonStyle(.borderedProminent).tint(accentColor)
+                            .buttonStyle(.vitaProminent(tint: accentColor))
                             .controlSize(.extraLarge)
                         }
                         if timerRunning {
@@ -90,7 +90,7 @@ struct CookingModeView: View {
                             }
                         }
                         Button("Kochen abschließen") { completionSheetPresented = true }
-                            .buttonStyle(.borderedProminent).tint(.green)
+                            .buttonStyle(.vitaProminent(tint: VitaPalette.habits))
                     }
                     DisclosureGroup("Scanner und Zutaten", isExpanded: $helpersExpanded) {
                         VStack(spacing: 24) {
@@ -98,7 +98,7 @@ struct CookingModeView: View {
                         Button { scannerPresented = true } label: {
                             Label("Produkt scannen", systemImage: "barcode.viewfinder")
                         }
-                        .buttonStyle(.borderedProminent).tint(accentColor)
+                        .buttonStyle(.vitaProminent(tint: accentColor))
                         Spacer()
                         Text("\(scannedProducts.count) erfasst")
                             .font(.subheadline).foregroundStyle(.secondary)
