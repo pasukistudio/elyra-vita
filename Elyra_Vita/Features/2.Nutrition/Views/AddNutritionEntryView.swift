@@ -13,7 +13,7 @@ struct AddNutritionEntryView: View {
     @Environment(\.modelContext) var modelContext
 
     @Query(sort: \CustomFood.name)
-    private var customFoods: [CustomFood]
+    var customFoods: [CustomFood]
 
     @Query(sort: \NutritionEntry.updatedAt, order: .reverse)
     var nutritionEntries: [NutritionEntry]

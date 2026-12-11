@@ -21,6 +21,8 @@ struct CookingModeView: View {
     @State var confirmsDiscardScans = false
     @State var completionSheetPresented = false
     @State var checkedIngredientIDs = Set<UUID>()
+    /// Scanner und Zutaten sind eingeklappt, damit der aktuelle Schritt ohne Scrollen sichtbar bleibt.
+    @State var helpersExpanded = false
 
     /// Gescannte Produkte, die noch nicht als gegessen eingetragen sind.
     var hasUnloggedScans: Bool {
@@ -38,6 +40,60 @@ struct CookingModeView: View {
                     Text(recipe.title).font(.title2.weight(.bold)).multilineTextAlignment(.center)
                     SwiftUI.ProgressView(value: Double(safeStep + 1), total: Double(max(steps.count, 1)))
                         .tint(accentColor)
+                    if steps.isEmpty {
+                        Text("Keine Zubereitungsschritte vorhanden.").foregroundStyle(.secondary)
+                    } else {
+                        Text("Schritt \(safeStep + 1) von \(steps.count)")
+                            .font(.headline).foregroundStyle(.secondary)
+                        Text(steps.sorted { $0.position < $1.position }[safeStep].instruction)
+                            .font(.title3).multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity)
+                        if remainingSeconds > 0 {
+                            Text(timerText)
+                                .font(.system(.largeTitle, design: .rounded, weight: .semibold))
+                                .monospacedDigit()
+                        }
+                        HStack(spacing: 12) {
+                            Button {
+                                currentStep = max(0, safeStep - 1)
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            } label: {
+                                Text("Zurück").frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.extraLarge)
+                            .disabled(safeStep == 0)
+                            Button {
+                                if safeStep == steps.count - 1 {
+                                    closeCooking()
+                                } else {
+                                    currentStep = safeStep + 1
+                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                }
+                            } label: {
+                                Text(safeStep == steps.count - 1 ? "Fertig" : "Weiter").frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.borderedProminent).tint(accentColor)
+                            .controlSize(.extraLarge)
+                        }
+                        if timerRunning {
+                            Button("Schritt-Timer stoppen") { stopTimer() }
+                                .foregroundStyle(.red)
+                        } else if currentStepDuration > 0 {
+                            Button("Schritt-Timer starten (\(currentStepDuration / 60) Min.)") {
+                                startTimer(seconds: currentStepDuration)
+                            }
+                        } else {
+                            Button("Eigenen Timer für diesen Schritt einstellen") {
+                                customTimerSheetPresented = true
+                            }
+                        }
+                        Button("Kochen abschließen") { completionSheetPresented = true }
+                            .buttonStyle(.borderedProminent).tint(.green)
+                    }
+                    DisclosureGroup("Scanner und Zutaten", isExpanded: $helpersExpanded) {
+                        VStack(spacing: 24) {
                     HStack {
                         Button { scannerPresented = true } label: {
                             Label("Produkt scannen", systemImage: "barcode.viewfinder")
@@ -135,47 +191,8 @@ struct CookingModeView: View {
                         .padding(14)
                         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16))
                     }
-                    if steps.isEmpty {
-                        Text("Keine Zubereitungsschritte vorhanden.").foregroundStyle(.secondary)
-                    } else {
-                        Text("Schritt \(safeStep + 1) von \(steps.count)")
-                            .font(.headline).foregroundStyle(.secondary)
-                        Text(steps.sorted { $0.position < $1.position }[safeStep].instruction)
-                            .font(.title3).multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity)
-                        if remainingSeconds > 0 {
-                            Text(timerText)
-                                .font(.system(.largeTitle, design: .rounded, weight: .semibold))
-                                .monospacedDigit()
                         }
-                        HStack {
-                            Button("Zurück") { currentStep = max(0, safeStep - 1) }
-                                .disabled(safeStep == 0)
-                            Spacer()
-                            Button(safeStep == steps.count - 1 ? "Fertig" : "Weiter") {
-                                if safeStep == steps.count - 1 {
-                                    closeCooking()
-                                } else {
-                                    currentStep = safeStep + 1
-                                }
-                            }
-                            .buttonStyle(.borderedProminent).tint(accentColor)
-                        }
-                        if timerRunning {
-                            Button("Schritt-Timer stoppen") { stopTimer() }
-                                .foregroundStyle(.red)
-                        } else if currentStepDuration > 0 {
-                            Button("Schritt-Timer starten (\(currentStepDuration / 60) Min.)") {
-                                startTimer(seconds: currentStepDuration)
-                            }
-                        } else {
-                            Button("Eigenen Timer für diesen Schritt einstellen") {
-                                customTimerSheetPresented = true
-                            }
-                        }
-                        Button("Kochen abschließen") { completionSheetPresented = true }
-                            .buttonStyle(.borderedProminent).tint(.green)
+                        .padding(.top, 12)
                     }
                 }
                 .padding(24)
