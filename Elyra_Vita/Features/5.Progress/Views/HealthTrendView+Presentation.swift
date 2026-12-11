@@ -99,13 +99,21 @@ extension HealthTrendView {
             SwiftUI.ProgressView().frame(maxWidth: .infinity, minHeight: 190)
         } else {
             VStack(alignment: .leading, spacing: 6) {
-                Chart(chartPoints) { point in
-                    LineMark(x: .value("Datum", point.date), y: .value(metric.unit, point.value))
-                        .interpolationMethod(.catmullRom)
-                        .foregroundStyle(accentColor)
-                    PointMark(x: .value("Datum", point.date), y: .value(metric.unit, point.value))
-                        .foregroundStyle(accentColor)
+                headline
+                Chart {
+                    ForEach(chartPoints) { point in
+                        LineMark(x: .value("Datum", point.date), y: .value(metric.unit, point.value))
+                            .interpolationMethod(.catmullRom)
+                            .foregroundStyle(metric.color)
+                        PointMark(x: .value("Datum", point.date), y: .value(metric.unit, point.value))
+                            .foregroundStyle(metric.color)
+                    }
+                    if let selectedChartPoint {
+                        RuleMark(x: .value("Datum", selectedChartPoint.date))
+                            .foregroundStyle(.secondary.opacity(0.35))
+                    }
                 }
+                .chartXSelection(value: $selectedChartDate)
                 .chartXScale(domain: chartPoints[0].date ... chartPoints[chartPoints.count - 1].date)
                 .chartYAxis {
                     AxisMarks(position: .trailing, values: .automatic(desiredCount: 5)) {
@@ -139,12 +147,57 @@ extension HealthTrendView {
                     }
                 }
                 .frame(height: 230)
+                .sensoryFeedback(.selection, trigger: selectedChartPoint?.id)
+                .accessibilityLabel("\(metric.title), Liniendiagramm")
+                .accessibilityValue(headlineText)
                 Text(aggregationHint)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 4)
             }
         }
+    }
+
+    /// Der Punkt, der dem angetippten Datum am nächsten liegt.
+    private var selectedChartPoint: HealthTrendPoint? {
+        guard let selectedChartDate else { return nil }
+        return chartPoints.min {
+            abs($0.date.timeIntervalSince(selectedChartDate)) < abs($1.date.timeIntervalSince(selectedChartDate))
+        }
+    }
+
+    private var headlineValue: Double? {
+        if let selectedChartPoint { return selectedChartPoint.value }
+        guard !chartPoints.isEmpty else { return nil }
+        if metric == .weight { return chartPoints.last?.value }
+        return chartPoints.map(\.value).reduce(0, +) / Double(chartPoints.count)
+    }
+
+    private var headlineCaption: String {
+        if let selectedChartPoint {
+            return selectedChartPoint.date.formatted(.dateTime.day().month(.wide).year())
+        }
+        return metric == .weight ? "Letzte Messung im Zeitraum" : "Durchschnitt im Zeitraum"
+    }
+
+    private var headlineText: String {
+        guard let headlineValue else { return "Keine Daten" }
+        let digits = metric == .water || metric == .steps || metric.unit == "kcal" ? 0 : 1
+        return headlineValue.formatted(.number.precision(.fractionLength(digits))) + " " + metric.unit + ", " + headlineCaption
+    }
+
+    /// Kopfwert über dem Diagramm: Durchschnitt oder angetippter Wert.
+    private var headline: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(headlineText.components(separatedBy: ", ").first ?? "")
+                .font(.title2.weight(.bold))
+                .contentTransition(.numericText())
+                .animation(.smooth, value: headlineValue)
+            Text(headlineCaption)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .accessibilityHidden(true)
     }
 
     private func chartDateLabel(for date: Date) -> String {
