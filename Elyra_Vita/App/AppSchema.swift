@@ -91,6 +91,64 @@ enum AppSchemaV2: VersionedSchema {
             ShoppingListItemHistory.self,
             TodoList.self,
             TodoTask.self,
+            AppSchemaV2.Habit.self,
+            HabitCompletion.self,
+            Recipe.self,
+            RecipeIngredient.self,
+            RecipeStep.self,
+            RecipeBook.self,
+            RecipeBookMembership.self,
+        ]
+    }
+}
+
+extension AppSchemaV2 {
+    /// Eingefrorener Stand von `Habit` mit Symbol und Farbe, vor der neuen
+    /// Planung. Nicht mehr ändern (siehe `AppSchemaV1.Habit`).
+    @Model
+    final class Habit {
+        var id: UUID = UUID()
+        var name: String = ""
+        var note: String = ""
+        var recurrenceRawValue: String = "daily"
+        var selectedWeekdaysMask: Int = 0
+        var targetCount: Int = 1
+        var anchorDate: Date = Date()
+        var timePresetRawValue: String = "morning"
+        var reminderHour: Int = 8
+        var reminderMinute: Int = 0
+        var isArchived: Bool = false
+        var sortOrder: Int = 0
+        var createdAt: Date = Date()
+        var updatedAt: Date = Date()
+        var symbolName: String = ""
+        var colorName: String = ""
+
+        init(name: String) {
+            self.name = name
+        }
+    }
+}
+
+/// Optik 2.0 (9): `Habit` bekommt `weekdayTimesRaw` (eigene Uhrzeit je Wochentag,
+/// leer = alle Tage zur gemeinsamen Uhrzeit) und `monthDay` (fester Tag im Monat,
+/// 0 = letzter Tag; nur für die neue Wiederholung „monthDay“ von Bedeutung).
+enum AppSchemaV3: VersionedSchema {
+    nonisolated static let versionIdentifier = Schema.Version(3, 0, 0)
+
+    nonisolated static var models: [any PersistentModel.Type] {
+        [
+            UserSettings.self,
+            WaterEntry.self,
+            WeightEntry.self,
+            NutritionEntry.self,
+            CustomFood.self,
+            FavoriteFood.self,
+            ShoppingList.self,
+            ShoppingListItem.self,
+            ShoppingListItemHistory.self,
+            TodoList.self,
+            TodoTask.self,
             Habit.self,
             HabitCompletion.self,
             Recipe.self,
@@ -103,16 +161,16 @@ enum AppSchemaV2: VersionedSchema {
 }
 
 /// Aktuelle Version der App.
-typealias AppSchemaCurrent = AppSchemaV2
+typealias AppSchemaCurrent = AppSchemaV3
 
 /// Alle Versionen in Reihenfolge und die Schritte dazwischen.
 enum AppMigrationPlan: SchemaMigrationPlan {
     nonisolated static var schemas: [any VersionedSchema.Type] {
-        [AppSchemaV1.self, AppSchemaV2.self]
+        [AppSchemaV1.self, AppSchemaV2.self, AppSchemaV3.self]
     }
 
     nonisolated static var stages: [MigrationStage] {
-        [migrateV1toV2]
+        [migrateV1toV2, migrateV2toV3]
     }
 
     /// Neue Felder mit Standardwert: Bestehende Gewohnheiten behalten Symbol
@@ -120,5 +178,13 @@ enum AppMigrationPlan: SchemaMigrationPlan {
     nonisolated static let migrateV1toV2 = MigrationStage.lightweight(
         fromVersion: AppSchemaV1.self,
         toVersion: AppSchemaV2.self
+    )
+
+    /// Neue Felder mit Standardwert: leere Uhrzeiten je Tag heißen „alle Tage zur
+    /// bisherigen Uhrzeit“; `monthDay` wird nur von der neuen Wiederholung gelesen.
+    /// Bestehende Gewohnheiten verhalten sich dadurch genau wie vorher.
+    nonisolated static let migrateV2toV3 = MigrationStage.lightweight(
+        fromVersion: AppSchemaV2.self,
+        toVersion: AppSchemaV3.self
     )
 }

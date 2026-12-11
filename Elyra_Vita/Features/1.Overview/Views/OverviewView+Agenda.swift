@@ -22,7 +22,7 @@ extension OverviewView {
                 ForEach(due) { habit in
                     agendaRow(
                         title: habit.name,
-                        detail: habit.reminderTimeOrNil,
+                        detail: habit.reminderTimeOrNil(on: selectedDate),
                         isDone: isDone(habit),
                         isWarning: false,
                         symbol: (habit.displaySymbol, habit.displayColor)

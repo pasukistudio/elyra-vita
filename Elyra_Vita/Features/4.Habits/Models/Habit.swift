@@ -6,6 +6,8 @@ enum HabitRecurrence: String, CaseIterable, Identifiable {
     case weekly
     case monthly
     case selectedDays
+    /// Fester Tag im Monat (`Habit.monthDay`, 0 = letzter Tag).
+    case monthDay
 
     var id: Self {
         self
@@ -17,6 +19,7 @@ enum HabitRecurrence: String, CaseIterable, Identifiable {
         case .weekly: return "Wöchentlich"
         case .monthly: return "Monatlich"
         case .selectedDays: return "Bestimmte Wochentage"
+        case .monthDay: return "Fester Tag im Monat"
         }
     }
 }
@@ -71,10 +74,18 @@ final class Habit {
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
     /// Name eines SF Symbols. Leer heißt Symbol nach Tageszeit der Erinnerung.
-    /// Seit Schema V2; ändert sich das Modell erneut, hier einfrieren (siehe `AppSchema`).
+    /// Seit Schema V2; ändert sich das Modell erneut, die alte Fassung in
+    /// `AppSchema` einfrieren und eine neue Version anlegen.
     var symbolName: String = ""
     /// Schlüssel aus `HabitColor` (z. B. "blue"). Leer heißt Grün der Gewohnheiten.
     var colorName: String = ""
+    /// Eigene Uhrzeiten je Wochentag bei festen Wochentagen, z. B. "6=13:00"
+    /// (Wochentag wie `Calendar`, 1 = Sonntag). Leer heißt: alle gewählten Tage
+    /// zur gemeinsamen Uhrzeit. Seit Schema V3.
+    var weekdayTimesRaw: String = ""
+    /// Tag im Monat für `HabitRecurrence.monthDay`: 1 bis 31, 0 = letzter Tag.
+    /// In kürzeren Monaten gilt der letzte Tag. Seit Schema V3.
+    var monthDay: Int = 0
 
     init(name: String, recurrence: HabitRecurrence = .daily, anchorDate: Date = .now) {
         let timestamp = Date()
@@ -115,10 +126,10 @@ final class Habit {
         hasReminder ? reminderTimeText : nil
     }
 
-    /// Sortierung nach Tageszeit; Gewohnheiten ohne Erinnerung kommen zuletzt.
-    func isBeforeByTime(_ other: Habit) -> Bool {
-        let mine = hasReminder ? reminderHour * 60 + reminderMinute : Int.max
-        let theirs = other.hasReminder ? other.reminderHour * 60 + other.reminderMinute : Int.max
+    /// Sortierung nach der Uhrzeit am Tag `date`; Gewohnheiten ohne Erinnerung kommen zuletzt.
+    func isBeforeByTime(_ other: Habit, on date: Date = .now, calendar: Calendar = .current) -> Bool {
+        let mine = hasReminder ? reminderMinutes(on: date, calendar: calendar) : Int.max
+        let theirs = other.hasReminder ? other.reminderMinutes(on: date, calendar: calendar) : Int.max
         if mine != theirs { return mine < theirs }
         if sortOrder != other.sortOrder { return sortOrder < other.sortOrder }
         return name.localizedStandardCompare(other.name) == .orderedAscending
@@ -126,10 +137,7 @@ final class Habit {
 
     var reminderTimeText: String {
         guard hasReminder else { return "Keine Erinnerung" }
-        var components = DateComponents()
-        components.hour = reminderHour
-        components.minute = reminderMinute
-        return Calendar.current.date(from: components)?.formatted(date: .omitted, time: .shortened) ?? ""
+        return Habit.timeText(minutes: reminderHour * 60 + reminderMinute)
     }
 
     var recurrenceText: String {
@@ -142,6 +150,7 @@ final class Habit {
             return (1 ... 7)
                 .compactMap { selectedWeekdaysMask & (1 << ($0 - 1)) != 0 ? names[$0 - 1] : nil }
                 .joined(separator: ", ")
+        case .monthDay: return monthDayText
         }
     }
 
@@ -153,6 +162,13 @@ final class Habit {
         note = configuration.note
         recurrenceRawValue = configuration.recurrence.rawValue
         selectedWeekdaysMask = configuration.weekdaysMask
+        weekdayTimesRaw = configuration.recurrence == .selectedDays
+            ? Habit.encodeWeekdayTimes(
+                configuration.weekdayTimes.filter { configuration.weekdaysMask & (1 << ($0.key - 1)) != 0 },
+                defaultMinutes: min(max(configuration.hour, 0), 23) * 60 + min(max(configuration.minute, 0), 59)
+            )
+            : ""
+        monthDay = min(max(configuration.monthDay, 0), 31)
         anchorDate = configuration.anchorDate
         targetCount = min(
             max(configuration.targetCount, 1),
@@ -183,9 +199,8 @@ final class Habit {
                     .map { calendar.startOfDay(for: $0) }
             ).count
             return completedInPeriod < targetCount
-        case .selectedDays:
-            let weekday = calendar.component(.weekday, from: date)
-            return selectedWeekdaysMask & (1 << (weekday - 1)) != 0
+        case .selectedDays, .monthDay:
+            return isScheduledDay(date, calendar: calendar)
         }
     }
 
@@ -202,7 +217,7 @@ final class Habit {
         case .daily:
             return dailyStreak(endingAt: today, completed: completed, calendar: calendar)
 
-        case .selectedDays:
+        case .selectedDays, .monthDay:
             return selectedDaysStreak(endingAt: today, completed: completed, calendar: calendar)
 
         case .weekly, .monthly:
@@ -227,17 +242,19 @@ final class Habit {
         return streak
     }
 
-    /// Zählt erledigte Pflichttage in Folge. Ein heute noch offener Tag bricht die
-    /// Serie nicht, ein verpasster früherer Pflichttag schon.
+    /// Zählt erledigte Pflichttage in Folge (feste Wochentage oder fester Tag im
+    /// Monat). Ein heute noch offener Tag bricht die Serie nicht, ein verpasster
+    /// früherer Pflichttag schon.
     private func selectedDaysStreak(endingAt date: Date, completed: Set<Date>, calendar: Calendar) -> Int {
         func isScheduled(_ day: Date) -> Bool {
-            let weekday = calendar.component(.weekday, from: day)
-            return selectedWeekdaysMask & (1 << (weekday - 1)) != 0
+            isScheduledDay(day, calendar: calendar)
         }
 
+        // Ein Monat hat höchstens 31 Tage; 62 reicht für jeden Abstand zweier Termine.
+        let searchDays = recurrence == .monthDay ? 62 : 7
         func previousScheduledDay(before day: Date) -> Date? {
             var cursor = day
-            for _ in 0 ..< 7 {
+            for _ in 0 ..< searchDays {
                 guard let previous = calendar.date(byAdding: .day, value: -1, to: cursor) else { return nil }
                 cursor = previous
                 if isScheduled(cursor) {

@@ -40,8 +40,9 @@ enum WatchHabitIntake {
         }
     }
 
-    /// Täglich fällige Gewohnheiten und die für heute gewählten Wochentage.
-    /// Wochen- und Monatsziele bleiben auf dem iPhone.
+    /// Täglich fällige Gewohnheiten, die für heute gewählten Wochentage und ein
+    /// fester Tag im Monat. Wochen- und Monatsziele bleiben auf dem iPhone.
+    /// `time` ist die Uhrzeit des heutigen Wochentags.
     static func todayState(
         in context: ModelContext,
         now: Date = .now,
@@ -56,14 +57,16 @@ enum WatchHabitIntake {
         let items = habits
             .filter { habit in
                 guard !habit.isArchived else { return false }
-                switch habit.recurrence {
-                case .daily, .selectedDays: return habit.isDue(on: now, calendar: calendar)
-                case .weekly, .monthly: return false
-                }
+                return habit.hasFixedDays && habit.isDue(on: now, calendar: calendar)
             }
-            .sorted { $0.isBeforeByTime($1) }
+            .sorted { $0.isBeforeByTime($1, on: now, calendar: calendar) }
             .map {
-                WatchHabitItem(id: $0.id, name: $0.name, isDone: doneIDs.contains($0.id), time: $0.reminderTimeOrNil)
+                WatchHabitItem(
+                    id: $0.id,
+                    name: $0.name,
+                    isDone: doneIDs.contains($0.id),
+                    time: $0.reminderTimeOrNil(on: now, calendar: calendar)
+                )
             }
         return WatchHabitState(day: start, items: items)
     }

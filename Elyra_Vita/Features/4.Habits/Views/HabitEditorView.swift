@@ -9,8 +9,14 @@ struct HabitEditorView: View {
     let habit: Habit?
     @State private var name: String
     @State private var note: String
-    @State private var recurrence: HabitRecurrence
+    @State private var frequency: Frequency
+    @State private var weeklyKind: WeeklyKind
+    @State private var monthlyKind: MonthlyKind
+    @State private var monthDay: Int
     @State private var weekdaysMask: Int
+    /// Eigene Uhrzeit je Wochentag in Minuten (1 = Sonntag).
+    @State private var weekdayTimes: [Int: Int]
+    @State private var usesPerDayTimes: Bool
     @State private var targetCount: Int
     @State private var preset: HabitTimePreset
     @State private var reminderTime: Date
@@ -19,7 +25,7 @@ struct HabitEditorView: View {
     @State private var symbolsExpanded = false
     @State private var saveErrorMessage: String?
     @FocusState private var focusedField: Field?
-    @ScaledMetric(relativeTo: .subheadline) private var weekdaySize: CGFloat = 38
+    @ScaledMetric(relativeTo: .subheadline) private var weekdaySize: CGFloat = 40
 
     /// Gewähltes Symbol, sonst Vorschau nach der gewählten Tageszeit.
     private var symbol: String {
@@ -36,12 +42,89 @@ struct HabitEditorView: View {
 
     private enum Field { case name, note }
 
+    /// Oberste Wahl im Editor; die Feinheiten stehen in `WeeklyKind` und `MonthlyKind`.
+    private enum Frequency: String, CaseIterable, Identifiable {
+        case daily, weekly, monthly
+        var id: Self { self }
+        var title: String {
+            switch self {
+            case .daily: "Täglich"
+            case .weekly: "Wöchentlich"
+            case .monthly: "Monatlich"
+            }
+        }
+    }
+
+    private enum WeeklyKind: String, CaseIterable, Identifiable {
+        case days, count
+        var id: Self { self }
+        var title: String {
+            switch self {
+            case .days: "Bestimmte Tage"
+            case .count: "Mehrmals pro Woche"
+            }
+        }
+    }
+
+    private enum MonthlyKind: String, CaseIterable, Identifiable {
+        case fixedDay, lastDay, count
+        var id: Self { self }
+        var title: String {
+            switch self {
+            case .fixedDay: "Fester Tag"
+            case .lastDay: "Letzter Tag"
+            case .count: "Mehrmals"
+            }
+        }
+    }
+
+    /// Wiederholung, wie sie gespeichert wird.
+    private var recurrence: HabitRecurrence {
+        switch frequency {
+        case .daily: .daily
+        case .weekly: weeklyKind == .days ? .selectedDays : .weekly
+        case .monthly: monthlyKind == .count ? .monthly : .monthDay
+        }
+    }
+
+    private var hasReminder: Bool {
+        preset != .noReminder
+    }
+
+    private var defaultMinutes: Int {
+        let components = Calendar.current.dateComponents([.hour, .minute], from: reminderTime)
+        return (components.hour ?? 8) * 60 + (components.minute ?? 0)
+    }
+
+    private var selectedWeekdays: [Int] {
+        Habit.weekdaysInWeekOrder().filter { weekdaysMask & (1 << ($0 - 1)) != 0 }
+    }
+
+    private func minutes(for weekday: Int) -> Int {
+        usesPerDayTimes ? (weekdayTimes[weekday] ?? defaultMinutes) : defaultMinutes
+    }
+
     init(habit: Habit? = nil) {
         self.habit = habit
         _name = State(initialValue: habit?.name ?? "")
         _note = State(initialValue: habit?.note ?? "")
-        _recurrence = State(initialValue: habit?.recurrence ?? .daily)
+        let recurrence = habit?.recurrence ?? .daily
+        switch recurrence {
+        case .daily: _frequency = State(initialValue: .daily)
+        case .weekly, .selectedDays: _frequency = State(initialValue: .weekly)
+        case .monthly, .monthDay: _frequency = State(initialValue: .monthly)
+        }
+        _weeklyKind = State(initialValue: recurrence == .weekly ? .count : .days)
+        let storedMonthDay = habit?.monthDay ?? 0
+        _monthlyKind = State(initialValue: recurrence == .monthly ? .count : (
+            recurrence == .monthDay && storedMonthDay <= 0 ? .lastDay : .fixedDay
+        ))
+        _monthDay = State(initialValue: storedMonthDay > 0
+            ? storedMonthDay
+            : min(Calendar.current.component(.day, from: .now), 28))
         _weekdaysMask = State(initialValue: habit?.selectedWeekdaysMask ?? 0)
+        _weekdayTimes = State(initialValue: habit?.weekdayTimes ?? [:])
+        _usesPerDayTimes = State(initialValue: habit?.hasPerDayTimes ?? false)
         _targetCount = State(initialValue: habit?.targetCount ?? 1)
         _preset = State(initialValue: habit?.timePreset ?? .morning)
         _symbolName = State(initialValue: habit?.symbolName ?? "")
@@ -74,36 +157,8 @@ struct HabitEditorView: View {
                     symbolPicker
                     colorPicker
                 }
-                Section("Wiederholung") {
-                    Picker("Häufigkeit", selection: $recurrence) {
-                        ForEach(HabitRecurrence.allCases) { Text($0.title).tag($0) }
-                    }
-                    if recurrence == .selectedDays {
-                        weekdayPicker
-                    } else if recurrence == .weekly || recurrence == .monthly {
-                        Picker("Wie oft", selection: $targetCount) {
-                            ForEach(1 ... (recurrence == .weekly ? 7 : 31), id: \.self) { count in
-                                Text("\(count)× pro \(recurrence == .weekly ? "Woche" : "Monat")").tag(count)
-                            }
-                        }
-                    }
-                    Text(recurrenceDescription)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Section("Erinnerung") {
-                    Picker("Zeitpunkt", selection: $preset) {
-                        ForEach(HabitTimePreset.allCases) { Text($0.title).tag($0) }
-                    }
-                    if preset == .noReminder {
-                        EmptyView()
-                    } else if preset == .custom {
-                        DatePicker("Uhrzeit", selection: $reminderTime, displayedComponents: .hourAndMinute)
-                    } else {
-                        Text(reminderTime.formatted(date: .omitted, time: .shortened))
-                            .foregroundStyle(.secondary)
-                    }
-                }
+                repeatSection
+                reminderSection
             }
             .navigationTitle("Gewohnheit")
             .navigationBarTitleDisplayMode(.inline)
@@ -113,7 +168,7 @@ struct HabitEditorView: View {
                     Button("Speichern", action: save)
                         .disabled(
                             name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                || (recurrence == .selectedDays && weekdaysMask == 0)
+                                || validationMessage != nil
                         )
                 }
             }
@@ -211,47 +266,192 @@ struct HabitEditorView: View {
         .accessibilityLabel("Farbe")
     }
 
+    // MARK: Wiederholung
+
+    private var repeatSection: some View {
+        Section {
+            kindPicker("Häufigkeit", selection: $frequency.animation(.snappy), cases: Frequency.allCases) { $0.title }
+            switch frequency {
+            case .daily:
+                EmptyView()
+            case .weekly:
+                kindPicker("Art", selection: $weeklyKind.animation(.snappy), cases: WeeklyKind.allCases) { $0.title }
+                if weeklyKind == .days {
+                    weekdayPicker
+                } else {
+                    Stepper("\(min(targetCount, 7))-mal pro Woche", value: weeklyCount, in: 1 ... 7)
+                }
+            case .monthly:
+                kindPicker("Art", selection: $monthlyKind.animation(.snappy), cases: MonthlyKind.allCases) { $0.title }
+                switch monthlyKind {
+                case .fixedDay:
+                    Stepper("Am \(monthDay). des Monats", value: $monthDay, in: 1 ... 31)
+                case .lastDay:
+                    EmptyView()
+                case .count:
+                    Stepper("\(targetCount)-mal pro Monat", value: $targetCount, in: 1 ... 31)
+                }
+            }
+            if let validationMessage {
+                Label(validationMessage, systemImage: "exclamationmark.circle")
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+            }
+        } header: {
+            Text("Wiederholung")
+        } footer: {
+            Text(repeatFooter)
+        }
+    }
+
+    /// Segmente; bei sehr großer Schrift ein Menü, damit nichts abgeschnitten wird.
+    @ViewBuilder
+    private func kindPicker<Value: Hashable>(
+        _ title: String,
+        selection: Binding<Value>,
+        cases: [Value],
+        label: @escaping (Value) -> String
+    ) -> some View {
+        let picker = Picker(title, selection: selection) {
+            ForEach(cases, id: \.self) { Text(label($0)).tag($0) }
+        }
+        if isLargeText {
+            picker.pickerStyle(.menu)
+        } else {
+            picker.pickerStyle(.segmented).listRowSeparator(.hidden)
+        }
+    }
+
+    private var weeklyCount: Binding<Int> {
+        Binding(get: { min(targetCount, 7) }, set: { targetCount = $0 })
+    }
+
+    /// Kurzer Hinweis, warum noch nicht gespeichert werden kann.
+    private var validationMessage: String? {
+        if recurrence == .selectedDays, weekdaysMask == 0 {
+            return "Wähle mindestens einen Tag."
+        }
+        return nil
+    }
+
+    /// Erklärt die Wahl in einem Satz.
+    private var repeatFooter: String {
+        switch recurrence {
+        case .daily: return "Jeden Tag."
+        case .selectedDays: return "Nur an den markierten Tagen."
+        case .weekly: return "An beliebigen Tagen, bis das Wochenziel erreicht ist."
+        case .monthly: return "An beliebigen Tagen, bis das Monatsziel erreicht ist."
+        case .monthDay:
+            if monthlyKind == .lastDay { return "Am letzten Tag jedes Monats, auch im Februar." }
+            return monthDay > 28 ? "In kürzeren Monaten am letzten Tag." : "Jeden Monat am \(monthDay)."
+        }
+    }
+
+    // MARK: Erinnerung
+
+    private var reminderSection: some View {
+        Section {
+            Picker("Zeitpunkt", selection: $preset) {
+                ForEach(HabitTimePreset.allCases) { Text($0.title).tag($0) }
+            }
+            let timeTitle = usesPerDayTimes && recurrence == .selectedDays ? "Standard-Uhrzeit" : "Uhrzeit"
+            if preset == .noReminder {
+                EmptyView()
+            } else if preset == .custom {
+                DatePicker(timeTitle, selection: $reminderTime, displayedComponents: .hourAndMinute)
+            } else {
+                LabeledContent(timeTitle, value: reminderTime.formatted(date: .omitted, time: .shortened))
+            }
+            if hasReminder, recurrence == .selectedDays {
+                Toggle("Eigene Uhrzeit je Tag", isOn: $usesPerDayTimes.animation(.snappy))
+                if usesPerDayTimes {
+                    let names = Calendar.current.standaloneWeekdaySymbols
+                    ForEach(selectedWeekdays, id: \.self) { weekday in
+                        DatePicker(names[weekday - 1], selection: dayTime(weekday), displayedComponents: .hourAndMinute)
+                            .padding(.leading, VitaSpacing.small)
+                    }
+                }
+            }
+        } header: {
+            Text("Erinnerung")
+        } footer: {
+            Text(reminderPreview)
+        }
+    }
+
+    private func dayTime(_ weekday: Int) -> Binding<Date> {
+        Binding(
+            get: {
+                let value = minutes(for: weekday)
+                return Calendar.current.date(bySettingHour: value / 60, minute: value % 60, second: 0, of: .now) ?? .now
+            },
+            set: { date in
+                let components = Calendar.current.dateComponents([.hour, .minute], from: date)
+                weekdayTimes[weekday] = (components.hour ?? 0) * 60 + (components.minute ?? 0)
+            }
+        )
+    }
+
+    /// Vorschau-Satz, z. B. „Du wirst erinnert: Mo–Do 15:00 · Fr 13:00“.
+    private var reminderPreview: String {
+        let time = Habit.timeText(minutes: defaultMinutes)
+        switch recurrence {
+        case .selectedDays:
+            guard !selectedWeekdays.isEmpty else { return "Wähle mindestens einen Tag." }
+            let text = Habit.weekdayScheduleText(
+                weekdays: selectedWeekdays,
+                minutes: minutes(for:),
+                showsTime: hasReminder
+            )
+            return hasReminder ? "Du wirst erinnert: \(text)." : "\(text), ohne Erinnerung."
+        case _ where !hasReminder:
+            return "Ohne Erinnerung."
+        case .daily:
+            return "Du wirst täglich um \(time) erinnert."
+        case .monthDay:
+            let day = monthlyKind == .lastDay ? "am letzten Tag des Monats" : "am \(monthDay). des Monats"
+            return "Du wirst \(day) um \(time) erinnert."
+        case .weekly, .monthly:
+            return "Du wirst um \(time) erinnert, verteilt über den Zeitraum, solange das Ziel offen ist."
+        }
+    }
+
     // MARK: Wochentage
 
     private var weekdayPicker: some View {
-        let symbols = Calendar.current.veryShortWeekdaySymbols
-        let first = Calendar.current.firstWeekday
+        let symbols = Calendar.current.shortStandaloneWeekdaySymbols
         let names = Calendar.current.standaloneWeekdaySymbols
-        let side = min(weekdaySize, 56)
-        // Bei sehr großer Schrift zwei Reihen statt abgeschnittener Kreise.
-        return VitaFlowLayout(spacing: VitaSpacing.xSmall) {
-            ForEach((0 ..< 7).map { (first - 1 + $0) % 7 + 1 }, id: \.self) { weekday in
-                let selected = weekdaysMask & (1 << (weekday - 1)) != 0
-                Button { weekdaysMask ^= 1 << (weekday - 1) } label: {
-                    Text(symbols[weekday - 1])
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .frame(width: side, height: side)
-                        .foregroundStyle(selected ? accentColor.vitaOnColor : .primary)
-                        .background(selected ? accentColor : Color.secondary.opacity(0.12), in: Circle())
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(names[weekday - 1])
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .sensoryFeedback(.selection, trigger: selected)
+        // In einer Reihe höchstens 44 Punkte, damit sieben Kreise auch bei großer Schrift passen.
+        let side = min(weekdaySize, isLargeText ? 56 : 44)
+        let chips = ForEach(Habit.weekdaysInWeekOrder(), id: \.self) { weekday in
+            let selected = weekdaysMask & (1 << (weekday - 1)) != 0
+            Button { weekdaysMask ^= 1 << (weekday - 1) } label: {
+                Text(symbols[weekday - 1])
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .frame(width: side, height: side)
+                    .foregroundStyle(selected ? accentColor.vitaOnColor : .primary)
+                    .background(selected ? accentColor : Color.secondary.opacity(0.12), in: Circle())
+                    .frame(maxWidth: isLargeText ? nil : .infinity, minHeight: 44)
+                    .frame(minWidth: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(names[weekday - 1])
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .sensoryFeedback(.selection, trigger: selected)
+        }
+        // Eine Reihe wie im Prototyp; bei sehr großer Schrift zwei Reihen statt
+        // abgeschnittener Kreise.
+        return Group {
+            if isLargeText {
+                VitaFlowLayout(spacing: VitaSpacing.xSmall) { chips }
+            } else {
+                HStack(spacing: 0) { chips }
             }
         }
         .padding(.vertical, VitaSpacing.xxSmall)
-    }
-
-    private var recurrenceDescription: String {
-        switch recurrence {
-        case .daily: return "Jeden Tag"
-        case .weekly: return "An beliebigen Tagen, \(targetCount)× pro Woche"
-        case .monthly: return "An beliebigen Tagen, bis zu \(targetCount)× pro Monat"
-        case .selectedDays:
-            return weekdaysMask == 0
-                ? "Bitte mindestens einen Tag auswählen"
-                : "Nur an den markierten Tagen"
-        }
     }
 
     private func save() {
@@ -262,14 +462,16 @@ struct HabitEditorView: View {
             name: name,
             note: note,
             recurrence: recurrence,
-            weekdaysMask: weekdaysMask,
+            weekdaysMask: recurrence == .selectedDays ? weekdaysMask : (habit?.selectedWeekdaysMask ?? 0),
             anchorDate: habit?.anchorDate ?? .now,
             targetCount: targetCount,
             preset: preset,
             hour: hour,
             minute: minute,
             symbolName: symbolName,
-            colorName: colorName
+            colorName: colorName,
+            weekdayTimes: usesPerDayTimes && hasReminder ? weekdayTimes : [:],
+            monthDay: monthlyKind == .lastDay ? 0 : monthDay
         )
         if let habit {
             habit.update(with: configuration)

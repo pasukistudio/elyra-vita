@@ -20,7 +20,7 @@ enum TodayAgenda {
             let doneToday = days.contains { calendar.isDate($0, inSameDayAs: date) }
             return doneToday || habit.isDue(on: date, calendar: calendar, completionDays: days)
         }
-        .sorted { $0.isBeforeByTime($1) }
+        .sorted { $0.isBeforeByTime($1, on: date, calendar: calendar) }
     }
 
     /// Aufgaben aller aktiven Listen, die bis zum Ende des Tages fällig sind und

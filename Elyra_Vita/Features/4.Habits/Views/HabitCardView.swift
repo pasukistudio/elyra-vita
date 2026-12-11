@@ -59,7 +59,7 @@ struct HabitCardView: View {
         switch habit.recurrence {
         case .weekly: "Wochenziel erreicht"
         case .monthly: "Monatsziel erreicht"
-        case .daily, .selectedDays: "Heute frei"
+        case .daily, .selectedDays, .monthDay: "Heute frei"
         }
     }
 
@@ -81,11 +81,19 @@ struct HabitCardView: View {
                     .foregroundStyle(VitaPalette.streak.vitaReadable)
                     .accessibilityLabel("Serie: \(streak) in Folge")
             }
-            Label(habit.hasReminder ? habit.reminderTimeText : "Ohne Erinnerung",
-                  systemImage: habit.hasReminder ? "bell.fill" : "bell.slash")
-                .accessibilityLabel(habit.hasReminder ? "Erinnerung um \(habit.reminderTimeText)" : "Ohne Erinnerung")
-            if habit.recurrence == .selectedDays {
-                Text(habit.recurrenceText)
+            if habit.hasPerDayTimes {
+                // Tage mit eigener Uhrzeit: „Mo–Do 15:00 · Fr 13:00“.
+                Label(habit.weekdayScheduleText, systemImage: "bell.fill")
+                    .accessibilityLabel("Erinnerung \(habit.weekdayScheduleText)")
+            } else {
+                Label(habit.hasReminder ? habit.reminderTimeText : "Ohne Erinnerung",
+                      systemImage: habit.hasReminder ? "bell.fill" : "bell.slash")
+                    .accessibilityLabel(habit.hasReminder ? "Erinnerung um \(habit.reminderTimeText)" : "Ohne Erinnerung")
+                if habit.recurrence == .selectedDays {
+                    Text(Habit.weekdayRangeText(habit.selectedWeekdays))
+                } else if habit.recurrence == .monthDay {
+                    Text(habit.monthDayText)
+                }
             }
             if isResting {
                 Text(restingText)

@@ -77,6 +77,10 @@ final class SchemaMigrationTests: XCTestCase {
         for habit in habits {
             XCTAssertEqual(habit.symbolName, "")
             XCTAssertEqual(habit.colorName, "")
+            // Felder aus V3: leer bzw. 0, also Verhalten wie bisher.
+            XCTAssertEqual(habit.weekdayTimesRaw, "")
+            XCTAssertEqual(habit.monthDay, 0)
+            XCTAssertFalse(habit.hasPerDayTimes)
         }
         let yoga = try XCTUnwrap(habits.first { $0.name == "Yoga" })
         XCTAssertEqual(yoga.reminderHour, 7)
@@ -145,9 +149,92 @@ final class SchemaMigrationTests: XCTestCase {
         XCTAssertEqual(AppMigrationPlan.schemas.map { $0.versionIdentifier }, [
             Schema.Version(1, 0, 0),
             Schema.Version(2, 0, 0),
+            Schema.Version(3, 0, 0),
         ])
-        XCTAssertEqual(AppMigrationPlan.stages.count, 1)
-        XCTAssertTrue(AppSchemaCurrent.self == AppSchemaV2.self)
+        XCTAssertEqual(AppMigrationPlan.stages.count, 2)
+        XCTAssertTrue(AppSchemaCurrent.self == AppSchemaV3.self)
+    }
+
+    // MARK: - V2 nach V3
+
+    /// Speicher, wie ihn Optik 2.0 (8) schreibt: versioniert, V2, mit Symbol und Farbe.
+    private func makeV2Store(at url: URL) throws -> (habitIDs: Set<UUID>, completions: Int) {
+        let schema = Schema(versionedSchema: AppSchemaV2.self)
+        let container = try ModelContainer(
+            for: schema,
+            configurations: [ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)]
+        )
+        let context = ModelContext(container)
+
+        let work = AppSchemaV2.Habit(name: "Stunden schreiben")
+        work.recurrenceRawValue = HabitRecurrence.selectedDays.rawValue
+        work.selectedWeekdaysMask = 0b0111110
+        work.timePresetRawValue = HabitTimePreset.custom.rawValue
+        work.reminderHour = 15
+        work.symbolName = "pencil"
+        work.colorName = "blue"
+        let run = AppSchemaV2.Habit(name: "Laufen")
+        run.recurrenceRawValue = HabitRecurrence.weekly.rawValue
+        run.targetCount = 3
+        let clean = AppSchemaV2.Habit(name: "Großputz")
+        clean.recurrenceRawValue = HabitRecurrence.monthly.rawValue
+        clean.targetCount = 2
+        clean.sortOrder = 4
+        [work, run, clean].forEach(context.insert)
+        let today = Calendar.current.startOfDay(for: .now)
+        for offset in 0 ..< 4 {
+            context.insert(HabitCompletion(
+                habitID: work.id,
+                day: Calendar.current.date(byAdding: .day, value: -offset, to: today) ?? today
+            ))
+        }
+        context.insert(HabitCompletion(habitID: run.id, day: today))
+        context.insert(TodoList(name: "Haushalt"))
+        try context.save()
+        return ([work.id, run.id, clean.id], 5)
+    }
+
+    func testV2StoreMigratesToV3WithoutChanges() throws {
+        let url = directory.appendingPathComponent("v2.store")
+        let fixture = try makeV2Store(at: url)
+
+        let container = try AppModelContainer.make(storeURL: url, inMemory: false)
+        let context = ModelContext(container)
+        let habits = try context.fetch(FetchDescriptor<Habit>())
+        XCTAssertEqual(Set(habits.map(\.id)), fixture.habitIDs)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<HabitCompletion>()), fixture.completions)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<TodoList>()), 1)
+
+        let work = try XCTUnwrap(habits.first { $0.name == "Stunden schreiben" })
+        XCTAssertEqual(work.recurrence, .selectedDays)
+        XCTAssertEqual(work.selectedWeekdaysMask, 0b0111110)
+        XCTAssertEqual(work.symbolName, "pencil")
+        XCTAssertEqual(work.colorName, "blue")
+        XCTAssertEqual(work.weekdayTimesRaw, "")
+        for weekday in 1 ... 7 {
+            XCTAssertEqual(work.time(for: weekday), DateComponents(hour: 15, minute: 0))
+        }
+        let run = try XCTUnwrap(habits.first { $0.name == "Laufen" })
+        XCTAssertEqual(run.recurrence, .weekly)
+        XCTAssertEqual(run.targetCount, 3)
+        let clean = try XCTUnwrap(habits.first { $0.name == "Großputz" })
+        XCTAssertEqual(clean.recurrence, .monthly)
+        XCTAssertEqual(clean.targetCount, 2)
+        XCTAssertEqual(clean.sortOrder, 4)
+        XCTAssertEqual(clean.monthDay, 0)
+
+        // Neue Felder speichern und nach erneutem Öffnen wieder lesen.
+        work.weekdayTimesRaw = "6=13:00"
+        clean.recurrence = .monthDay
+        clean.monthDay = 31
+        try context.save()
+        let again = ModelContext(try AppModelContainer.make(storeURL: url, inMemory: false))
+        let reloaded = try again.fetch(FetchDescriptor<Habit>())
+        XCTAssertEqual(reloaded.count, 3)
+        XCTAssertEqual(reloaded.first { $0.name == "Stunden schreiben" }?.time(for: 6), DateComponents(hour: 13, minute: 0))
+        XCTAssertEqual(reloaded.first { $0.name == "Großputz" }?.monthDay, 31)
+        XCTAssertEqual(reloaded.first { $0.name == "Großputz" }?.recurrence, .monthDay)
+        XCTAssertEqual(try again.fetchCount(FetchDescriptor<HabitCompletion>()), fixture.completions)
     }
 
     func testPickerOffersAvailableSymbolsAndSixteenColors() {
