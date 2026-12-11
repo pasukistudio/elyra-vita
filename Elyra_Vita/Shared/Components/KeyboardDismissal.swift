@@ -29,6 +29,7 @@ enum KeyboardDismissal {
             MainActor.assumeIsolated {
                 field.removeTarget(handler, action: #selector(Handler.resign(_:)), for: .editingDidEndOnExit)
                 field.addTarget(handler, action: #selector(Handler.resign(_:)), for: .editingDidEndOnExit)
+                addDoneBar(to: field)
             }
         }
 
@@ -44,6 +45,20 @@ enum KeyboardDismissal {
                 attach(to: window)
             }
         }
+    }
+
+    /// Zahlentastaturen haben keine Eingabetaste: eine "Fertig"-Leiste schließt sie.
+    private static func addDoneBar(to field: UITextField) {
+        let numericTypes: [UIKeyboardType] = [.decimalPad, .numberPad, .phonePad]
+        guard numericTypes.contains(field.keyboardType), field.inputAccessoryView == nil else { return }
+        let bar = UIToolbar()
+        bar.sizeToFit()
+        bar.items = [
+            UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil),
+            UIBarButtonItem(title: "Fertig", style: .done, target: handler, action: #selector(Handler.doneTapped)),
+        ]
+        field.inputAccessoryView = bar
+        field.reloadInputViews()
     }
 
     private static func attach(to window: UIWindow) {
@@ -62,6 +77,10 @@ enum KeyboardDismissal {
 
     @MainActor
     final class Handler: NSObject, UIGestureRecognizerDelegate {
+        @objc func doneTapped() {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
+
         @objc func resign(_ sender: UIResponder) {
             sender.resignFirstResponder()
         }
