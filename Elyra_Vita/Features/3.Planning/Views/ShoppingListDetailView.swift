@@ -168,6 +168,7 @@ struct ShoppingListDetailView: View {
     private func itemRow(_ item: ShoppingListItem) -> some View {
         HStack(spacing: 12) {
             Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
+                    .vitaCheck(isOn: item.isCompleted)
                 .font(.title3)
                 .foregroundStyle(item.isCompleted ? accentColor : .secondary)
 

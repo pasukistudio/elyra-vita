@@ -129,6 +129,7 @@ struct ShoppingListSection: View {
         Button { toggle(item) } label: {
             HStack(spacing: 12) {
                 Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
+                    .vitaCheck(isOn: item.isCompleted)
                     .font(.title3)
                     .foregroundStyle(item.isCompleted ? accentColor : .secondary)
                 Text(item.name)

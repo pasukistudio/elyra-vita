@@ -75,6 +75,7 @@ struct TodoListSection: View {
                 Button { toggle(task) } label: {
                     HStack(spacing: 12) {
                         Image(systemName: task.isCompleted ? "checkmark.circle.fill" : "circle")
+                    .vitaCheck(isOn: task.isCompleted)
                             .font(.title3)
                             .foregroundStyle(task.isCompleted ? accentColor : .secondary)
                         VStack(alignment: .leading, spacing: 2) {

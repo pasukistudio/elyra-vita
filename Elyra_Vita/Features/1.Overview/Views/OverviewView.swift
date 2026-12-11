@@ -44,6 +44,8 @@ struct OverviewView: View {
     var onQuickWater: (Int) -> Void = { _ in }
     var onOtherWater: () -> Void = {}
     var onAddWeight: () -> Void = {}
+    /// Namensraum für den Zoom-Übergang zum Verlauf.
+    var zoomNamespace: Namespace.ID?
     /// Wechselt den Tag: -1 zurück, +1 vor.
     var onChangeDay: (Int) -> Void = { _ in }
 
@@ -57,6 +59,7 @@ struct OverviewView: View {
         onQuickWater: @escaping (Int) -> Void = { _ in },
         onOtherWater: @escaping () -> Void = {},
         onAddWeight: @escaping () -> Void = {},
+        zoomNamespace: Namespace.ID? = nil,
         onChangeDay: @escaping (Int) -> Void = { _ in },
         onOpenWaterTrend: @escaping () -> Void = {},
         onOpenHealthMetric: @escaping (HealthTrendMetric) -> Void = { _ in }
@@ -67,6 +70,7 @@ struct OverviewView: View {
         self.onQuickWater = onQuickWater
         self.onOtherWater = onOtherWater
         self.onAddWeight = onAddWeight
+        self.zoomNamespace = zoomNamespace
         self.onChangeDay = onChangeDay
         self.calorieGoal = calorieGoal
         self.waterGoal = waterGoal
@@ -142,6 +146,7 @@ struct OverviewView: View {
                     nutritionProteinGrams: nutritionTotal(\.proteinGrams),
                     nutritionCarbohydratesGrams: nutritionTotal(\.carbohydratesGrams),
                     nutritionFatGrams: nutritionTotal(\.fatGrams),
+                    zoomNamespace: zoomNamespace,
                     onMetricTap: onOpenHealthMetric
                 )
 

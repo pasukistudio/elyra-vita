@@ -21,6 +21,7 @@ struct RecipesView: View {
     @State private var searchText = ""
     @State private var selectedBookID: UUID?
     @State private var sortOption: RecipeSort = .recent
+    @Namespace private var recipeZoom
 
     private var filteredRecipes: [Recipe] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -146,8 +147,10 @@ struct RecipesView: View {
                         ingredients: ingredients.filter { $0.recipeID == recipe.id },
                         steps: steps.filter { $0.recipeID == recipe.id }
                     )
+                    .navigationTransition(.zoom(sourceID: recipe.id, in: recipeZoom))
                 } label: {
                     RecipeCardView(recipe: recipe)
+                        .matchedTransitionSource(id: recipe.id, in: recipeZoom)
                 }
                 .buttonStyle(.plain)
                 .contextMenu {

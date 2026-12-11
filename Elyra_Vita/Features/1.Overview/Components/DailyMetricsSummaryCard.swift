@@ -24,6 +24,9 @@ struct DailyMetricsSummaryCard: View {
     let nutritionCarbohydratesGrams: Double?
     let nutritionFatGrams: Double?
 
+    /// Namensraum für den Zoom-Übergang zum Verlauf.
+    let zoomNamespace: Namespace.ID?
+
     /// Öffnet die historische Detailansicht des ausgewählten Werts.
     let onMetricTap: (HealthTrendMetric) -> Void
 
@@ -34,6 +37,7 @@ struct DailyMetricsSummaryCard: View {
         nutritionProteinGrams: Double? = nil,
         nutritionCarbohydratesGrams: Double? = nil,
         nutritionFatGrams: Double? = nil,
+        zoomNamespace: Namespace.ID? = nil,
         onMetricTap: @escaping (HealthTrendMetric) -> Void = { _ in }
     ) {
         self.accentColor = accentColor
@@ -42,6 +46,7 @@ struct DailyMetricsSummaryCard: View {
         self.nutritionProteinGrams = nutritionProteinGrams
         self.nutritionCarbohydratesGrams = nutritionCarbohydratesGrams
         self.nutritionFatGrams = nutritionFatGrams
+        self.zoomNamespace = zoomNamespace
         self.onMetricTap = onMetricTap
     }
 
@@ -162,6 +167,8 @@ struct DailyMetricsSummaryCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // Gewicht hat seine Zoom-Quelle schon in der Gewichtskarte.
+        .vitaZoomSource(id: metric, in: metric == .weight ? nil : zoomNamespace)
         .accessibilityHint("Trend anzeigen")
     }
 
@@ -244,6 +251,8 @@ struct DailyMetricsSummaryCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // Gewicht hat seine Zoom-Quelle schon in der Gewichtskarte.
+        .vitaZoomSource(id: metric, in: metric == .weight ? nil : zoomNamespace)
         .accessibilityHint("Trend anzeigen")
     }
 

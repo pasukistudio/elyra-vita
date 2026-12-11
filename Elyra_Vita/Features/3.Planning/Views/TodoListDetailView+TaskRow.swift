@@ -7,6 +7,7 @@ extension TodoListDetailView {
                 toggleCompletion(for: task)
             } label: {
                 Image(systemName: task.isCompleted ? "checkmark.circle.fill" : "circle")
+                    .vitaCheck(isOn: task.isCompleted)
                     .font(.title3)
                     .foregroundStyle(task.isCompleted ? accentColor : .secondary)
             }
