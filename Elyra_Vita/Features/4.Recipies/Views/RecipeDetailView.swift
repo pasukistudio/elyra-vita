@@ -17,99 +17,45 @@ struct RecipeDetailView: View {
     @State private var editorPresented = false
     @State private var deleteConfirmationPresented = false
 
+    @State private var displayedServings: Int?
+    @State private var checkedIngredientIDs = Set<UUID>()
+
+    private var servings: Int { displayedServings ?? max(recipe.servings, 1) }
+    private var sortedIngredients: [RecipeIngredient] { ingredients.sorted { $0.position < $1.position } }
+    private var sortedSteps: [RecipeStep] { steps.sorted { $0.position < $1.position } }
+    private var hasNutrition: Bool {
+        recipe.caloriesPerServing > 0 || recipe.proteinPerServing > 0
+            || recipe.carbohydratesPerServing > 0 || recipe.fatPerServing > 0
+    }
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                AsyncImage(url: URL(string: recipe.imageURL)) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFill()
-                    } else {
-                        placeholder
-                    }
-                }
-                .frame(height: 230)
-                .frame(maxWidth: .infinity)
-                .clipShape(RoundedRectangle(cornerRadius: VitaMetrics.cardRadius, style: .continuous))
-
+            VStack(alignment: .leading, spacing: VitaSpacing.cards) {
+                hero
                 if !recipe.note.isEmpty {
                     Text(recipe.note)
                         .font(.body)
-                        .padding(18)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .vitaCardBackground()
+                        .vitaCard()
                 }
-
-                HStack(spacing: 10) {
-                    statTile("\(recipe.servings)", "Portionen", systemImage: "person.2")
-                    if recipe.prepMinutes > 0 {
-                        statTile("\(recipe.prepMinutes) Min.", "Zeit", systemImage: "clock")
+                if hasNutrition { nutritionCard }
+                actionButtons
+                ingredientsCard
+                stepsCard
+                if let source = URL(string: recipe.sourceURL), !recipe.sourceURL.isEmpty,
+                   source.scheme?.hasPrefix("http") == true {
+                    Link(destination: source) {
+                        Label("Originalrezept öffnen", systemImage: "safari")
+                            .font(.subheadline)
                     }
-                    if recipe.caloriesPerServing > 0 {
-                        statTile(
-                            VitaFormat.number(recipe.caloriesPerServing),
-                            "kcal pro Portion",
-                            systemImage: "flame"
-                        )
-                    }
-                }
-
-                HStack(spacing: 12) {
-                    Button { cookingModePresented = true } label: {
-                        Label("Kochmodus", systemImage: "play.circle.fill")
-                    }
-                    .buttonStyle(.vitaProminent)
-                    .tint(accentColor)
-                    .frame(maxWidth: .infinity)
-                    Button { portionsSheetPresented = true } label: {
-                        Label("Gegessen", systemImage: "fork.knife")
-                    }
-                    .buttonStyle(.bordered)
-                    .frame(maxWidth: .infinity)
-                }
-
-                detailSection("Zutaten") {
-                    ForEach(ingredients.sorted { $0.position < $1.position }) { ingredient in
-                        Text(
-                            [ingredient.amount, ingredient.unit, ingredient.name]
-                                .filter { !$0.isEmpty }
-                                .joined(separator: " ")
-                        )
-                        .padding(.vertical, 8)
-                    }
-                    Menu {
-                        if shoppingLists.isEmpty {
-                            Button("Neue Liste anlegen") { addIngredientsToNewList() }
-                        } else {
-                            ForEach(shoppingLists) { list in
-                                Button(list.name) { addIngredients(to: list) }
-                            }
-                        }
-                    } label: {
-                        Label("Zur Einkaufsliste", systemImage: "cart.badge.plus")
-                    }
-                    .foregroundStyle(accentColor)
-                    .padding(.top, 8)
-                }
-
-                detailSection("Zubereitung") {
-                    ForEach(steps.sorted { $0.position < $1.position }) { step in
-                        HStack(alignment: .top, spacing: 12) {
-                            Text("\(step.position + 1)")
-                                .font(.headline)
-                                .frame(minWidth: stepBadgeSize, minHeight: stepBadgeSize)
-                                .background(.gray.opacity(0.2), in: Circle())
-                            Text(step.instruction)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .padding(.vertical, 8)
-                    }
+                    .padding(.horizontal, VitaSpacing.xxSmall)
                 }
             }
-            .padding(20)
-            .padding(.bottom, 40)
+            .padding(.horizontal, VitaSpacing.page)
+            .padding(.top, VitaSpacing.small)
+            .padding(.bottom, VitaSpacing.xLarge)
         }
         .scrollIndicators(.hidden)
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(VitaPalette.background)
         .navigationTitle(recipe.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -118,19 +64,22 @@ struct RecipeDetailView: View {
                     Button("Bearbeiten", systemImage: "pencil") { editorPresented = true }
                     Button(
                         recipe.isFavorite ? "Aus Favoriten entfernen" : "Zu Favoriten",
-                        systemImage: recipe.isFavorite ? "heart.slash" : "heart"
+                        systemImage: recipe.isFavorite ? "star.slash" : "star"
                     ) { toggleFavorite() }
                     Button("Löschen", systemImage: "trash", role: .destructive) {
                         deleteConfirmationPresented = true
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: "ellipsis")
                 }
                 .accessibilityLabel("Mehr")
+                .accessibilityIdentifier("recipeDetail.menu")
             }
         }
         .sheet(isPresented: $portionsSheetPresented) {
-            RecipePortionsSheet(recipeTitle: recipe.title) { logAsEaten(portions: $0) }
+            RecipePortionsSheet(recipeTitle: recipe.title, caloriesPerServing: recipe.caloriesPerServing) {
+                logAsEaten(portions: $0)
+            }
         }
         .sheet(isPresented: $editorPresented) {
             RecipeEditorView(recipe: recipe, ingredients: ingredients, steps: steps)
@@ -151,39 +100,255 @@ struct RecipeDetailView: View {
         }
     }
 
-    private func statTile(_ value: String, _ title: String, systemImage: String) -> some View {
-        VStack(spacing: 4) {
-            Image(systemName: systemImage)
-                .foregroundStyle(accentColor)
-            Text(value).font(.headline)
+    // MARK: - Bausteine
+
+    /// Bild mit Zeit, Portionen und Favorit darüber.
+    private var hero: some View {
+        RecipeImageView(imageURL: recipe.imageURL, symbolFont: .largeTitle)
+            .frame(height: min(heroHeight, 320))
+            .frame(maxWidth: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: VitaMetrics.cardRadius, style: .continuous))
+            .overlay(alignment: .bottomLeading) {
+                heroFacts
+            }
+            .overlay(alignment: .topTrailing) {
+                if recipe.isFavorite {
+                    RecipeFavoriteBadge().padding(VitaSpacing.medium)
+                }
+            }
+    }
+
+    @ScaledMetric(relativeTo: .largeTitle) private var heroHeight: CGFloat = 200
+
+    @ViewBuilder
+    private var heroFacts: some View {
+        let facts = heroFactItems
+        if !facts.isEmpty {
+            VitaFlowLayout(spacing: VitaSpacing.xSmall) {
+                ForEach(facts, id: \.title) { fact in
+                    Label(fact.title, systemImage: fact.symbol)
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, VitaSpacing.small + 2)
+                        .padding(.vertical, VitaSpacing.xSmall)
+                        .background(.regularMaterial, in: Capsule())
+                }
+            }
+            .padding(VitaSpacing.medium)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private var heroFactItems: [(title: String, symbol: String)] {
+        var items: [(title: String, symbol: String)] = []
+        if recipe.prepMinutes > 0 { items.append(("\(recipe.prepMinutes) Min.", "clock")) }
+        items.append((recipe.servings == 1 ? "1 Portion" : "\(recipe.servings) Portionen", "person.2"))
+        if !recipe.category.isEmpty { items.append((recipe.category, "tag")) }
+        return items
+    }
+
+    /// Nährwerte pro Portion in den Bedeutungsfarben.
+    private var nutritionCard: some View {
+        VStack(alignment: .leading, spacing: VitaSpacing.medium) {
+            VitaSectionHeader(title: "Pro Portion", systemImage: "flame.fill", color: VitaPalette.calories)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: VitaSpacing.small) { nutritionValues }
+                VStack(alignment: .leading, spacing: VitaSpacing.small) { nutritionValues }
+            }
+        }
+        .vitaCard()
+    }
+
+    @ViewBuilder
+    private var nutritionValues: some View {
+        nutrient(VitaFormat.number(recipe.caloriesPerServing), "kcal", VitaPalette.calories)
+        nutrient(VitaFormat.grams(recipe.proteinPerServing), "Eiweiß", VitaPalette.protein)
+        nutrient(VitaFormat.grams(recipe.carbohydratesPerServing), "Kohlenhydrate", VitaPalette.carbohydrates)
+        nutrient(VitaFormat.grams(recipe.fatPerServing), "Fett", VitaPalette.fat)
+    }
+
+    private func nutrient(_ value: String, _ title: String, _ color: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(value)
+                .font(.headline.monospacedDigit())
+                .foregroundStyle(color.vitaReadable)
             Text(title)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 14)
-        .vitaCardBackground()
         .accessibilityElement(children: .combine)
     }
 
-    private func detailSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.title3.weight(.bold))
-                .foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 0, content: content)
-                .padding(18)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .vitaCardBackground()
+    private var actionButtons: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: VitaSpacing.medium) { actionButtonItems }
+            VStack(spacing: VitaSpacing.small) { actionButtonItems }
         }
     }
 
-    private var placeholder: some View {
-        Image(systemName: "fork.knife")
-            .font(.largeTitle.weight(.semibold))
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(VitaPalette.recipes.vitaSymbolFill)
+    @ViewBuilder
+    private var actionButtonItems: some View {
+        Button { cookingModePresented = true } label: {
+            Label("Kochen", systemImage: "play.fill")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.vitaProminent)
+        .controlSize(.large)
+        .accessibilityHint("Startet den Kochmodus Schritt für Schritt")
+        .accessibilityIdentifier("recipeDetail.cook")
+        Button { portionsSheetPresented = true } label: {
+            Label("Gegessen", systemImage: "fork.knife")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+        .accessibilityIdentifier("recipeDetail.eaten")
+    }
+
+    private var ingredientsCard: some View {
+        VStack(alignment: .leading, spacing: VitaSpacing.small) {
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    ingredientsTitle
+                    Spacer(minLength: VitaSpacing.small)
+                    servingsStepper
+                }
+                VStack(alignment: .leading, spacing: VitaSpacing.small) {
+                    ingredientsTitle
+                    servingsStepper
+                }
+            }
+            if sortedIngredients.isEmpty {
+                Text("Keine Zutaten hinterlegt.")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(sortedIngredients) { ingredient in
+                ingredientRow(ingredient)
+                if ingredient.id != sortedIngredients.last?.id {
+                    Divider().padding(.leading, 44)
+                }
+            }
+            Menu {
+                if shoppingLists.isEmpty {
+                    Button("Neue Liste anlegen") { addIngredientsToNewList() }
+                } else {
+                    ForEach(shoppingLists) { list in
+                        Button(list.name) { addIngredients(to: list) }
+                    }
+                }
+            } label: {
+                Label("Zur Einkaufsliste", systemImage: "cart.badge.plus")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(minHeight: 44)
+            }
+            .foregroundStyle(accentColor)
+            .disabled(sortedIngredients.isEmpty)
+        }
+        .vitaCard()
+    }
+
+    private var ingredientsTitle: some View {
+        Text(servings == recipe.servings ? "Zutaten" : "Zutaten für \(servings)")
+            .font(.vitaCardTitle)
+            .contentTransition(.numericText())
+    }
+
+    private var servingsStepper: some View {
+        Stepper(value: Binding(
+            get: { servings },
+            set: { newValue in withAnimation(.snappy) { displayedServings = newValue } }
+        ), in: 1 ... 50) {
+            Text(servings == 1 ? "1 Portion" : "\(servings) Portionen")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+        }
+        .fixedSize()
+        .accessibilityLabel("Portionen")
+        .accessibilityValue("\(servings)")
+        .accessibilityIdentifier("recipeDetail.servings")
+    }
+
+    private func ingredientRow(_ ingredient: RecipeIngredient) -> some View {
+        let checked = checkedIngredientIDs.contains(ingredient.id)
+        let amount = RecipeAmountScaler.scale(ingredient.amount, from: recipe.servings, to: servings)
+        let quantity = [amount, ingredient.unit].filter { !$0.isEmpty }.joined(separator: " ")
+        return Button {
+            withAnimation(.snappy) {
+                if checked { checkedIngredientIDs.remove(ingredient.id) } else { checkedIngredientIDs.insert(ingredient.id) }
+            }
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: VitaSpacing.medium) {
+                Image(systemName: checked ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(checked ? accentColor : Color.secondary.opacity(0.6))
+                    .vitaCheck(isOn: checked)
+                    .frame(width: 32)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline) {
+                        ingredientName(ingredient, checked: checked)
+                        Spacer(minLength: VitaSpacing.small)
+                        quantityText(quantity)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        ingredientName(ingredient, checked: checked)
+                        quantityText(quantity)
+                    }
+                }
+            }
+            .padding(.vertical, VitaSpacing.xSmall)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(checked ? "Abgehakt" : "")
+    }
+
+    private func ingredientName(_ ingredient: RecipeIngredient, checked: Bool) -> some View {
+        Text(ingredient.name)
+            .strikethrough(checked)
+            .foregroundStyle(checked ? .secondary : .primary)
+            .multilineTextAlignment(.leading)
+    }
+
+    private func quantityText(_ quantity: String) -> some View {
+        Text(quantity)
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
+            .contentTransition(.numericText())
+    }
+
+    private var stepsCard: some View {
+        VStack(alignment: .leading, spacing: VitaSpacing.medium) {
+            Text("Zubereitung").font(.vitaCardTitle)
+            if sortedSteps.isEmpty {
+                Text("Keine Zubereitungsschritte hinterlegt.")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(Array(sortedSteps.enumerated()), id: \.element.id) { index, step in
+                HStack(alignment: .top, spacing: VitaSpacing.medium) {
+                    Text("\(index + 1)")
+                        .font(.subheadline.weight(.bold).monospacedDigit())
+                        .foregroundStyle(VitaPalette.recipes.vitaSymbolFill.vitaOnColor)
+                        .frame(width: stepBadgeSize, height: stepBadgeSize)
+                        .background(VitaPalette.recipes.vitaSymbolFill, in: Circle())
+                        .accessibilityLabel("Schritt \(index + 1)")
+                    VStack(alignment: .leading, spacing: VitaSpacing.xxSmall) {
+                        Text(step.instruction)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if step.durationSeconds > 0 {
+                            Label("\(max(step.durationSeconds / 60, 1)) Min. Timer", systemImage: "timer")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .vitaCard()
     }
 
     private func addIngredientsToNewList() {
