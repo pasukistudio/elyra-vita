@@ -22,7 +22,7 @@ struct HabitsView: View {
     }
 
     var activeHabits: [Habit] {
-        habits.filter { !$0.isArchived }.sorted { $0.isBeforeByTime($1) }
+        habits.filter { !$0.isArchived }.sorted { $0.isBeforeByTime($1, on: selectedDate) }
     }
 
     private var selectedDate: Date {
@@ -38,7 +38,7 @@ struct HabitsView: View {
     }
 
     private var monthlyHabits: [Habit] {
-        activeHabits.filter { $0.recurrence == .monthly }
+        activeHabits.filter { $0.recurrence == .monthly || $0.recurrence == .monthDay }
     }
 
     private var completionDaysByHabit: [UUID: [Date]] {
@@ -56,7 +56,7 @@ struct HabitsView: View {
             switch habit.recurrence {
             case .daily:
                 return true
-            case .selectedDays:
+            case .selectedDays, .monthDay:
                 return habit.isDue(on: selectedDate, completionDays: completionDays(for: habit))
             case .weekly, .monthly:
                 // Wochen- und Monatsziele sind keine Tagesaufgaben. Sie
