@@ -9,7 +9,8 @@ struct DatabaseErrorView: View {
     var body: some View {
         VStack(spacing: 16) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 48))
+                .font(.largeTitle)
+                .imageScale(.large)
                 .foregroundStyle(.orange)
             Text("Die Daten konnten nicht geöffnet werden")
                 .font(.title3.weight(.semibold))

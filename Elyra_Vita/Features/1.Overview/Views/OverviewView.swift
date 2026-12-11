@@ -121,7 +121,7 @@ struct OverviewView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
+            VStack(spacing: VitaSpacing.cards) {
                 calorieCard
                 waterCard
                 habitsCard
@@ -150,9 +150,9 @@ struct OverviewView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 24)
+            .padding(.horizontal, VitaSpacing.page)
+            .padding(.top, VitaSpacing.belowHeader)
+            .padding(.bottom, VitaSpacing.xLarge)
         }
         .appBackground()
         .simultaneousGesture(daySwipe)
@@ -190,14 +190,12 @@ struct OverviewView: View {
                 .foregroundStyle(.secondary)
             HStack(spacing: 12) {
                 Button("Weiter", action: connectHealth)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.vitaProminent)
                 Button("Später") { healthIntroDeferred = true }
                     .buttonStyle(.bordered)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .vitaCardBackground()
+        .vitaCard()
     }
 
     private var healthStatusText: String {

@@ -18,20 +18,20 @@ extension OverviewView {
                         Text(remaining >= 0 ? "Noch übrig" : "Über dem Ziel")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                        Text("\(abs(remaining)) kcal")
-                            .font(.largeTitle.weight(.bold))
+                        Text(VitaFormat.kcal(abs(remaining)))
+                            .font(.vitaHero)
                             .lineLimit(1)
                             .minimumScaleFactor(0.5)
                             .contentTransition(.numericText(value: Double(remaining)))
                             .animation(.smooth, value: remaining)
-                        Text("\(consumedCalories) von \(calorieGoal) gegessen")
+                        Text("\(VitaFormat.number(consumedCalories)) von \(VitaFormat.number(calorieGoal)) gegessen")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
                     VitaRing(
                         progress: calorieGoal > 0 ? Double(consumedCalories) / Double(calorieGoal) : 0,
-                        color: accentColor
+                        color: VitaPalette.calories
                     )
                 }
             }
@@ -45,7 +45,7 @@ extension OverviewView {
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 34)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.vitaProminent)
         }
         .vitaCard()
     }
@@ -85,11 +85,19 @@ extension OverviewView {
 
     private func macroContent(_ title: String, grams: Double, share: Double, color: Color) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text("\(title) \(grams.formatted(.number.precision(.fractionLength(0)))) g")
-                .font(.caption.weight(.semibold))
+            // Name und Menge getrennt, damit „Kohlenh.“ nie mitten im Wort umbricht.
+            ViewThatFits(in: .horizontal) {
+                Text("\(title) \(VitaFormat.grams(grams))")
+                    .lineLimit(1)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(VitaFormat.grams(grams)).lineLimit(1)
+                }
+            }
+            .font(.caption.weight(.semibold).monospacedDigit())
             SwiftUI.ProgressView(value: min(share, 1))
                 .tint(color)
-            Text("\(Int((min(share, 1) * 100).rounded())) %")
+            Text("\(VitaFormat.number(min(share, 1) * 100)) %")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
@@ -100,13 +108,10 @@ extension OverviewView {
         VStack(alignment: .leading, spacing: 12) {
             Button(action: onOpenWaterTrend) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Wasser").font(.headline)
-                    Spacer()
-                    Text("\(consumedWater) / \(waterGoal) ml")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .contentTransition(.numericText(value: Double(consumedWater)))
-                        .animation(.smooth, value: consumedWater)
+                    VitaSectionHeader(
+                        title: "Wasser",
+                        detail: "\(VitaFormat.number(consumedWater)) / \(VitaFormat.water(waterGoal))"
+                    )
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.tertiary)
@@ -136,7 +141,10 @@ extension OverviewView {
     private func waterButton(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.subheadline.weight(.semibold))
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .foregroundStyle(VitaPalette.water.vitaReadable)
                 .frame(maxWidth: .infinity, minHeight: 28)
         }
         .buttonStyle(.bordered)
@@ -225,8 +233,8 @@ extension OverviewView {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Gewicht").font(.headline)
                         if let latest {
-                            Text("\(latest.weightKilograms.formatted(.number.precision(.fractionLength(1)))) kg")
-                                .font(.title2.weight(.bold))
+                            Text(VitaFormat.kilograms(latest.weightKilograms))
+                                .font(.vitaValue)
                             if let previous {
                                 Text(weightChangeText(latest.weightKilograms - previous.weightKilograms))
                                     .font(.footnote)
@@ -245,7 +253,7 @@ extension OverviewView {
                                 x: .value("Datum", entry.date),
                                 y: .value("kg", entry.weightKilograms)
                             )
-                            .foregroundStyle(accentColor)
+                            .foregroundStyle(VitaPalette.weight)
                             .interpolationMethod(.catmullRom)
                         }
                         .chartXAxis(.hidden)
@@ -279,7 +287,7 @@ extension OverviewView {
 
     private func weightChangeText(_ change: Double) -> String {
         guard abs(change) >= 0.05 else { return "unverändert zur letzten Messung" }
-        let value = change.formatted(.number.precision(.fractionLength(1)).sign(strategy: .always()))
+        let value = change.formatted(.number.precision(.fractionLength(1)).sign(strategy: .always()).locale(VitaFormat.locale))
         return "\(value) kg zur letzten Messung"
     }
 }

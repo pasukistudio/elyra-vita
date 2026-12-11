@@ -27,7 +27,6 @@ struct CaptureView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .title2) private var iconSize = 40.0
 
-    private static let locale = Locale(identifier: "de_DE")
 
     private var columns: [GridItem] {
         let count = dynamicTypeSize.isAccessibilitySize ? 1 : 2
@@ -37,8 +36,8 @@ struct CaptureView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    LazyVGrid(columns: columns, spacing: 12) {
+                VStack(alignment: .leading, spacing: VitaSpacing.large) {
+                    LazyVGrid(columns: columns, spacing: VitaSpacing.medium) {
                         tile("Mahlzeit", detail: "Frühstück bis Snack", systemImage: "fork.knife",
                              color: VitaPalette.calories, id: "meal") { onSelect(.meal) }
                         tile("Wasser", detail: "Menge wählen", systemImage: "drop.fill",
@@ -78,7 +77,7 @@ struct CaptureView: View {
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("capture.scan")
                 }
-                .padding(16)
+                .padding(VitaSpacing.page)
             }
             .appBackground()
             .navigationTitle(BookingDayTitle.title("Erfassen", for: selectedDate))
@@ -98,13 +97,13 @@ struct CaptureView: View {
         return layout {
             ForEach(waterFavorites.prefix(4), id: \.self) { milliliters in
                 Button { onSelect(.quickWater(milliliters)) } label: {
-                    Text("+\(milliliters.formatted(.number.locale(Self.locale))) ml")
+                    Text("+\(VitaFormat.water(milliliters))")
                         .font(.subheadline.weight(.semibold).monospacedDigit())
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(VitaPalette.water.opacity(0.15), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .foregroundStyle(VitaPalette.water)
+                        .background(VitaPalette.water.opacity(0.15), in: Capsule())
+                        .foregroundStyle(VitaPalette.water.vitaReadable)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(milliliters) Milliliter Wasser hinzufügen")
@@ -123,11 +122,7 @@ struct CaptureView: View {
     ) -> some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 10) {
-                Image(systemName: systemImage)
-                    .font(.title3)
-                    .foregroundStyle(color)
-                    .frame(width: iconSize, height: iconSize)
-                    .background(color.opacity(0.15), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                VitaIconTile(systemImage: systemImage, color: color, size: 36)
                 Text(title)
                     .font(.headline)
                     .foregroundStyle(.primary)
