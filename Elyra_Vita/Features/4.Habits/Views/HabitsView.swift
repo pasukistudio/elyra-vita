@@ -4,10 +4,10 @@ import SwiftUI
 import UserNotifications
 
 struct HabitsView: View {
-    @Environment(\.elyraAccentColor) private var accentColor
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @ScaledMetric(relativeTo: .title3) private var progressRingSize: CGFloat = 72
+    @Environment(\.editMode) private var editMode
+    @ScaledMetric(relativeTo: .title3) private var progressRingSize: CGFloat = 76
     @Query(sort: \Habit.updatedAt, order: .reverse) private var habits: [Habit]
     @Query var completions: [HabitCompletion]
     @Binding var showingNewHabit: Bool
@@ -83,7 +83,7 @@ struct HabitsView: View {
                     title: "Noch keine Gewohnheit",
                     systemImage: "sun.max.fill",
                     message: "Lege deine erste Gewohnheit an, zum Beispiel Wasser trinken oder Lesen.",
-                    tint: VitaPalette.streak
+                    tint: VitaPalette.habits
                 ) {
                     Button("Gewohnheit anlegen") { showingNewHabit = true }
                         .buttonStyle(.vitaProminent)
@@ -141,39 +141,67 @@ struct HabitsView: View {
         .onChange(of: completions.map(\.updatedAt)) { _, _ in Task { await rescheduleNotifications() } }
     }
 
+    private var dayProgress: HabitProgress.Day {
+        HabitProgress.Day(
+            done: completedCount,
+            total: progressTotal,
+            longestStreak: activeHabits.map {
+                $0.currentStreak(on: selectedDate, completionDays: completionDays(for: $0))
+            }.max() ?? 0
+        )
+    }
+
+    /// Tagesfortschritt oben: Ring „2/9“ in der Gewohnheiten-Farbe, daneben was offen ist.
     private var progressCard: some View {
-        let fraction = progressTotal == 0 ? 0 : Double(completedCount) / Double(progressTotal)
-        let allDone = completedCount == progressTotal && progressTotal > 0
+        let progress = dayProgress
         // Bei sehr großer Schrift steht der Ring über dem Text statt daneben.
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-            : AnyLayout(HStackLayout(spacing: 18))
+            : AnyLayout(HStackLayout(spacing: 16))
+        let side = min(progressRingSize, 110)
+        let ringColor = VitaPalette.habits.vitaSymbolFill
         return layout {
             ZStack {
-                Circle().stroke(accentColor.opacity(0.18), lineWidth: 10)
+                Circle().stroke(ringColor.opacity(0.18), lineWidth: 10)
                 Circle()
-                    .trim(from: 0, to: fraction)
-                    .stroke(accentColor, style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                    .trim(from: 0, to: progress.fraction)
+                    .stroke(ringColor.gradient, style: StrokeStyle(lineWidth: 10, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .animation(.easeOut(duration: 0.3), value: fraction)
-                Image(systemName: allDone ? "checkmark" : "sun.max.fill")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(allDone ? accentColor : VitaPalette.streak)
+                    .animation(.smooth, value: progress.fraction)
+                Group {
+                    if progress.allDone {
+                        Image(systemName: "checkmark")
+                            .font(.title2.weight(.bold))
+                            .foregroundStyle(VitaPalette.habits.vitaReadable)
+                    } else {
+                        Text("\(progress.done)/\(progress.total)")
+                            .font(.headline.monospacedDigit())
+                            .contentTransition(.numericText())
+                    }
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .padding(.horizontal, 12)
             }
-            .frame(width: min(progressRingSize, 110), height: min(progressRingSize, 110))
+            .frame(width: side, height: side)
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(completedCount) von \(progressTotal) erledigt")
+                Text(progress.title)
                     .font(.title3.weight(.bold))
-                Text(allDone ? "Alles geschafft für heute" : "Dein Tagesfortschritt")
+                    .contentTransition(.numericText())
+                Text(progress.subtitle)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
+            .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
-        .padding(18)
-        .frame(maxWidth: .infinity)
+        .animation(.smooth, value: progress.done)
+        .padding(VitaMetrics.cardPadding)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .vitaCardBackground()
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Gewohnheiten heute")
+        .accessibilityValue("\(progress.done) von \(progress.total) erledigt. \(progress.title). \(progress.subtitle)")
     }
 
     @ViewBuilder
@@ -189,8 +217,8 @@ struct HabitsView: View {
             } header: {
                 Text(title)
             } footer: {
-                if habits.count > 1 {
-                    Text("Sortiert nach Uhrzeit. Bei gleicher Uhrzeit legst du die Reihenfolge über „Reihenfolge ändern“ im Plus-Menü und Ziehen fest.")
+                if habits.count > 1, editMode?.wrappedValue.isEditing == true {
+                    Text("Sortiert nach Uhrzeit. Ziehen ordnet Gewohnheiten mit gleicher Uhrzeit.")
                 }
             }
         }

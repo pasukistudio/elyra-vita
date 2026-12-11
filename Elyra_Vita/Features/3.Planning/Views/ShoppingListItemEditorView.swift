@@ -6,6 +6,7 @@ import SwiftUI
 struct ShoppingListItemEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.elyraAccentColor) private var accentColor
     @Query private var allItems: [ShoppingListItem]
     @Query private var itemHistory: [ShoppingListItemHistory]
 
@@ -17,6 +18,11 @@ struct ShoppingListItemEditorView: View {
     @State private var note: String
 
     private let units = ["Stück", "g", "kg", "ml", "l", "Packung"]
+
+    /// Eine Einheit aus einem Rezept (z. B. „EL“) bleibt wählbar.
+    private var unitOptions: [String] {
+        units.contains(unit) ? units : units + [unit]
+    }
 
     private var nameSuggestions: [String] {
         ShoppingSuggestions.names(
@@ -40,17 +46,37 @@ struct ShoppingListItemEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Artikel") {
-                    TextField("Was möchtest du einkaufen?", text: $name)
+                Section {
+                    HStack(spacing: VitaSpacing.medium) {
+                        VitaIconTile(systemImage: "cart.fill", color: VitaPalette.shopping, size: 40)
+                        TextField("Was möchtest du einkaufen?", text: $name)
+                            .font(.title3.weight(.semibold))
+                    }
+                    .padding(.vertical, VitaSpacing.xxSmall)
+                    TextField("Notiz (optional)", text: $note)
+                }
+
+                Section("Menge") {
                     HStack {
                         TextField("Menge", text: $quantityText)
                             .keyboardType(.decimalPad)
-                        Picker("Einheit", selection: $unit) {
-                            ForEach(units, id: \.self) { Text($0).tag($0) }
-                        }
-                        .pickerStyle(.menu)
+                            .font(.title3.weight(.semibold).monospacedDigit())
+                        Stepper("Menge ändern", onIncrement: { step(1) }, onDecrement: { step(-1) })
+                            .labelsHidden()
                     }
-                    TextField("Notiz (optional)", text: $note)
+                    VitaFlowLayout {
+                        ForEach(unitOptions, id: \.self) { option in
+                            Button {
+                                withAnimation(.snappy) { unit = option }
+                            } label: {
+                                VitaChip(title: option, isSelected: unit == option, tint: accentColor)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Einheit \(option)")
+                            .accessibilityAddTraits(unit == option ? .isSelected : [])
+                        }
+                    }
+                    .padding(.vertical, VitaSpacing.xxSmall)
                 }
 
                 if !nameSuggestions.isEmpty {
@@ -67,7 +93,7 @@ struct ShoppingListItemEditorView: View {
                     }
                 }
             }
-            .navigationTitle("Artikel")
+            .navigationTitle(item == nil ? "Neuer Artikel" : "Artikel")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -103,6 +129,18 @@ struct ShoppingListItemEditorView: View {
         if PersistenceErrorReporter.save(modelContext, operation: "Einkaufsartikel speichern") {
             dismiss()
         }
+    }
+
+    /// Plus/Minus: Stück und Packung in Einern, Gramm und Milliliter in 50ern,
+    /// Kilo und Liter in halben.
+    private func step(_ direction: Double) {
+        let current = NutritionNumberParser.parse(quantityText) ?? 0
+        let size: Double = switch unit {
+        case "g", "ml": 50
+        case "kg", "l": 0.5
+        default: 1
+        }
+        quantityText = Self.number(max(0, current + direction * size))
     }
 
     private static func number(_ value: Double) -> String {

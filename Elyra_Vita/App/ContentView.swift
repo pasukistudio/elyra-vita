@@ -33,6 +33,7 @@ struct ContentView: View {
 
     /// Namensraum für den Zoom von Heute-Karten zum Verlauf.
     @Namespace private var overviewZoom
+    @Namespace private var analysisZoom
 
     /// Steuert die Präsentation der Ansicht zum Gewicht erfassen.
     @State var showingAddWeight = false
@@ -195,6 +196,10 @@ struct ContentView: View {
             onAddWater: {
                 selectedDate = selectedHealthMetricDate
                 showingAddWater = true
+            },
+            onAddWeight: {
+                selectedDate = selectedHealthMetricDate
+                showingAddWeight = true
             }
         )
     }
@@ -381,14 +386,17 @@ struct ContentView: View {
                     accentColor: selectedAccentColor,
                     calorieGoal: userSettings.first?.calorieGoal ?? 1800,
                     waterGoal: userSettings.first?.waterGoalML ?? 2500,
+                    zoomNamespace: analysisZoom,
                     onOpenMetric: { metric in
                         analysisMetric = metric
                         selectedHealthMetricDate = .now
                     }
                 )
-                .vitaTabHeader("Analyse", subtitle: "Verlauf und Trends")
                 .toolbar { profileToolbar }
-                .navigationDestination(item: $analysisMetric) { healthTrendView(for: $0) }
+                .navigationDestination(item: $analysisMetric) { metric in
+                    healthTrendView(for: metric)
+                        .navigationTransition(.zoom(sourceID: metric, in: analysisZoom))
+                }
             }
         }
     }

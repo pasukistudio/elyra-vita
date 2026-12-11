@@ -15,6 +15,14 @@ struct HabitEditorView: View {
     @State private var reminderTime: Date
     @State private var saveErrorMessage: String?
     @FocusState private var focusedField: Field?
+    @ScaledMetric(relativeTo: .subheadline) private var weekdaySize: CGFloat = 38
+
+    /// Vorschau des Kachelsymbols nach der gewählten Tageszeit.
+    private var symbol: String {
+        HabitProgress.symbol(
+            reminderHour: preset == .noReminder ? nil : Calendar.current.component(.hour, from: reminderTime)
+        )
+    }
 
     private enum Field { case name, note }
 
@@ -36,22 +44,27 @@ struct HabitEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Gewohnheit") {
-                    TextField("Name", text: $name)
-                        .focused($focusedField, equals: .name)
-                        .submitLabel(.next)
-                        .onSubmit { focusedField = .note }
+                Section {
+                    HStack(spacing: VitaSpacing.medium) {
+                        VitaIconTile(systemImage: symbol, color: VitaPalette.habits, size: 40)
+                        TextField("Name, z. B. Lesen", text: $name)
+                            .font(.title3.weight(.semibold))
+                            .focused($focusedField, equals: .name)
+                            .submitLabel(.next)
+                            .onSubmit { focusedField = .note }
+                    }
+                    .padding(.vertical, VitaSpacing.xxSmall)
                     TextField("Notiz (optional)", text: $note, axis: .vertical)
                         .focused($focusedField, equals: .note)
                 }
                 Section("Wiederholung") {
-                    Picker("Intervall", selection: $recurrence) {
+                    Picker("Häufigkeit", selection: $recurrence) {
                         ForEach(HabitRecurrence.allCases) { Text($0.title).tag($0) }
                     }
                     if recurrence == .selectedDays {
                         weekdayPicker
                     } else if recurrence == .weekly || recurrence == .monthly {
-                        Picker("Häufigkeit", selection: $targetCount) {
+                        Picker("Wie oft", selection: $targetCount) {
                             ForEach(1 ... (recurrence == .weekly ? 7 : 31), id: \.self) { count in
                                 Text("\(count)× pro \(recurrence == .weekly ? "Woche" : "Monat")").tag(count)
                             }
@@ -103,22 +116,30 @@ struct HabitEditorView: View {
     private var weekdayPicker: some View {
         let symbols = Calendar.current.veryShortWeekdaySymbols
         let first = Calendar.current.firstWeekday
-        return HStack {
+        let names = Calendar.current.standaloneWeekdaySymbols
+        let side = min(weekdaySize, 56)
+        // Bei sehr großer Schrift zwei Reihen statt abgeschnittener Kreise.
+        return VitaFlowLayout(spacing: VitaSpacing.xSmall) {
             ForEach((0 ..< 7).map { (first - 1 + $0) % 7 + 1 }, id: \.self) { weekday in
                 let selected = weekdaysMask & (1 << (weekday - 1)) != 0
                 Button { weekdaysMask ^= 1 << (weekday - 1) } label: {
                     Text(symbols[weekday - 1])
-                        .font(.caption.weight(.semibold))
-                        .frame(width: 34, height: 34)
-                        .foregroundStyle(selected ? .white : .primary)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(width: side, height: side)
+                        .foregroundStyle(selected ? accentColor.vitaOnColor : .primary)
                         .background(selected ? accentColor : Color.secondary.opacity(0.12), in: Circle())
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
-                .accessibilityAddTraits(selected ? .isSelected : [])
                 .buttonStyle(.plain)
+                .accessibilityLabel(names[weekday - 1])
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .sensoryFeedback(.selection, trigger: selected)
             }
         }
+        .padding(.vertical, VitaSpacing.xxSmall)
     }
 
     private var recurrenceDescription: String {

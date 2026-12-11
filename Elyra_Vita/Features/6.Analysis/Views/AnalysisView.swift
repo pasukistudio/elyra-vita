@@ -5,12 +5,14 @@ import SwiftUI
 
 // MARK: - AnalysisView
 
-/// Verlauf auf einen Blick: Wasser, Kalorien, Gewicht und Gewohnheiten
-/// für 7, 30, 90 Tage oder alles.
+/// Verlauf auf einen Blick: Wochenrückblick, Wasser, Kalorien, Gewicht und
+/// Gewohnheiten für 7, 30, 90 Tage oder alles.
 struct AnalysisView: View {
     let accentColor: Color
     let calorieGoal: Int
     let waterGoal: Int
+    /// Für den Zoom-Übergang von der Karte in den Verlauf.
+    var zoomNamespace: Namespace.ID?
     let onOpenMetric: (HealthTrendMetric) -> Void
 
     @Query private var waterEntries: [WaterEntry]
@@ -19,7 +21,6 @@ struct AnalysisView: View {
     @Query private var completions: [HabitCompletion]
 
     @State private var range: AnalysisRange = .week
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var hasNoData: Bool {
         waterEntries.isEmpty && nutritionEntries.isEmpty && weightEntries.isEmpty && completions.isEmpty
@@ -36,61 +37,150 @@ struct AnalysisView: View {
 
     private var now: Date { .now }
 
+    private var waterSamples: [(date: Date, value: Double)] {
+        waterEntries.map { ($0.date, Double($0.amount)) }
+    }
+
+    private var calorieSamples: [(date: Date, value: Double)] {
+        nutritionEntries.map { ($0.date, $0.calories) }
+    }
+
+    private var weightSamples: [(date: Date, value: Double)] {
+        weightEntries.map { ($0.date, $0.weightKilograms) }
+    }
+
     private var water: [AnalysisDay] {
-        AnalysisCalculator.dailyTotals(waterEntries.map { ($0.date, Double($0.amount)) }, range: range, now: now)
+        AnalysisCalculator.dailyTotals(waterSamples, range: range, now: now)
     }
 
     private var calories: [AnalysisDay] {
-        AnalysisCalculator.dailyTotals(nutritionEntries.map { ($0.date, $0.calories) }, range: range, now: now)
+        AnalysisCalculator.dailyTotals(calorieSamples, range: range, now: now)
     }
 
     private var weight: [AnalysisDay] {
-        AnalysisCalculator.weightSeries(weightEntries.map { ($0.date, $0.weightKilograms) }, range: range, now: now)
+        AnalysisCalculator.weightSeries(weightSamples, range: range, now: now)
     }
 
     private var habits: [AnalysisDay] {
         AnalysisCalculator.dailyTotals(completions.map { ($0.day, 1) }, range: range, now: now)
     }
 
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Picker("Zeitraum", selection: $range) {
-                    ForEach(AnalysisRange.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .environment(\.dynamicTypeSize, min(dynamicTypeSize, .xxxLarge))
+    private var weeklyReview: AnalysisWeeklyReview? {
+        AnalysisWeeklyReview.make(
+            water: waterSamples,
+            calories: calorieSamples,
+            weight: weightSamples,
+            habitCompletions: completions.map(\.day),
+            waterGoal: waterGoal,
+            calorieGoal: calorieGoal,
+            now: now
+        )
+    }
 
-                if hasNoData {
-                    emptyCard
-                } else {
-                    waterCard
-                    caloriesCard
-                    weightCard
-                    habitsCard
+    var body: some View {
+        Group {
+            if hasNoData {
+                VitaEmptyState(
+                    title: "Noch kein Verlauf",
+                    systemImage: "chart.bar.xaxis",
+                    message: "Trage Mahlzeiten, Wasser, Gewicht oder Gewohnheiten ein. Hier siehst du dann, wie sich deine Woche entwickelt.",
+                    tint: accentColor
+                ) {
+                    EmptyView()
+                }
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: VitaSpacing.cards) {
+                        if let weeklyReview {
+                            reviewCard(weeklyReview)
+                        }
+                        waterCard
+                        caloriesCard
+                        weightCard
+                        habitsCard
+                    }
+                    .padding(.horizontal, VitaSpacing.page)
+                    .padding(.top, VitaSpacing.belowHeader)
+                    .padding(.bottom, VitaSpacing.xLarge)
+                    .animation(.smooth, value: range)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 24)
         }
         .appBackground()
+        .vitaTabHeader("Analyse", subtitle: range.subtitle)
+        .vitaHeaderBar {
+            if !hasNoData { rangePicker }
+        }
+    }
+
+    // MARK: - Zeitraum
+
+    /// Zeitraum als Chips; umbrechend statt abgeschnitten.
+    private var rangePicker: some View {
+        VitaFlowLayout(spacing: VitaSpacing.small) {
+            ForEach(AnalysisRange.allCases) { option in
+                Button {
+                    withAnimation(.snappy) { range = option }
+                } label: {
+                    VitaChip(title: option.title, isSelected: range == option)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Zeitraum \(option.title)")
+                .accessibilityAddTraits(range == option ? .isSelected : [])
+                .accessibilityIdentifier("analysis.range.\(option.rawValue)")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // Die Leiste bleibt beim Scrollen stehen: bei sehr großer Schrift nicht
+        // weiter wachsen, sonst verdeckt sie die halbe Seite (wie zuvor der Umschalter).
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .sensoryFeedback(.selection, trigger: range)
     }
 
     // MARK: - Karten
 
-    private var emptyCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label("Noch keine Daten", systemImage: "chart.bar.xaxis")
-                .font(.headline)
-            Text("Hier erscheint dein Verlauf, sobald du Einträge hast.")
-                .font(.subheadline)
-            Text("Trage Mahlzeiten, Wasser, Gewicht und Gewohnheiten auf der Seite Heute ein.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+    private func reviewCard(_ review: AnalysisWeeklyReview) -> some View {
+        VStack(alignment: .leading, spacing: VitaSpacing.medium) {
+            VitaSectionHeader(
+                title: "Wochenrückblick",
+                detail: "Letzte 7 Tage",
+                systemImage: "sparkles",
+                color: VitaPalette.favorite
+            )
+            VStack(alignment: .leading, spacing: VitaSpacing.small) {
+                ForEach(review.lines) { line in
+                    Label {
+                        Text(line.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: symbol(for: line.kind))
+                            .foregroundStyle(color(for: line.kind))
+                    }
+                    .font(.subheadline)
+                }
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .vitaCard()
+        .accessibilityElement(children: .combine)
+    }
+
+    private func symbol(for kind: AnalysisWeeklyReview.Kind) -> String {
+        switch kind {
+        case .water: "drop.fill"
+        case .calories: "flame.fill"
+        case .weight: "scalemass.fill"
+        case .habits: "checkmark.circle.fill"
+        }
+    }
+
+    private func color(for kind: AnalysisWeeklyReview.Kind) -> Color {
+        switch kind {
+        case .water: VitaPalette.water
+        case .calories: VitaPalette.calories
+        case .weight: VitaPalette.weight
+        case .habits: VitaPalette.habits
+        }
     }
 
     private var waterCard: some View {
@@ -98,9 +188,10 @@ struct AnalysisView: View {
             title: "Wasser",
             symbol: "drop.fill",
             tint: VitaPalette.water,
-            value: AnalysisCalculator.averageOfLoggedDays(water).map { VitaFormat.water($0) },
+            value: AnalysisCalculator.averageOfLoggedDays(water).map { VitaFormat.number($0) },
+            unit: "ml Ø",
             caption: "Schnitt an Tagen mit Einträgen · Ziel \(VitaFormat.water(waterGoal))",
-            onOpen: { onOpenMetric(.water) }
+            metric: .water
         ) {
             AnalysisBarChart(
                 title: "Wasser",
@@ -119,9 +210,10 @@ struct AnalysisView: View {
             title: "Kalorien",
             symbol: "flame.fill",
             tint: VitaPalette.calories,
-            value: AnalysisCalculator.averageOfLoggedDays(calories).map { VitaFormat.kcal($0) },
+            value: AnalysisCalculator.averageOfLoggedDays(calories).map { VitaFormat.number($0) },
+            unit: "kcal Ø",
             caption: "Schnitt an Tagen mit Einträgen · Ziel \(VitaFormat.kcal(calorieGoal))",
-            onOpen: { onOpenMetric(.calories) }
+            metric: .calories
         ) {
             AnalysisBarChart(
                 title: "Kalorien",
@@ -140,9 +232,10 @@ struct AnalysisView: View {
             title: "Gewicht",
             symbol: "scalemass.fill",
             tint: VitaPalette.weight,
-            value: weight.last.map { VitaFormat.kilograms($0.value) },
+            value: weight.last.map { VitaFormat.decimal($0.value) },
+            unit: "kg",
             caption: weightChangeText,
-            onOpen: { onOpenMetric(.weight) }
+            metric: .weight
         ) {
             if weight.count >= 2 {
                 AnalysisWeightChart(points: weight, tint: VitaPalette.weight)
@@ -155,13 +248,15 @@ struct AnalysisView: View {
     }
 
     private var habitsCard: some View {
-        card(
+        let total = Int(habits.reduce(0) { $0 + $1.value })
+        return card(
             title: "Gewohnheiten",
             symbol: "checkmark.circle.fill",
             tint: VitaPalette.habits,
-            value: "\(VitaFormat.number(habits.reduce(0) { $0 + $1.value })) Mal erledigt",
-            caption: "Du hast an \(AnalysisCalculator.loggedDayCount(habits)) von \(habits.count) Tagen mindestens eine Gewohnheit erledigt.",
-            onOpen: nil
+            value: VitaFormat.number(total),
+            unit: "Mal erledigt",
+            caption: "An \(AnalysisCalculator.loggedDayCount(habits)) von \(habits.count) Tagen mindestens eine Gewohnheit erledigt",
+            metric: nil
         ) {
             AnalysisBarChart(
                 title: "Gewohnheiten",
@@ -176,10 +271,11 @@ struct AnalysisView: View {
     }
 
     private var weightChangeText: String {
-        guard let change = AnalysisCalculator.change(weight) else { return "Verlauf im Zeitraum" }
-        let text = abs(change).formatted(.number.precision(.fractionLength(1)))
+        guard let change = AnalysisCalculator.change(weight) else {
+            return weight.isEmpty ? "Keine Messung im Zeitraum" : "Letzte Messung im Zeitraum"
+        }
         if abs(change) < 0.05 { return "Unverändert im Zeitraum" }
-        return (change < 0 ? "−" : "+") + text + " kg im Zeitraum"
+        return (change < 0 ? "−" : "+") + VitaFormat.kilograms(abs(change)) + " im Zeitraum"
     }
 
     // MARK: - Bausteine
@@ -190,15 +286,17 @@ struct AnalysisView: View {
         symbol: String,
         tint: Color,
         value: String?,
+        unit: String,
         caption: String,
-        onOpen: (() -> Void)?,
+        metric: HealthTrendMetric?,
         @ViewBuilder content: () -> some View
     ) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            header(title: title, symbol: symbol, tint: tint, value: value, caption: caption, onOpen: onOpen)
+        VStack(alignment: .leading, spacing: VitaSpacing.medium) {
+            header(title: title, symbol: symbol, tint: tint, value: value, unit: unit, caption: caption, metric: metric)
             content()
         }
         .vitaCard()
+        .vitaZoomSource(id: metric ?? .water, in: metric == nil ? nil : zoomNamespace)
         .accessibilityElement(children: .contain)
     }
 
@@ -208,44 +306,67 @@ struct AnalysisView: View {
         symbol: String,
         tint: Color,
         value: String?,
+        unit: String,
         caption: String,
-        onOpen: (() -> Void)?
+        metric: HealthTrendMetric?
     ) -> some View {
-        let content = VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                // Wie im Prototyp: Symbol in der Bereichsfarbe, Titel in Textfarbe.
-                Label {
-                    Text(title)
-                } icon: {
-                    Image(systemName: symbol).foregroundStyle(tint)
-                }
-                .font(.headline)
-                Spacer()
-                if onOpen != nil {
+        let content = VStack(alignment: .leading, spacing: VitaSpacing.small) {
+            HStack(spacing: VitaSpacing.medium) {
+                VitaIconTile(systemImage: symbol, color: tint)
+                Text(title).font(.vitaCardTitle)
+                Spacer(minLength: VitaSpacing.small)
+                if metric != nil {
                     Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
                 }
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(value ?? "–")
-                    .font(.title2.weight(.bold))
-                    .minimumScaleFactor(0.6)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: VitaSpacing.xSmall) {
+                        valueText(value)
+                        unitText(value == nil ? "" : unit)
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        valueText(value)
+                        unitText(value == nil ? "" : unit)
+                    }
+                }
                 Text(caption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
 
-        if let onOpen {
-            Button(action: onOpen) { content }
+        if let metric {
+            Button { onOpenMetric(metric) } label: { content }
                 .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
                 .accessibilityHint("Verlauf öffnen")
+                .accessibilityIdentifier("analysis.open.\(metric.rawValue)")
         } else {
             content
+                .accessibilityElement(children: .combine)
         }
+    }
+
+    private func valueText(_ value: String?) -> some View {
+        Text(value ?? "–")
+            .font(.vitaHero)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .contentTransition(.numericText())
+            .animation(.smooth, value: value)
+    }
+
+    private func unitText(_ unit: String) -> some View {
+        Text(unit)
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(.secondary)
     }
 
     @ViewBuilder

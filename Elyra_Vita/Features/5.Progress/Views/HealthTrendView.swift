@@ -30,34 +30,55 @@ struct HealthTrendView: View {
     let accentColor: Color
     let referenceDate: Date
     let onAddWater: () -> Void
+    /// Plus in der Leiste beim Gewicht; ohne Wert kein Knopf.
+    let onAddWeight: (() -> Void)?
 
     init(
         metric: HealthTrendMetric,
         accentColor: Color,
         referenceDate: Date = .now,
-        onAddWater: @escaping () -> Void = {}
+        onAddWater: @escaping () -> Void = {},
+        onAddWeight: (() -> Void)? = nil
     ) {
         self.metric = metric
         self.accentColor = accentColor
         self.referenceDate = referenceDate
         self.onAddWater = onAddWater
+        self.onAddWeight = onAddWeight
+    }
+
+    /// Zeitraum als Chips wie auf der Analyse-Seite.
+    private var rangePicker: some View {
+        VitaFlowLayout(spacing: VitaSpacing.small) {
+            ForEach(HealthTrendRange.allCases) { range in
+                Button {
+                    withAnimation(.snappy) { selectedRange = range }
+                } label: {
+                    VitaChip(title: range.title, isSelected: selectedRange == range)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Zeitraum \(range.title)")
+                .accessibilityAddTraits(selectedRange == range ? .isSelected : [])
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .sensoryFeedback(.selection, trigger: selectedRange)
     }
 
     var body: some View {
         List {
-            Section("Verlauf") {
-                Picker("Zeitraum", selection: $selectedRange) {
-                    ForEach(HealthTrendRange.allCases) { range in
-                        Text(range.title).tag(range)
-                    }
-                }
-                .pickerStyle(.segmented)
+            Section {
+                rangePicker
+                    .listRowSeparator(.hidden)
                 trendChart
+                    .listRowSeparator(.hidden)
             }
             Section("Logbuch") {
                 logbookContent
             }
         }
+        .vitaList()
         .appBackground()
         .navigationTitle(metric.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -68,6 +89,13 @@ struct HealthTrendView: View {
                         Label("Wasser hinzufügen", systemImage: "plus")
                     }
                     .accessibilityLabel("Wasser hinzufügen")
+                }
+            } else if metric == .weight, let onAddWeight {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(action: onAddWeight) {
+                        Label("Gewicht erfassen", systemImage: "plus")
+                    }
+                    .accessibilityLabel("Gewicht erfassen")
                 }
             }
         }

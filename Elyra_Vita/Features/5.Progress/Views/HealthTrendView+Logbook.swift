@@ -70,6 +70,21 @@ extension HealthTrendView {
             .sorted { $0.date > $1.date }
     }
 
+    private func logbookValue(_ value: Double, fractionDigits: Int, unit: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: VitaSpacing.xxSmall) {
+            Text(fractionDigits == 0 ? VitaFormat.number(value) : VitaFormat.decimal(value, digits: fractionDigits))
+                .font(.body.weight(.semibold).monospacedDigit())
+            Text(unit).foregroundStyle(.secondary)
+        }
+    }
+
+    private func logbookDate(_ date: Date) -> some View {
+        Text(date, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute().locale(VitaFormat.locale))
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
+    }
+
     private func logbookRow(
         value: Double,
         fractionDigits: Int,
@@ -78,15 +93,17 @@ extension HealthTrendView {
         onEdit: @escaping () -> Void,
         onDelete: @escaping () -> Void
     ) -> some View {
-        HStack {
-            Text(value, format: .number.precision(.fractionLength(fractionDigits)))
-                .font(.body.weight(.medium))
-            Text(unit).foregroundStyle(.secondary)
-            Spacer()
-            Text(date, format: .dateTime.day().month().year().hour().minute())
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
+        ViewThatFits(in: .horizontal) {
+            HStack {
+                logbookValue(value, fractionDigits: fractionDigits, unit: unit)
+                Spacer(minLength: VitaSpacing.small)
+                logbookDate(date)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                logbookValue(value, fractionDigits: fractionDigits, unit: unit)
+                logbookDate(date)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onEdit)
