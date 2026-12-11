@@ -22,6 +22,8 @@ extension AddNutritionEntryView {
                     HStack {
                         TextField("Suchen", text: $searchText)
                             .textInputAutocapitalization(.never)
+                            // Markennamen und Produkte wie "Skyr" nicht umschreiben lassen.
+                            .autocorrectionDisabled()
 
                         Button {
                             scannerPresented = true

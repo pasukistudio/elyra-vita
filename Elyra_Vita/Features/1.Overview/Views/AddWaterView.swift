@@ -74,7 +74,7 @@ struct AddWaterView: View {
             }
             .scrollIndicators(.hidden)
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("Wasser")
+            .navigationTitle(BookingDayTitle.title("Wasser", for: selectedDate))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

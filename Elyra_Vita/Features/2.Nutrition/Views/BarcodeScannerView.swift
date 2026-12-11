@@ -2,6 +2,20 @@ import AVFoundation
 import SwiftUI
 import VisionKit
 
+// MARK: - Meldung
+
+/// Meldung, wenn der Scanner nicht startet: verweigerte Kamera ist ein anderer Fall als ein fehlender Scanner.
+enum BarcodeScannerMessage {
+    static var unavailable: String {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .denied, .restricted:
+            "Elyra Vita darf die Kamera nicht benutzen. Du kannst das in den iPhone-Einstellungen unter Elyra Vita > Kamera erlauben."
+        default:
+            "Der Barcode-Scanner ist auf diesem Gerät nicht verfügbar."
+        }
+    }
+}
+
 // MARK: - BarcodeScannerView
 
 /// Native Apple-Scanner für EAN/UPC-Barcodes.

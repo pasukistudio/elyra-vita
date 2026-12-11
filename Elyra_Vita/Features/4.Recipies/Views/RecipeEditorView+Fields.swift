@@ -39,9 +39,15 @@ extension RecipeEditorView {
     }
 
     func nutrientTextField(_ title: String, text: Binding<String>, unit: String) -> some View {
+        // Die Beschriftung bleibt stehen, auch wenn ein Wert drinsteht.
         HStack {
-            TextField(title, text: text)
+            Text(title)
+            Spacer()
+            TextField("0", text: text)
                 .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .frame(maxWidth: 110)
+                .accessibilityLabel(title)
             Text(unit)
                 .foregroundStyle(.secondary)
         }

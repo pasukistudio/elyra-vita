@@ -23,6 +23,7 @@ struct RecipeEditorView: View {
     @State var steps: [StepDraft]
     @State var errorMessage: String?
     @State private var importURL = ""
+    @State private var confirmsImport = false
     @State private var isImporting = false
     @State var selectedBookIDs = Set<UUID>()
     @State var caloriesPerServingText = ""
@@ -82,11 +83,17 @@ struct RecipeEditorView: View {
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                     Button {
-                        importRecipe()
+                        requestImport()
                     } label: {
                         Label("Rezept aus URL importieren", systemImage: "link.badge.plus")
                     }
                     .disabled(importURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isImporting)
+                    .confirmationDialog("Rezept importieren?", isPresented: $confirmsImport, titleVisibility: .visible) {
+                        Button("Importieren und ersetzen", role: .destructive) { importRecipe() }
+                        Button("Abbrechen", role: .cancel) {}
+                    } message: {
+                        Text("Titel, Zutaten und Schritte werden durch das importierte Rezept ersetzt.")
+                    }
                 } header: {
                     Text("Schnellstart")
                 } footer: {
@@ -246,6 +253,14 @@ struct RecipeEditorView: View {
         value == 0 ? "" : value.formatted(.number.precision(.fractionLength(0 ... 2)))
     }
 
+    /// Der Import ersetzt Titel, Zutaten und Schritte: bei vorhandenen Eingaben vorher nachfragen.
+    private func requestImport() {
+        let hasInput = !title.trimmingCharacters(in: .whitespaces).isEmpty
+            || ingredients.contains { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
+            || steps.contains { !$0.instruction.trimmingCharacters(in: .whitespaces).isEmpty }
+        if hasInput { confirmsImport = true } else { importRecipe() }
+    }
+
     private func importRecipe() {
         isImporting = true
         Task {
@@ -262,7 +277,7 @@ struct RecipeEditorView: View {
                     ingredients = imported.ingredients.map {
                         IngredientDraft(amount: $0.amount, unit: $0.unit, name: $0.name)
                     }
-                    steps = imported.steps.map { StepDraft(instruction: $0) }
+                    steps = imported.steps.enumerated().map { StepDraft(instruction: $1, position: $0) }
                     isImporting = false
                 }
             } catch {

@@ -30,11 +30,20 @@ struct NutritionFoodRow: View {
                     .font(.caption)
                     .foregroundStyle(.tertiary)
             } else {
-                Text(food.caloriesPer100, format: .number.precision(.fractionLength(0)))
-                    .foregroundStyle(.secondary)
-                Text("kcal/100")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                // Rezepte und Portionen sind intern pro 100 "Portionen" gespeichert.
+                if food.unit == "portion" {
+                    Text(food.caloriesPer100 / 100, format: .number.precision(.fractionLength(0)))
+                        .foregroundStyle(.secondary)
+                    Text("kcal/Portion")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text(food.caloriesPer100, format: .number.precision(.fractionLength(0)))
+                        .foregroundStyle(.secondary)
+                    Text("kcal/100 \(food.unit)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
         .contentShape(Rectangle())
