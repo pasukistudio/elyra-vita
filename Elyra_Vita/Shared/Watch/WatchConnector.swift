@@ -22,6 +22,7 @@ protocol WatchWeightTransport: AnyObject {
     var onRequest: ((WatchWeightRequest) -> Void)? { get set }
     var onWaterRequest: ((WatchWaterRequest) -> Void)? { get set }
     var onHabitRequest: ((WatchHabitRequest) -> Void)? { get set }
+    var onListRequest: ((WatchListToggle) -> Void)? { get set }
     /// Setzt den Delegaten und aktiviert die Sitzung.
     func start()
 }
@@ -43,6 +44,7 @@ final class WatchConnector {
     private var lastSentState: WatchWeightState?
     private var lastSentWaterState: WatchWaterState?
     private var lastSentHabitState: WatchHabitState?
+    private var lastSentListState: WatchListState?
     private let pendingDefaults: UserDefaults
 
     private static let pendingWeightKey = "watch.pendingHealthWeight"
@@ -100,6 +102,13 @@ final class WatchConnector {
         let habits = (try? context.fetch(FetchDescriptor<Habit>())) ?? []
         let completions = (try? context.fetch(FetchDescriptor<HabitCompletion>())) ?? []
         _ = await HabitNotificationService.synchronize(habits: habits, completions: completions)
+    }
+
+    /// Abhaken von Einkauf oder Aufgabe auf der Uhr.
+    func process(_ request: WatchListToggle) async {
+        guard let context else { return }
+        WatchListIntake.apply(request, in: context)
+        pushState(force: false)
     }
 
     /// Prüft und bucht eine Wassermenge, schreibt nach Health und antwortet.
@@ -182,14 +191,18 @@ final class WatchConnector {
         let state = WatchWeightIntake.latestState(in: context)
         let waterState = WatchWaterIntake.todayState(in: context)
         let habitState = WatchHabitIntake.todayState(in: context)
-        if !force, state == lastSentState, waterState == lastSentWaterState, habitState == lastSentHabitState { return }
+        let listState = WatchListIntake.state(in: context)
+        if !force, state == lastSentState, waterState == lastSentWaterState,
+           habitState == lastSentHabitState, listState == lastSentListState { return }
         do {
             // Der Application Context ersetzt den früheren ganz: beide
             // Stände gehören in dieselbe Nachricht.
             var info = try WatchWeightMessage.context(for: state)
             info.merge(try WatchWaterMessage.context(for: waterState)) { first, _ in first }
             info.merge(try WatchHabitMessage.context(for: habitState)) { first, _ in first }
+            info.merge(try WatchListMessage.context(for: listState)) { first, _ in first }
             try transport.send(context: info)
+            lastSentListState = listState
             lastSentState = state
             lastSentWaterState = waterState
             lastSentHabitState = habitState
@@ -209,6 +222,7 @@ final class WCSessionWeightTransport: NSObject, WatchWeightTransport, WCSessionD
     var onRequest: ((WatchWeightRequest) -> Void)?
     var onWaterRequest: ((WatchWaterRequest) -> Void)?
     var onHabitRequest: ((WatchHabitRequest) -> Void)?
+    var onListRequest: ((WatchListToggle) -> Void)?
 
     private var session: WCSession? {
         WCSession.isSupported() ? WCSession.default : nil
@@ -269,6 +283,9 @@ final class WCSessionWeightTransport: NSObject, WatchWeightTransport, WCSessionD
         if let request = WatchHabitMessage.request(from: userInfo) {
             Task { @MainActor in self.onHabitRequest?(request) }
         }
+        if let request = WatchListMessage.request(from: userInfo) {
+            Task { @MainActor in self.onListRequest?(request) }
+        }
     }
 
     nonisolated func session(
@@ -283,6 +300,9 @@ final class WCSessionWeightTransport: NSObject, WatchWeightTransport, WCSessionD
         }
         if let request = WatchHabitMessage.request(from: message) {
             Task { @MainActor in self.onHabitRequest?(request) }
+        }
+        if let request = WatchListMessage.request(from: message) {
+            Task { @MainActor in self.onListRequest?(request) }
         }
     }
 }
@@ -331,6 +351,7 @@ final class WatchSync {
         transport.onRequest = { [weak self] request in self?.run { await $0.process(request) } }
         transport.onWaterRequest = { [weak self] request in self?.run { await $0.process(request) } }
         transport.onHabitRequest = { [weak self] request in self?.run { await $0.process(request) } }
+        transport.onListRequest = { [weak self] request in self?.run { await $0.process(request) } }
         transport.onReady = { [weak self] in self?.run { $0.pushState(force: true) } }
         saveObserver = NotificationCenter.default.addObserver(
             forName: ModelContext.didSave,
