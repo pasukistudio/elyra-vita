@@ -188,7 +188,7 @@ struct CookingModeView: View {
                     },
                     onUnavailable: {
                         scannerPresented = false
-                        scanMessage = "Der Barcode-Scanner ist auf diesem Gerät nicht verfügbar."
+                        scanMessage = BarcodeScannerMessage.unavailable
                     }
                 )
             }

@@ -49,6 +49,8 @@ extension AddNutritionEntryView {
     }
 
     func loadBarcode(_ barcode: String) async {
+        isLoadingBarcode = true
+        defer { isLoadingBarcode = false }
         do {
             guard let food = try await OpenFoodFactsService().product(for: barcode) else {
                 customFoodSheetPresented = true

@@ -37,6 +37,7 @@ struct AddNutritionEntryView: View {
     @State var remoteFoods: [NutritionFood] = []
     @State var isLoadingRemoteFoods = false
     @State var scannerPresented = false
+    @State var isLoadingBarcode = false
     @State var customFoodSheetPresented = false
     @State var errorMessage: String?
     @State var amountText = "100"
@@ -80,7 +81,7 @@ struct AddNutritionEntryView: View {
     var body: some View {
         NavigationStack {
             formContent
-                .navigationTitle("Mahlzeit")
+                .navigationTitle(BookingDayTitle.title("Mahlzeit", for: selectedDate))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItemGroup(placement: .keyboard) {
@@ -149,6 +150,13 @@ struct AddNutritionEntryView: View {
                           amount > 0 else { return }
                     setNutritionFields(for: selectedFood, amount: amount, unit: selectedUnit)
                 }
+                .overlay {
+                    if isLoadingBarcode {
+                        SwiftUI.ProgressView("Produkt wird gesucht…")
+                            .padding(24)
+                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                    }
+                }
                 .fullScreenCover(isPresented: $scannerPresented) {
                     BarcodeScannerScreen(
                         onBarcode: { barcode in
@@ -163,7 +171,7 @@ struct AddNutritionEntryView: View {
                         },
                         onUnavailable: {
                             scannerPresented = false
-                            errorMessage = "Der Barcode-Scanner ist auf diesem Gerät nicht verfügbar."
+                            errorMessage = BarcodeScannerMessage.unavailable
                         }
                     )
                 }

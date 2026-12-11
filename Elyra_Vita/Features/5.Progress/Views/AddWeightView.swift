@@ -66,7 +66,7 @@ struct AddWeightView: View {
                 }
                 weightFocused = true
             }
-            .navigationTitle("Gewicht")
+            .navigationTitle(BookingDayTitle.title("Gewicht", for: selectedDate))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
