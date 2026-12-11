@@ -37,6 +37,7 @@ struct HabitsListView: View {
                     .accessibilityValue(item.isDone ? "erledigt" : "offen")
                 }
             }
+            WatchStandLabel()
         }
         .navigationTitle("Gewohnheiten")
     }

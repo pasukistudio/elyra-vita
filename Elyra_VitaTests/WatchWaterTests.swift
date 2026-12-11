@@ -211,6 +211,121 @@ final class WatchWaterTests: XCTestCase {
         XCTAssertEqual(transport.contexts.count, first + 1)
     }
 
+    // MARK: Rückgängig
+
+    private func makeDefaults() -> UserDefaults {
+        let name = "WatchWaterUndoTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name) ?? .standard
+        defaults.removePersistentDomain(forName: name)
+        return defaults
+    }
+
+    func testUndoMessageRoundTripAndDoesNotCollide() throws {
+        let undo = WatchWaterUndo(id: UUID())
+        let info = try WatchWaterMessage.userInfo(for: undo)
+        XCTAssertEqual(WatchWaterMessage.undo(from: info), undo)
+        XCTAssertNil(WatchWaterMessage.request(from: info))
+        XCTAssertNil(WatchWaterMessage.undo(from: try WatchWaterMessage.userInfo(for: WatchWaterRequest(milliliters: 250))))
+        let reply = WatchWaterReply(id: undo.id, outcome: .undone)
+        XCTAssertEqual(WatchWaterMessage.reply(from: try WatchWaterMessage.userInfo(for: reply)), reply)
+        XCTAssertFalse(reply.isAccepted)
+    }
+
+    func testUndoDeletesBookedEntryAndIsIdempotent() throws {
+        let context = try makeContext()
+        let defaults = makeDefaults()
+        let request = WatchWaterRequest(milliliters: 250)
+        _ = WatchWaterIntake.book(request, in: context, defaults: defaults)
+        XCTAssertEqual(try entries(context).count, 1)
+
+        XCTAssertTrue(WatchWaterIntake.undo(WatchWaterUndo(id: request.id), in: context, defaults: defaults))
+        XCTAssertTrue(try entries(context).isEmpty)
+        XCTAssertFalse(WatchWaterIntake.undo(WatchWaterUndo(id: request.id), in: context, defaults: defaults))
+    }
+
+    func testUndoBeforeBookingPreventsLaterBooking() throws {
+        let context = try makeContext()
+        let defaults = makeDefaults()
+        let request = WatchWaterRequest(milliliters: 250)
+        XCTAssertFalse(WatchWaterIntake.undo(WatchWaterUndo(id: request.id), in: context, defaults: defaults))
+
+        let result = WatchWaterIntake.book(request, in: context, defaults: defaults)
+        XCTAssertEqual(result.reply.outcome, .undone)
+        XCTAssertNil(result.entry)
+        XCTAssertTrue(try entries(context).isEmpty)
+    }
+
+    func testUndoOnlyAffectsItsOwnEntry() throws {
+        let context = try makeContext()
+        let defaults = makeDefaults()
+        let first = WatchWaterRequest(milliliters: 250)
+        let second = WatchWaterRequest(milliliters: 500)
+        _ = WatchWaterIntake.book(first, in: context, defaults: defaults)
+        _ = WatchWaterIntake.book(second, in: context, defaults: defaults)
+        _ = WatchWaterIntake.undo(WatchWaterUndo(id: first.id), in: context, defaults: defaults)
+        XCTAssertEqual(try entries(context).map(\.id), [second.id])
+    }
+
+    func testConnectorUndoRemovesEntryAndHealthSampleAndReplies() async throws {
+        let context = try makeContext()
+        let transport = FakeWatchTransport()
+        let store = FakeWaterStore()
+        let defaults = makeDefaults()
+        let connector = WatchConnector(
+            transport: transport,
+            health: WeightHealthWriter(store: nil),
+            waterHealth: WaterHealthWriter(store: store),
+            pendingDefaults: defaults
+        )
+        connector.attach(context: context)
+        let request = WatchWaterRequest(milliliters: 300)
+        await connector.process(request)
+        XCTAssertEqual(store.samples.count, 1)
+
+        await connector.process(WatchWaterUndo(id: request.id))
+        XCTAssertTrue(try entries(context).isEmpty)
+        XCTAssertTrue(store.samples.isEmpty)
+        XCTAssertEqual(WatchWaterMessage.reply(from: try XCTUnwrap(transport.replies.last))?.outcome, .undone)
+        XCTAssertEqual(WatchWaterMessage.state(from: try XCTUnwrap(transport.contexts.last))?.totalMilliliters, 0)
+
+        // Eine spät eintreffende Wiederholung der Menge bucht nichts mehr.
+        await connector.process(request)
+        XCTAssertTrue(try entries(context).isEmpty)
+        XCTAssertTrue(store.samples.isEmpty)
+    }
+
+    func testConnectorUndoWhileStoreUnknownDropsWaitingRequest() async throws {
+        let transport = FakeWatchTransport()
+        let defaults = makeDefaults()
+        let connector = WatchConnector(
+            transport: transport,
+            health: WeightHealthWriter(store: nil),
+            waterHealth: WaterHealthWriter(store: nil),
+            pendingDefaults: defaults
+        )
+        let request = WatchWaterRequest(milliliters: 250)
+        connector.receive(request)
+        await connector.process(WatchWaterUndo(id: request.id))
+
+        let context = try makeContext()
+        connector.attach(context: context)
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertTrue(try entries(context).isEmpty)
+    }
+
+    // MARK: Stand
+
+    func testStandText() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
+        let now = Date(timeIntervalSince1970: 1_800_000_000) // 2027-01-15 08:00 UTC
+        let today = now.addingTimeInterval(-3600 * 1.5)
+        let yesterday = now.addingTimeInterval(-86_400)
+        XCTAssertEqual(WatchStand.text(today, now: now, calendar: calendar), "Stand: 06:30")
+        XCTAssertEqual(WatchStand.text(yesterday, now: now, calendar: calendar), "Stand: 14.01. 08:00")
+        XCTAssertEqual(WatchStand.text(nil, now: now, calendar: calendar), "Noch kein Stand vom iPhone")
+    }
+
     // MARK: Health
 
     func testHealthWriterReplacesAndRemovesByID() async {

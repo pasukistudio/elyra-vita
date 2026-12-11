@@ -31,6 +31,7 @@ struct ListsView: View {
                     }
                 }
             }
+            WatchStandLabel()
         }
         .navigationTitle(groups.count == 1 ? (groups.first?.name ?? title) : title)
     }
