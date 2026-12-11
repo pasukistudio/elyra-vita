@@ -11,7 +11,6 @@ struct PresetColorSelectionView: View {
     @Binding var selection: String
 
     /// Beschriftung oberhalb der Farbauswahl.
-    var title: LocalizedStringResource = "Icon-Farbe"
 
     /// Wird ausgefuehrt, wenn ein festes Preset ausgewaehlt wurde.
     var onPresetSelected: ((ColorPreset) -> Void)?
@@ -54,10 +53,6 @@ struct PresetColorSelectionView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-
             LazyVGrid(columns: columns, spacing: 10) {
                 ForEach(ColorPreset.allCases) { preset in
                     presetButton(preset)
@@ -71,9 +66,9 @@ struct PresetColorSelectionView: View {
                 Label("Eigene Farbe", systemImage: "paintpalette")
             }
             .disabled(!customColorIsAvailable)
-            .padding(.trailing, 17)
         }
         .padding(.vertical, 6)
+        .sensoryFeedback(.selection, trigger: selection)
     }
 
     // MARK: - Einzelnes Preset

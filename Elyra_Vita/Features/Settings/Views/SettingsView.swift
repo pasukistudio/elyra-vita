@@ -67,7 +67,7 @@ struct SettingsView: View {
             )
         }
         .navigationTitle("Einstellungen")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         .task {
             createProfileIfNeeded()
         }
@@ -167,7 +167,10 @@ struct SettingsView: View {
                     }
                 }
             } else {
-                ProgressView()
+                Text("Kalorienziel 1.800 kcal pro Tag")
+                    .redacted(reason: .placeholder)
+                Text("Wasserziel 2.500 ml pro Tag")
+                    .redacted(reason: .placeholder)
             }
         }
     }
@@ -187,7 +190,8 @@ struct SettingsView: View {
                     saveName()
                 }
             } else {
-                ProgressView()
+                Text("Dein Name")
+                    .redacted(reason: .placeholder)
             }
         }
     }
@@ -305,7 +309,7 @@ private extension SettingsView {
                     )
                 ) {
                     ForEach(AppAppearance.allCases) { appearance in
-                        Label(appearance.title, systemImage: appearance.icon)
+                        Text(appearance.title)
                             .tag(appearance)
                     }
                 }
@@ -317,8 +321,11 @@ private extension SettingsView {
     var proSection: some View {
         Section("Elyra Vita Pro") {
             if proAccess.hasAccess(to: .customAccentColor) {
-                Label("Pro ist aktiviert", systemImage: "checkmark.seal.fill")
-                    .foregroundStyle(.green)
+                Label {
+                    Text("Pro ist aktiviert")
+                } icon: {
+                    Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
+                }
             } else if let product = proAccess.products.first {
                 Button {
                     Task { await purchase(product) }
@@ -326,8 +333,12 @@ private extension SettingsView {
                     HStack {
                         Label("Pro freischalten", systemImage: "star.fill")
                         Spacer()
-                        Text(product.displayPrice)
-                            .foregroundStyle(.secondary)
+                        if isProcessingStoreAction {
+                            ProgressView()
+                        } else {
+                            Text(product.displayPrice)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
                 .disabled(isProcessingStoreAction)
@@ -366,7 +377,6 @@ private extension SettingsView {
                 get: { profile.customAccentHex },
                 set: { profile.customAccentHex = $0 }
             ),
-            title: "Akzentfarbe",
             onPresetSelected: { preset in
                 profile.customAccentHex = preset.hex
                 profile.accentColorRawValue = AppAccentColor(rawValue: preset.rawValue).rawValue
