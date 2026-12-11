@@ -76,8 +76,13 @@ extension HabitProgress {
     /// Symbol der Kachel nach Tageszeit der Erinnerung, bis Gewohnheiten ein
     /// eigenes Symbol bekommen: morgens Sonnenaufgang, tagsüber Sonne, abends Mond.
     static func symbol(for habit: Habit) -> String {
-        guard habit.hasReminder else { return "leaf.fill" }
-        switch habit.reminderHour {
+        symbol(reminderHour: habit.hasReminder ? habit.reminderHour : nil)
+    }
+
+    /// `nil` heißt ohne Erinnerung.
+    static func symbol(reminderHour: Int?) -> String {
+        guard let reminderHour else { return "leaf.fill" }
+        switch reminderHour {
         case ..<11: return "sunrise.fill"
         case ..<17: return "sun.max.fill"
         default: return "moon.stars.fill"
