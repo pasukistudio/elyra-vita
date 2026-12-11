@@ -487,22 +487,42 @@ struct VitaSectionHeader: View {
     var color: Color = .secondary
 
     var body: some View {
-        HStack(alignment: .center, spacing: VitaSpacing.medium) {
+        // Passt beides nicht in eine Zeile (große Schrift), steht das Detail
+        // unter dem Titel, statt Wörter wie „Gewohn-heiten“ zu trennen.
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: VitaSpacing.medium) {
+                titleLabel
+                Spacer(minLength: VitaSpacing.small)
+                detailText
+            }
+            .lineLimit(1)
+            VStack(alignment: .leading, spacing: VitaSpacing.xxSmall) {
+                titleLabel
+                detailText
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var titleLabel: some View {
+        HStack(spacing: VitaSpacing.medium) {
             if let systemImage {
                 VitaIconTile(systemImage: systemImage, color: color)
             }
             Text(title).font(.vitaCardTitle)
-            Spacer(minLength: VitaSpacing.small)
-            if let detail {
-                Text(detail)
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.trailing)
-                    .contentTransition(.numericText())
-                    .animation(.smooth, value: detail)
-            }
         }
-        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var detailText: some View {
+        if let detail {
+            Text(detail)
+                .font(.subheadline.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .contentTransition(.numericText())
+                .animation(.smooth, value: detail)
+        }
     }
 }
 
