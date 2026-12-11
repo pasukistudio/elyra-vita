@@ -175,6 +175,11 @@ extension OverviewView {
                                 .strikethrough(isDone(habit))
                                 .foregroundStyle(isDone(habit) ? .secondary : .primary)
                             Spacer()
+                            if let time = habit.reminderTimeOrNil {
+                                Text(time)
+                                    .font(.subheadline.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
@@ -192,6 +197,7 @@ extension OverviewView {
             let days = habitCompletions.filter { $0.habitID == habit.id }.map(\.day)
             return isDone(habit) || habit.isDue(on: selectedDate, completionDays: days)
         }
+        .sorted { $0.isBeforeByTime($1) }
     }
 
     private func isDone(_ habit: Habit) -> Bool {

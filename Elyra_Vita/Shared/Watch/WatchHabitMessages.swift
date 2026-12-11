@@ -7,6 +7,8 @@ nonisolated struct WatchHabitItem: Codable, Equatable, Identifiable, Sendable {
     var id: UUID
     var name: String
     var isDone: Bool
+    /// Uhrzeit der Erinnerung (z. B. "08:00"); fehlt ohne Erinnerung und bei älteren Ständen.
+    var time: String? = nil
 }
 
 /// Die heute fälligen Gewohnheiten vom iPhone.
