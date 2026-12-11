@@ -94,3 +94,25 @@ final class TodoTask {
         updatedAt = .now
     }
 }
+
+// MARK: - Sortierung
+
+extension TodoTask {
+    /// Reihenfolge offener Aufgaben, gemeinsam für Planungsseite und Detailansicht:
+    /// Aufgaben mit Datum zuerst (frühestes oben), dann `sortOrder`, dann Anlagedatum.
+    static func isInOpenOrder(_ first: TodoTask, _ second: TodoTask) -> Bool {
+        switch (first.dueDate, second.dueDate) {
+        case let (firstDate?, secondDate?) where firstDate != secondDate:
+            return firstDate < secondDate
+        case (_?, nil):
+            return true
+        case (nil, _?):
+            return false
+        default:
+            if first.sortOrder != second.sortOrder {
+                return first.sortOrder < second.sortOrder
+            }
+            return first.createdAt < second.createdAt
+        }
+    }
+}
