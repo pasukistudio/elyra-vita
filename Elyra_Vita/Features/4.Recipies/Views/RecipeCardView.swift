@@ -3,38 +3,54 @@ import SwiftUI
 struct RecipeCardView: View {
     let recipe: Recipe
 
-    private var details: String {
-        var parts: [String] = []
-        if recipe.prepMinutes > 0 {
-            parts.append("\(recipe.prepMinutes) Min.")
-        }
-        if recipe.caloriesPerServing > 0 {
-            parts.append("\(Int(recipe.caloriesPerServing.rounded())) kcal")
-        }
-        return parts.isEmpty ? "\(recipe.servings) Portionen" : parts.joined(separator: " · ")
-    }
+    /// Bildhöhe wächst mit der Schrift, damit Titel und Bild im Verhältnis bleiben.
+    @ScaledMetric(relativeTo: .headline) private var imageHeight: CGFloat = 120
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VitaPalette.recipes.opacity(0.14)
-                .frame(height: 128)
+            Rectangle()
+                .fill(VitaPalette.recipes.vitaSymbolFill)
+                .frame(height: min(imageHeight, 200))
                 .overlay { recipeImage }
                 .clipped()
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: VitaSpacing.small) {
                 Text(recipe.title)
                     .font(.headline)
                     .foregroundStyle(.primary)
                     .lineLimit(2, reservesSpace: true)
                     .multilineTextAlignment(.leading)
-                Text(details)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                details
             }
-            .padding(12)
+            .padding(VitaSpacing.medium)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .vitaCardBackground()
         .clipShape(RoundedRectangle(cornerRadius: VitaMetrics.cardRadius, style: .continuous))
+    }
+
+    /// „30 Min · 540 kcal“ mit Symbolen wie im Prototyp; ohne Angaben die Portionen.
+    @ViewBuilder
+    private var details: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: VitaSpacing.medium) { detailItems }
+            VStack(alignment: .leading, spacing: VitaSpacing.xxSmall) { detailItems }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+    }
+
+    @ViewBuilder
+    private var detailItems: some View {
+        if recipe.prepMinutes > 0 {
+            Label("\(recipe.prepMinutes) Min.", systemImage: "clock")
+        }
+        if recipe.caloriesPerServing > 0 {
+            Label(VitaFormat.kcal(recipe.caloriesPerServing), systemImage: "flame")
+        }
+        if recipe.prepMinutes <= 0, recipe.caloriesPerServing <= 0 {
+            Label("\(recipe.servings) Portionen", systemImage: "person.2")
+        }
     }
 
     @ViewBuilder
@@ -52,9 +68,11 @@ struct RecipeCardView: View {
         }
     }
 
+    /// Weißes Symbol auf der Rezeptfarbe (etwa 3,1:1); als Grafik genügt 3:1 (WCAG 1.4.11).
     private var placeholderImage: some View {
         Image(systemName: "fork.knife")
-            .font(.title)
-            .foregroundStyle(VitaPalette.recipes)
+            .font(.largeTitle.weight(.semibold))
+            .foregroundStyle(.white)
+            .accessibilityHidden(true)
     }
 }

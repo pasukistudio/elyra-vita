@@ -102,7 +102,7 @@ struct NutritionView: View {
                         Text(mealType.title)
                             .font(.headline)
                         if !mealEntries.isEmpty {
-                            Text("· \(Int(mealEntries.reduce(0) { $0 + $1.calories }.rounded())) kcal")
+                            Text("· \(VitaFormat.kcal(mealEntries.reduce(0) { $0 + $1.calories }))")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
@@ -175,8 +175,7 @@ struct NutritionView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(12)
+        .vitaList()
         .confirmationDialog(
             "Eintrag löschen?",
             isPresented: Binding(
@@ -326,24 +325,21 @@ private extension NutritionView {
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
                 : AnyLayout(HStackLayout())
             headerLayout {
-                Image(systemName: "flame.fill")
-                    .foregroundStyle(VitaPalette.calories)
-                    .frame(width: 42, height: 42)
-                    .background(VitaPalette.calories.opacity(0.12), in: Circle())
+                VitaSymbolBadge(systemImage: "flame.fill", color: VitaPalette.calories, size: 42)
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Kalorien")
                         .font(.subheadline.weight(.semibold))
-                    Text("\(consumedCalories) kcal")
-                        .font(.title3.weight(.bold))
-                        .foregroundStyle(VitaPalette.calories)
+                    Text(VitaFormat.kcal(consumedCalories))
+                        .font(.title3.weight(.bold).monospacedDigit())
+
                         .contentTransition(.numericText(value: Double(consumedCalories)))
                         .animation(.smooth, value: consumedCalories)
                 }
 
                 Spacer()
 
-                Text("von \(calorieGoal) kcal")
+                Text("von \(VitaFormat.kcal(calorieGoal))")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
@@ -379,12 +375,12 @@ private extension NutritionView {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Spacer(minLength: 4)
-            Text("\(value.formatted(.number.precision(.fractionLength(1)))) \(unit)")
+            Text("\(VitaFormat.decimal(value)) \(unit)")
                 .font(.caption.weight(.semibold))
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
-            "\(title): \(value.formatted(.number.precision(.fractionLength(1)))) \(unit)"
+            "\(title): \(VitaFormat.decimal(value)) \(unit)"
         )
     }
 }
