@@ -102,11 +102,25 @@ extension HealthTrendView {
                 headline
                 Chart {
                     ForEach(chartPoints) { point in
+                        if metric != .weight {
+                            // Fläche nur, wo die Achse bei 0 beginnt; beim Gewicht würde sie täuschen.
+                            AreaMark(x: .value("Datum", point.date), y: .value(metric.unit, point.value))
+                                .interpolationMethod(.monotone)
+                                .foregroundStyle(
+                                    LinearGradient(
+                                        colors: [metric.color.opacity(0.28), metric.color.opacity(0.02)],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                )
+                        }
                         LineMark(x: .value("Datum", point.date), y: .value(metric.unit, point.value))
-                            .interpolationMethod(.catmullRom)
+                            .interpolationMethod(.monotone)
                             .foregroundStyle(metric.color)
+                            .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
                         PointMark(x: .value("Datum", point.date), y: .value(metric.unit, point.value))
                             .foregroundStyle(metric.color)
+                            .symbolSize(chartPoints.count > 20 ? 12 : 36)
                     }
                     if let selectedChartPoint {
                         RuleMark(x: .value("Datum", selectedChartPoint.date))
@@ -115,6 +129,7 @@ extension HealthTrendView {
                 }
                 .chartXSelection(value: $selectedChartDate)
                 .chartXScale(domain: chartPoints[0].date ... chartPoints[chartPoints.count - 1].date)
+                .chartYScale(domain: .automatic(includesZero: metric != .weight))
                 .chartYAxis {
                     AxisMarks(position: .trailing, values: .automatic(desiredCount: 5)) {
                         AxisGridLine().foregroundStyle(.secondary.opacity(0.2))
@@ -184,7 +199,8 @@ extension HealthTrendView {
         if let selectedChartPoint {
             return selectedChartPoint.date.formatted(.dateTime.day().month(.wide).year())
         }
-        return metric == .weight ? "Letzte Messung im Zeitraum" : "Durchschnitt pro Tag im Zeitraum"
+        // Ehrlich beschriften: gerechnet wird über alle Tage ab dem ersten Eintrag, leere Tage zählen mit.
+        return metric == .weight ? "Letzte Messung im Zeitraum" : "Ø je Tag ab dem ersten Eintrag im Zeitraum"
     }
 
     private var headlineText: String {
@@ -193,19 +209,51 @@ extension HealthTrendView {
         return headlineValue.formatted(.number.precision(.fractionLength(digits))) + " " + metric.unit + ", " + headlineCaption
     }
 
-    /// Kopfwert über dem Diagramm: Durchschnitt oder angetippter Wert.
+    /// Kopfwert als Zahl ohne Einheit („1.788“, „80,6“).
+    private var headlineNumber: String {
+        guard let headlineValue else { return "–" }
+        let digits = metric == .water || metric == .steps || metric.unit == "kcal" ? 0 : 1
+        return digits == 0 ? VitaFormat.number(headlineValue) : VitaFormat.decimal(headlineValue, digits: digits)
+    }
+
+    /// Kopfwert über dem Diagramm: Symbolkachel, Durchschnitt oder angetippter Wert.
     private var headline: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(headlineText.components(separatedBy: ", ").first ?? "")
-                .font(.title2.weight(.bold))
-                .minimumScaleFactor(0.6)
-                .contentTransition(.numericText())
-                .animation(.smooth, value: headlineValue)
-            Text(headlineCaption)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        HStack(alignment: .top, spacing: VitaSpacing.medium) {
+            VitaIconTile(systemImage: metric.systemImage, color: metric.color, size: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: VitaSpacing.xSmall) {
+                        headlineNumberText
+                        headlineUnitText
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        headlineNumberText
+                        headlineUnitText
+                    }
+                }
+                Text(headlineCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
+        .padding(.top, VitaSpacing.xxSmall)
         .accessibilityHidden(true)
+    }
+
+    private var headlineNumberText: some View {
+        Text(headlineNumber)
+            .font(.vitaHero)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .contentTransition(.numericText())
+            .animation(.smooth, value: headlineValue)
+    }
+
+    private var headlineUnitText: some View {
+        Text(metric.unit)
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(.secondary)
     }
 
     private func chartDateLabel(for date: Date) -> String {

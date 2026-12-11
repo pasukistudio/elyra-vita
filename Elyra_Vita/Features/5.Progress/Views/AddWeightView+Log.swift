@@ -4,8 +4,7 @@ import SwiftUI
 extension AddWeightView {
     var dailyLogCard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label("Tageslogbuch", systemImage: "clock.fill")
-                .font(.headline)
+            VitaSectionHeader(title: "Messungen an diesem Tag")
 
             if entriesForSelectedDay.isEmpty {
                 Text("Für diesen Tag gibt es noch keine Messung.")
@@ -14,12 +13,8 @@ extension AddWeightView {
             } else {
                 ForEach(entriesForSelectedDay) { entry in
                     HStack(spacing: 12) {
-                        Image(systemName: "scalemass")
-                            .foregroundStyle(accentColor)
-                            .frame(width: 28)
-
-                        Text(entry.weightKilograms, format: .number.precision(.fractionLength(1)))
-                            .font(.body.weight(.medium))
+                        Text(VitaFormat.decimal(entry.weightKilograms))
+                            .font(.body.weight(.semibold).monospacedDigit())
 
                         Text("kg")
                             .foregroundStyle(.secondary)
@@ -49,7 +44,7 @@ extension AddWeightView {
                             entryToDelete = entry
                         } label: {
                             Image(systemName: "trash")
-                                .foregroundStyle(.red)
+                                .foregroundStyle(Color.red.vitaReadable)
                                 .frame(width: 44, height: 44)
                         }
                         .buttonStyle(.borderless)
@@ -63,6 +58,6 @@ extension AddWeightView {
                 }
             }
         }
-        .appCard()
+        .vitaCard()
     }
 }

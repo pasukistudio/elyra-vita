@@ -20,6 +20,16 @@ enum AnalysisRange: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Untertitel der Kopfzeile.
+    var subtitle: String {
+        switch self {
+        case .week: "Letzte 7 Tage"
+        case .month: "Letzte 30 Tage"
+        case .quarter: "Letzte 90 Tage"
+        case .all: "Gesamter Verlauf"
+        }
+    }
+
     /// Anzahl Tage; `nil` bei „Alles“.
     var days: Int? {
         switch self {

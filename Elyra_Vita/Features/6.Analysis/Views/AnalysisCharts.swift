@@ -28,6 +28,7 @@ struct AnalysisBarChart: View {
             ForEach(days) { point in
                 BarMark(x: .value("Tag", point.day, unit: barUnit), y: .value(unit, point.value))
                     .foregroundStyle(tint.gradient)
+                    .clipShape(Capsule())
                     .opacity(selectedDay == nil || selectedDay?.id == point.id ? 1 : 0.4)
             }
             if let goal {
@@ -54,8 +55,23 @@ struct AnalysisBarChart: View {
         }
         .chartXSelection(value: $selectedDate)
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: dynamicTypeSize.isAccessibilitySize ? 2 : 4)) {
-                AxisValueLabel(format: .dateTime.day().month(.defaultDigits))
+            if showsWeekdays {
+                // Eine Woche: Wochentage wie im Prototyp („Sa So Mo …“).
+                // Marken in der Tagesmitte, damit jede Beschriftung unter ihrem Balken steht.
+                AxisMarks(values: days.map { $0.day.addingTimeInterval(12 * 3600) }) {
+                    AxisValueLabel(format: .dateTime.weekday(.abbreviated).locale(VitaFormat.locale), anchor: .top)
+                }
+            } else {
+                AxisMarks(values: .automatic(desiredCount: dynamicTypeSize.isAccessibilitySize ? 2 : 4)) {
+                    AxisValueLabel(format: .dateTime.day().month(.defaultDigits))
+                }
+            }
+        }
+        .chartXScale(domain: xDomain)
+        .chartYAxis {
+            AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) {
+                AxisGridLine().foregroundStyle(.secondary.opacity(0.2))
+                AxisValueLabel()
             }
         }
         .frame(height: dynamicTypeSize.isAccessibilitySize ? 240 : 150)
@@ -65,6 +81,22 @@ struct AnalysisBarChart: View {
     }
 
     private var barUnit: Calendar.Component { isWeekly ? .weekOfYear : .day }
+
+    /// Vom ersten bis zum Ende des letzten Balkens, damit auch der heutige
+    /// Balken seine Beschriftung bekommt.
+    private var xDomain: ClosedRange<Date> {
+        let calendar = Calendar.current
+        guard let first = days.first?.day, let last = days.last?.day else {
+            return Date.now ... Date.now.addingTimeInterval(86400)
+        }
+        let end = calendar.date(byAdding: barUnit, value: 1, to: last) ?? last
+        return first ... end
+    }
+
+    /// Bis zu sieben Tagesbalken bekommen Wochentage statt Datum, außer bei sehr großer Schrift.
+    private var showsWeekdays: Bool {
+        !isWeekly && days.count <= 7 && !dynamicTypeSize.isAccessibilitySize
+    }
 
     private func valueText(_ value: Double) -> String {
         let number = VitaFormat.number(value)

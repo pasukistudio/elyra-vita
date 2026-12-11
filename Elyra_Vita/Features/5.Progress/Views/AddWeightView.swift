@@ -50,14 +50,15 @@ struct AddWeightView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: VitaSpacing.cards) {
                     inputCard
                     dailyLogCard
                 }
-                .padding(16)
+                .padding(VitaSpacing.page)
             }
             .scrollIndicators(.hidden)
-            .background(Color(.systemGroupedBackground))
+            .scrollDismissesKeyboard(.interactively)
+            .background(VitaPalette.background)
             .task {
                 if editingEntry == nil, weightText.isEmpty, let last = entries.first {
                     weightText = last.weightKilograms.formatted(
@@ -135,56 +136,55 @@ struct AddWeightView: View {
 
     // MARK: - Eingabe
 
+    /// Große Eingabe wie im Prototyp: Wert in der Gewichtsfarbe, Minus und Plus
+    /// in 0,1-kg-Schritten, darunter die letzte Messung und der Speichern-Knopf.
     private var inputCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Label(
-                inputTitle,
-                systemImage: "scalemass.fill"
+        VStack(spacing: VitaSpacing.large) {
+            VitaSectionHeader(
+                title: inputTitle,
+                detail: lastMeasurementText,
+                systemImage: "scalemass.fill",
+                color: VitaPalette.weight
             )
-            .font(.headline)
 
-            HStack(spacing: 12) {
-                TextField("z. B. 72,5", text: $weightText)
-                    .keyboardType(.decimalPad)
-                    .focused($weightFocused)
-                    .textFieldStyle(.plain)
-                    .padding(.horizontal, 14)
-                    .frame(height: 48)
-                    .background(
-                        Color(.tertiarySystemGroupedBackground),
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    )
-
-                Text("kg")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(.secondary)
-
-                Button {
-                    saveWeight()
-                } label: {
-                    Image(systemName: editingEntry == nil ? "plus" : "checkmark")
-                        .font(.headline.weight(.bold))
-                        .frame(width: 48, height: 48)
-                        .foregroundStyle(accentColor)
-                        .background(
-                            accentColor.opacity(0.10),
-                            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        )
+            HStack(spacing: VitaSpacing.medium) {
+                stepButton(-0.1, systemImage: "minus", label: "100 Gramm weniger")
+                HStack(alignment: .firstTextBaseline, spacing: VitaSpacing.xSmall) {
+                    TextField("72,5", text: $weightText)
+                        .keyboardType(.decimalPad)
+                        .focused($weightFocused)
+                        .font(.vitaHero)
+                        .foregroundStyle(VitaPalette.weight.vitaReadable)
+                        .multilineTextAlignment(.trailing)
+                        .fixedSize()
+                        .accessibilityLabel("Gewicht in Kilogramm")
+                    Text("kg")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(VitaPalette.weight.vitaReadable)
+                        .accessibilityHidden(true)
                 }
-                .buttonStyle(.plain)
-                .disabled(parsedWeight == nil)
-                .accessibilityLabel(
-                    editingEntry == nil && entriesForSelectedDay.isEmpty
-                        ? "Gewicht hinzufügen"
-                        : "Gewicht speichern"
-                )
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+                .onTapGesture { weightFocused = true }
+                stepButton(0.1, systemImage: "plus", label: "100 Gramm mehr")
             }
 
             if let weightHint {
                 Text(weightHint)
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Color.red.vitaReadable)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
+
+            Button {
+                saveWeight()
+            } label: {
+                Text(saveTitle)
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 36)
+            }
+            .buttonStyle(.vitaProminent)
+            .disabled(parsedWeight == nil)
 
             if editingEntry != nil {
                 Button("Bearbeitung abbrechen") {
@@ -196,7 +196,38 @@ struct AddWeightView: View {
                 .foregroundStyle(.secondary)
             }
         }
-        .appCard()
+        .vitaCard()
+    }
+
+    /// Runder Knopf für ±0,1 kg; ausgehend vom Feld oder der letzten Messung.
+    private func stepButton(_ delta: Double, systemImage: String, label: String) -> some View {
+        Button {
+            let base = parsedWeight ?? entries.first?.weightKilograms ?? 70
+            let next = ((base + delta) * 10).rounded() / 10
+            weightText = VitaFormat.decimal(min(max(next, 20), 400), upTo: 1)
+        } label: {
+            Image(systemName: systemImage)
+                .font(.title3.weight(.semibold))
+                .frame(width: 52, height: 52)
+                .background(Color.secondary.opacity(0.12), in: Circle())
+                .foregroundStyle(accentColor)
+        }
+        .buttonStyle(.plain)
+        .buttonRepeatBehavior(.enabled)
+        .sensoryFeedback(.selection, trigger: weightText)
+        .accessibilityLabel(label)
+    }
+
+    /// „Zuletzt 80,6 kg · 9. Dez.“
+    private var lastMeasurementText: String? {
+        guard let last = entries.first(where: { $0.id != editingEntry?.id }) else { return nil }
+        let day = last.date.formatted(.dateTime.day().month(.abbreviated).locale(VitaFormat.locale))
+        return "Zuletzt \(VitaFormat.kilograms(last.weightKilograms)) · \(day)"
+    }
+
+    private var saveTitle: String {
+        if editingEntry != nil { return "Änderung speichern" }
+        return entriesForSelectedDay.isEmpty ? "Gewicht speichern" : "Tageswert ersetzen"
     }
 
     // MARK: - Aktionen und Werte
