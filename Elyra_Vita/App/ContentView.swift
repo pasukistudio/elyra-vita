@@ -69,6 +69,9 @@ struct ContentView: View {
     /// Gewählte Schnellaktion; läuft erst, wenn das Blatt geschlossen ist,
     /// damit der nächste Dialog nicht auf ein offenes Blatt trifft.
     @State private var pendingCapture: CaptureAction?
+
+    /// Favorit, der aus „Erfassen“ mit Mengenabfrage gebucht wird.
+    @State private var favoriteRequest: NutritionFood?
     @State private var persistenceErrorMessage: String?
     @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \Habit.updatedAt, order: .reverse) var habits: [Habit]
@@ -91,7 +94,7 @@ struct ContentView: View {
             analysis
             capture
         }
-        .tint(selectedAccentColor)
+        .tint(selectedAccentTint)
         .environment(\.elyraAccentColor, selectedAccentColor)
         .preferredColorScheme(preferredColorScheme)
         // Das Einklappen beim Scrollen kam laut Test nicht zuverlässig zurück; die Leiste bleibt stehen.
@@ -111,7 +114,7 @@ struct ContentView: View {
                         }
                     }
             }
-            .tint(selectedAccentColor)
+            .tint(selectedAccentTint)
             .environment(\.elyraAccentColor, selectedAccentColor)
             .preferredColorScheme(preferredColorScheme)
         }
@@ -119,14 +122,15 @@ struct ContentView: View {
             CaptureView(
                 selectedDate: selectedDate,
                 accentColor: selectedAccentColor,
-                waterFavorites: WaterFavorites.load()
+                waterFavorites: WaterFavorites.load(),
+                waterGoal: userSettings.first?.waterGoalML ?? 2500
             ) { action in
                 pendingCapture = action
                 showingCapture = false
             }
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
-            .tint(selectedAccentColor)
+            .tint(selectedAccentTint)
             .environment(\.elyraAccentColor, selectedAccentColor)
             .preferredColorScheme(preferredColorScheme)
         }
@@ -166,6 +170,16 @@ struct ContentView: View {
                 startWithScanner: request.scan
             )
             .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            .presentationBackground(Color(.systemBackground))
+        }
+        .sheet(item: $favoriteRequest) { food in
+            FavoriteQuickAddView(
+                selectedDate: selectedDate,
+                accentColor: selectedAccentColor,
+                food: food
+            )
+            .presentationDetents([.large])
             .presentationDragIndicator(.visible)
             .presentationBackground(Color(.systemBackground))
         }
@@ -236,6 +250,8 @@ struct ContentView: View {
         case .habits:
             selectedSection = .planning
             selectedPlanningArea = .habits
+        case let .favorite(food):
+            favoriteRequest = food
         }
     }
 
@@ -290,7 +306,7 @@ struct ContentView: View {
                 .toolbar { overviewToolbar }
                 .sheet(isPresented: $showingTodayCards) {
                     TodayCardsSheet()
-                        .tint(selectedAccentColor)
+                        .tint(selectedAccentTint)
                         .environment(\.elyraAccentColor, selectedAccentColor)
                         .preferredColorScheme(preferredColorScheme)
                 }
