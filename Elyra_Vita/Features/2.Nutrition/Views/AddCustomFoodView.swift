@@ -13,6 +13,8 @@ struct AddCustomFoodView: View {
     // MARK: - Eingaben
 
     let foodToEdit: CustomFood?
+    /// Barcode eines nicht gefundenen Produkts, der mit dem neuen Lebensmittel gespeichert wird.
+    let initialBarcode: String?
     let onSaved: (NutritionFood) -> Void
 
     // MARK: - Zustand
@@ -36,9 +38,11 @@ struct AddCustomFoodView: View {
 
     init(
         foodToEdit: CustomFood? = nil,
+        initialBarcode: String? = nil,
         onSaved: @escaping (NutritionFood) -> Void = { _ in }
     ) {
         self.foodToEdit = foodToEdit
+        self.initialBarcode = initialBarcode
         self.onSaved = onSaved
         _name = State(initialValue: foodToEdit?.name ?? "")
         _brand = State(initialValue: foodToEdit?.brand ?? "")
@@ -94,6 +98,11 @@ struct AddCustomFoodView: View {
         NavigationStack {
             Form {
                 Section("Beschreibung") {
+                    if let barcode = initialBarcode, foodToEdit == nil {
+                        Label("Barcode \(barcode) wird mit diesem Lebensmittel gespeichert.", systemImage: "barcode")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     TextField("Name", text: $name)
                         .focused($focusedField, equals: .name)
                         .submitLabel(.next)
@@ -199,6 +208,9 @@ struct AddCustomFoodView: View {
             saturatedFatPer100: values[6],
             saltPer100: values[7]
         )
+        if foodToEdit == nil, let initialBarcode {
+            customFood.barcode = initialBarcode
+        }
 
         if foodToEdit != nil {
             customFood.name = name.trimmingCharacters(in: .whitespacesAndNewlines)

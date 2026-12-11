@@ -81,6 +81,14 @@ struct RecipeEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if !canSave {
+                    Section {
+                        Label("Fehlt noch: \(missingRequirements.joined(separator: ", "))", systemImage: "exclamationmark.circle")
+                            .font(.subheadline)
+                            .foregroundStyle(.orange)
+                    }
+                }
+
                 Section {
                     TextField("Rezept-URL", text: $importURL)
                         .keyboardType(.URL)

@@ -13,7 +13,7 @@ struct AddNutritionEntryView: View {
     @Environment(\.modelContext) var modelContext
 
     @Query(sort: \CustomFood.name)
-    private var customFoods: [CustomFood]
+    var customFoods: [CustomFood]
 
     @Query(sort: \NutritionEntry.updatedAt, order: .reverse)
     var nutritionEntries: [NutritionEntry]
@@ -39,6 +39,9 @@ struct AddNutritionEntryView: View {
     @State var scannerPresented = false
     @State var isLoadingBarcode = false
     @State var customFoodSheetPresented = false
+    /// Gescannter Barcode ohne Treffer; fragt, ob das Produkt selbst angelegt werden soll.
+    @State var unknownBarcode: String?
+    @State var customFoodBarcode: String?
     @State var errorMessage: String?
     @State var amountText = "100"
     @State var pieceWeightText = ""
@@ -175,14 +178,27 @@ struct AddNutritionEntryView: View {
                         }
                     )
                 }
-                .sheet(isPresented: $customFoodSheetPresented) {
-                    AddCustomFoodView { food in
+                .sheet(isPresented: $customFoodSheetPresented, onDismiss: { customFoodBarcode = nil }) {
+                    AddCustomFoodView(initialBarcode: customFoodBarcode) { food in
                         selectFood(food)
                         customFoodSheetPresented = false
                     }
                     .presentationDetents([.large])
                     .presentationBackground(Color(.systemBackground))
                     .presentationDragIndicator(.visible)
+                }
+                .alert("Produkt nicht gefunden", isPresented: Binding(
+                    get: { unknownBarcode != nil },
+                    set: { if !$0 { unknownBarcode = nil } }
+                )) {
+                    Button("Selbst anlegen") {
+                        customFoodBarcode = unknownBarcode
+                        unknownBarcode = nil
+                        customFoodSheetPresented = true
+                    }
+                    Button("Abbrechen", role: .cancel) { unknownBarcode = nil }
+                } message: {
+                    Text("Produkt nicht gefunden, lege es selbst an. Der Barcode wird dabei gespeichert.")
                 }
                 .alert("Hinweis", isPresented: Binding(
                     get: { errorMessage != nil },

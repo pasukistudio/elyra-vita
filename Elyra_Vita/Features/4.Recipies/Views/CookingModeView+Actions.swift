@@ -79,6 +79,7 @@ extension CookingModeView {
                 checkedIngredientIDs.insert(match.id)
             }
             scannedProducts.append(ScannedCookingProduct(food: food, matchedIngredient: match?.name ?? ""))
+            helpersExpanded = true
             scanMessage = match == nil
                 ? "\(food.name) wurde erfasst. Bitte ordne das Produkt beim Rezept zu."
                 : "\(food.name) wurde \"\(match?.name ?? "")\" zugeordnet."

@@ -7,6 +7,19 @@ extension RecipeEditorView {
             && steps.contains { !$0.instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 
+    /// Pflichtangaben, die zum Speichern noch fehlen (für den Hinweis oben im Formular).
+    var missingRequirements: [String] {
+        var missing: [String] = []
+        if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { missing.append("Titel") }
+        if !ingredients.contains(where: { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+            missing.append("Zutat")
+        }
+        if !steps.contains(where: { !$0.instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+            missing.append("Schritt")
+        }
+        return missing
+    }
+
     var errorPresented: Binding<Bool> {
         Binding(get: { errorMessage != nil }, set: {
             if !$0 {
