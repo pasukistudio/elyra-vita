@@ -3,6 +3,7 @@ import SwiftUI
 
 struct TodoListDetailView: View {
     @Environment(\.modelContext) var modelContext
+    @Environment(\.elyraAccentColor) var accentColor
     @Query private var allTasks: [TodoTask]
     @State private var showingNewTask = false
     @State var editingTask: TodoTask?

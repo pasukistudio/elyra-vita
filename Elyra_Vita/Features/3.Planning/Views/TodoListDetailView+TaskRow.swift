@@ -8,7 +8,7 @@ extension TodoListDetailView {
             } label: {
                 Image(systemName: task.isCompleted ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(task.isCompleted ? .green : .secondary)
+                    .foregroundStyle(task.isCompleted ? accentColor : .secondary)
             }
             .buttonStyle(.plain)
 

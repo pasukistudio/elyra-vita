@@ -74,11 +74,11 @@ struct AnalysisView: View {
             card(
                 title: "Wasser",
                 symbol: "drop.fill",
-                tint: .blue,
+                tint: VitaPalette.water,
                 value: AnalysisCalculator.averageOfLoggedDays(water).map { "\(Int($0.rounded())) ml" },
                 caption: "Schnitt pro Tag · Ziel \(waterGoal) ml"
             ) {
-                barChart(water, tint: .blue, goal: Double(waterGoal), unit: "ml")
+                barChart(water, tint: VitaPalette.water, goal: Double(waterGoal), unit: "ml")
             }
         }
         .buttonStyle(.plain)
@@ -89,11 +89,11 @@ struct AnalysisView: View {
             card(
                 title: "Kalorien",
                 symbol: "flame.fill",
-                tint: .orange,
+                tint: VitaPalette.calories,
                 value: AnalysisCalculator.averageOfLoggedDays(calories).map { "\(Int($0.rounded())) kcal" },
                 caption: "Schnitt pro Tag · Ziel \(calorieGoal) kcal"
             ) {
-                barChart(calories, tint: .orange, goal: Double(calorieGoal), unit: "kcal")
+                barChart(calories, tint: VitaPalette.calories, goal: Double(calorieGoal), unit: "kcal")
             }
         }
         .buttonStyle(.plain)
@@ -135,11 +135,11 @@ struct AnalysisView: View {
         card(
             title: "Gewohnheiten",
             symbol: "checkmark.circle.fill",
-            tint: .green,
+            tint: VitaPalette.habits,
             value: "\(Int(habits.reduce(0) { $0 + $1.value })) erledigt",
             caption: "an \(AnalysisCalculator.loggedDayCount(habits)) von \(habits.count) Tagen"
         ) {
-            barChart(habits, tint: .green, goal: nil, unit: "")
+            barChart(habits, tint: VitaPalette.habits, goal: nil, unit: "")
         }
     }
 

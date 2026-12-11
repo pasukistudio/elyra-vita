@@ -5,7 +5,7 @@ extension PlanningView {
     func emptyPlanningCard(_ state: PlanningEmptyState) -> some View {
         VStack(spacing: 14) {
             Image(systemName: state.systemImage)
-                .font(.system(size: 28, weight: .semibold))
+                .font(.title2.weight(.semibold))
                 .foregroundStyle(state.color)
                 .frame(width: 58, height: 58)
                 .background(state.color.opacity(0.12), in: Circle())
@@ -25,7 +25,7 @@ extension PlanningView {
         }
         .frame(maxWidth: .infinity)
         .padding(20)
-        .background(.background, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .vitaCardBackground()
         .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
         .listRowBackground(Color.clear)
     }
@@ -35,9 +35,9 @@ extension PlanningView {
         let openCount = items.filter { !$0.isCompleted }.count
         return HStack(spacing: 12) {
             Image(systemName: "cart.fill")
-                .foregroundStyle(.blue)
+                .foregroundStyle(VitaPalette.shopping)
                 .frame(width: 32, height: 32)
-                .background(.blue.opacity(0.12), in: Circle())
+                .background(VitaPalette.shopping.opacity(0.12), in: Circle())
             VStack(alignment: .leading, spacing: 3) {
                 Text(list.name).font(.headline)
                 Text(openCount == 0 && !items.isEmpty ? "Alles erledigt" : "\(openCount) offene Artikel")
@@ -55,9 +55,9 @@ extension PlanningView {
         let openCount = tasks.filter { !$0.isCompleted }.count
         return HStack(spacing: 12) {
             Image(systemName: "checklist")
-                .foregroundStyle(.purple)
+                .foregroundStyle(VitaPalette.tasks)
                 .frame(width: 32, height: 32)
-                .background(.purple.opacity(0.12), in: Circle())
+                .background(VitaPalette.tasks.opacity(0.12), in: Circle())
             VStack(alignment: .leading, spacing: 3) {
                 Text(list.name).font(.headline)
                 Text(openCount == 0 && !tasks.isEmpty ? "Alles erledigt" : "\(openCount) offene Aufgaben")

@@ -108,7 +108,7 @@ struct FavoriteQuickAddView: View {
                 Section {
                     HStack(spacing: 12) {
                         Image(systemName: "star.fill")
-                            .foregroundStyle(.yellow)
+                            .foregroundStyle(VitaPalette.favorite)
                             .frame(width: 36, height: 36)
                             .background(.yellow.opacity(0.14), in: Circle())
 

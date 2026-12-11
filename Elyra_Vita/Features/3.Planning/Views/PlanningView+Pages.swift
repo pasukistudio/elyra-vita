@@ -9,7 +9,7 @@ extension PlanningView {
                     description: "Lege eine Liste an, um deine Einkäufe zu planen.",
                     actionTitle: "Einkaufsliste anlegen",
                     systemImage: "cart.fill",
-                    color: .blue,
+                    color: VitaPalette.shopping,
                     action: { showingNewList = true }
                 ))
             } else {
@@ -34,7 +34,7 @@ extension PlanningView {
                     description: "Lege eine Liste für deine Aufgaben an.",
                     actionTitle: "To-do-Liste anlegen",
                     systemImage: "checklist",
-                    color: .purple,
+                    color: VitaPalette.tasks,
                     action: { showingNewTodoList = true }
                 ))
             } else {

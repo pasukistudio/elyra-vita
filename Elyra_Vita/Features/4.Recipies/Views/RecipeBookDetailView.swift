@@ -51,9 +51,9 @@ struct RecipeBookDetailView: View {
     private func bookRecipeRow(_ recipe: Recipe) -> some View {
         HStack(spacing: 14) {
             Image(systemName: "fork.knife")
-                .foregroundStyle(.orange)
+                .foregroundStyle(VitaPalette.recipes)
                 .frame(width: 68, height: 68)
-                .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+                .background(VitaPalette.recipes.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
             VStack(alignment: .leading, spacing: 5) {
                 Text(recipe.title)
                     .font(.headline)

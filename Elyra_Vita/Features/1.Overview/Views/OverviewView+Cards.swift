@@ -36,7 +36,7 @@ extension OverviewView {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                         Text("\(abs(remaining)) kcal")
-                            .font(.system(size: 38, weight: .bold))
+                            .font(.largeTitle.weight(.bold))
                         Text("\(consumedCalories) von \(calorieGoal) gegessen")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -70,9 +70,9 @@ extension OverviewView {
         let energy = max(protein * 4 + carbohydrates * 4 + fat * 9, 1)
         let items = {
             Group {
-                macro("Eiweiß", grams: protein, share: protein * 4 / energy, color: accentColor)
-                macro("Kohlenh.", grams: carbohydrates, share: carbohydrates * 4 / energy, color: .orange)
-                macro("Fett", grams: fat, share: fat * 9 / energy, color: .purple)
+                macro("Eiweiß", grams: protein, share: protein * 4 / energy, color: VitaPalette.protein)
+                macro("Kohlenh.", grams: carbohydrates, share: carbohydrates * 4 / energy, color: VitaPalette.carbohydrates)
+                macro("Fett", grams: fat, share: fat * 9 / energy, color: VitaPalette.fat)
             }
         }
         return VStack(alignment: .leading, spacing: 6) {
@@ -112,7 +112,7 @@ extension OverviewView {
             }
             .buttonStyle(.plain)
             SwiftUI.ProgressView(value: waterGoal > 0 ? min(Double(consumedWater) / Double(waterGoal), 1) : 0)
-                .tint(.blue)
+                .tint(VitaPalette.water)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { waterButtons }
                 VStack(spacing: 8) { waterButtons }
@@ -135,7 +135,7 @@ extension OverviewView {
                 .frame(maxWidth: .infinity, minHeight: 28)
         }
         .buttonStyle(.bordered)
-        .tint(.blue)
+        .tint(VitaPalette.water)
     }
 
     @ViewBuilder

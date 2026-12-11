@@ -8,6 +8,7 @@ struct HabitCardView: View {
     let onToggle: () -> Void
     let onEdit: () -> Void
     let onDelete: () -> Void
+    @Environment(\.elyraAccentColor) private var accentColor
 
     private var isDue: Bool {
         habit.isDue(on: selectedDate, completionDays: completionDays)
@@ -21,10 +22,10 @@ struct HabitCardView: View {
         HStack(spacing: 14) {
             Button(action: onToggle) {
                 Image(systemName: isCompleted ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 28))
+                    .font(.title)
                     .foregroundStyle(
                         isCompleted
-                            ? AnyShapeStyle(.green)
+                            ? AnyShapeStyle(accentColor)
                             : (isDue ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
                     )
             }
@@ -50,7 +51,7 @@ struct HabitCardView: View {
             if streak > 0 {
                 Label("\(streak)", systemImage: "flame.fill")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(VitaPalette.streak)
                     .accessibilityLabel("\(streak) in Folge")
             }
         }

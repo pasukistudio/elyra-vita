@@ -24,14 +24,14 @@ struct RecipeDetailView: View {
                 }
                 .frame(height: 230)
                 .frame(maxWidth: .infinity)
-                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: VitaMetrics.cardRadius, style: .continuous))
 
                 if !recipe.note.isEmpty {
                     Text(recipe.note)
                         .font(.body)
                         .padding(18)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .vitaCardBackground()
                 }
 
                 HStack(spacing: 10) {
@@ -128,7 +128,7 @@ struct RecipeDetailView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 14)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .vitaCardBackground()
         .accessibilityElement(children: .combine)
     }
 
@@ -140,14 +140,14 @@ struct RecipeDetailView: View {
             VStack(alignment: .leading, spacing: 0, content: content)
                 .padding(18)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .vitaCardBackground()
         }
     }
 
     private var placeholder: some View {
         Image(systemName: "fork.knife")
             .font(.largeTitle)
-            .foregroundStyle(.orange)
+            .foregroundStyle(VitaPalette.recipes)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(.orange.opacity(0.12))
     }

@@ -81,7 +81,7 @@ struct FavoritesView: View {
     private func favoriteRow(_ favorite: FavoriteFood) -> some View {
         HStack(spacing: 12) {
             Image(systemName: "star.fill")
-                .foregroundStyle(.yellow)
+                .foregroundStyle(VitaPalette.favorite)
                 .frame(width: 32, height: 32)
                 .background(.yellow.opacity(0.14), in: Circle())
 

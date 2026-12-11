@@ -6,6 +6,7 @@ import SwiftUI
 struct ShoppingListDetailView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.elyraAccentColor) private var accentColor
     @Query private var allItems: [ShoppingListItem]
     @Query private var history: [ShoppingListItemHistory]
 
@@ -168,7 +169,7 @@ struct ShoppingListDetailView: View {
         HStack(spacing: 12) {
             Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
                 .font(.title3)
-                .foregroundStyle(item.isCompleted ? .green : .secondary)
+                .foregroundStyle(item.isCompleted ? accentColor : .secondary)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.name)
