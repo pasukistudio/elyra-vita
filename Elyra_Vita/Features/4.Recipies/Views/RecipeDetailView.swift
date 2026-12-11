@@ -250,9 +250,8 @@ struct RecipeDetailView: View {
     }
 
     private var ingredientsTitle: some View {
-        Text(servings == recipe.servings ? "Zutaten" : "Zutaten für \(servings)")
+        Text("Zutaten")
             .font(.vitaCardTitle)
-            .contentTransition(.numericText())
     }
 
     private var servingsStepper: some View {
