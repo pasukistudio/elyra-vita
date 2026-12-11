@@ -149,6 +149,67 @@ enum AppSchemaV3: VersionedSchema {
             ShoppingListItemHistory.self,
             TodoList.self,
             TodoTask.self,
+            AppSchemaV3.Habit.self,
+            HabitCompletion.self,
+            Recipe.self,
+            RecipeIngredient.self,
+            RecipeStep.self,
+            RecipeBook.self,
+            RecipeBookMembership.self,
+        ]
+    }
+}
+
+extension AppSchemaV3 {
+    /// Eingefrorener Stand von `Habit` mit Uhrzeit je Tag und Monatstag, vor der
+    /// Health-Automatik. Nicht mehr ändern (siehe `AppSchemaV1.Habit`).
+    @Model
+    final class Habit {
+        var id: UUID = UUID()
+        var name: String = ""
+        var note: String = ""
+        var recurrenceRawValue: String = "daily"
+        var selectedWeekdaysMask: Int = 0
+        var targetCount: Int = 1
+        var anchorDate: Date = Date()
+        var timePresetRawValue: String = "morning"
+        var reminderHour: Int = 8
+        var reminderMinute: Int = 0
+        var isArchived: Bool = false
+        var sortOrder: Int = 0
+        var createdAt: Date = Date()
+        var updatedAt: Date = Date()
+        var symbolName: String = ""
+        var colorName: String = ""
+        var weekdayTimesRaw: String = ""
+        var monthDay: Int = 0
+
+        init(name: String) {
+            self.name = name
+        }
+    }
+}
+
+/// Optik 2.0 (10): `Habit` bekommt die Health-Automatik: `autoMetricRaw`
+/// (leer = aus), `autoTarget`, `autoCheckedDay` (Tag, an dem Apple Health
+/// abgehakt hat) und `autoPausedDay` (Tag, an dem der Nutzer den Haken
+/// zurückgenommen hat). Ohne Kennzahl verhält sich jede Gewohnheit wie vorher.
+enum AppSchemaV4: VersionedSchema {
+    nonisolated static let versionIdentifier = Schema.Version(4, 0, 0)
+
+    nonisolated static var models: [any PersistentModel.Type] {
+        [
+            UserSettings.self,
+            WaterEntry.self,
+            WeightEntry.self,
+            NutritionEntry.self,
+            CustomFood.self,
+            FavoriteFood.self,
+            ShoppingList.self,
+            ShoppingListItem.self,
+            ShoppingListItemHistory.self,
+            TodoList.self,
+            TodoTask.self,
             Habit.self,
             HabitCompletion.self,
             Recipe.self,
@@ -161,16 +222,16 @@ enum AppSchemaV3: VersionedSchema {
 }
 
 /// Aktuelle Version der App.
-typealias AppSchemaCurrent = AppSchemaV3
+typealias AppSchemaCurrent = AppSchemaV4
 
 /// Alle Versionen in Reihenfolge und die Schritte dazwischen.
 enum AppMigrationPlan: SchemaMigrationPlan {
     nonisolated static var schemas: [any VersionedSchema.Type] {
-        [AppSchemaV1.self, AppSchemaV2.self, AppSchemaV3.self]
+        [AppSchemaV1.self, AppSchemaV2.self, AppSchemaV3.self, AppSchemaV4.self]
     }
 
     nonisolated static var stages: [MigrationStage] {
-        [migrateV1toV2, migrateV2toV3]
+        [migrateV1toV2, migrateV2toV3, migrateV3toV4]
     }
 
     /// Neue Felder mit Standardwert: Bestehende Gewohnheiten behalten Symbol
@@ -186,5 +247,12 @@ enum AppMigrationPlan: SchemaMigrationPlan {
     nonisolated static let migrateV2toV3 = MigrationStage.lightweight(
         fromVersion: AppSchemaV2.self,
         toVersion: AppSchemaV3.self
+    )
+
+    /// Neue Felder mit Standardwert: leere Kennzahl heißt „keine Automatik“,
+    /// die beiden Tage sind leer. Bestehende Gewohnheiten bleiben unverändert.
+    nonisolated static let migrateV3toV4 = MigrationStage.lightweight(
+        fromVersion: AppSchemaV3.self,
+        toVersion: AppSchemaV4.self
     )
 }

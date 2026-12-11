@@ -20,7 +20,7 @@ final class HealthKitService {
 
     // MARK: - Abhängigkeiten
 
-    private let healthStore = HKHealthStore()
+    let healthStore = HKHealthStore()
 
     private init() {}
 
@@ -310,7 +310,7 @@ extension HealthKitService {
         }
     }
 
-    private func cumulativeValue(
+    func cumulativeValue(
         _ identifier: HKQuantityTypeIdentifier,
         unit: HKUnit,
         start: Date,

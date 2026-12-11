@@ -135,6 +135,7 @@ struct HabitsView: View {
         }
         .task {
             deduplicateCompletions()
+            await HabitAutoCheckService.shared.refresh(in: modelContext)
             await rescheduleNotifications()
         }
         .onChange(of: habits.map(\.updatedAt)) { _, _ in Task { await rescheduleNotifications() } }
@@ -263,6 +264,7 @@ struct HabitsView: View {
             for duplicate in matchingCompletions.dropFirst() {
                 modelContext.delete(duplicate)
             }
+            habit.noteManualUncheck(on: selectedDate)
         } else if !completed {
             modelContext.insert(HabitCompletion(habitID: habit.id, day: selectedDate))
         }

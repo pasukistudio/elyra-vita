@@ -158,6 +158,9 @@ struct OverviewView: View {
         }
         .task(id: selectedDate) {
             await loadHealthMetrics()
+            if Calendar.current.isDateInToday(selectedDate) {
+                await HabitAutoCheckService.shared.refresh(in: modelContext)
+            }
         }
         .onChange(of: scenePhase) { _, newPhase in
             guard newPhase == .active else { return }

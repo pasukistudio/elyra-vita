@@ -86,6 +86,17 @@ final class Habit {
     /// Tag im Monat für `HabitRecurrence.monthDay`: 1 bis 31, 0 = letzter Tag.
     /// In kürzeren Monaten gilt der letzte Tag. Seit Schema V3.
     var monthDay: Int = 0
+    /// Kennzahl aus Apple Health, die die Gewohnheit selbst abhakt (Schlüssel aus
+    /// `HabitAutoMetric`). Leer heißt: keine Automatik, alles wie bisher. Seit Schema V4.
+    var autoMetricRaw: String = ""
+    /// Zielwert der Kennzahl in ihrer Einheit (Schritte, kcal, Minuten, Stunden).
+    var autoTarget: Double = 0
+    /// Kalendertag, an dem Apple Health den Haken gesetzt hat. So bleibt
+    /// nachvollziehbar, welcher Abschluss automatisch kam. Seit Schema V4.
+    var autoCheckedDay: Date?
+    /// Kalendertag, an dem der Nutzer den Haken selbst zurückgenommen hat. An
+    /// diesem Tag hakt die Automatik nicht erneut ab. Seit Schema V4.
+    var autoPausedDay: Date?
 
     init(name: String, recurrence: HabitRecurrence = .daily, anchorDate: Date = .now) {
         let timestamp = Date()
@@ -179,7 +190,26 @@ final class Habit {
         colorName = configuration.colorName
         reminderHour = min(max(configuration.hour, 0), 23)
         reminderMinute = min(max(configuration.minute, 0), 59)
+        updateAutomation(metric: configuration.autoMetric, target: configuration.autoTarget)
         updatedAt = .now
+    }
+
+    /// Schaltet die Health-Automatik um. Ein neues Ziel oder eine neue Kennzahl
+    /// hebt das Anhalten für heute auf; Abschlüsse bleiben, wie sie sind.
+    private func updateAutomation(metric: HabitAutoMetric?, target: Double) {
+        guard let metric else {
+            autoMetricRaw = ""
+            autoTarget = 0
+            return
+        }
+        let clamped = target.isFinite
+            ? min(max(target, metric.range.lowerBound), metric.range.upperBound)
+            : metric.defaultTarget
+        if metric.rawValue != autoMetricRaw || clamped != autoTarget {
+            autoPausedDay = nil
+        }
+        autoMetricRaw = metric.rawValue
+        autoTarget = clamped
     }
 
     func isDue(on date: Date, calendar: Calendar = .current, completionDays: [Date] = []) -> Bool {

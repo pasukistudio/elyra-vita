@@ -25,12 +25,24 @@ extension OverviewView {
                         detail: habit.reminderTimeOrNil(on: selectedDate),
                         isDone: isDone(habit),
                         isWarning: false,
-                        symbol: (habit.displaySymbol, habit.displayColor)
+                        symbol: (habit.displaySymbol, habit.displayColor),
+                        health: healthDetail(habit)
                     ) { toggle(habit) }
                 }
             }
             .vitaCard()
         }
+    }
+
+    /// Stand der Health-Automatik, nur für heute und nur mit gelesenem Wert.
+    private func healthDetail(_ habit: Habit) -> String? {
+        guard habit.hasHealthAutomation, let metric = habit.autoMetric else { return nil }
+        if isDone(habit), habit.isAutoChecked(on: selectedDate) {
+            return HabitAutoCheckService.shared.progressText(for: habit, on: selectedDate)
+                .map { "Automatisch · \($0)" } ?? "Automatisch abgehakt"
+        }
+        return HabitAutoCheckService.shared.progressText(for: habit, on: selectedDate)
+            ?? "Ziel: \(metric.targetText(habit.autoTarget))"
     }
 
     private func isDone(_ habit: Habit) -> Bool {
@@ -48,6 +60,7 @@ extension OverviewView {
                 modelContext.insert(HabitCompletion(habitID: habit.id, day: selectedDate))
             } else {
                 matching.forEach(modelContext.delete)
+                habit.noteManualUncheck(on: selectedDate)
             }
         }
         PersistenceErrorReporter.save(modelContext, operation: "Habit-Abschluss ändern")
@@ -117,6 +130,7 @@ extension OverviewView {
         isDone: Bool,
         isWarning: Bool,
         symbol: (name: String, color: Color)? = nil,
+        health: String? = nil,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -137,10 +151,23 @@ extension OverviewView {
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
                     : AnyLayout(HStackLayout(spacing: VitaSpacing.medium))
                 layout {
-                    Text(title)
-                        .strikethrough(isDone)
-                        .foregroundStyle(isDone ? .secondary : .primary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title)
+                            .strikethrough(isDone)
+                            .foregroundStyle(isDone ? .secondary : .primary)
+                        // Health-Automatik: kleines Herz und Fortschritt.
+                        if let health {
+                            Label {
+                                Text(health)
+                            } icon: {
+                                Image(systemName: "heart.fill")
+                                    .foregroundStyle(VitaPalette.health.vitaReadable)
+                            }
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     if let detail {
                         Text(detail)
                             .font(.subheadline.monospacedDigit())
@@ -155,7 +182,11 @@ extension OverviewView {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
-        .accessibilityValue([isDone ? "Erledigt" : "Offen", detail].compactMap(\.self).joined(separator: ", "))
+        .accessibilityValue(
+            [isDone ? "Erledigt" : "Offen", detail, health.map { "Apple Health: \($0)" }]
+                .compactMap(\.self)
+                .joined(separator: ", ")
+        )
         .accessibilityAddTraits(.isButton)
     }
 }
