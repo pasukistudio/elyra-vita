@@ -25,20 +25,7 @@ struct TodoListDetailView: View {
     private var openTasks: [TodoTask] {
         tasks
             .filter { !$0.isCompleted }
-            .sorted { first, second in
-                switch (first.dueDate, second.dueDate) {
-                case let (firstDate?, secondDate?):
-                    return firstDate < secondDate
-                case (_?, nil):
-                    return true
-                case (nil, _?):
-                    return false
-                case (nil, nil):
-                    return first.sortOrder == second.sortOrder
-                        ? first.createdAt < second.createdAt
-                        : first.sortOrder < second.sortOrder
-                }
-            }
+            .sorted(by: TodoTask.isInOpenOrder)
     }
 
     private var completedTasks: [TodoTask] {
@@ -153,7 +140,9 @@ struct TodoListDetailView: View {
         let trimmedTitle = inlineTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedTitle.isEmpty else { return }
 
-        modelContext.insert(TodoTask(listID: list.id, title: trimmedTitle))
+        // Neue Aufgaben kommen ans Ende der Liste, wie überall sonst.
+        let next = (tasks.map(\.sortOrder).max() ?? -1) + 1
+        modelContext.insert(TodoTask(listID: list.id, title: trimmedTitle, sortOrder: next))
         list.updatedAt = .now
         PersistenceErrorReporter.save(modelContext, operation: "To-do hinzufügen")
         inlineTitle = ""

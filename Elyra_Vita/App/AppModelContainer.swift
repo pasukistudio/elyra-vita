@@ -51,4 +51,13 @@ enum AppModelContainer {
     static func result(storeURL: URL? = nil, inMemory: Bool = false) -> Result<ModelContainer, Error> {
         Result { try make(storeURL: storeURL, inMemory: inMemory) }
     }
+
+    /// Der eine Container des Prozesses. Die App-Szene und die Mitteilungsaktionen
+    /// verwenden ihn gemeinsam, damit ein Abschluss aus der Mitteilung sofort in
+    /// der laufenden Oberfläche ankommt und keine zweite Kopie des Speichers entsteht.
+    static let sharedResult: Result<ModelContainer, Error> = result()
+
+    static func shared() throws -> ModelContainer {
+        try sharedResult.get()
+    }
 }

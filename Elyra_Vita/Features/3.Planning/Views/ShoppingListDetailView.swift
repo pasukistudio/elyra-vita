@@ -13,6 +13,7 @@ struct ShoppingListDetailView: View {
     let list: ShoppingList
     @State private var showingAddItem = false
     @State private var editingItem: ShoppingListItem?
+    @State private var pendingItemDeletion: ShoppingListItem?
 
     private var items: [ShoppingListItem] {
         allItems
@@ -100,6 +101,22 @@ struct ShoppingListDetailView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
+        .alert("Artikel löschen?", isPresented: deletionAlertIsPresented, presenting: pendingItemDeletion) { item in
+            Button("Löschen", role: .destructive) {
+                delete(item)
+                pendingItemDeletion = nil
+            }
+            Button("Abbrechen", role: .cancel) { pendingItemDeletion = nil }
+        } message: { item in
+            Text("\"\(item.name)\" wird dauerhaft aus dieser Liste entfernt.")
+        }
+    }
+
+    private var deletionAlertIsPresented: Binding<Bool> {
+        Binding(
+            get: { pendingItemDeletion != nil },
+            set: { if !$0 { pendingItemDeletion = nil } }
+        )
     }
 
     @ViewBuilder
@@ -107,12 +124,9 @@ struct ShoppingListDetailView: View {
         if !items.isEmpty {
             Section {
                 ForEach(items) { item in
-                    Button {
-                        toggleCompletion(for: item)
-                    } label: {
-                        itemRow(item)
-                    }
-                    .buttonStyle(.plain)
+                    itemRow(item)
+                        .contentShape(Rectangle())
+                        .onTapGesture { editingItem = item }
                     .swipeActions(edge: .leading, allowsFullSwipe: true) {
                         Button {
                             toggleCompletion(for: item)
@@ -126,10 +140,12 @@ struct ShoppingListDetailView: View {
                     }
                     .swipeActions {
                         Button(role: .destructive) {
-                            delete(item)
+                            pendingItemDeletion = item
                         } label: {
                             Label("Löschen", systemImage: "trash")
                         }
+                        Button("Bearbeiten", systemImage: "pencil") { editingItem = item }
+                            .tint(.blue)
                     }
                     .contextMenu {
                         Button("Bearbeiten", systemImage: "pencil") {
@@ -144,7 +160,7 @@ struct ShoppingListDetailView: View {
                         ShoppingCategoryMenu(item: item)
                         ShoppingStapleButton(item: item)
                         Button("Löschen", systemImage: "trash", role: .destructive) {
-                            delete(item)
+                            pendingItemDeletion = item
                         }
                     }
                 }
@@ -167,10 +183,17 @@ struct ShoppingListDetailView: View {
 
     private func itemRow(_ item: ShoppingListItem) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
+            Button {
+                toggleCompletion(for: item)
+            } label: {
+                Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
                     .vitaCheck(isOn: item.isCompleted)
-                .font(.title3)
-                .foregroundStyle(item.isCompleted ? accentColor : .secondary)
+                    .font(.title3)
+                    .foregroundStyle(item.isCompleted ? accentColor : .secondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(item.name)
+            .accessibilityValue(item.isCompleted ? "erledigt" : "offen")
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.name)
