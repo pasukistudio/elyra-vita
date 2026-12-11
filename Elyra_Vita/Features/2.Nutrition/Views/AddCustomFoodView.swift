@@ -30,6 +30,9 @@ struct AddCustomFoodView: View {
     @State private var saturatedFat = ""
     @State private var salt = ""
     @State private var saveErrorMessage: String?
+    @FocusState private var focusedField: Field?
+
+    private enum Field { case name, brand, pieceWeight }
 
     init(
         foodToEdit: CustomFood? = nil,
@@ -92,7 +95,13 @@ struct AddCustomFoodView: View {
             Form {
                 Section("Beschreibung") {
                     TextField("Name", text: $name)
+                        .focused($focusedField, equals: .name)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .brand }
                     TextField("Marke (optional)", text: $brand)
+                        .focused($focusedField, equals: .brand)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .pieceWeight }
                     Picker("Basis", selection: $unit) {
                         Text("Gramm").tag("g")
                         Text("Milliliter").tag("ml")
@@ -100,6 +109,7 @@ struct AddCustomFoodView: View {
 
                     TextField("Gewicht pro Stück (optional)", text: $pieceWeight)
                         .keyboardType(.decimalPad)
+                        .focused($focusedField, equals: .pieceWeight)
                     Text("Damit kann das Lebensmittel später auch als Stück erfasst werden.")
                         .font(.caption)
                         .foregroundStyle(.secondary)

@@ -14,6 +14,9 @@ struct HabitEditorView: View {
     @State private var preset: HabitTimePreset
     @State private var reminderTime: Date
     @State private var saveErrorMessage: String?
+    @FocusState private var focusedField: Field?
+
+    private enum Field { case name, note }
 
     init(habit: Habit? = nil) {
         self.habit = habit
@@ -35,7 +38,11 @@ struct HabitEditorView: View {
             Form {
                 Section("Gewohnheit") {
                     TextField("Name", text: $name)
+                        .focused($focusedField, equals: .name)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .note }
                     TextField("Notiz (optional)", text: $note, axis: .vertical)
+                        .focused($focusedField, equals: .note)
                 }
                 Section("Wiederholung") {
                     Picker("Intervall", selection: $recurrence) {

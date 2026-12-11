@@ -13,6 +13,9 @@ struct RecipeEditorView: View {
 
     let recipe: Recipe?
     @State var title: String
+    @FocusState private var focusedField: EditorField?
+
+    private enum EditorField { case title, category, note, imageURL, sourceURL }
     @State var note: String
     @State var servings: Int
     @State var prepMinutes: Int
@@ -102,16 +105,27 @@ struct RecipeEditorView: View {
 
                 Section("Rezept") {
                     TextField("Name", text: $title)
+                        .focused($focusedField, equals: .title)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .category }
                     Stepper("Portionen: \(servings)", value: $servings, in: 1 ... 50)
                     Stepper("Zubereitungszeit: \(prepMinutes) Min.", value: $prepMinutes, in: 0 ... 600, step: 5)
                     TextField("Kategorie (optional)", text: $category)
+                        .focused($focusedField, equals: .category)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .note }
                     TextField("Notiz (optional)", text: $note, axis: .vertical)
+                        .focused($focusedField, equals: .note)
                     TextField("Bild-URL (optional)", text: $imageURL)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
+                        .focused($focusedField, equals: .imageURL)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .sourceURL }
                     TextField("Quelle (URL, optional)", text: $sourceURL)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
+                        .focused($focusedField, equals: .sourceURL)
                 }
 
                 recipeBookSection
