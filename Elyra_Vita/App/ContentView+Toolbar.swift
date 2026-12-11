@@ -5,6 +5,15 @@ extension ContentView {
     /// Heute und Tagebuch: Kalender zum Springen an einen beliebigen Tag.
     @ToolbarContentBuilder
     var dayToolbar: some ToolbarContent {
+        if !Calendar.current.isDateInToday(selectedDate) {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Heute") {
+                    withAnimation(.snappy) { selectedDate = .now }
+                }
+                .accessibilityLabel("Zu heute springen")
+                .accessibilityIdentifier("toolbar.today")
+            }
+        }
         ToolbarItem(placement: .topBarTrailing) {
             Button { showingDatePicker = true } label: {
                 Image(systemName: "calendar")

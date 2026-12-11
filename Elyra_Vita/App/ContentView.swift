@@ -276,7 +276,7 @@ struct ContentView: View {
                         selectedHealthMetricDate = selectedDate
                     }
                 )
-                .vitaTabHeader(dateTitle, subtitle: overviewSubtitle)
+                .vitaTabHeader(headerDayTitle, subtitle: overviewSubtitle)
                 .vitaHeaderBar { dayStrip }
                 .toolbar { dayToolbar }
                 .navigationDestination(item: $overviewMetric) { metric in
@@ -409,9 +409,21 @@ struct ContentView: View {
 
     /// Ausgeschriebenes Datum, z. B. „Donnerstag, 11. Dezember“.
     var fullDateText: String {
-        selectedDate.formatted(
-            .dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "de_DE"))
-        )
+        let format = Date.FormatStyle.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "de_DE"))
+        let calendar = Calendar.current
+        let sameYear = calendar.component(.year, from: selectedDate) == calendar.component(.year, from: .now)
+        return selectedDate.formatted(sameYear ? format : format.year())
+    }
+
+    /// Titel auf Heute: „Heute“, „Gestern“, „Morgen“ oder kurz der Tag („9. Dezember“);
+    /// Wochentag und Jahr stehen im Untertitel.
+    var headerDayTitle: String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(selectedDate) || calendar.isDateInYesterday(selectedDate)
+            || calendar.isDateInTomorrow(selectedDate) {
+            return dateTitle
+        }
+        return selectedDate.formatted(.dateTime.day().month(.wide).locale(Locale(identifier: "de_DE")))
     }
 
     /// Untertitel auf Heute: Begrüßung am heutigen Tag, sonst das Datum.
