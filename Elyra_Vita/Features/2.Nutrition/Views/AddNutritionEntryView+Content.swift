@@ -5,44 +5,60 @@ extension AddNutritionEntryView {
         Form {
             if selectedFood == nil {
                 Section {
-                    if savedFoodCount > 0 {
-                        Label("\(savedFoodCount) Lebensmittel erfasst", systemImage: "checkmark.circle.fill")
+                    // Suchfeld und Scanner teilen sich eine Zeile; der Scanner ist
+                    // ein eigener Knopf, damit beide getrennt auslösen.
+                    HStack(spacing: VitaSpacing.small) {
+                        Image(systemName: "magnifyingglass")
                             .foregroundStyle(.secondary)
-                    }
-                    // Jede Bedienung hat eine eigene Formularzeile: Mehrere Knöpfe in
-                    // einer Zeile lösen sonst gemeinsam aus.
-                    Picker("Lebensmittel anzeigen", selection: $foodFilter) {
-                        ForEach(FoodFilter.allCases) { filter in
-                            Text(filter.title).tag(filter)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityLabel("Lebensmittelfilter")
-
-                    HStack {
-                        TextField("Suchen", text: $searchText)
+                            .accessibilityHidden(true)
+                        TextField("Lebensmittel suchen", text: $searchText)
                             .textInputAutocapitalization(.never)
                             // Markennamen und Produkte wie "Skyr" nicht umschreiben lassen.
                             .autocorrectionDisabled()
-
+                            .submitLabel(.search)
+                            .accessibilityIdentifier("addFood.search")
+                        if !searchText.isEmpty {
+                            Button {
+                                searchText = ""
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(.tertiary)
+                                    .frame(minWidth: 32, minHeight: 44)
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Suche löschen")
+                        }
                         Button {
                             scannerPresented = true
                         } label: {
                             Image(systemName: "barcode.viewfinder")
-                                .font(.title3)
-                                .foregroundStyle(accentColor)
-                                .frame(minWidth: 44, minHeight: 44)
-                                .contentShape(Rectangle())
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(accentColor.vitaReadable)
+                                .frame(width: 44, height: 44)
+                                .background(accentColor.opacity(0.14), in: Circle())
+                                .contentShape(Circle())
                         }
                         .buttonStyle(.borderless)
                         .accessibilityLabel("Barcode scannen")
                     }
+
+                    Picker("Mahlzeit", selection: $selectedMealType) {
+                        ForEach(NutritionMealType.allCases) { mealType in
+                            Label(mealType.title, systemImage: mealType.icon).tag(mealType)
+                        }
+                    }
+
+                    filterChips
 
                     Button {
                         customFoodSheetPresented = true
                     } label: {
                         Label("Eigenes Lebensmittel anlegen", systemImage: "plus.circle")
                             .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                } footer: {
+                    if savedFoodCount > 0 {
+                        Label("\(savedFoodCount) Lebensmittel erfasst", systemImage: "checkmark.circle.fill")
                     }
                 }
             }
@@ -160,7 +176,7 @@ extension AddNutritionEntryView {
                         Button("Weiteres Lebensmittel hinzufügen", systemImage: "plus") {
                             save(finishBatch: false)
                         }
-                        .buttonStyle(.vitaProminent)
+                        .buttonStyle(.vitaProminent(tint: accentColor))
                         .frame(maxWidth: .infinity)
                     } footer: {
                         Text(
@@ -171,5 +187,21 @@ extension AddNutritionEntryView {
                 }
             }
         }
+    }
+
+    /// Filter als Chips: Alle, Favoriten, Zuletzt.
+    private var filterChips: some View {
+        let chips = ForEach(FoodFilter.allCases) { filter in
+            Button {
+                foodFilter = filter
+            } label: {
+                VitaChip(title: filter.title, isSelected: foodFilter == filter, tint: accentColor)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityAddTraits(foodFilter == filter ? .isSelected : [])
+        }
+        return VitaFlowLayout { chips }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Lebensmittelfilter")
     }
 }

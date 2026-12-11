@@ -7,13 +7,15 @@ struct NutritionValueField: View {
 
     var body: some View {
         HStack {
+            // Der Name hat Vorrang, damit z. B. „Gesättigte Fettsäuren“ nicht getrennt wird.
             Text(title)
                 .foregroundStyle(.primary)
-            Spacer()
+                .layoutPriority(1)
+            Spacer(minLength: VitaSpacing.small)
             TextField("", text: $text)
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.trailing)
-                .frame(minWidth: 72)
+                .frame(minWidth: 56, maxWidth: 110)
                 .accessibilityLabel(title)
                 .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
                     (note.object as? UITextField)?.selectAll(nil)

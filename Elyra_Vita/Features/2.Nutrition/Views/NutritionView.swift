@@ -1,4 +1,3 @@
-import PasukiUI
 import SwiftData
 import SwiftUI
 
@@ -35,31 +34,21 @@ struct NutritionView: View {
     @State var isSelectingEntries = false
     @State var selectedEntryIDs = Set<ObjectIdentifier>()
     @State private var showingRecipeEditor = false
+    @State var showingNutrientDetails = false
+    @State private var library: FoodLibrary?
+
+    /// Eigene Sammlungen, die aus dem Tagebuch erreichbar sind.
+    enum FoodLibrary: Hashable {
+        case favorites
+        case customFoods
+    }
+
+    var diaryDay: NutritionDiaryDay {
+        NutritionDiaryDay(entries: entries, day: selectedDate)
+    }
 
     private var dayEntries: [NutritionEntry] {
-        entries
-            .filter { Calendar.current.isDate($0.date, inSameDayAs: selectedDate) }
-            .sorted {
-                if $0.mealType.displayOrder != $1.mealType.displayOrder {
-                    return $0.mealType.displayOrder < $1.mealType.displayOrder
-                }
-
-                // Mehrere Einträge derselben Mahlzeit bleiben zeitlich absteigend.
-                return $0.date > $1.date
-            }
-    }
-
-    private var mealSections: [NutritionMealType] {
-        [.breakfast, .lunch, .dinner, .snack]
-    }
-
-    private var consumedCalories: Int {
-        Int(dayEntries.reduce(0) { $0 + $1.calories }.rounded())
-    }
-
-    /// Summiert alle gespeicherten Nährwert-Snapshots des ausgewählten Tages.
-    private func total(_ keyPath: KeyPath<NutritionEntry, Double>) -> Double {
-        dayEntries.reduce(0) { $0 + $1[keyPath: keyPath] }
+        diaryDay.entries
     }
 
     init(
@@ -77,119 +66,80 @@ struct NutritionView: View {
     // MARK: - Ansicht
 
     var body: some View {
+        let day = diaryDay
         List {
             Section {
-                calorieSummary
-                    .listRowInsets(EdgeInsets())
-            } header: {
-                Text("Tagesziel")
+                calorieSummary(day)
             }
 
-            // Jede Zeile hat nur einen Knopf, damit „Scannen“ nicht von „Suchen“ überschrieben wird.
+            // Mehrere Knöpfe in einer Zeile brauchen `.borderless`, sonst löst
+            // die ganze Zeile den ersten Knopf aus.
+            // Ein Einstieg: Suchen öffnet die Lebensmittelsuche, der Knopf daneben
+            // den Scanner. Favoriten und eigene Lebensmittel stehen darunter.
             Section {
-                Button { onAddEntry(.suggested(), false) } label: {
-                    Label("Lebensmittel suchen", systemImage: "magnifyingglass")
+                VStack(alignment: .leading, spacing: VitaSpacing.medium) {
+                    searchRow
+                    libraryRow
                 }
-                Button { onAddEntry(.suggested(), true) } label: {
-                    Label("Barcode scannen", systemImage: "barcode.viewfinder")
-                }
+                .padding(.vertical, VitaSpacing.xxSmall)
             }
 
-            ForEach(mealSections, id: \.self) { mealType in
-                let mealEntries = dayEntries.filter { $0.mealType == mealType }
+            ForEach(NutritionDiaryDay.meals) { meal in
+                let mealEntries = day.entries(for: meal)
                 Section {
-                    HStack {
-                        Text(mealType.title)
-                            .font(.headline)
-                        if !mealEntries.isEmpty {
-                            Text("· \(VitaFormat.kcal(mealEntries.reduce(0) { $0 + $1.calories }))")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                    if mealEntries.isEmpty {
+                        Text("Noch nichts eingetragen")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+                            .accessibilityLabel("\(meal.title): noch nichts eingetragen")
+                    } else {
+                        ForEach(mealEntries) { entry in
+                            entryRow(entry)
                         }
-                        Spacer()
-                        Button { onAddEntry(mealType, false) } label: {
-                            Image(systemName: "plus.circle.fill")
-                                .font(.title2)
-                                .foregroundStyle(accentColor)
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Zu \(mealType.title) hinzufügen")
                     }
-                    ForEach(mealEntries) { entry in
-                        entryRow(entry)
-                    }
+                } header: {
+                    mealHeader(meal, calories: mealEntries.isEmpty ? nil : day.calories(for: meal))
                 }
             }
 
             if !dayEntries.isEmpty {
                 Section {
-                    Button(isSelectingEntries ? "Auswahl abbrechen" : "Einträge auswählen") {
+                    Button {
                         isSelectingEntries.toggle()
                         if !isSelectingEntries {
                             selectedEntryIDs.removeAll()
                         }
-                    }
-                }
-            }
-
-            if isSelectingEntries && !selectedEntryIDs.isEmpty {
-                Section {
-                    Button {
-                        showingRecipeEditor = true
                     } label: {
-                        Label("Als Rezept speichern", systemImage: "book.badge.plus")
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Label(
+                            isSelectingEntries ? "Auswahl abbrechen" : "Einträge auswählen",
+                            systemImage: isSelectingEntries ? "xmark.circle" : "checklist"
+                        )
+                    }
+                    if isSelectingEntries {
+                        Button {
+                            showingRecipeEditor = true
+                        } label: {
+                            Label("Als Rezept speichern", systemImage: "book.badge.plus")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .disabled(selectedEntryIDs.isEmpty)
                     }
                 } footer: {
-                    Text("Die ausgewählten Lebensmittel und Mengen werden in den Rezepteditor übernommen.")
-                }
-            }
-            Section {
-                NavigationLink {
-                    CustomFoodsView(accentColor: accentColor)
-                } label: {
-                    HStack {
-                        Label("Meine Lebensmittel", systemImage: "fork.knife.circle")
-                        Spacer()
-                        Text(customFoods.count, format: .number)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-
-            if !favoriteFoods.isEmpty {
-                Section {
-                    NavigationLink {
-                        FavoritesView(
-                            selectedDate: selectedDate,
-                            accentColor: accentColor
-                        )
-                    } label: {
-                        HStack {
-                            Label("Meine Favoriten", systemImage: "star.circle")
-                            Spacer()
-                            Text(favoriteFoods.count, format: .number)
-                                .foregroundStyle(.secondary)
-                        }
+                    if isSelectingEntries {
+                        Text("Die ausgewählten Lebensmittel und Mengen werden in den Rezepteditor übernommen.")
                     }
                 }
             }
         }
         .vitaList()
-        .confirmationDialog(
-            "Eintrag löschen?",
-            isPresented: Binding(
-                get: { deletingEntry != nil },
-                set: {
-                    if !$0 {
-                        deletingEntry = nil
-                    }
-                }
-            ),
-            titleVisibility: .visible
-        ) {
-            Button("Löschen", role: .destructive) { deleteEntry() }
-            Button("Abbrechen", role: .cancel) { deletingEntry = nil }
+        .navigationDestination(item: $library) { library in
+            switch library {
+            case .favorites:
+                FavoritesView(selectedDate: selectedDate, accentColor: accentColor)
+            case .customFoods:
+                CustomFoodsView(accentColor: accentColor)
+            }
         }
         .alert("Favorit konnte nicht gespeichert werden", isPresented: favoriteErrorPresented) {
             Button("OK", role: .cancel) { favoriteErrorMessage = nil }
@@ -221,6 +171,72 @@ struct NutritionView: View {
                 )
             }
         )
+    }
+
+    // MARK: - Such-Einstieg
+
+    private var searchRow: some View {
+        HStack(spacing: VitaSpacing.medium) {
+            Button { onAddEntry(.suggested(), false) } label: {
+                HStack(spacing: VitaSpacing.small) {
+                    Image(systemName: "magnifyingglass")
+                        .accessibilityHidden(true)
+                    // Bei sehr großer Schrift kurz, damit nichts getrennt wird.
+                    Text(dynamicTypeSize.isAccessibilitySize ? "Suchen" : "Lebensmittel suchen")
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Spacer(minLength: 0)
+                }
+                // Feste Farbe statt `.secondary`: randlose Knöpfe würden sonst die Akzentfarbe nehmen.
+                .foregroundStyle(Color.secondary)
+                .padding(.horizontal, VitaSpacing.medium)
+                .padding(.vertical, VitaSpacing.xSmall)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Lebensmittel suchen")
+            .accessibilityIdentifier("nutrition.search")
+
+            Button { onAddEntry(.suggested(), true) } label: {
+                Image(systemName: "barcode.viewfinder")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(accentColor.vitaReadable)
+                    .frame(width: 44, height: 44)
+                    .background(accentColor.opacity(0.14), in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Barcode scannen")
+            .accessibilityIdentifier("nutrition.scan")
+        }
+    }
+
+    private var libraryRow: some View {
+        let chips = Group {
+            Button { library = .favorites } label: {
+                VitaChip(
+                    title: "Favoriten",
+                    systemImage: "star.fill",
+                    isSelected: false
+                )
+            }
+            .accessibilityLabel("Meine Favoriten, \(favoriteFoods.count)")
+            .accessibilityIdentifier("nutrition.favorites")
+
+            Button { library = .customFoods } label: {
+                VitaChip(
+                    title: "Meine Lebensmittel",
+                    systemImage: "tray.full.fill",
+                    isSelected: false
+                )
+            }
+            .accessibilityLabel("Meine Lebensmittel, \(customFoods.count)")
+            .accessibilityIdentifier("nutrition.customFoods")
+        }
+        .buttonStyle(.borderless)
+        return VitaFlowLayout { chips }
     }
 
     // MARK: - Logbuch
@@ -309,78 +325,11 @@ struct NutritionView: View {
         unit == "piece" ? "Stück" : unit
     }
 
-    private func deleteEntry() {
+    func deleteEntry() {
         guard let deletingEntry else { return }
         modelContext.delete(deletingEntry)
         if PersistenceErrorReporter.save(modelContext, operation: "Ernährungseintrag löschen") {
             self.deletingEntry = nil
         }
-    }
-}
-
-private extension NutritionView {
-    var calorieSummary: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            let headerLayout = dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-                : AnyLayout(HStackLayout())
-            headerLayout {
-                VitaSymbolBadge(systemImage: "flame.fill", color: VitaPalette.calories, size: 42)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Kalorien")
-                        .font(.subheadline.weight(.semibold))
-                    Text(VitaFormat.kcal(consumedCalories))
-                        .font(.title3.weight(.bold).monospacedDigit())
-
-                        .contentTransition(.numericText(value: Double(consumedCalories)))
-                        .animation(.smooth, value: consumedCalories)
-                }
-
-                Spacer()
-
-                Text("von \(VitaFormat.kcal(calorieGoal))")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-            }
-
-            AppProgressBar(
-                progress: calorieGoal > 0
-                    ? min(Double(consumedCalories) / Double(calorieGoal), 1)
-                    : 0,
-                color: VitaPalette.calories
-            )
-
-            LazyVGrid(
-                columns: dynamicTypeSize.isAccessibilitySize
-                    ? [GridItem(.flexible())]
-                    : [GridItem(.flexible()), GridItem(.flexible())],
-                spacing: 8
-            ) {
-                nutrientTile("Eiweiß", total(\.proteinGrams), unit: "g")
-                nutrientTile("Kohlenhydrate", total(\.carbohydratesGrams), unit: "g")
-                nutrientTile("Fett", total(\.fatGrams), unit: "g")
-                nutrientTile("Zucker", total(\.sugarGrams), unit: "g")
-                nutrientTile("Ballaststoffe", total(\.fiberGrams), unit: "g")
-                nutrientTile("Gesättigte Fettsäuren", total(\.saturatedFatGrams), unit: "g")
-                nutrientTile("Salz", total(\.saltGrams), unit: "g")
-            }
-        }
-        .padding(VitaMetrics.cardPadding)
-    }
-
-    func nutrientTile(_ title: String, _ value: Double, unit: String) -> some View {
-        HStack {
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Spacer(minLength: 4)
-            Text("\(VitaFormat.decimal(value)) \(unit)")
-                .font(.caption.weight(.semibold))
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(
-            "\(title): \(VitaFormat.decimal(value)) \(unit)"
-        )
     }
 }

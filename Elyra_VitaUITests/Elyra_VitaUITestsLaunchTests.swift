@@ -87,6 +87,19 @@ final class Elyra_VitaUITestsLaunchTests: XCTestCase {
         XCTAssertTrue(app.buttons["toolbar.profile"].exists)
     }
 
+    func testDiaryHasOneSearchEntryAndPlusPerMeal() {
+        let app = launchedApp()
+
+        app.tabBars.buttons["Essen"].tap()
+        XCTAssertTrue(app.buttons["nutrition.search"].waitForExistence(timeout: 3), app.debugDescription)
+        XCTAssertTrue(app.buttons["nutrition.scan"].exists)
+        XCTAssertTrue(app.buttons["nutrition.add.breakfast"].exists)
+
+        app.buttons["nutrition.add.breakfast"].tap()
+        XCTAssertTrue(app.textFields["addFood.search"].waitForExistence(timeout: 3), app.debugDescription)
+        XCTAssertTrue(app.buttons["Barcode scannen"].exists)
+    }
+
     // MARK: - Test-Helfer
 
     private func launchedApp() -> XCUIApplication {
