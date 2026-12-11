@@ -21,13 +21,16 @@ struct TodoListSection: View {
     @State private var pendingTaskDeletion: TodoTask?
     @FocusState private var fieldFocused: Bool
 
-    /// Offene Aufgaben in der gemeinsamen Reihenfolge, darunter die erledigten (neueste zuerst).
-    private var sortedTasks: [TodoTask] {
-        let open = tasks.filter { !$0.isCompleted }.sorted(by: TodoTask.isInOpenOrder)
-        let done = tasks.filter(\.isCompleted).sorted {
-            ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast)
-        }
-        return open + done
+    /// Erledigte stehen eingeklappt unter den offenen, damit die Seite nicht mit
+    /// jeder abgehakten Aufgabe länger wird. Zustand je Liste für die Sitzung.
+    @State private var showsCompleted = false
+
+    private var openTasks: [TodoTask] {
+        tasks.filter { !$0.isCompleted }.sorted(by: TodoTask.isInOpenOrder)
+    }
+
+    private var completedCount: Int {
+        tasks.filter(\.isCompleted).count
     }
 
     var body: some View {
@@ -35,14 +38,13 @@ struct TodoListSection: View {
             NavigationLink {
                 TodoListDetailView(list: list)
             } label: {
-                HStack {
-                    Text(list.name).font(.title3.weight(.bold))
-                    SharedListBadge(listID: list.id)
-                    Spacer()
-                    Text("\(tasks.filter { !$0.isCompleted }.count) offen")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
+                VitaListHeader(
+                    title: list.name,
+                    systemImage: "checklist",
+                    color: VitaPalette.tasks,
+                    detail: "\(openTasks.count) offen",
+                    listID: list.id
+                )
             }
             .swipeActions {
                 Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
@@ -76,8 +78,24 @@ struct TodoListSection: View {
                 .accessibilityLabel("Aufgabe zu \(list.name) hinzufügen")
             }
 
-            ForEach(sortedTasks) { task in
+            ForEach(openTasks) { task in
                 taskRow(task)
+            }
+
+            if completedCount > 0 {
+                completedToggle
+                ForEach(TodoCompletedPreview.visible(tasks, expanded: showsCompleted)) { task in
+                    taskRow(task)
+                }
+                if showsCompleted, completedCount > TodoCompletedPreview.limit {
+                    NavigationLink {
+                        TodoListDetailView(list: list)
+                    } label: {
+                        Text("Alle \(completedCount) erledigten in der Liste")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
         }
         .sheet(item: $editingTask) { task in
@@ -104,30 +122,55 @@ struct TodoListSection: View {
         )
     }
 
+    /// Klappt die erledigten Aufgaben auf oder zu.
+    private var completedToggle: some View {
+        Button {
+            withAnimation(.snappy) { showsCompleted.toggle() }
+        } label: {
+            HStack {
+                Label("Erledigt (\(completedCount))", systemImage: "checkmark.circle")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Image(systemName: "chevron.down")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .rotationEffect(.degrees(showsCompleted ? 180 : 0))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Erledigt, \(completedCount)")
+        .accessibilityValue(showsCompleted ? "aufgeklappt" : "eingeklappt")
+        .accessibilityHint(showsCompleted ? "Erledigte Aufgaben ausblenden" : "Zuletzt erledigte Aufgaben zeigen")
+    }
+
     /// Wie in der Detailansicht: Kreis hakt ab, Tipp auf den Text öffnet das Bearbeiten.
     private func taskRow(_ task: TodoTask) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: VitaSpacing.medium) {
             Button { toggle(task) } label: {
                 Image(systemName: task.isCompleted ? "checkmark.circle.fill" : "circle")
                     .vitaCheck(isOn: task.isCompleted)
                     .font(.title3)
                     .foregroundStyle(task.isCompleted ? accentColor : .secondary)
+                    .frame(minWidth: 32, minHeight: 32)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(task.title)
             .accessibilityValue(task.isCompleted ? "erledigt" : "offen")
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(task.title)
-                    .strikethrough(task.isCompleted)
-                    .foregroundStyle(task.isCompleted ? .secondary : .primary)
-                if let due = task.dueDate, !task.isCompleted {
-                    Text(due.formatted(.dateTime.day().month().locale(Locale(identifier: "de_DE"))))
-                        .font(.caption)
-                        .foregroundStyle(due < Calendar.current.startOfDay(for: .now) ? .red : .secondary)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) {
+                    taskTitle(task)
+                    Spacer(minLength: VitaSpacing.small)
+                    dueText(task)
                 }
+                VStack(alignment: .leading, spacing: 2) {
+                    taskTitle(task)
+                    dueText(task)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Spacer()
         }
         .contentShape(Rectangle())
         .onTapGesture { editingTask = task }
@@ -137,6 +180,36 @@ struct TodoListSection: View {
             }
             Button("Bearbeiten", systemImage: "pencil") { editingTask = task }
                 .tint(.blue)
+        }
+        .contextMenu {
+            Button("Bearbeiten", systemImage: "pencil") { editingTask = task }
+            Button(
+                task.isCompleted ? "Als offen markieren" : "Als erledigt markieren",
+                systemImage: task.isCompleted ? "arrow.uturn.backward" : "checkmark"
+            ) { toggle(task) }
+            Button("Löschen", systemImage: "trash", role: .destructive) { pendingTaskDeletion = task }
+        }
+    }
+
+    private func taskTitle(_ task: TodoTask) -> some View {
+        Text(task.title)
+            .strikethrough(task.isCompleted)
+            .foregroundStyle(task.isCompleted ? .secondary : .primary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder
+    private func dueText(_ task: TodoTask) -> some View {
+        if let due = task.dueDate, !task.isCompleted {
+            let label = TodoDue.label(for: due)
+            Text(label.text)
+                .font(.caption.weight(label.urgency == .upcoming ? .regular : .semibold))
+                .foregroundStyle(
+                    label.urgency == .overdue ? Color.red.vitaReadable
+                        : label.urgency == .today ? accentColor : Color.secondary
+                )
+                .lineLimit(1)
+                .accessibilityLabel(label.accessibilityText)
         }
     }
 

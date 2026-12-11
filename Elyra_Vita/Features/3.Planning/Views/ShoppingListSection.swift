@@ -36,14 +36,14 @@ struct ShoppingListSection: View {
             NavigationLink {
                 ShoppingListDetailView(list: list)
             } label: {
-                HStack {
-                    Text(list.name).font(.title3.weight(.bold))
-                    SharedListBadge(listID: list.id)
-                    Spacer()
-                    Text("\(items.filter { !$0.isCompleted }.count) offen")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
+                VitaListHeader(
+                    title: list.name,
+                    systemImage: "cart.fill",
+                    color: VitaPalette.shopping,
+                    detail: headerDetail,
+                    listID: list.id,
+                    progress: items.isEmpty ? nil : Double(completedItems.count) / Double(items.count)
+                )
             }
             .swipeActions {
                 Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
@@ -100,7 +100,8 @@ struct ShoppingListSection: View {
             ForEach(groups, id: \.category) { group in
                 Label(group.category.title, systemImage: group.category.icon)
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(accentColor)
+                    .foregroundStyle(VitaPalette.shopping.vitaReadable)
+                    .accessibilityAddTraits(.isHeader)
                     .listRowSeparator(.hidden, edges: .bottom)
                 ForEach(group.items) { item in
                     row(for: item)
@@ -150,6 +151,13 @@ struct ShoppingListSection: View {
         ShoppingListEditing.missingStaples(listID: list.id, history: history, items: items)
     }
 
+    /// „3 offen“, „Alles im Wagen“ oder „Leer“.
+    private var headerDetail: String {
+        let open = items.count - completedItems.count
+        if items.isEmpty { return "Leer" }
+        return open == 0 ? "Alles im Wagen" : "\(open) offen"
+    }
+
     private var completedItems: [ShoppingListItem] {
         items.filter(\.isCompleted).sorted {
             ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast)
@@ -160,23 +168,27 @@ struct ShoppingListSection: View {
 
     /// Wie bei den Aufgaben: Kreis hakt ab, Tipp auf den Text öffnet das Bearbeiten.
     private func row(for item: ShoppingListItem) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: VitaSpacing.medium) {
             Button { toggle(item) } label: {
                 Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
                     .vitaCheck(isOn: item.isCompleted)
                     .font(.title3)
                     .foregroundStyle(item.isCompleted ? accentColor : .secondary)
+                    .frame(minWidth: 32, minHeight: 32)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(item.name)
             .accessibilityValue(item.isCompleted ? "erledigt" : "offen")
 
             Text(item.name)
+                .fixedSize(horizontal: false, vertical: true)
                 .strikethrough(item.isCompleted)
                 .foregroundStyle(item.isCompleted ? .secondary : .primary)
             Spacer()
-            Text("\(item.quantity.formatted(.number.precision(.fractionLength(0 ... 2)))) \(item.unit)")
+            Text("\(VitaFormat.decimal(item.quantity, upTo: 2)) \(item.unit)")
+                .font(.subheadline.monospacedDigit())
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
         }
         .contentShape(Rectangle())
         .onTapGesture { editingItem = item }

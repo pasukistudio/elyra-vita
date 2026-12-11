@@ -1,5 +1,7 @@
 import SwiftUI
 
+/// Eine Gewohnheit als Listenzeile: Symbolkachel, Name, Serie und Uhrzeit,
+/// bei Wochen- und Monatszielen der Stand im Zeitraum, rechts der Haken.
 struct HabitCardView: View {
     let habit: Habit
     let selectedDate: Date
@@ -10,6 +12,7 @@ struct HabitCardView: View {
     let onDelete: () -> Void
     @Environment(\.elyraAccentColor) private var accentColor
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.editMode) private var editMode
 
     private var isDue: Bool {
         habit.isDue(on: selectedDate, completionDays: completionDays)
@@ -19,8 +22,17 @@ struct HabitCardView: View {
         habit.currentStreak(on: selectedDate, completionDays: completionDays)
     }
 
+    private var period: HabitProgress.Period? {
+        HabitProgress.period(for: habit, on: selectedDate, completionDays: completionDays)
+    }
+
     private var isLargeText: Bool {
         dynamicTypeSize.isAccessibilitySize
+    }
+
+    /// Heute nichts mehr zu tun, ohne heute abgehakt zu sein (Ziel erreicht, freier Tag).
+    private var isResting: Bool {
+        !isDue && !isCompleted
     }
 
     private var toggleButton: some View {
@@ -31,75 +43,107 @@ struct HabitCardView: View {
                 .foregroundStyle(
                     isCompleted
                         ? AnyShapeStyle(accentColor)
-                        : (isDue ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
+                        : (isDue ? AnyShapeStyle(Color.secondary.opacity(0.6)) : AnyShapeStyle(.quaternary))
                 )
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         // Ein erledigter Haken bleibt bedienbar, sonst lässt sich ein Versehen am selben Tag nicht zurücknehmen.
-        .disabled(!isDue && !isCompleted)
+        .disabled(isResting)
+        .accessibilityLabel("\(habit.name) abhaken")
+        .accessibilityValue(isCompleted ? "erledigt" : (isDue ? "offen" : restingText))
+    }
+
+    private var restingText: String {
+        switch habit.recurrence {
+        case .weekly: "Wochenziel erreicht"
+        case .monthly: "Monatsziel erreicht"
+        case .daily, .selectedDays: "Heute frei"
+        }
     }
 
     private var title: some View {
         Text(habit.name)
-            .font(.headline)
-            .strikethrough(isCompleted)
-            .foregroundStyle(isCompleted ? .secondary : .primary)
+            .font(.body.weight(.medium))
+            .foregroundStyle(isCompleted || isResting ? .secondary : .primary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Wiederholung und Erinnerung; bei sehr großer Schrift untereinander.
+    /// Serie, Uhrzeit und Wiederholung; bei sehr großer Schrift untereinander.
     private var info: some View {
         let layout = isLargeText
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-            : AnyLayout(HStackLayout(spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 10))
         return layout {
-            Label(habit.recurrenceText, systemImage: "repeat")
-            if !isLargeText {
-                Text("·")
+            if streak > 0 {
+                Label("\(streak)", systemImage: "flame.fill")
+                    .foregroundStyle(VitaPalette.streak.vitaReadable)
+                    .accessibilityLabel("Serie: \(streak) in Folge")
             }
-            Label(habit.reminderTimeText, systemImage: habit.hasReminder ? "bell" : "bell.slash")
-            if !isDue, !isCompleted, habit.recurrence == .weekly || habit.recurrence == .monthly {
-                Text(habit.recurrence == .weekly ? "Wochenziel erreicht" : "Monatsziel erreicht")
+            Label(habit.hasReminder ? habit.reminderTimeText : "Ohne Erinnerung",
+                  systemImage: habit.hasReminder ? "bell.fill" : "bell.slash")
+                .accessibilityLabel(habit.hasReminder ? "Erinnerung um \(habit.reminderTimeText)" : "Ohne Erinnerung")
+            if habit.recurrence == .selectedDays {
+                Text(habit.recurrenceText)
+            }
+            if isResting {
+                Text(restingText)
             }
         }
         .font(.caption)
         .foregroundStyle(.secondary)
+        .monospacedDigit()
+        .labelStyle(CompactLabelStyle())
     }
 
+    /// Stand eines Wochen- oder Monatsziels als Segmente.
     @ViewBuilder
-    private var streakBadge: some View {
-        if streak > 0 {
-            Label("\(streak)", systemImage: "flame.fill")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(VitaPalette.streak)
-                .accessibilityLabel("\(streak) in Folge")
+    private var periodProgress: some View {
+        if let period {
+            VStack(alignment: .leading, spacing: 3) {
+                if period.target <= 14 {
+                    HStack(spacing: 3) {
+                        ForEach(0 ..< period.target, id: \.self) { index in
+                            Capsule()
+                                .fill(index < period.done ? VitaPalette.habits.vitaSymbolFill : Color.secondary.opacity(0.2))
+                                .frame(height: 5)
+                        }
+                    }
+                    .frame(maxWidth: 220)
+                    .animation(.smooth, value: period.done)
+                } else {
+                    SwiftUI.ProgressView(value: Double(min(period.done, period.target)), total: Double(period.target))
+                        .tint(VitaPalette.habits.vitaSymbolFill)
+                        .frame(maxWidth: 220)
+                }
+                Text(period.text)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(period.text)
         }
     }
 
     var body: some View {
-        Group {
-            if isLargeText {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 14) {
-                        toggleButton
-                        title
-                        Spacer(minLength: 0)
-                    }
-                    info
-                    streakBadge
-                }
-            } else {
-                HStack(spacing: 14) {
-                    toggleButton
-                    VStack(alignment: .leading, spacing: 7) {
-                        title
-                        info
-                    }
-                    Spacer(minLength: 0)
-                    streakBadge
-                }
+        HStack(alignment: isLargeText ? .top : .center, spacing: VitaSpacing.medium) {
+            if !isLargeText {
+                VitaIconTile(systemImage: HabitProgress.symbol(for: habit), color: VitaPalette.habits, size: 36)
+                    .opacity(isResting ? 0.5 : 1)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                title
+                info
+                periodProgress
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if editMode?.wrappedValue.isEditing != true {
+                toggleButton
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
         .contentShape(Rectangle())
         .onTapGesture(perform: onEdit)
         .swipeActions {
@@ -109,6 +153,16 @@ struct HabitCardView: View {
         .contextMenu {
             Button("Bearbeiten", systemImage: "pencil", action: onEdit)
             Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
+        }
+    }
+}
+
+/// Symbol und Text eng beieinander („🔥 12“), wie in der Zeile des Prototyps.
+private struct CompactLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 3) {
+            configuration.icon
+            configuration.title
         }
     }
 }

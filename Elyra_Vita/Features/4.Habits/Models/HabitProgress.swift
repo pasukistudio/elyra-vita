@@ -1,0 +1,86 @@
+import Foundation
+
+// MARK: - HabitProgress
+
+/// Reine Rechnungen für die Gewohnheiten-Seite (Tagesfortschritt, Wochen- und
+/// Monatsziele). Ohne Oberfläche, damit sie getestet werden können.
+enum HabitProgress {
+    /// Stand eines Wochen- oder Monatsziels: erledigte Tage im laufenden Zeitraum
+    /// und das Ziel. `nil` für tägliche Gewohnheiten und feste Wochentage.
+    struct Period: Equatable {
+        let done: Int
+        let target: Int
+        /// „Woche“ oder „Monat“.
+        let unit: String
+
+        /// „1 von 3 diese Woche“.
+        var text: String {
+            "\(min(done, target)) von \(target) \(unit == "Woche" ? "diese Woche" : "diesen Monat")"
+        }
+    }
+
+    static func period(
+        for habit: Habit,
+        on date: Date,
+        completionDays: [Date],
+        calendar: Calendar = .current
+    ) -> Period? {
+        let component: Calendar.Component
+        switch habit.recurrence {
+        case .weekly: component = .weekOfYear
+        case .monthly: component = .month
+        case .daily, .selectedDays: return nil
+        }
+        guard let interval = calendar.dateInterval(of: component, for: date) else { return nil }
+        let days = Set(
+            completionDays
+                .filter { $0 >= interval.start && $0 < interval.end }
+                .map { calendar.startOfDay(for: $0) }
+        )
+        return Period(
+            done: days.count,
+            target: max(habit.targetCount, 1),
+            unit: habit.recurrence == .weekly ? "Woche" : "Monat"
+        )
+    }
+
+    /// Zusammenfassung für die Karte oben: erledigt, gesamt, längste laufende Serie.
+    struct Day: Equatable {
+        let done: Int
+        let total: Int
+        let longestStreak: Int
+
+        var open: Int { max(total - done, 0) }
+        var fraction: Double { total == 0 ? 0 : Double(done) / Double(total) }
+        var allDone: Bool { total > 0 && done >= total }
+
+        /// „Noch 3 offen“, „Alles geschafft“ oder „Heute nichts fällig“.
+        var title: String {
+            if total == 0 { return "Heute nichts fällig" }
+            return allDone ? "Alles geschafft" : "Noch \(open) offen"
+        }
+
+        /// „Längste laufende Serie: 12 in Folge“; ohne Serie ein Hinweis. Ohne
+        /// Einheit „Tage“, weil Wochen- und Monatsziele in Zeiträumen zählen.
+        var subtitle: String {
+            longestStreak == 0
+                ? "Hake heute ab, um eine Serie zu starten."
+                : "Längste laufende Serie: \(longestStreak) in Folge"
+        }
+    }
+}
+
+// MARK: - Symbol
+
+extension HabitProgress {
+    /// Symbol der Kachel nach Tageszeit der Erinnerung, bis Gewohnheiten ein
+    /// eigenes Symbol bekommen: morgens Sonnenaufgang, tagsüber Sonne, abends Mond.
+    static func symbol(for habit: Habit) -> String {
+        guard habit.hasReminder else { return "leaf.fill" }
+        switch habit.reminderHour {
+        case ..<11: return "sunrise.fill"
+        case ..<17: return "sun.max.fill"
+        default: return "moon.stars.fill"
+        }
+    }
+}

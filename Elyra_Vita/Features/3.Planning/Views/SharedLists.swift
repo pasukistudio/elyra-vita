@@ -24,3 +24,65 @@ struct SharedListBadge: View {
         }
     }
 }
+
+// MARK: - VitaListHeader
+
+/// Kopf einer Aufgaben- oder Einkaufsliste auf der Planungsseite: Symbolkachel in
+/// der Bereichsfarbe, Name mit Teilen-Kennzeichen, rechts der Stand. Darunter
+/// optional ein Fortschrittsbalken (Einkauf). Bei großer Schrift steht der Stand
+/// unter dem Namen.
+struct VitaListHeader: View {
+    let title: String
+    let systemImage: String
+    let color: Color
+    let detail: String
+    let listID: UUID
+    /// 0…1; ohne Wert kein Balken.
+    var progress: Double?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: VitaSpacing.small) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: VitaSpacing.medium) {
+                    VitaIconTile(systemImage: systemImage, color: color)
+                    name
+                    Spacer(minLength: VitaSpacing.small)
+                    detailText
+                }
+                HStack(alignment: .top, spacing: VitaSpacing.medium) {
+                    VitaIconTile(systemImage: systemImage, color: color)
+                    VStack(alignment: .leading, spacing: VitaSpacing.xxSmall) {
+                        name
+                        detailText
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+            if let progress {
+                SwiftUI.ProgressView(value: min(max(progress, 0), 1))
+                    .tint(color.vitaSymbolFill)
+                    .animation(.smooth, value: progress)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.vertical, VitaSpacing.xxSmall)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var name: some View {
+        HStack(spacing: VitaSpacing.xSmall) {
+            Text(title)
+                .font(.headline)
+                .fixedSize(horizontal: false, vertical: true)
+            SharedListBadge(listID: listID)
+        }
+    }
+
+    private var detailText: some View {
+        Text(detail)
+            .font(.subheadline.monospacedDigit())
+            .foregroundStyle(.secondary)
+            .contentTransition(.numericText())
+            .animation(.smooth, value: detail)
+    }
+}
