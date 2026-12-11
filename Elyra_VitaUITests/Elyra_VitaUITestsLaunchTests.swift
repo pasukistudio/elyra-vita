@@ -75,6 +75,35 @@ final class Elyra_VitaUITestsLaunchTests: XCTestCase {
         }
     }
 
+    func testCaptureShowsWaterQuickChoice() {
+        let app = launchedApp()
+
+        app.tabBars.buttons["Erfassen"].tap()
+
+        // Standard-Favoriten oder eigene Mengen: mindestens eine Schnellwahl.
+        let quickWater = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'capture.quickWater.'"))
+        XCTAssertTrue(quickWater.firstMatch.waitForExistence(timeout: 3), app.debugDescription)
+    }
+
+    func testProfileShowsGroupedSettings() {
+        let app = launchedApp()
+
+        app.buttons["toolbar.profile"].firstMatch.tap()
+
+        XCTAssertTrue(app.navigationBars["Profil"].waitForExistence(timeout: 3), app.debugDescription)
+        XCTAssertTrue(app.textFields["settings.name"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.otherElements["settings.calorieGoal"].exists || app.steppers["settings.calorieGoal"].exists)
+        XCTAssertTrue(app.buttons["settings.waterFavorites"].exists)
+        XCTAssertTrue(app.buttons["settings.accent.blue"].exists)
+
+        // Erinnerungen und Apple Health stehen weiter unten.
+        let health = app.descendants(matching: .any)["settings.health.state"]
+        for _ in 0 ..< 4 where !health.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(health.exists, app.debugDescription)
+    }
+
     func testRecipesLiveUnderFood() {
         let app = launchedApp()
 
