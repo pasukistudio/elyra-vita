@@ -42,7 +42,6 @@ struct OverviewView: View {
     let waterGoal: Int
     let onOpenWaterTrend: () -> Void
     let onOpenHealthMetric: (HealthTrendMetric) -> Void
-    var userName = ""
     var onAddMeal: () -> Void = {}
     var onQuickWater: (Int) -> Void = { _ in }
     var onOtherWater: () -> Void = {}
@@ -57,7 +56,6 @@ struct OverviewView: View {
         calorieGoal: Int = 1800,
         waterGoal: Int = 2500,
         accentColor: Color,
-        userName: String = "",
         onAddMeal: @escaping () -> Void = {},
         onQuickWater: @escaping (Int) -> Void = { _ in },
         onOtherWater: @escaping () -> Void = {},
@@ -68,7 +66,6 @@ struct OverviewView: View {
         onOpenHealthMetric: @escaping (HealthTrendMetric) -> Void = { _ in }
     ) {
         self.selectedDate = selectedDate
-        self.userName = userName
         self.onAddMeal = onAddMeal
         self.onQuickWater = onQuickWater
         self.onOtherWater = onOtherWater
@@ -125,8 +122,6 @@ struct OverviewView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
-                greetingHeader
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 calorieCard
                 waterCard
                 habitsCard

@@ -96,11 +96,7 @@ struct HabitsView: View {
                 habitSection("Monatlich", habits: monthlyHabits)
             }
             .listStyle(.insetGrouped)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    if activeHabits.count > 1 { EditButton() }
-                }
-            }
+            // „Reihenfolge ändern“ steht im Plus-Menü der Kopfzeile (ContentView).
             }
         }
         .sheet(isPresented: $showingNewHabit) { HabitEditorView().presentationDetents([.medium, .large]) }
@@ -191,7 +187,7 @@ struct HabitsView: View {
                 Text(title)
             } footer: {
                 if habits.count > 1 {
-                    Text("Sortiert nach Uhrzeit. Bei gleicher Uhrzeit legst du die Reihenfolge über Bearbeiten und Ziehen fest.")
+                    Text("Sortiert nach Uhrzeit. Bei gleicher Uhrzeit legst du die Reihenfolge über „Reihenfolge ändern“ im Plus-Menü und Ziehen fest.")
                 }
             }
         }

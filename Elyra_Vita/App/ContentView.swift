@@ -39,8 +39,6 @@ struct ContentView: View {
     /// kamen im Sheet nicht rechtzeitig an.
     @State var nutritionRequest: NutritionRequest?
 
-    /// Mahlzeitentyp, der aus dem Toolbar-Menü vorgewählt wurde.
-
     /// Gespeicherte Einstellungen, automatisch von SwiftData beobachtet.
     @Query var userSettings: [UserSettings]
 
@@ -54,9 +52,22 @@ struct ContentView: View {
     @State var showingNewTodoList = false
     @State var showingNewHabit = false
     @State var selectedPlanningArea: PlanningArea = .habits
+
+    /// Bearbeitungsmodus der Gewohnheiten-Liste (Reihenfolge ändern).
+    @State var habitsEditMode: EditMode = .inactive
+
+    /// Bereich im Tab „Essen“: Tagebuch oder Rezepte.
+    @State var selectedFoodArea: FoodArea = .diary
+
+    /// Steuert das Blatt „Erfassen“ hinter dem abgesetzten Tab.
+    @State var showingCapture = false
+
+    /// Gewählte Schnellaktion; läuft erst, wenn das Blatt geschlossen ist,
+    /// damit der nächste Dialog nicht auf ein offenes Blatt trifft.
+    @State private var pendingCapture: CaptureAction?
     @State private var persistenceErrorMessage: String?
     @Environment(\.scenePhase) private var scenePhase
-    @Query(sort: \Habit.updatedAt, order: .reverse) private var habits: [Habit]
+    @Query(sort: \Habit.updatedAt, order: .reverse) var habits: [Habit]
     @Query private var habitCompletions: [HabitCompletion]
 
     /// Gesundheitstrend, der im Heute-Tab geöffnet ist.
@@ -69,12 +80,12 @@ struct ContentView: View {
     // MARK: - Ansicht
 
     var body: some View {
-        TabView(selection: $selectedSection) {
+        TabView(selection: tabSelection) {
             overview
             nutrition
-            recipes
             planning
             analysis
+            capture
         }
         .tint(selectedAccentColor)
         .environment(\.elyraAccentColor, selectedAccentColor)
@@ -96,6 +107,21 @@ struct ContentView: View {
                         }
                     }
             }
+            .tint(selectedAccentColor)
+            .environment(\.elyraAccentColor, selectedAccentColor)
+            .preferredColorScheme(preferredColorScheme)
+        }
+        .sheet(isPresented: $showingCapture, onDismiss: runPendingCapture) {
+            CaptureView(
+                selectedDate: selectedDate,
+                accentColor: selectedAccentColor,
+                waterFavorites: WaterFavorites.load()
+            ) { action in
+                pendingCapture = action
+                showingCapture = false
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
             .tint(selectedAccentColor)
             .environment(\.elyraAccentColor, selectedAccentColor)
             .preferredColorScheme(preferredColorScheme)
@@ -170,6 +196,41 @@ struct ContentView: View {
         )
     }
 
+    /// Fängt den Erfassen-Tab ab: Er öffnet ein Blatt, der aktuelle Tab bleibt.
+    private var tabSelection: Binding<AppSection> {
+        Binding(
+            get: { selectedSection },
+            set: { newValue in
+                if newValue == .capture {
+                    showingCapture = true
+                } else {
+                    selectedSection = newValue
+                }
+            }
+        )
+    }
+
+    /// Führt die im Blatt „Erfassen“ gewählte Aktion aus.
+    private func runPendingCapture() {
+        guard let action = pendingCapture else { return }
+        pendingCapture = nil
+        switch action {
+        case .meal:
+            nutritionRequest = NutritionRequest(mealType: .suggested(), scan: false)
+        case .scan:
+            nutritionRequest = NutritionRequest(mealType: .suggested(), scan: true)
+        case .water:
+            showingAddWater = true
+        case let .quickWater(amount):
+            addWater(amount, for: selectedDate)
+        case .weight:
+            showingAddWeight = true
+        case .habits:
+            selectedSection = .planning
+            selectedPlanningArea = .habits
+        }
+    }
+
     private var persistenceErrorPresented: Binding<Bool> {
         Binding(
             get: { persistenceErrorMessage != nil },
@@ -187,7 +248,7 @@ struct ContentView: View {
 
     // MARK: - Tab-Bereiche
 
-    /// Der Übersichts-Tab mit eigenem Navigationsverlauf.
+    /// Der Heute-Tab mit eigenem Navigationsverlauf.
     private var overview: some TabContent<AppSection> {
         Tab(
             String(localized: AppSection.overview.title),
@@ -200,8 +261,7 @@ struct ContentView: View {
                     calorieGoal: userSettings.first?.calorieGoal ?? 1800,
                     waterGoal: userSettings.first?.waterGoalML ?? 2500,
                     accentColor: selectedAccentColor,
-                    userName: userSettings.first?.name ?? "",
-                    onAddMeal: { handleToolbarAction(.meal) },
+                    onAddMeal: { nutritionRequest = NutritionRequest(mealType: .suggested(), scan: false) },
                     onQuickWater: { addWater($0, for: selectedDate) },
                     onOtherWater: { showingAddWater = true },
                     onAddWeight: { showingAddWeight = true },
@@ -216,8 +276,9 @@ struct ContentView: View {
                         selectedHealthMetricDate = selectedDate
                     }
                 )
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar { dayToolbar(menuActions: SharedToolbarAction.overview) }
+                .vitaTabHeader(headerDayTitle, subtitle: overviewSubtitle)
+                .vitaHeaderBar { dayStrip }
+                .toolbar { dayToolbar }
                 .navigationDestination(item: $overviewMetric) { metric in
                     healthTrendView(for: metric)
                         .navigationTransition(.zoom(sourceID: metric, in: overviewZoom))
@@ -226,7 +287,7 @@ struct ContentView: View {
         }
     }
 
-    /// Der Ernährungs-Tab mit eigenem Navigationsverlauf.
+    /// Der Essen-Tab mit Tagebuch und Rezepten unter einem Umschalter.
     private var nutrition: some TabContent<AppSection> {
         Tab(
             String(localized: AppSection.nutrition.title),
@@ -234,21 +295,40 @@ struct ContentView: View {
             value: AppSection.nutrition
         ) {
             NavigationStack {
-                NutritionView(
-                    selectedDate: selectedDate,
-                    calorieGoal: userSettings.first?.calorieGoal ?? 1800,
-                    accentColor: selectedAccentColor,
-                    onAddEntry: { mealType, scan in
-                        nutritionRequest = NutritionRequest(mealType: mealType, scan: scan)
+                Group {
+                    switch selectedFoodArea {
+                    case .diary:
+                        NutritionView(
+                            selectedDate: selectedDate,
+                            calorieGoal: userSettings.first?.calorieGoal ?? 1800,
+                            accentColor: selectedAccentColor,
+                            onAddEntry: { mealType, scan in
+                                nutritionRequest = NutritionRequest(mealType: mealType, scan: scan)
+                            }
+                        )
+                        .toolbar { dayToolbar }
+                    case .recipes:
+                        RecipesView(onProfile: { showingSettings = true })
                     }
-                )
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar { dayToolbar(menuActions: SharedToolbarAction.nutrition, screenTitle: "Ernährung") }
+                }
+                .vitaTabHeader("Essen", subtitle: selectedFoodArea == .diary ? fullDateText : "Suchen, sammeln, kochen")
+                .vitaHeaderBar {
+                    Picker("Bereich", selection: $selectedFoodArea) {
+                        ForEach(FoodArea.allCases) { area in
+                            Text(area.title).tag(area)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("nutrition.areaPicker")
+                    if selectedFoodArea == .diary {
+                        dayStrip
+                    }
+                }
             }
         }
     }
 
-    /// Der Planungs-Tab mit eigenem Navigationsverlauf.
+    /// Der Planen-Tab mit Gewohnheiten, Aufgaben und Einkauf.
     private var planning: some TabContent<AppSection> {
         Tab(
             String(localized: AppSection.planning.title),
@@ -262,23 +342,19 @@ struct ContentView: View {
                     showingNewTodoList: $showingNewTodoList,
                     showingNewHabit: $showingNewHabit
                 )
-                .navigationTitle("Planung")
-                .navigationBarTitleDisplayMode(.inline)
+                .environment(\.editMode, $habitsEditMode)
+                .onChange(of: selectedPlanningArea) { habitsEditMode = .inactive }
+                .vitaTabHeader("Planen")
+                .vitaHeaderBar {
+                    Picker("Planungsbereich", selection: $selectedPlanningArea) {
+                        ForEach(PlanningArea.allCases) { area in
+                            Text(area.title).tag(area)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("planning.areaPicker")
+                }
                 .toolbar { planningToolbar }
-            }
-        }
-    }
-
-    /// Der Rezept-Tab mit eigenem Navigationsverlauf.
-    private var recipes: some TabContent<AppSection> {
-        Tab(
-            String(localized: AppSection.recipes.title),
-            systemImage: AppSection.recipes.icon,
-            value: AppSection.recipes
-        ) {
-            NavigationStack {
-                RecipesView()
-                    .toolbar { profileToolbar }
             }
         }
     }
@@ -300,15 +376,71 @@ struct ContentView: View {
                         selectedHealthMetricDate = .now
                     }
                 )
-                .navigationTitle("Analyse")
-                .navigationBarTitleDisplayMode(.large)
+                .vitaTabHeader("Analyse", subtitle: "Verlauf und Trends")
                 .toolbar { profileToolbar }
                 .navigationDestination(item: $analysisMetric) { healthTrendView(for: $0) }
             }
         }
     }
 
+    /// Abgesetzter Tab rechts: öffnet nur das Blatt „Erfassen“.
+    private var capture: some TabContent<AppSection> {
+        Tab(
+            String(localized: AppSection.capture.title),
+            systemImage: AppSection.capture.icon,
+            value: AppSection.capture,
+            role: .search
+        ) {
+            Color.clear
+        }
+    }
+
+    /// Tagesstreifen für Heute und das Tagebuch; beide teilen den Tag.
+    private var dayStrip: some View {
+        DayStrip(
+            selectedDate: $selectedDate,
+            title: dateTitle,
+            accentColor: selectedAccentColor,
+            onPickDate: { showingDatePicker = true }
+        )
+    }
+
     // MARK: - Datumsnavigation
+
+    /// Ausgeschriebenes Datum, z. B. „Donnerstag, 11. Dezember“.
+    var fullDateText: String {
+        let format = Date.FormatStyle.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "de_DE"))
+        let calendar = Calendar.current
+        let sameYear = calendar.component(.year, from: selectedDate) == calendar.component(.year, from: .now)
+        return selectedDate.formatted(sameYear ? format : format.year())
+    }
+
+    /// Titel auf Heute: „Heute“, „Gestern“, „Morgen“ oder kurz der Tag („9. Dezember“);
+    /// Wochentag und Jahr stehen im Untertitel.
+    var headerDayTitle: String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(selectedDate) || calendar.isDateInYesterday(selectedDate)
+            || calendar.isDateInTomorrow(selectedDate) {
+            return dateTitle
+        }
+        return selectedDate.formatted(.dateTime.day().month(.wide).locale(Locale(identifier: "de_DE")))
+    }
+
+    /// Untertitel auf Heute: Begrüßung am heutigen Tag, sonst das Datum.
+    var overviewSubtitle: String {
+        guard Calendar.current.isDateInToday(selectedDate) else { return fullDateText }
+        let greeting = switch Calendar.current.component(.hour, from: .now) {
+        case 5 ..< 11: "Guten Morgen"
+        case 11 ..< 18: "Hallo"
+        default: "Guten Abend"
+        }
+        let name = userSettings.first?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let salutation = name.isEmpty ? greeting : "\(greeting), \(name)"
+        let shortDate = selectedDate.formatted(
+            .dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(Locale(identifier: "de_DE"))
+        )
+        return "\(salutation) · \(shortDate)"
+    }
 
     /// Zeigt fuer bekannte Tage einen kurzen Namen an.
     var dateTitle: String {

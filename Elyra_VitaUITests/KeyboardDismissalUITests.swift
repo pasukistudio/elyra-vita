@@ -12,8 +12,12 @@ final class KeyboardDismissalUITests: XCTestCase {
         app.launchArguments.append("--disable-healthkit")
         app.launch()
 
-        app.buttons["toolbar.addMenu"].tap()
-        app.buttons["toolbar.action.water"].tap()
+        let captureTab = app.tabBars.buttons["Erfassen"]
+        XCTAssertTrue(captureTab.waitForExistence(timeout: 3))
+        captureTab.tap()
+        let water = app.buttons["capture.water"]
+        XCTAssertTrue(water.waitForExistence(timeout: 3), app.debugDescription)
+        water.tap()
 
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 3), app.debugDescription)
@@ -62,7 +66,7 @@ extension KeyboardDismissalUITests {
         app.launchArguments.append("--disable-healthkit")
         app.launch()
 
-        app.tabBars.buttons["Planung"].tap()
+        app.tabBars.buttons["Planen"].tap()
         app.buttons["Einkauf"].tap()
         let newList = app.buttons["Neue Einkaufsliste"]
         XCTAssertTrue(newList.waitForExistence(timeout: 3),

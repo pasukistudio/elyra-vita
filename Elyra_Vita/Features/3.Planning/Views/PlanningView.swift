@@ -55,9 +55,8 @@ struct PlanningView: View {
     }
 
     var body: some View {
+        // Der Umschalter steht in der Kopfzeile des Tabs (ContentView).
         VStack(spacing: 0) {
-            areaPicker
-
             switch selectedArea {
             case .habits:
                 HabitsView(showingNewHabit: $showingNewHabit)
@@ -145,18 +144,6 @@ struct PlanningView: View {
 
         itemsToRemove.forEach(modelContext.delete)
         PersistenceErrorReporter.save(modelContext, operation: "Erledigte Einkaufsartikel entfernen")
-    }
-
-    private var areaPicker: some View {
-        Picker("Planungsbereich", selection: $selectedArea) {
-            ForEach(PlanningArea.allCases) { area in
-                Text(area.title).tag(area)
-            }
-        }
-        .pickerStyle(.segmented)
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
-        .accessibilityLabel("Planungsbereich auswählen")
     }
 
     private var todoListDeletionAlertIsPresented: Binding<Bool> {
