@@ -172,6 +172,9 @@ struct CookingModeView: View {
             }
             .scrollIndicators(.hidden)
             .navigationTitle("Kochmodus")
+            // Beim Kochen soll der Bildschirm nicht ausgehen.
+            .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+            .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Schließen") { dismiss() } } }
             .fullScreenCover(isPresented: $scannerPresented) {

@@ -62,80 +62,50 @@ struct RecipesView: View {
     }
 
     var body: some View {
-        ZStack(alignment: .bottomTrailing) {
-            VStack(spacing: 0) {
-                HStack(alignment: .center) {
-                    Text("Rezepte")
-                        .font(.largeTitle.weight(.bold))
-                        .foregroundStyle(.primary)
-                    Spacer()
-                    Button { showingFilterSheet = true } label: {
-                        Image(systemName: "line.3.horizontal.decrease.circle")
-                            .font(.title3.weight(.semibold))
-                            .foregroundStyle(accentColor)
-                            .frame(width: 56, height: 56)
-                            .background(accentColor.opacity(0.14), in: Circle())
-                    }
-                    .accessibilityLabel("Rezepte filtern")
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 10)
-
-                Text("Meine Kochbücher")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 4)
-
-                searchField
-
-                filterBar
-
-                if filteredRecipes.isEmpty {
+        Group {
+            if filteredRecipes.isEmpty {
+                VStack(spacing: 0) {
+                    filterBar
                     emptyState
-                } else {
-                    ScrollView {
-                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                            ForEach(filteredRecipes) { recipe in
-                                NavigationLink {
-                                    RecipeDetailView(
-                                        recipe: recipe,
-                                        ingredients: ingredients.filter { $0.recipeID == recipe.id },
-                                        steps: steps.filter { $0.recipeID == recipe.id }
-                                    )
-                                } label: {
-                                    RecipeCardView(recipe: recipe)
-                                }
-                                .buttonStyle(.plain)
-                                .contextMenu {
-                                    Button(
-                                        "Favorit umschalten",
-                                        systemImage: recipe.isFavorite ? "heart.slash" : "heart"
-                                    ) { toggleFavorite(recipe) }
-                                    Button("Bearbeiten", systemImage: "pencil") { editingRecipe = recipe }
-                                    Button(
-                                        "Löschen",
-                                        systemImage: "trash",
-                                        role: .destructive
-                                    ) { deletingRecipe = recipe }
-                                }
-                            }
-                        }
-                        .padding(.horizontal, 20)
-                        .padding(.top, 10)
-                        .padding(.bottom, 100)
-                    }
-                    .scrollIndicators(.hidden)
                 }
+            } else {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        filterBar
+                        recipeGrid
+                    }
+                }
+                .scrollIndicators(.hidden)
             }
-
-            ElyraFloatingActionButton(
-                accessibilityLabel: "Neues Rezept",
-                action: { showingEditor = true }
-            )
-            .padding(.trailing, 22)
-            .padding(.bottom, 18)
+        }
+        .navigationTitle("Rezepte")
+        .navigationBarTitleDisplayMode(.large)
+        .searchable(text: $searchText, prompt: "Rezepte oder Zutaten suchen")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Picker("Sortieren", selection: $sortOption) {
+                        ForEach(RecipeSort.allCases) { option in
+                            Text(option.title).tag(option)
+                        }
+                    }
+                    Button("Filter", systemImage: "line.3.horizontal.decrease.circle") {
+                        showingFilterSheet = true
+                    }
+                    Button("Rezeptbücher", systemImage: "books.vertical") {
+                        showingBooksSheet = true
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .accessibilityLabel("Sortieren und filtern")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showingEditor = true } label: {
+                    Image(systemName: "plus")
+                }
+                .accessibilityLabel("Neues Rezept")
+            }
         }
         .sheet(isPresented: $showingEditor) { RecipeEditorView() }
         .sheet(isPresented: $showingFilterSheet) {
@@ -153,13 +123,50 @@ struct RecipesView: View {
                 steps: steps.filter { $0.recipeID == recipe.id }
             )
         }
-        .alert("Rezept löschen?", isPresented: deletingPresented, presenting: deletingRecipe) { recipe in
+        .confirmationDialog(
+            "Rezept löschen?",
+            isPresented: deletingPresented,
+            titleVisibility: .visible,
+            presenting: deletingRecipe
+        ) { recipe in
             Button("Löschen", role: .destructive) { delete(recipe) }
             Button("Abbrechen", role: .cancel) { deletingRecipe = nil }
         } message: { recipe in
             Text("\"\(recipe.title)\" wird dauerhaft entfernt.")
         }
         .appBackground()
+    }
+
+    private var recipeGrid: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+            ForEach(filteredRecipes) { recipe in
+                NavigationLink {
+                    RecipeDetailView(
+                        recipe: recipe,
+                        ingredients: ingredients.filter { $0.recipeID == recipe.id },
+                        steps: steps.filter { $0.recipeID == recipe.id }
+                    )
+                } label: {
+                    RecipeCardView(recipe: recipe)
+                }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    Button(
+                        recipe.isFavorite ? "Aus Favoriten entfernen" : "Zu Favoriten",
+                        systemImage: recipe.isFavorite ? "heart.slash" : "heart"
+                    ) { toggleFavorite(recipe) }
+                    Button("Bearbeiten", systemImage: "pencil") { editingRecipe = recipe }
+                    Button(
+                        "Löschen",
+                        systemImage: "trash",
+                        role: .destructive
+                    ) { deletingRecipe = recipe }
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .padding(.bottom, 24)
     }
 
     private var filterBar: some View {
@@ -180,7 +187,7 @@ struct RecipesView: View {
                 }
                 .accessibilityLabel("Rezeptbuch anlegen")
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 16)
             .padding(.vertical, 12)
         }
     }
@@ -209,30 +216,10 @@ struct RecipesView: View {
             .background(selected ? accentColor : Color.secondary.opacity(0.12), in: Capsule())
     }
 
-    private var searchField: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("Rezepte oder Zutaten suchen", text: $searchText)
-                .submitLabel(.search)
-                .autocorrectionDisabled()
-            if !searchText.isEmpty {
-                Button { searchText = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                }
-                .accessibilityLabel("Suche löschen")
-            }
-        }
-        .padding(.horizontal, 12)
-        .frame(height: 44)
-        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .padding(.horizontal, 20)
-        .padding(.top, 8)
-    }
-
     private var emptyState: some View {
         VitaEmptyState(
             title: recipes.isEmpty ? "Noch keine Rezepte" : "Keine passenden Rezepte",
-            systemImage: "fork.knife.circle.fill",
+            systemImage: "fork.knife",
             message: "Speichere deine Lieblingsrezepte mit Zutaten und Zubereitung.",
             tint: VitaPalette.recipes
         ) {
