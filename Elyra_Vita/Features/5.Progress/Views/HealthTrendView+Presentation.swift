@@ -126,7 +126,7 @@ extension HealthTrendView {
                         AxisGridLine().foregroundStyle(.secondary.opacity(0.2))
                     }
                 }
-                .chartPlotStyle { $0.padding(.bottom, 22) }
+                .chartPlotStyle { $0.padding(.bottom, dynamicTypeSize.isAccessibilitySize ? 44 : 22) }
                 .chartOverlay { proxy in
                     GeometryReader { geometry in
                         if let plotFrame = proxy.plotFrame {
@@ -139,14 +139,14 @@ extension HealthTrendView {
                                         .fixedSize()
                                         .position(
                                             x: frame.minX + xPosition,
-                                            y: geometry.size.height - 12
+                                            y: geometry.size.height - (dynamicTypeSize.isAccessibilitySize ? 22 : 12)
                                         )
                                 }
                             }
                         }
                     }
                 }
-                .frame(height: 230)
+                .frame(height: dynamicTypeSize.isAccessibilitySize ? 340 : 230)
                 .sensoryFeedback(.selection, trigger: selectedChartPoint?.id)
                 .accessibilityLabel("\(metric.title), Liniendiagramm")
                 .accessibilityValue(headlineText)
@@ -198,6 +198,7 @@ extension HealthTrendView {
         VStack(alignment: .leading, spacing: 2) {
             Text(headlineText.components(separatedBy: ", ").first ?? "")
                 .font(.title2.weight(.bold))
+                .minimumScaleFactor(0.6)
                 .contentTransition(.numericText())
                 .animation(.smooth, value: headlineValue)
             Text(headlineCaption)

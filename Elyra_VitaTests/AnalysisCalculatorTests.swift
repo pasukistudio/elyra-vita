@@ -45,4 +45,17 @@ final class AnalysisCalculatorTests: XCTestCase {
         XCTAssertEqual(AnalysisCalculator.change(series)!, -0.8, accuracy: 0.0001)
         XCTAssertNil(AnalysisCalculator.change(Array(series.prefix(1))))
     }
+
+    func testWeeklyAggregationAveragesLoggedDaysOrSums() {
+        let days = [
+            AnalysisDay(day: calendar.startOfDay(for: date(7)), value: 100),
+            AnalysisDay(day: calendar.startOfDay(for: date(8)), value: 0),
+            AnalysisDay(day: calendar.startOfDay(for: date(9)), value: 300),
+            AnalysisDay(day: calendar.startOfDay(for: date(14)), value: 50)
+        ]
+        let average = AnalysisCalculator.weekly(days, mode: .averageOfLoggedDays, calendar: calendar)
+        XCTAssertEqual(average.map(\.value), [200, 50])
+        let sum = AnalysisCalculator.weekly(days, mode: .sum, calendar: calendar)
+        XCTAssertEqual(sum.map(\.value), [400, 50])
+    }
 }

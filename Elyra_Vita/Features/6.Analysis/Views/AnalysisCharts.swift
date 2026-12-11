@@ -10,8 +10,11 @@ struct AnalysisBarChart: View {
     let tint: Color
     let goal: Double?
     let unit: String
+    /// Jeder Balken ist eine Woche statt eines Tages.
+    var isWeekly = false
 
     @State private var selectedDate: Date?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var selectedDay: AnalysisDay? {
         guard let selectedDate else { return nil }
@@ -23,7 +26,7 @@ struct AnalysisBarChart: View {
     var body: some View {
         Chart {
             ForEach(days) { point in
-                BarMark(x: .value("Tag", point.day, unit: .day), y: .value(unit, point.value))
+                BarMark(x: .value("Tag", point.day, unit: barUnit), y: .value(unit, point.value))
                     .foregroundStyle(tint.gradient)
                     .opacity(selectedDay == nil || selectedDay?.id == point.id ? 1 : 0.4)
             }
@@ -38,7 +41,7 @@ struct AnalysisBarChart: View {
                     }
             }
             if let selectedDay {
-                RuleMark(x: .value("Tag", selectedDay.day, unit: .day))
+                RuleMark(x: .value("Tag", selectedDay.day, unit: barUnit))
                     .foregroundStyle(.secondary.opacity(0.35))
                     .annotation(
                         position: .top,
@@ -51,15 +54,17 @@ struct AnalysisBarChart: View {
         }
         .chartXSelection(value: $selectedDate)
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 4)) {
+            AxisMarks(values: .automatic(desiredCount: dynamicTypeSize.isAccessibilitySize ? 2 : 4)) {
                 AxisValueLabel(format: .dateTime.day().month(.defaultDigits))
             }
         }
-        .frame(height: 150)
+        .frame(height: dynamicTypeSize.isAccessibilitySize ? 240 : 150)
         .sensoryFeedback(.selection, trigger: selectedDay?.id)
         .accessibilityLabel("\(title), Balkendiagramm")
         .accessibilityValue(summary)
     }
+
+    private var barUnit: Calendar.Component { isWeekly ? .weekOfYear : .day }
 
     private func valueText(_ value: Double) -> String {
         let number = Int(value.rounded()).formatted()
@@ -71,7 +76,7 @@ struct AnalysisBarChart: View {
         guard !logged.isEmpty else { return "Keine Daten" }
         let average = logged.reduce(0) { $0 + $1.value } / Double(logged.count)
         let maximum = logged.map(\.value).max() ?? 0
-        return "\(logged.count) Tage mit Daten, Schnitt \(valueText(average)), Höchstwert \(valueText(maximum))"
+        return "\(logged.count) \(isWeekly ? "Wochen" : "Tage") mit Daten, Schnitt \(valueText(average)), Höchstwert \(valueText(maximum))"
     }
 }
 
@@ -83,6 +88,7 @@ struct AnalysisWeightChart: View {
     let tint: Color
 
     @State private var selectedDate: Date?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var selectedPoint: AnalysisDay? {
         guard let selectedDate else { return nil }
@@ -118,11 +124,11 @@ struct AnalysisWeightChart: View {
         .chartXSelection(value: $selectedDate)
         .chartYScale(domain: .automatic(includesZero: false))
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 4)) {
+            AxisMarks(values: .automatic(desiredCount: dynamicTypeSize.isAccessibilitySize ? 2 : 4)) {
                 AxisValueLabel(format: .dateTime.day().month(.defaultDigits))
             }
         }
-        .frame(height: 150)
+        .frame(height: dynamicTypeSize.isAccessibilitySize ? 240 : 150)
         .sensoryFeedback(.selection, trigger: selectedPoint?.id)
         .accessibilityLabel("Gewicht, Liniendiagramm")
         .accessibilityValue(summary)
@@ -150,6 +156,8 @@ struct AnalysisSelectionBubble: View {
             Text(text)
                 .font(.caption.weight(.semibold))
         }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
