@@ -455,7 +455,15 @@ struct HabitEditorView: View {
                     }
                 }
                 Stepper(value: $autoTarget, in: autoMetric.range, step: autoMetric.step) {
-                    LabeledContent("Ziel", value: autoMetric.targetText(autoTarget))
+                    // Bei sehr großer Schrift untereinander, sonst trennt die Einheit mitten im Wort.
+                    if isLargeText {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Ziel")
+                            Text(autoMetric.targetText(autoTarget)).foregroundStyle(.secondary)
+                        }
+                    } else {
+                        LabeledContent("Ziel", value: autoMetric.targetText(autoTarget))
+                    }
                 }
                 .accessibilityValue(autoMetric.targetText(autoTarget))
                 healthStatus
