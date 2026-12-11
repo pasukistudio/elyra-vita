@@ -79,62 +79,49 @@ struct SharedToolbar: ToolbarContent {
     let menuActions: [SharedToolbarAction]
     let onMenuAction: (SharedToolbarAction) -> Void
     let onSettings: () -> Void
-    let isVisible: Bool
 
     // MARK: - Toolbar-Inhalt
 
     var body: some ToolbarContent {
-        // Linke Seite: Einstellungen oeffnen.
+        // Linke Seite: Profil und Einstellungen.
         ToolbarItem(placement: .topBarLeading) {
-            if isVisible {
-                Button(action: onSettings) {
-                    Image(systemName: "person.fill")
-                }
-                .accessibilityLabel("Einstellungen")
-            } else {
-                Color.clear.frame(width: 1, height: 1)
+            Button(action: onSettings) {
+                Image(systemName: "person.crop.circle")
             }
+            .accessibilityLabel("Profil und Einstellungen")
         }
 
-        // Mitte: Durch Tage navigieren und ein Datum auswaehlen.
+        // Mitte: Durch Tage navigieren und ein Datum auswählen.
         ToolbarItem(placement: .principal) {
-            if isVisible {
-                DateNavigationControl(
-                    title: title,
-                    labels: .init(
-                        previous: "Vorheriger Tag",
-                        selection: "Datum auswählen",
-                        next: "Nächster Tag"
-                    ),
-                    onPrevious: onPrevious,
-                    onSelect: onSelectDate,
-                    onNext: onNext
-                )
-            } else {
-                Color.clear.frame(width: 1, height: 1)
-            }
+            DateNavigationControl(
+                title: title,
+                labels: .init(
+                    previous: "Vorheriger Tag",
+                    selection: "Datum auswählen",
+                    next: "Nächster Tag"
+                ),
+                onPrevious: onPrevious,
+                onSelect: onSelectDate,
+                onNext: onNext
+            )
         }
 
-        // Rechte Seite: die für den aktiven Bereich konfigurierten Aktionen.
+        // Rechte Seite: die für den Bereich konfigurierten Aktionen.
         ToolbarItem(placement: .topBarTrailing) {
-            if isVisible {
-                Menu {
-                    ForEach(menuActions) { action in
-                        Button {
-                            onMenuAction(action)
-                        } label: {
-                            Label(action.title, systemImage: action.systemImage)
-                        }
-                        .accessibilityIdentifier("toolbar.action.\(action.rawValue)")
+            Menu {
+                ForEach(menuActions) { action in
+                    Button {
+                        onMenuAction(action)
+                    } label: {
+                        Label(action.title, systemImage: action.systemImage)
                     }
-                } label: {
-                    Image(systemName: "plus")
+                    .accessibilityIdentifier("toolbar.action.\(action.rawValue)")
                 }
-                .accessibilityLabel("Eintrag hinzufügen")
-                .accessibilityIdentifier("toolbar.addMenu")
-            } else {
-                Color.clear.frame(width: 1, height: 1)
+            } label: {
+                Image(systemName: "plus")
             }
+            .accessibilityLabel("Eintrag hinzufügen")
+            .accessibilityIdentifier("toolbar.addMenu")
         }
     }
 }

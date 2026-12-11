@@ -53,88 +53,78 @@ struct ContentView: View {
     @Query(sort: \Habit.updatedAt, order: .reverse) private var habits: [Habit]
     @Query private var habitCompletions: [HabitCompletion]
 
-    /// Steuert die Navigation zu einem einzelnen Gesundheitstrend.
-    @State private var selectedHealthMetric: HealthTrendMetric?
+    /// Gesundheitstrend, der im Heute-Tab geöffnet ist.
+    @State private var overviewMetric: HealthTrendMetric?
+
+    /// Gesundheitstrend, der im Analyse-Tab geöffnet ist.
+    @State private var analysisMetric: HealthTrendMetric?
     @State private var selectedHealthMetricDate = Date()
 
     // MARK: - Ansicht
 
     var body: some View {
-        NavigationStack {
-            TabView(selection: $selectedSection) {
-                overview
-                nutrition
-                planning
-                recipes
-                analysis
+        TabView(selection: $selectedSection) {
+            overview
+            nutrition
+            recipes
+            planning
+            analysis
+        }
+        .tint(selectedAccentColor)
+        .environment(\.elyraAccentColor, selectedAccentColor)
+        .preferredColorScheme(preferredColorScheme)
+        .tabBarMinimizeBehavior(.onScrollDown)
+        .sheet(isPresented: $showingSettings) {
+            NavigationStack {
+                SettingsView()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Fertig") { showingSettings = false }
+                        }
+                    }
             }
-            .toolbar {
-                sharedToolbar
-            }
-            .toolbar(
-                selectedSection == .overview || selectedSection == .nutrition || selectedSection == .planning
-                    ? .visible
-                    : .hidden,
-                for: .navigationBar
-            )
-            .navigationBarTitleDisplayMode(.inline)
             .tint(selectedAccentColor)
             .environment(\.elyraAccentColor, selectedAccentColor)
             .preferredColorScheme(preferredColorScheme)
-            .navigationDestination(isPresented: $showingSettings) {
-                SettingsView()
-            }
-            .navigationDestination(item: $selectedHealthMetric) { metric in
-                HealthTrendView(
-                    metric: metric,
-                    accentColor: selectedAccentColor,
-                    referenceDate: selectedHealthMetricDate,
-                    onAddWater: {
-                        selectedDate = selectedHealthMetricDate
-                        showingAddWater = true
-                    }
-                )
-            }
-            .sheet(isPresented: $showingDatePicker) {
-                DatePickerView(
-                    selectedDate: $selectedDate
-                )
-                .presentationDetents([.medium])
-                .presentationDragIndicator(.visible)
-            }
-            .sheet(isPresented: $showingAddWater) {
-                AddWaterView(
-                    selectedDate: selectedDate,
-                    accentColor: selectedAccentColor,
-                    onAddWater: { amount in
-                        addWater(amount, for: selectedDate)
-                    }
-                )
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-                .presentationBackground(.regularMaterial)
-            }
-            .sheet(isPresented: $showingAddWeight) {
-                AddWeightView(
-                    selectedDate: selectedDate,
-                    accentColor: selectedAccentColor
-                )
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-                .presentationBackground(.regularMaterial)
-            }
-            .sheet(item: $nutritionRequest) { request in
-                AddNutritionEntryView(
-                    selectedDate: selectedDate,
-                    accentColor: selectedAccentColor,
-                    initialMealType: request.mealType,
-                    startWithScanner: request.scan
-                )
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-                .presentationBackground(Color(.systemBackground))
-            }
-            .appBackground()
+        }
+        .sheet(isPresented: $showingDatePicker) {
+            DatePickerView(
+                selectedDate: $selectedDate
+            )
+            .presentationDetents([.medium])
+            .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showingAddWater) {
+            AddWaterView(
+                selectedDate: selectedDate,
+                accentColor: selectedAccentColor,
+                onAddWater: { amount in
+                    addWater(amount, for: selectedDate)
+                }
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            .presentationBackground(.regularMaterial)
+        }
+        .sheet(isPresented: $showingAddWeight) {
+            AddWeightView(
+                selectedDate: selectedDate,
+                accentColor: selectedAccentColor
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            .presentationBackground(.regularMaterial)
+        }
+        .sheet(item: $nutritionRequest) { request in
+            AddNutritionEntryView(
+                selectedDate: selectedDate,
+                accentColor: selectedAccentColor,
+                initialMealType: request.mealType,
+                startWithScanner: request.scan
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            .presentationBackground(Color(.systemBackground))
         }
         .onReceive(NotificationCenter.default.publisher(for: .persistenceError)) { notification in
             persistenceErrorMessage = notification.object as? String
@@ -154,6 +144,19 @@ struct ContentView: View {
         }
     }
 
+    /// Zeigt einen Gesundheitstrend innerhalb des jeweiligen Tab-Verlaufs.
+    private func healthTrendView(for metric: HealthTrendMetric) -> some View {
+        HealthTrendView(
+            metric: metric,
+            accentColor: selectedAccentColor,
+            referenceDate: selectedHealthMetricDate,
+            onAddWater: {
+                selectedDate = selectedHealthMetricDate
+                showingAddWater = true
+            }
+        )
+    }
+
     private var persistenceErrorPresented: Binding<Bool> {
         Binding(
             get: { persistenceErrorMessage != nil },
@@ -171,102 +174,119 @@ struct ContentView: View {
 
     // MARK: - Tab-Bereiche
 
-    /// Der Uebersichts-Tab.
-    private var overview: some View {
-        OverviewView(
-            selectedDate: selectedDate,
-            calorieGoal: userSettings.first?.calorieGoal ?? 1800,
-            waterGoal: userSettings.first?.waterGoalML ?? 2500,
-            accentColor: selectedAccentColor,
-            userName: userSettings.first?.name ?? "",
-            onAddMeal: { handleToolbarAction(.meal) },
-            onQuickWater: { addWater($0, for: selectedDate) },
-            onOtherWater: { showingAddWater = true },
-            onAddWeight: { showingAddWeight = true },
-            onOpenWaterTrend: {
-                selectedHealthMetric = .water
-                selectedHealthMetricDate = selectedDate
-            },
-            onOpenHealthMetric: { metric in
-                selectedHealthMetric = metric
-                selectedHealthMetricDate = selectedDate
-            }
-        )
-        .tabItem {
-            Label(
-                AppSection.overview.title,
-                systemImage: AppSection.overview.icon
-            )
-        }
-        .tag(AppSection.overview)
-    }
-
-    /// Der Ernaehrungs-Tab.
-    private var nutrition: some View {
-        NutritionView(
-            selectedDate: selectedDate,
-            calorieGoal: userSettings.first?.calorieGoal ?? 1800,
-            accentColor: selectedAccentColor,
-            onAddEntry: { mealType, scan in
-                nutritionRequest = NutritionRequest(mealType: mealType, scan: scan)
-            }
-        )
-        .tabItem {
-            Label(
-                AppSection.nutrition.title,
-                systemImage: AppSection.nutrition.icon
-            )
-        }
-        .tag(AppSection.nutrition)
-    }
-
-    /// Der Planungs-Tab.
-    private var planning: some View {
-        PlanningView(
-            selectedArea: $selectedPlanningArea,
-            showingNewList: $showingNewShoppingList,
-            showingNewTodoList: $showingNewTodoList,
-            showingNewHabit: $showingNewHabit
-        )
-        .tabItem {
-            Label(
-                AppSection.planning.title,
-                systemImage: AppSection.planning.icon
-            )
-        }
-        .tag(AppSection.planning)
-    }
-
-    /// Der Rezept-Tab.
-    private var recipes: some View {
-        RecipesView()
-            .tabItem {
-                Label(
-                    AppSection.recipes.title,
-                    systemImage: AppSection.recipes.icon
+    /// Der Übersichts-Tab mit eigenem Navigationsverlauf.
+    private var overview: some TabContent<AppSection> {
+        Tab(
+            String(localized: AppSection.overview.title),
+            systemImage: AppSection.overview.icon,
+            value: AppSection.overview
+        ) {
+            NavigationStack {
+                OverviewView(
+                    selectedDate: selectedDate,
+                    calorieGoal: userSettings.first?.calorieGoal ?? 1800,
+                    waterGoal: userSettings.first?.waterGoalML ?? 2500,
+                    accentColor: selectedAccentColor,
+                    userName: userSettings.first?.name ?? "",
+                    onAddMeal: { handleToolbarAction(.meal) },
+                    onQuickWater: { addWater($0, for: selectedDate) },
+                    onOtherWater: { showingAddWater = true },
+                    onAddWeight: { showingAddWeight = true },
+                    onOpenWaterTrend: {
+                        overviewMetric = .water
+                        selectedHealthMetricDate = selectedDate
+                    },
+                    onOpenHealthMetric: { metric in
+                        overviewMetric = metric
+                        selectedHealthMetricDate = selectedDate
+                    }
                 )
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { dayToolbar(menuActions: SharedToolbarAction.overview) }
+                .navigationDestination(item: $overviewMetric) { healthTrendView(for: $0) }
             }
-            .tag(AppSection.recipes)
+        }
     }
 
-    /// Der Analyse-Tab.
-    private var analysis: some View {
-        AnalysisView(
-            accentColor: selectedAccentColor,
-            calorieGoal: userSettings.first?.calorieGoal ?? 1800,
-            waterGoal: userSettings.first?.waterGoalML ?? 2500,
-            onOpenMetric: { metric in
-                selectedHealthMetric = metric
-                selectedHealthMetricDate = .now
+    /// Der Ernährungs-Tab mit eigenem Navigationsverlauf.
+    private var nutrition: some TabContent<AppSection> {
+        Tab(
+            String(localized: AppSection.nutrition.title),
+            systemImage: AppSection.nutrition.icon,
+            value: AppSection.nutrition
+        ) {
+            NavigationStack {
+                NutritionView(
+                    selectedDate: selectedDate,
+                    calorieGoal: userSettings.first?.calorieGoal ?? 1800,
+                    accentColor: selectedAccentColor,
+                    onAddEntry: { mealType, scan in
+                        nutritionRequest = NutritionRequest(mealType: mealType, scan: scan)
+                    }
+                )
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { dayToolbar(menuActions: SharedToolbarAction.nutrition) }
             }
-        )
-        .tabItem {
-            Label(
-                AppSection.analysis.title,
-                systemImage: AppSection.analysis.icon
-            )
         }
-        .tag(AppSection.analysis)
+    }
+
+    /// Der Planungs-Tab mit eigenem Navigationsverlauf.
+    private var planning: some TabContent<AppSection> {
+        Tab(
+            String(localized: AppSection.planning.title),
+            systemImage: AppSection.planning.icon,
+            value: AppSection.planning
+        ) {
+            NavigationStack {
+                PlanningView(
+                    selectedArea: $selectedPlanningArea,
+                    showingNewList: $showingNewShoppingList,
+                    showingNewTodoList: $showingNewTodoList,
+                    showingNewHabit: $showingNewHabit
+                )
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { planningToolbar }
+            }
+        }
+    }
+
+    /// Der Rezept-Tab mit eigenem Navigationsverlauf.
+    private var recipes: some TabContent<AppSection> {
+        Tab(
+            String(localized: AppSection.recipes.title),
+            systemImage: AppSection.recipes.icon,
+            value: AppSection.recipes
+        ) {
+            NavigationStack {
+                RecipesView()
+                    // Eigene Kopfzeile bis zur Neugestaltung der Rezepte (#76).
+                    .toolbar(.hidden, for: .navigationBar)
+            }
+        }
+    }
+
+    /// Der Analyse-Tab mit eigenem Navigationsverlauf.
+    private var analysis: some TabContent<AppSection> {
+        Tab(
+            String(localized: AppSection.analysis.title),
+            systemImage: AppSection.analysis.icon,
+            value: AppSection.analysis
+        ) {
+            NavigationStack {
+                AnalysisView(
+                    accentColor: selectedAccentColor,
+                    calorieGoal: userSettings.first?.calorieGoal ?? 1800,
+                    waterGoal: userSettings.first?.waterGoalML ?? 2500,
+                    onOpenMetric: { metric in
+                        analysisMetric = metric
+                        selectedHealthMetricDate = .now
+                    }
+                )
+                // Eigene Kopfzeile bis zur Neugestaltung der Analyse (#77).
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(item: $analysisMetric) { healthTrendView(for: $0) }
+            }
+        }
     }
 
     // MARK: - Datumsnavigation

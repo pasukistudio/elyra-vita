@@ -2,34 +2,33 @@ import PasukiUI
 import SwiftUI
 
 extension ContentView {
-    /// Die Toolbar wird je nach aktivem Tab angepasst.
+    /// Toolbar für Heute und Ernährung: Profil, Tagesnavigation, Plus-Menü.
     @ToolbarContentBuilder
-    var sharedToolbar: some ToolbarContent {
-        if selectedSection == .planning {
-            ToolbarItem(placement: .principal) {
-                Text("Planung").font(.headline)
+    func dayToolbar(menuActions: [SharedToolbarAction]) -> some ToolbarContent {
+        SharedToolbar(
+            title: dateTitle,
+            onPrevious: { moveSelectedDate(by: -1) },
+            onSelectDate: { showingDatePicker = true },
+            onNext: { moveSelectedDate(by: 1) },
+            menuActions: menuActions,
+            onMenuAction: { action in
+                handleToolbarAction(action)
+            },
+            onSettings: { showingSettings = true }
+        )
+    }
+
+    /// Toolbar der Planung mit Titel und Plus.
+    @ToolbarContentBuilder
+    var planningToolbar: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            Text("Planung").font(.headline)
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Button(action: addPlanningItem) {
+                Image(systemName: "plus")
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button(action: addPlanningItem) {
-                    Image(systemName: "plus")
-                }
-                .accessibilityLabel(planningAddTitle)
-            }
-        } else {
-            SharedToolbar(
-                title: dateTitle,
-                onPrevious: { moveSelectedDate(by: -1) },
-                onSelectDate: { showingDatePicker = true },
-                onNext: { moveSelectedDate(by: 1) },
-                menuActions: selectedSection == .overview
-                    ? SharedToolbarAction.overview
-                    : SharedToolbarAction.nutrition,
-                onMenuAction: { action in
-                    handleToolbarAction(action)
-                },
-                onSettings: { showingSettings = true },
-                isVisible: selectedSection == .overview || selectedSection == .nutrition
-            )
+            .accessibilityLabel(planningAddTitle)
         }
     }
 
