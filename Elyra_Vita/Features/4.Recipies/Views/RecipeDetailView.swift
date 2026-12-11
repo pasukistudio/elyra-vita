@@ -4,13 +4,17 @@ import SwiftUI
 
 struct RecipeDetailView: View {
     @Environment(\.elyraAccentColor) private var accentColor
-    @Environment(\.modelContext) private var modelContext
+    @Environment(\.modelContext) var modelContext
+    @Environment(\.dismiss) var dismiss
     @Query(sort: \ShoppingList.updatedAt, order: .reverse) private var shoppingLists: [ShoppingList]
     let recipe: Recipe
     let ingredients: [RecipeIngredient]
     let steps: [RecipeStep]
     @State private var cookingModePresented = false
-    @State private var confirmationMessage: String?
+    @State var confirmationMessage: String?
+    @State private var portionsSheetPresented = false
+    @State private var editorPresented = false
+    @State private var deleteConfirmationPresented = false
 
     var body: some View {
         ScrollView {
@@ -55,7 +59,7 @@ struct RecipeDetailView: View {
                     .buttonStyle(.borderedProminent)
                     .tint(accentColor)
                     .frame(maxWidth: .infinity)
-                    Button { logAsEaten() } label: {
+                    Button { portionsSheetPresented = true } label: {
                         Label("Gegessen", systemImage: "fork.knife")
                     }
                     .buttonStyle(.bordered)
@@ -107,6 +111,35 @@ struct RecipeDetailView: View {
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle(recipe.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Button("Bearbeiten", systemImage: "pencil") { editorPresented = true }
+                    Button(
+                        recipe.isFavorite ? "Aus Favoriten entfernen" : "Zu Favoriten",
+                        systemImage: recipe.isFavorite ? "heart.slash" : "heart"
+                    ) { toggleFavorite() }
+                    Button("Löschen", systemImage: "trash", role: .destructive) {
+                        deleteConfirmationPresented = true
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .accessibilityLabel("Mehr")
+            }
+        }
+        .sheet(isPresented: $portionsSheetPresented) {
+            RecipePortionsSheet(recipeTitle: recipe.title) { logAsEaten(portions: $0) }
+        }
+        .sheet(isPresented: $editorPresented) {
+            RecipeEditorView(recipe: recipe, ingredients: ingredients, steps: steps)
+        }
+        .confirmationDialog("Rezept löschen?", isPresented: $deleteConfirmationPresented, titleVisibility: .visible) {
+            Button("Löschen", role: .destructive) { deleteRecipe() }
+            Button("Abbrechen", role: .cancel) {}
+        } message: {
+            Text("\"\(recipe.title)\" wird dauerhaft entfernt.")
+        }
         .fullScreenCover(isPresented: $cookingModePresented) {
             CookingModeView(recipe: recipe, ingredients: ingredients, steps: steps)
         }
@@ -178,23 +211,5 @@ struct RecipeDetailView: View {
                 confirmationMessage = nil
             }
         })
-    }
-
-    private func logAsEaten() {
-        modelContext.insert(NutritionEntry(
-            foodName: recipe.title,
-            mealType: .suggested(),
-            amount: 1,
-            unit: "portion",
-            calories: recipe.caloriesPerServing,
-            proteinGrams: recipe.proteinPerServing,
-            carbohydratesGrams: recipe.carbohydratesPerServing,
-            fatGrams: recipe.fatPerServing,
-            source: "recipe",
-            externalFoodID: recipe.id.uuidString
-        ))
-        if PersistenceErrorReporter.save(modelContext, operation: "Rezept als gegessen eintragen") {
-            confirmationMessage = "Das Rezept wurde als gegessen eingetragen."
-        }
     }
 }
