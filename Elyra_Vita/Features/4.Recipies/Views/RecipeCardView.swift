@@ -6,11 +6,12 @@ struct RecipeCardView: View {
 
     /// Bildhöhe wächst mit der Schrift, damit Titel und Bild im Verhältnis bleiben.
     @ScaledMetric(relativeTo: .headline) private var imageHeight: CGFloat = 110
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             RecipeImageView(imageURL: recipe.imageURL, symbolFont: .largeTitle)
-                .frame(height: min(imageHeight, 200))
+                .frame(height: min(imageHeight, 160))
                 .frame(maxWidth: .infinity)
                 .clipped()
                 .overlay(alignment: .topTrailing) {
@@ -23,7 +24,12 @@ struct RecipeCardView: View {
                 Text(recipe.title)
                     .font(.headline)
                     .foregroundStyle(.primary)
-                    .lineLimit(2, reservesSpace: true)
+                    // Im Raster reserviert der Titel zwei Zeilen, damit alle Karten gleich hoch sind;
+                    // bei sehr großer Schrift (eine Spalte) ist das nicht nötig.
+                    .lineLimit(
+                        dynamicTypeSize.isAccessibilitySize ? 3 : 2,
+                        reservesSpace: !dynamicTypeSize.isAccessibilitySize
+                    )
                     .multilineTextAlignment(.leading)
                 RecipeFacts(recipe: recipe)
             }

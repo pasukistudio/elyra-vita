@@ -7,6 +7,7 @@ struct RecipeDetailView: View {
     @ScaledMetric(relativeTo: .headline) private var stepBadgeSize: CGFloat = 30
     @Environment(\.modelContext) var modelContext
     @Environment(\.dismiss) var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query(sort: \ShoppingList.updatedAt, order: .reverse) private var shoppingLists: [ShoppingList]
     let recipe: Recipe
     let ingredients: [RecipeIngredient]
@@ -102,23 +103,30 @@ struct RecipeDetailView: View {
 
     // MARK: - Bausteine
 
-    /// Bild mit Zeit, Portionen und Favorit darüber.
+    /// Bild mit Zeit, Portionen und Favorit darüber; bei sehr großer Schrift
+    /// stehen die Angaben unter dem Bild, damit sie es nicht verdecken.
+    @ViewBuilder
     private var hero: some View {
-        RecipeImageView(imageURL: recipe.imageURL, symbolFont: .largeTitle)
-            .frame(height: min(heroHeight, 320))
+        let image = RecipeImageView(imageURL: recipe.imageURL, symbolFont: .largeTitle)
+            .frame(height: min(heroHeight, dynamicTypeSize.isAccessibilitySize ? 180 : 260))
             .frame(maxWidth: .infinity)
             .clipShape(RoundedRectangle(cornerRadius: VitaMetrics.cardRadius, style: .continuous))
-            .overlay(alignment: .bottomLeading) {
-                heroFacts
-            }
             .overlay(alignment: .topTrailing) {
                 if recipe.isFavorite {
                     RecipeFavoriteBadge().padding(VitaSpacing.medium)
                 }
             }
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: VitaSpacing.small) {
+                image
+                heroFacts
+            }
+        } else {
+            image.overlay(alignment: .bottomLeading) { heroFacts.padding(VitaSpacing.medium) }
+        }
     }
 
-    @ScaledMetric(relativeTo: .largeTitle) private var heroHeight: CGFloat = 200
+    @ScaledMetric(relativeTo: .largeTitle) private var heroHeight: CGFloat = 180
 
     @ViewBuilder
     private var heroFacts: some View {
@@ -133,7 +141,6 @@ struct RecipeDetailView: View {
                         .background(.regularMaterial, in: Capsule())
                 }
             }
-            .padding(VitaSpacing.medium)
             .accessibilityElement(children: .combine)
         }
     }
@@ -150,9 +157,10 @@ struct RecipeDetailView: View {
     private var nutritionCard: some View {
         VStack(alignment: .leading, spacing: VitaSpacing.medium) {
             VitaSectionHeader(title: "Pro Portion", systemImage: "flame.fill", color: VitaPalette.calories)
-            ViewThatFits(in: .horizontal) {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: VitaSpacing.small) { nutritionValues }
+            } else {
                 HStack(spacing: VitaSpacing.small) { nutritionValues }
-                VStack(alignment: .leading, spacing: VitaSpacing.small) { nutritionValues }
             }
         }
         .vitaCard()
@@ -160,13 +168,36 @@ struct RecipeDetailView: View {
 
     @ViewBuilder
     private var nutritionValues: some View {
-        nutrient(VitaFormat.number(recipe.caloriesPerServing), "kcal", VitaPalette.calories)
+        nutrient(
+            dynamicTypeSize.isAccessibilitySize
+                ? VitaFormat.kcal(recipe.caloriesPerServing)
+                : VitaFormat.number(recipe.caloriesPerServing),
+            dynamicTypeSize.isAccessibilitySize ? "Kalorien" : "kcal",
+            VitaPalette.calories
+        )
         nutrient(VitaFormat.grams(recipe.proteinPerServing), "Eiweiß", VitaPalette.protein)
         nutrient(VitaFormat.grams(recipe.carbohydratesPerServing), "Kohlenhydrate", VitaPalette.carbohydrates)
         nutrient(VitaFormat.grams(recipe.fatPerServing), "Fett", VitaPalette.fat)
     }
 
+    @ViewBuilder
     private func nutrient(_ value: String, _ title: String, _ color: Color) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            // Große Schrift: Zeile mit Name links und Wert rechts statt vier Spalten.
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).foregroundStyle(.secondary)
+                Spacer(minLength: VitaSpacing.small)
+                Text(value)
+                    .font(.headline.monospacedDigit())
+                    .foregroundStyle(color.vitaReadable)
+            }
+            .accessibilityElement(children: .combine)
+        } else {
+            nutrientColumn(value, title, color)
+        }
+    }
+
+    private func nutrientColumn(_ value: String, _ title: String, _ color: Color) -> some View {
         VStack(spacing: 2) {
             Text(value)
                 .font(.headline.monospacedDigit())
@@ -327,11 +358,15 @@ struct RecipeDetailView: View {
                     .foregroundStyle(.secondary)
             }
             ForEach(Array(sortedSteps.enumerated()), id: \.element.id) { index, step in
-                HStack(alignment: .top, spacing: VitaSpacing.medium) {
+                // Bei sehr großer Schrift steht die Nummer über dem Text, damit er die volle Breite hat.
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: VitaSpacing.small))
+                    : AnyLayout(HStackLayout(alignment: .top, spacing: VitaSpacing.medium))
+                layout {
                     Text("\(index + 1)")
                         .font(.subheadline.weight(.bold).monospacedDigit())
                         .foregroundStyle(VitaPalette.recipes.vitaSymbolFill.vitaOnColor)
-                        .frame(width: stepBadgeSize, height: stepBadgeSize)
+                        .frame(width: min(stepBadgeSize, 56), height: min(stepBadgeSize, 56))
                         .background(VitaPalette.recipes.vitaSymbolFill, in: Circle())
                         .accessibilityLabel("Schritt \(index + 1)")
                     VStack(alignment: .leading, spacing: VitaSpacing.xxSmall) {
