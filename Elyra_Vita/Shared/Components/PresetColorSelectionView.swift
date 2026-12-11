@@ -4,29 +4,25 @@ import SwiftUI
 // MARK: - PresetColorSelectionView
 
 /// Wählt eine Elyra-Vita-Presetfarbe oder einen eigenen Farbwert aus.
+/// Farbfelder mit Auswahlzeichen; das Häkchen ist auf jeder Farbe lesbar
+/// (`vitaOnColor`), ein Ring macht die Auswahl auch ohne Farbe erkennbar.
 struct PresetColorSelectionView: View {
     // MARK: - Eingaben und Aktionen
 
     /// Der aktuell gespeicherte Hex-Wert der Auswahl.
     @Binding var selection: String
 
-    /// Beschriftung oberhalb der Farbauswahl.
-
-    /// Wird ausgefuehrt, wenn ein festes Preset ausgewaehlt wurde.
+    /// Wird ausgeführt, wenn ein festes Preset ausgewählt wurde.
     var onPresetSelected: ((ColorPreset) -> Void)?
 
-    /// Wird ausgefuehrt, wenn der Benutzer eine eigene Farbe waehlt.
+    /// Wird ausgeführt, wenn der Benutzer eine eigene Farbe wählt.
     var onCustomColorChanged: ((String) -> Void)?
 
     /// Optionaler gemeinsamer Pro-Zugriff. Ohne Service bleibt die bisherige
     /// freie Auswahl aktiv, bis die App ihren StoreKit-Service einspeist.
     var proAccess: (any PasukiProAccess)?
 
-    /// Anzahl und Verhalten der Spalten im Farbraster.
-    var columns: [GridItem] = Array(
-        repeating: GridItem(.flexible(), spacing: 8),
-        count: 5
-    )
+    @ScaledMetric(relativeTo: .body) private var swatchSize: CGFloat = 34
 
     // MARK: - Abgeleitete Werte
 
@@ -35,7 +31,19 @@ struct PresetColorSelectionView: View {
         Color(hexString: selection)
     }
 
-    /// Binding fuer den nativen ColorPicker.
+    /// Feldgröße: wächst mit der Schrift, höchstens auf 52 pt.
+    private var side: CGFloat { min(swatchSize, 52) }
+
+    private var columns: [GridItem] {
+        [GridItem(.adaptive(minimum: max(side, 44) + 4), spacing: VitaSpacing.small)]
+    }
+
+    /// Gewähltes Preset, falls die Auswahl keines ist: eigene Farbe.
+    private var selectedPreset: ColorPreset? {
+        ColorPreset.allCases.first { selection.caseInsensitiveCompare($0.hex) == .orderedSame }
+    }
+
+    /// Binding für den nativen ColorPicker.
     /// Der ColorPicker arbeitet mit Color, gespeichert wird aber weiterhin Hex.
     private var customColorBinding: Binding<Color> {
         Binding(
@@ -52,8 +60,11 @@ struct PresetColorSelectionView: View {
     // MARK: - Ansicht
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            LazyVGrid(columns: columns, spacing: 10) {
+        VStack(alignment: .leading, spacing: VitaSpacing.medium) {
+            LabeledContent("Akzentfarbe") {
+                Text(selectedTitle)
+            }
+            LazyVGrid(columns: columns, alignment: .leading, spacing: VitaSpacing.small) {
                 ForEach(ColorPreset.allCases) { preset in
                     presetButton(preset)
                 }
@@ -63,12 +74,32 @@ struct PresetColorSelectionView: View {
                 selection: customColorBinding,
                 supportsOpacity: false
             ) {
-                Label("Eigene Farbe", systemImage: "paintpalette")
+                HStack(spacing: VitaSpacing.small) {
+                    Label("Eigene Farbe", systemImage: "paintpalette")
+                    if !customColorIsAvailable {
+                        Image(systemName: "lock.fill")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Pro")
+                    }
+                    if selectedPreset == nil {
+                        Image(systemName: "checkmark")
+                            .font(.footnote.weight(.bold))
+                            .foregroundStyle(.tint)
+                            .accessibilityLabel("Ausgewählt")
+                    }
+                }
             }
             .disabled(!customColorIsAvailable)
+            .accessibilityIdentifier("settings.accent.custom")
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, VitaSpacing.xSmall)
         .sensoryFeedback(.selection, trigger: selection)
+    }
+
+    private var selectedTitle: String {
+        guard let selectedPreset else { return "Eigene Farbe" }
+        return selectedPreset == .blue ? "Petrol (Standard)" : String(localized: selectedPreset.title)
     }
 
     // MARK: - Einzelnes Preset
@@ -79,36 +110,50 @@ struct PresetColorSelectionView: View {
             .isAvailable(for: proAccess)
     }
 
-    /// Baut einen runden Button fuer eine Preset-Farbe.
     /// „Blau“ ist die Voreinstellung jedes Profils und steht für die Hausfarbe.
     private func displayColor(for preset: ColorPreset) -> Color {
         preset == .blue ? VitaBrand.color : preset.color
     }
 
     private func presetButton(_ preset: ColorPreset) -> some View {
-        let isSelected = selection.caseInsensitiveCompare(preset.hex) == .orderedSame
+        let isSelected = selectedPreset == preset
+        let color = displayColor(for: preset)
 
         return Button {
-            withAnimation(.easeInOut(duration: 0.15)) {
+            withAnimation(.snappy(duration: 0.2)) {
                 selection = preset.hex
                 onPresetSelected?(preset)
             }
         } label: {
             ZStack {
                 Circle()
-                    .fill(displayColor(for: preset))
-                    .frame(width: 36, height: 36)
-
+                    .fill(color.gradient)
+                    .frame(width: side, height: side)
                 if isSelected {
                     Image(systemName: "checkmark")
                         .font(.footnote.weight(.bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(color.vitaOnColor)
+                        .transition(.scale.combined(with: .opacity))
                 }
             }
-            .frame(width: 44, height: 44)
+            .padding(3)
+            .overlay {
+                Circle()
+                    .strokeBorder(isSelected ? color : .clear, lineWidth: 2)
+            }
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(preset == .blue ? Text("Türkis (Standard)") : Text(preset.title))
+        .accessibilityLabel(preset == .blue ? Text("Petrol (Standard)") : Text(preset.title))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("settings.accent.\(preset.rawValue)")
+    }
+}
+
+#Preview {
+    @Previewable @State var hex = ColorPreset.orange.hex
+    List {
+        PresetColorSelectionView(selection: $hex)
     }
 }
