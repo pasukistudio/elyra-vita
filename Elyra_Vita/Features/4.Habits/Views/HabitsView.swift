@@ -20,7 +20,7 @@ struct HabitsView: View {
     }
 
     var activeHabits: [Habit] {
-        habits.filter { !$0.isArchived }
+        habits.filter { !$0.isArchived }.sorted { $0.isBeforeByTime($1) }
     }
 
     private var selectedDate: Date {
