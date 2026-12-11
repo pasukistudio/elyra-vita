@@ -19,4 +19,8 @@ struct HabitUpdateConfiguration {
     var weekdayTimes: [Int: Int] = [:]
     /// Tag im Monat für `.monthDay`, 0 = letzter Tag.
     var monthDay: Int = 0
+    /// Kennzahl der Health-Automatik; nil schaltet sie aus.
+    var autoMetric: HabitAutoMetric?
+    /// Zielwert der Kennzahl; wird in den erlaubten Bereich gelegt.
+    var autoTarget: Double = 0
 }
