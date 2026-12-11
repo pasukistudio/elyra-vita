@@ -261,8 +261,6 @@ struct ContentView: View {
         ) {
             NavigationStack {
                 RecipesView()
-                    // Eigene Kopfzeile bis zur Neugestaltung der Rezepte (#76).
-                    .toolbar(.hidden, for: .navigationBar)
             }
         }
     }

@@ -23,24 +23,18 @@ struct RecipeBookDetailView: View {
                     description: Text("Füge Rezepte über den Rezepteditor zu diesem Buch hinzu.")
                 )
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(bookRecipes) { recipe in
-                            NavigationLink {
-                                RecipeDetailView(
-                                    recipe: recipe,
-                                    ingredients: ingredients.filter { $0.recipeID == recipe.id },
-                                    steps: steps.filter { $0.recipeID == recipe.id }
-                                )
-                            } label: {
-                                bookRecipeRow(recipe)
-                            }
-                            .buttonStyle(.plain)
-                        }
+                List(bookRecipes) { recipe in
+                    NavigationLink {
+                        RecipeDetailView(
+                            recipe: recipe,
+                            ingredients: ingredients.filter { $0.recipeID == recipe.id },
+                            steps: steps.filter { $0.recipeID == recipe.id }
+                        )
+                    } label: {
+                        bookRecipeRow(recipe)
                     }
-                    .padding(.horizontal, 20)
                 }
-                .scrollIndicators(.hidden)
+                .listStyle(.plain)
             }
         }
         .navigationTitle(book.name)
@@ -68,15 +62,7 @@ struct RecipeBookDetailView: View {
                 .foregroundStyle(.secondary)
             }
             Spacer()
-            Image(systemName: "chevron.right")
-                .foregroundStyle(.tertiary)
         }
-        .padding(.vertical, 14)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(.quaternary)
-                .frame(height: 1)
-                .padding(.leading, 82)
-        }
+        .padding(.vertical, 6)
     }
 }
