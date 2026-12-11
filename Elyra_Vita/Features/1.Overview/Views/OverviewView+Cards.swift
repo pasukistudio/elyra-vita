@@ -5,27 +5,6 @@ import SwiftUI
 // MARK: - Karten der Heute-Seite
 
 extension OverviewView {
-    var greetingHeader: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(selectedDate.formatted(
-                .dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "de_DE"))
-            ))
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            Text(userName.isEmpty ? greeting : "\(greeting), \(userName)")
-                .font(.title.weight(.bold))
-        }
-        .padding(.horizontal, 4)
-    }
-
-    private var greeting: String {
-        switch Calendar.current.component(.hour, from: .now) {
-        case 5 ..< 11: "Guten Morgen"
-        case 11 ..< 18: "Hallo"
-        default: "Guten Abend"
-        }
-    }
-
     var calorieCard: some View {
         let remaining = calorieGoal - consumedCalories
         return VStack(alignment: .leading, spacing: 16) {

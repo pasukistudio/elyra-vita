@@ -22,6 +22,8 @@ struct RecipesView: View {
     @State private var selectedBookID: UUID?
     @State private var sortOption: RecipeSort = .recent
     @Namespace private var recipeZoom
+    /// Öffnet Profil und Einstellungen; der Knopf steht wie auf allen Tabs ganz rechts.
+    var onProfile: (() -> Void)?
 
     private var filteredRecipes: [Recipe] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -79,8 +81,7 @@ struct RecipesView: View {
                 .scrollIndicators(.hidden)
             }
         }
-        .navigationTitle("Rezepte")
-        .navigationBarTitleDisplayMode(.large)
+        // Titel und Umschalter setzt der Tab „Essen“.
         .searchable(text: $searchText, prompt: "Rezepte oder Zutaten suchen")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -106,6 +107,10 @@ struct RecipesView: View {
                     Image(systemName: "plus")
                 }
                 .accessibilityLabel("Neues Rezept")
+            }
+            if let onProfile {
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                ProfileToolbarItem(action: onProfile)
             }
         }
         .sheet(isPresented: $showingEditor) { RecipeEditorView() }

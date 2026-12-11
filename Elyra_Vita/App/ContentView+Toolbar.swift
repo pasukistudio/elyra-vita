@@ -1,45 +1,62 @@
-import PasukiUI
 import SwiftUI
 
+/// Einheitliche Kopfzeile: rechts eine Aktion für die Seite, ganz rechts das Profil.
 extension ContentView {
-    /// Toolbar für Heute und Ernährung: Profil, Tagesnavigation, Plus-Menü.
+    /// Heute und Tagebuch: Kalender zum Springen an einen beliebigen Tag.
     @ToolbarContentBuilder
-    func dayToolbar(menuActions: [SharedToolbarAction], screenTitle: String? = nil) -> some ToolbarContent {
-        SharedToolbar(
-            title: dateTitle,
-            screenTitle: screenTitle,
-            onPrevious: { moveSelectedDate(by: -1) },
-            onSelectDate: { showingDatePicker = true },
-            onNext: { moveSelectedDate(by: 1) },
-            menuActions: menuActions,
-            onMenuAction: { action in
-                handleToolbarAction(action)
-            },
-            onSettings: { showingSettings = true }
-        )
+    var dayToolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button { showingDatePicker = true } label: {
+                Image(systemName: "calendar")
+            }
+            .accessibilityLabel("Datum auswählen")
+            .accessibilityIdentifier("toolbar.calendar")
+        }
+        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        profileToolbar
     }
 
-    /// Profil und Einstellungen: auf jedem Tab links, wie auf Heute und Ernährung.
+    /// Profil und Einstellungen, auf jedem Tab an derselben Stelle.
     @ToolbarContentBuilder
     var profileToolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
-            Button { showingSettings = true } label: {
-                Image(systemName: "person.crop.circle")
-            }
-            .accessibilityLabel("Profil und Einstellungen")
-        }
+        ProfileToolbarItem { showingSettings = true }
     }
 
-    /// Toolbar der Planung mit Titel und Plus.
+    /// Planen: Plus für den gewählten Bereich, dann das Profil.
     @ToolbarContentBuilder
     var planningToolbar: some ToolbarContent {
-        profileToolbar
         ToolbarItem(placement: .topBarTrailing) {
-            Button(action: addPlanningItem) {
-                Image(systemName: "plus")
+            if habitsEditMode.isEditing {
+                Button("Fertig") {
+                    withAnimation { habitsEditMode = .inactive }
+                }
+                .accessibilityIdentifier("toolbar.planning.done")
+            } else if selectedPlanningArea == .habits, canReorderHabits {
+                Menu {
+                    Button(planningAddTitle, systemImage: "plus", action: addPlanningItem)
+                    Button("Reihenfolge ändern", systemImage: "arrow.up.arrow.down") {
+                        withAnimation { habitsEditMode = .active }
+                    }
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .accessibilityLabel("Gewohnheit hinzufügen oder ordnen")
+                .accessibilityIdentifier("toolbar.planning.add")
+            } else {
+                Button(action: addPlanningItem) {
+                    Image(systemName: "plus")
+                }
+                .accessibilityLabel(planningAddTitle)
+                .accessibilityIdentifier("toolbar.planning.add")
             }
-            .accessibilityLabel(planningAddTitle)
         }
+        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        profileToolbar
+    }
+
+    /// Ordnen lohnt erst ab zwei aktiven Gewohnheiten, wie bisher beim Bearbeiten-Knopf.
+    var canReorderHabits: Bool {
+        habits.filter { !$0.isArchived }.count > 1
     }
 
     var planningAddTitle: String {
@@ -55,24 +72,6 @@ extension ContentView {
         case .habits: showingNewHabit = true
         case .shopping: showingNewShoppingList = true
         case .todos: showingNewTodoList = true
-        }
-    }
-
-    /// Führt die Aktionen der gemeinsamen Toolbar aus.
-    func handleToolbarAction(_ action: SharedToolbarAction) {
-        switch action {
-        case .water:
-            showingAddWater = true
-        case .weight:
-            showingAddWeight = true
-        case .meal, .snack:
-            nutritionRequest = NutritionRequest(mealType: .suggested(), scan: false)
-        case .breakfast:
-            nutritionRequest = NutritionRequest(mealType: .breakfast, scan: false)
-        case .lunch:
-            nutritionRequest = NutritionRequest(mealType: .lunch, scan: false)
-        case .dinner:
-            nutritionRequest = NutritionRequest(mealType: .dinner, scan: false)
         }
     }
 }
