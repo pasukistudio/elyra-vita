@@ -87,6 +87,30 @@ final class Elyra_VitaUITestsLaunchTests: XCTestCase {
         XCTAssertTrue(app.buttons["toolbar.profile"].exists)
     }
 
+    func testRecipesShowSearchAndFilterWithoutPullingDown() throws {
+        let app = launchedApp()
+
+        app.tabBars.buttons["Essen"].tap()
+        let recipes = app.segmentedControls["nutrition.areaPicker"].buttons["Rezepte"]
+        XCTAssertTrue(recipes.waitForExistence(timeout: 3))
+        recipes.tap()
+
+        // Ohne Rezepte gibt es nur den Leerzustand; dann ist nichts zu filtern.
+        if app.buttons["Rezept anlegen"].waitForExistence(timeout: 2) {
+            throw XCTSkip("Keine Rezepte auf diesem Gerät")
+        }
+        XCTAssertTrue(app.textFields["recipes.search"].waitForExistence(timeout: 3), app.debugDescription)
+        XCTAssertTrue(app.buttons["recipes.sort"].exists)
+        // Nur ein Plus-Knopf für neue Rezepte.
+        XCTAssertEqual(app.buttons.matching(identifier: "recipes.add").count, 1)
+
+        app.buttons["recipes.filter"].tap()
+        let show = app.buttons["recipeFilter.show"]
+        XCTAssertTrue(show.waitForExistence(timeout: 3), app.debugDescription)
+        show.tap()
+        XCTAssertTrue(app.textFields["recipes.search"].waitForExistence(timeout: 3))
+    }
+
     func testDiaryHasOneSearchEntryAndPlusPerMeal() {
         let app = launchedApp()
 

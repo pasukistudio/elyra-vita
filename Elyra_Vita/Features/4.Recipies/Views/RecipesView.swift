@@ -5,7 +5,6 @@ import SwiftUI
 struct RecipesView: View {
     @Environment(\.modelContext) var modelContext
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.elyraAccentColor) private var accentColor
     @Query(sort: \Recipe.updatedAt, order: .reverse) private var recipes: [Recipe]
     @Query var ingredients: [RecipeIngredient]
     @Query var steps: [RecipeStep]
