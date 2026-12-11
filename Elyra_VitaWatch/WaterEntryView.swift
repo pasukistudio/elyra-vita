@@ -4,9 +4,18 @@ import SwiftUI
 /// eine andere Menge (50–1000 ml). Danach „Wartet aufs iPhone", dann Haken.
 struct WaterEntryView: View {
     @Environment(WatchWeightStore.self) private var weightStore
-    @State private var amount = Double(WatchWaterRequest.defaultAmount)
+    /// Rohwert der Crown: läuft stufenlos (251, 252 …), daher nie direkt anzeigen oder buchen.
+    @State private var crownValue = Double(WatchWaterRequest.defaultAmount)
     @State private var showsConfirmation = false
     @FocusState private var crownFocused: Bool
+
+    /// Auf die nächste Stufe (50 ml) gerundet und auf den erlaubten Bereich begrenzt.
+    private var amount: Int {
+        let step = Double(WatchWaterRequest.step)
+        let snapped = Int((crownValue / step).rounded() * step)
+        let range = WatchWaterRequest.allowedRange
+        return min(max(snapped, range.lowerBound), range.upperBound)
+    }
 
     private var store: WatchWaterStore { weightStore.water }
     private static let locale = Locale(identifier: "de_DE")
@@ -27,11 +36,11 @@ struct WaterEntryView: View {
     private var entryView: some View {
         VStack(spacing: 6) {
             Button {
-                store.save(milliliters: Int(amount))
+                store.save(milliliters: amount)
                 showsConfirmation = true
             } label: {
                 VStack(spacing: 0) {
-                    Text(Int(amount), format: .number.locale(Self.locale))
+                    Text(amount, format: .number.locale(Self.locale))
                         .font(.system(size: 40, weight: .semibold, design: .rounded).monospacedDigit())
                         .minimumScaleFactor(0.6)
                         .lineLimit(1)
@@ -46,7 +55,7 @@ struct WaterEntryView: View {
             .focusable()
             .focused($crownFocused)
             .digitalCrownRotation(
-                $amount,
+                $crownValue,
                 from: Double(WatchWaterRequest.allowedRange.lowerBound),
                 through: Double(WatchWaterRequest.allowedRange.upperBound),
                 by: Double(WatchWaterRequest.step),
@@ -103,6 +112,6 @@ struct WaterEntryView: View {
 
     private func close() {
         showsConfirmation = false
-        amount = Double(WatchWaterRequest.defaultAmount)
+        crownValue = Double(WatchWaterRequest.defaultAmount)
     }
 }
