@@ -330,11 +330,16 @@ struct ProfileHeaderRow: View {
     let onCommit: () -> Void
 
     @Environment(\.elyraAccentColor) private var accentColor
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .title) private var avatarSize: CGFloat = 60
 
     var body: some View {
         let side = min(avatarSize, 96)
-        HStack(spacing: VitaSpacing.large) {
+        // Bei sehr großer Schrift steht der Name unter dem Avatar.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: VitaSpacing.medium))
+            : AnyLayout(HStackLayout(spacing: VitaSpacing.large))
+        layout {
             avatar(side: side)
             VStack(alignment: .leading, spacing: VitaSpacing.xxSmall) {
                 if isLoading {

@@ -213,8 +213,13 @@ struct CaptureView: View {
         id: String,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: VitaSpacing.medium) {
+        // Bei großer Schrift Symbol links neben dem Text, damit vier Kacheln
+        // nicht mehrere Bildschirme füllen.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(HStackLayout(alignment: .center, spacing: VitaSpacing.medium))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: VitaSpacing.medium))
+        return Button(action: action) {
+            layout {
                 VitaIconTile(systemImage: systemImage, color: color, size: 40)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
