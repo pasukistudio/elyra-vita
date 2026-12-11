@@ -124,15 +124,22 @@ extension OverviewView {
                     .foregroundStyle(isDone ? accentColor : Color.secondary.opacity(0.6))
                     .vitaCheck(isOn: isDone)
                     .accessibilityHidden(true)
-                Text(title)
-                    .strikethrough(isDone)
-                    .foregroundStyle(isDone ? .secondary : .primary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if let detail {
-                    Text(detail)
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(isWarning ? Color.red : .secondary)
-                        .multilineTextAlignment(.trailing)
+                // Bei sehr großer Schrift steht das Detail unter dem Titel,
+                // sonst würden beide Spalten Wörter mitten im Wort trennen.
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                    : AnyLayout(HStackLayout(spacing: VitaSpacing.medium))
+                layout {
+                    Text(title)
+                        .strikethrough(isDone)
+                        .foregroundStyle(isDone ? .secondary : .primary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let detail {
+                        Text(detail)
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(isWarning ? Color.red.vitaReadable : .secondary)
+                            .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
+                    }
                 }
             }
             .frame(minHeight: 44)

@@ -39,8 +39,8 @@ extension OverviewView {
 
             Button(action: onAddMeal) {
                 Label("Mahlzeit erfassen", systemImage: "plus")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity, minHeight: 34)
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 30)
             }
             .buttonStyle(.vitaProminent)
         }
@@ -127,7 +127,7 @@ extension OverviewView {
                 .tint(VitaPalette.water)
                 .accessibilityHidden(true)
 
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: waterChipWidth), spacing: VitaSpacing.small)], spacing: VitaSpacing.small) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: min(waterChipWidth, 130)), spacing: VitaSpacing.small)], spacing: VitaSpacing.small) {
                 ForEach(waterFavorites, id: \.self) { amount in
                     Button { onQuickWater(amount) } label: {
                         Text("+\(VitaFormat.number(amount))")

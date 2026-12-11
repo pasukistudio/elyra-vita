@@ -31,7 +31,7 @@ struct TodayCardsSheet: View {
                 } header: {
                     Text("Ziehen zum Sortieren")
                 } footer: {
-                    Text("Der Tagesstreifen bleibt immer oben. Gewohnheiten und Aufgaben erscheinen nur, wenn etwas fällig ist.")
+                    Text("Der Tagesstreifen bleibt immer oben. Gewohnheiten erscheinen nur, wenn am Tag welche fällig sind, Aufgaben nur, wenn es eine Liste gibt.")
                 }
 
                 Section {
