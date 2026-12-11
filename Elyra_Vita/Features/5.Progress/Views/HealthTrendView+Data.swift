@@ -37,6 +37,13 @@ extension HealthTrendView {
             return
         }
 
+        // Die Systemabfrage kommt erst nach der Erklärkarte auf Heute, nicht überraschend hier.
+        guard UserDefaults.standard.bool(forKey: "health.introShown") else {
+            points = []
+            errorMessage = "Apple Health ist noch nicht verbunden. Du kannst es auf der Seite Heute verbinden."
+            return
+        }
+
         do {
             let service = HealthKitService.shared
             try await service.requestAuthorization()

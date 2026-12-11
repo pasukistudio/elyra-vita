@@ -40,7 +40,7 @@ extension HealthTrendView {
             } else {
                 ForEach(points.reversed()) { point in
                     HStack {
-                        Text(point.value, format: .number.precision(.fractionLength(1)))
+                        Text(point.value, format: .number.precision(.fractionLength(metric == .water || metric == .steps || metric.unit == "kcal" ? 0 : 1)))
                             .font(.body.weight(.medium))
                         Text(metric.unit).foregroundStyle(.secondary)
                         Spacer()
