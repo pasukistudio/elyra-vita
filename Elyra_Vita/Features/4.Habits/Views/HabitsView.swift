@@ -97,7 +97,7 @@ struct HabitsView: View {
             }
             .listStyle(.insetGrouped)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .topBarTrailing) {
                     if activeHabits.count > 1 { EditButton() }
                 }
             }

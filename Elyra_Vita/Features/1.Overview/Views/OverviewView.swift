@@ -122,11 +122,19 @@ struct OverviewView: View {
             }
     }
 
+    /// Tagesnavigation, die unter dem großen Titel mitscrollt.
+    var dayHeader: AnyView?
+
+    func dayHeader(_ header: some View) -> Self {
+        var copy = self
+        copy.dayHeader = AnyView(header)
+        return copy
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
-                greetingHeader
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let dayHeader { dayHeader }
                 calorieCard
                 waterCard
                 habitsCard
@@ -160,6 +168,7 @@ struct OverviewView: View {
             .padding(.bottom, 24)
         }
         .appBackground()
+        .navigationTitle(greetingTitle)
         .simultaneousGesture(daySwipe)
         .task(id: selectedDate) {
             await loadHealthMetrics()

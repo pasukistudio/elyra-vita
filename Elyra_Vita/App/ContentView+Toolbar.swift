@@ -2,21 +2,33 @@ import PasukiUI
 import SwiftUI
 
 extension ContentView {
-    /// Toolbar für Heute und Ernährung: Profil, Tagesnavigation, Plus-Menü.
+    /// Toolbar für Heute und Ernährung: Profil und Plus-Menü.
     @ToolbarContentBuilder
-    func dayToolbar(menuActions: [SharedToolbarAction], screenTitle: String? = nil) -> some ToolbarContent {
+    func dayToolbar(menuActions: [SharedToolbarAction]) -> some ToolbarContent {
         SharedToolbar(
-            title: dateTitle,
-            screenTitle: screenTitle,
-            onPrevious: { moveSelectedDate(by: -1) },
-            onSelectDate: { showingDatePicker = true },
-            onNext: { moveSelectedDate(by: 1) },
             menuActions: menuActions,
             onMenuAction: { action in
                 handleToolbarAction(action)
             },
             onSettings: { showingSettings = true }
         )
+    }
+
+    /// Tagesnavigation unter dem Titel von Heute und Ernährung.
+    var dayBar: some View {
+        DateNavigationControl(
+            title: dateTitle,
+            labels: .init(
+                previous: "Vorheriger Tag",
+                selection: "Datum auswählen",
+                next: "Nächster Tag"
+            ),
+            onPrevious: { moveSelectedDate(by: -1) },
+            onSelect: { showingDatePicker = true },
+            onNext: { moveSelectedDate(by: 1) }
+        )
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, 4)
     }
 
     /// Profil und Einstellungen: auf jedem Tab links, wie auf Heute und Ernährung.

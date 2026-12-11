@@ -68,16 +68,10 @@ enum SharedToolbarAction: String, CaseIterable, Identifiable {
 
 // MARK: - SharedToolbar
 
-/// Gemeinsame Toolbar mit seitenabhängig konfigurierbarem Plus-Menü.
+/// Gemeinsame Toolbar: Profil links, seitenabhängiges Plus-Menü rechts. Titel und Tagesnavigation stehen im Inhalt.
 struct SharedToolbar: ToolbarContent {
     // MARK: - Daten und Aktionen
 
-    let title: String
-    /// Name der Seite, wird über dem Datum gezeigt, damit der Tab erkennbar bleibt.
-    var screenTitle: String?
-    let onPrevious: () -> Void
-    let onSelectDate: () -> Void
-    let onNext: () -> Void
     let menuActions: [SharedToolbarAction]
     let onMenuAction: (SharedToolbarAction) -> Void
     let onSettings: () -> Void
@@ -91,29 +85,6 @@ struct SharedToolbar: ToolbarContent {
                 Image(systemName: "person.crop.circle")
             }
             .accessibilityLabel("Profil und Einstellungen")
-        }
-
-        // Mitte: Durch Tage navigieren und ein Datum auswählen.
-        ToolbarItem(placement: .principal) {
-            VStack(spacing: 0) {
-                if let screenTitle {
-                    Text(screenTitle)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .accessibilityAddTraits(.isHeader)
-                }
-                DateNavigationControl(
-                    title: title,
-                    labels: .init(
-                        previous: "Vorheriger Tag",
-                        selection: "Datum auswählen",
-                        next: "Nächster Tag"
-                    ),
-                    onPrevious: onPrevious,
-                    onSelect: onSelectDate,
-                    onNext: onNext
-                )
-            }
         }
 
         // Rechte Seite: die für den Bereich konfigurierten Aktionen.

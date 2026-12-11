@@ -27,6 +27,15 @@ struct NutritionView: View {
     let accentColor: Color
     var onAddEntry: (NutritionMealType, Bool) -> Void = { _, _ in }
 
+    /// Tagesnavigation, die unter dem großen Titel mitscrollt.
+    var dayHeader: AnyView?
+
+    func dayHeader(_ header: some View) -> Self {
+        var copy = self
+        copy.dayHeader = AnyView(header)
+        return copy
+    }
+
     // MARK: - Zustand
 
     @State var editingEntry: NutritionEntry?
@@ -78,6 +87,13 @@ struct NutritionView: View {
 
     var body: some View {
         List {
+            if let dayHeader {
+                dayHeader
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+
             Section {
                 calorieSummary
                     .listRowInsets(EdgeInsets())
