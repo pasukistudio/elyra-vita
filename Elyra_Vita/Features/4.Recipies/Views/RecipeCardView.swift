@@ -1,39 +1,90 @@
 import SwiftUI
 
+/// Karte im Rezepte-Raster: Bild oder ruhiger Platzhalter, Titel (zwei Zeilen), Zeit und Kalorien.
 struct RecipeCardView: View {
     let recipe: Recipe
 
     /// Bildhöhe wächst mit der Schrift, damit Titel und Bild im Verhältnis bleiben.
-    @ScaledMetric(relativeTo: .headline) private var imageHeight: CGFloat = 120
+    @ScaledMetric(relativeTo: .headline) private var imageHeight: CGFloat = 110
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Rectangle()
-                .fill(VitaPalette.recipes.vitaSymbolFill)
+            RecipeImageView(imageURL: recipe.imageURL, symbolFont: .largeTitle)
                 .frame(height: min(imageHeight, 200))
-                .overlay { recipeImage }
+                .frame(maxWidth: .infinity)
                 .clipped()
+                .overlay(alignment: .topTrailing) {
+                    if recipe.isFavorite {
+                        RecipeFavoriteBadge()
+                            .padding(VitaSpacing.small)
+                    }
+                }
             VStack(alignment: .leading, spacing: VitaSpacing.small) {
                 Text(recipe.title)
                     .font(.headline)
                     .foregroundStyle(.primary)
                     .lineLimit(2, reservesSpace: true)
                     .multilineTextAlignment(.leading)
-                details
+                RecipeFacts(recipe: recipe)
             }
             .padding(VitaSpacing.medium)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .vitaCardBackground()
         .clipShape(RoundedRectangle(cornerRadius: VitaMetrics.cardRadius, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: VitaMetrics.cardRadius, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
     }
+}
 
-    /// „30 Min · 540 kcal“ mit Symbolen wie im Prototyp; ohne Angaben die Portionen.
-    @ViewBuilder
-    private var details: some View {
+/// Zeile in der Listenansicht.
+struct RecipeRowView: View {
+    let recipe: Recipe
+    @ScaledMetric(relativeTo: .body) private var thumbnail: CGFloat = 44
+
+    var body: some View {
+        HStack(spacing: VitaSpacing.medium) {
+            RecipeImageView(imageURL: recipe.imageURL, symbolFont: .body)
+                .frame(width: min(thumbnail, 64), height: min(thumbnail, 64))
+                .clipShape(RoundedRectangle(cornerRadius: VitaMetrics.innerRadius * 0.75, style: .continuous))
+            VStack(alignment: .leading, spacing: VitaSpacing.xxSmall) {
+                HStack(spacing: VitaSpacing.xSmall) {
+                    Text(recipe.title)
+                        .font(.body)
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.leading)
+                    if recipe.isFavorite {
+                        Image(systemName: "star.fill")
+                            .font(.caption)
+                            .foregroundStyle(VitaPalette.favorite.vitaReadable)
+                            .accessibilityLabel("Favorit")
+                    }
+                }
+                RecipeFacts(recipe: recipe)
+            }
+            Spacer(minLength: VitaSpacing.small)
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, VitaSpacing.page)
+        .padding(.vertical, VitaSpacing.medium)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// „30 Min. · 540 kcal“ mit Symbolen; ohne Angaben die Portionen.
+struct RecipeFacts: View {
+    let recipe: Recipe
+
+    var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: VitaSpacing.medium) { detailItems }
-            VStack(alignment: .leading, spacing: VitaSpacing.xxSmall) { detailItems }
+            HStack(spacing: VitaSpacing.medium) { items }
+            VStack(alignment: .leading, spacing: VitaSpacing.xxSmall) { items }
         }
         .font(.caption)
         .foregroundStyle(.secondary)
@@ -41,7 +92,7 @@ struct RecipeCardView: View {
     }
 
     @ViewBuilder
-    private var detailItems: some View {
+    private var items: some View {
         if recipe.prepMinutes > 0 {
             Label("\(recipe.prepMinutes) Min.", systemImage: "clock")
         }
@@ -49,30 +100,50 @@ struct RecipeCardView: View {
             Label(VitaFormat.kcal(recipe.caloriesPerServing), systemImage: "flame")
         }
         if recipe.prepMinutes <= 0, recipe.caloriesPerServing <= 0 {
-            Label("\(recipe.servings) Portionen", systemImage: "person.2")
+            Label(recipe.servings == 1 ? "1 Portion" : "\(recipe.servings) Portionen", systemImage: "person.2")
         }
     }
+}
 
-    @ViewBuilder
-    private var recipeImage: some View {
-        if let url = URL(string: recipe.imageURL), !recipe.imageURL.isEmpty {
-            AsyncImage(url: url) { phase in
-                if let image = phase.image {
-                    image.resizable().scaledToFill()
-                } else {
-                    placeholderImage
-                }
-            }
-        } else {
-            placeholderImage
-        }
-    }
-
-    /// Weißes Symbol auf der Rezeptfarbe (etwa 3,1:1); als Grafik genügt 3:1 (WCAG 1.4.11).
-    private var placeholderImage: some View {
-        Image(systemName: "fork.knife")
-            .font(.largeTitle.weight(.semibold))
+/// Stern für Favoriten: weiß auf dunklem Kreis, damit er auf hellen Bildern wie auf
+/// dem Platzhalter sichtbar bleibt.
+struct RecipeFavoriteBadge: View {
+    var body: some View {
+        Image(systemName: "star.fill")
+            .font(.caption.weight(.bold))
             .foregroundStyle(.white)
-            .accessibilityHidden(true)
+            .padding(VitaSpacing.xSmall + 1)
+            .background(.black.opacity(0.45), in: Circle())
+            .accessibilityLabel("Favorit")
+    }
+}
+
+/// Rezeptbild aus der URL oder ein ruhiger Platzhalter (zarte Fläche, Symbol in der Rezeptfarbe).
+struct RecipeImageView: View {
+    let imageURL: String
+    var symbolFont: Font = .largeTitle
+
+    var body: some View {
+        ZStack {
+            Rectangle().fill(VitaPalette.recipes.opacity(0.16))
+            if let url = URL(string: imageURL), !imageURL.isEmpty {
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        placeholderSymbol
+                    }
+                }
+            } else {
+                placeholderSymbol
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var placeholderSymbol: some View {
+        Image(systemName: "fork.knife")
+            .font(symbolFont.weight(.semibold))
+            .foregroundStyle(VitaPalette.recipes.vitaReadable)
     }
 }
