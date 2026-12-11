@@ -19,6 +19,20 @@ struct AnalysisView: View {
     @Query private var completions: [HabitCompletion]
 
     @State private var range: AnalysisRange = .week
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var hasNoData: Bool {
+        waterEntries.isEmpty && nutritionEntries.isEmpty && weightEntries.isEmpty && completions.isEmpty
+    }
+
+    /// Lange Zeiträume werden wochenweise gezeichnet.
+    private func isWeekly(_ days: [AnalysisDay]) -> Bool {
+        days.count > AnalysisCalculator.weeklyThreshold
+    }
+
+    private func chartDays(_ days: [AnalysisDay], mode: AnalysisCalculator.WeekMode) -> [AnalysisDay] {
+        isWeekly(days) ? AnalysisCalculator.weekly(days, mode: mode) : days
+    }
 
     private var now: Date { .now }
 
@@ -45,11 +59,16 @@ struct AnalysisView: View {
                     ForEach(AnalysisRange.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                .environment(\.dynamicTypeSize, min(dynamicTypeSize, .xxxLarge))
 
-                waterCard
-                caloriesCard
-                weightCard
-                habitsCard
+                if hasNoData {
+                    emptyCard
+                } else {
+                    waterCard
+                    caloriesCard
+                    weightCard
+                    habitsCard
+                }
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
@@ -60,6 +79,20 @@ struct AnalysisView: View {
 
     // MARK: - Karten
 
+    private var emptyCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Noch keine Daten", systemImage: "chart.bar.xaxis")
+                .font(.headline)
+            Text("Hier erscheint dein Verlauf, sobald du Einträge hast.")
+                .font(.subheadline)
+            Text("Trage Mahlzeiten, Wasser, Gewicht und Gewohnheiten auf der Seite Heute ein.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .vitaCard()
+    }
+
     private var waterCard: some View {
         card(
             title: "Wasser",
@@ -69,7 +102,15 @@ struct AnalysisView: View {
             caption: "Schnitt an Tagen mit Einträgen · Ziel \(waterGoal) ml",
             onOpen: { onOpenMetric(.water) }
         ) {
-            AnalysisBarChart(title: "Wasser", days: water, tint: VitaPalette.water, goal: Double(waterGoal), unit: "ml")
+            AnalysisBarChart(
+                title: "Wasser",
+                days: chartDays(water, mode: .averageOfLoggedDays),
+                tint: VitaPalette.water,
+                goal: Double(waterGoal),
+                unit: "ml",
+                isWeekly: isWeekly(water)
+            )
+            weeklyNote(isWeekly(water), "Schnitt je Tag")
         }
     }
 
@@ -82,7 +123,15 @@ struct AnalysisView: View {
             caption: "Schnitt an Tagen mit Einträgen · Ziel \(calorieGoal) kcal",
             onOpen: { onOpenMetric(.calories) }
         ) {
-            AnalysisBarChart(title: "Kalorien", days: calories, tint: VitaPalette.calories, goal: Double(calorieGoal), unit: "kcal")
+            AnalysisBarChart(
+                title: "Kalorien",
+                days: chartDays(calories, mode: .averageOfLoggedDays),
+                tint: VitaPalette.calories,
+                goal: Double(calorieGoal),
+                unit: "kcal",
+                isWeekly: isWeekly(calories)
+            )
+            weeklyNote(isWeekly(calories), "Schnitt je Tag")
         }
     }
 
@@ -110,11 +159,19 @@ struct AnalysisView: View {
             title: "Gewohnheiten",
             symbol: "checkmark.circle.fill",
             tint: VitaPalette.habits,
-            value: "\(Int(habits.reduce(0) { $0 + $1.value })) erledigt",
-            caption: "an \(AnalysisCalculator.loggedDayCount(habits)) von \(habits.count) Tagen",
+            value: "\(Int(habits.reduce(0) { $0 + $1.value })) Mal erledigt",
+            caption: "Du hast an \(AnalysisCalculator.loggedDayCount(habits)) von \(habits.count) Tagen mindestens eine Gewohnheit erledigt.",
             onOpen: nil
         ) {
-            AnalysisBarChart(title: "Gewohnheiten", days: habits, tint: VitaPalette.habits, goal: nil, unit: "")
+            AnalysisBarChart(
+                title: "Gewohnheiten",
+                days: chartDays(habits, mode: .sum),
+                tint: VitaPalette.habits,
+                goal: nil,
+                unit: "",
+                isWeekly: isWeekly(habits)
+            )
+            weeklyNote(isWeekly(habits), "erledigte Gewohnheiten je Woche")
         }
     }
 
@@ -169,6 +226,7 @@ struct AnalysisView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(value ?? "–")
                     .font(.title2.weight(.bold))
+                    .minimumScaleFactor(0.6)
                 Text(caption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -186,10 +244,20 @@ struct AnalysisView: View {
         }
     }
 
+    @ViewBuilder
+    private func weeklyNote(_ show: Bool, _ detail: String) -> some View {
+        if show {
+            Text("Ein Balken pro Woche · \(detail)")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+    }
+
     private func emptyHint(_ text: String) -> some View {
         Text(text)
             .font(.subheadline)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, minHeight: 60, alignment: .center)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

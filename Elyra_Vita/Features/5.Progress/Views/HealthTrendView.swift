@@ -7,6 +7,7 @@ import SwiftUI
 struct HealthTrendView: View {
     @Environment(\.modelContext) var modelContext
     @Environment(\.scenePhase) var scenePhase
+    @Environment(\.dynamicTypeSize) var dynamicTypeSize
 
     @Query(sort: \WaterEntry.date, order: .forward)
     var waterEntries: [WaterEntry]

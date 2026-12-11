@@ -120,4 +120,39 @@ enum AnalysisCalculator {
     static func loggedDayCount(_ days: [AnalysisDay]) -> Int {
         days.filter { $0.value > 0 }.count
     }
+
+    /// Ab so vielen Tagen werden Balken wochenweise zusammengefasst, sonst werden sie haarfein.
+    static let weeklyThreshold = 45
+
+    /// Wie eine Woche zu einem Balken wird.
+    enum WeekMode {
+        /// Schnitt an Tagen mit Einträgen (passt zur Zielmarke je Tag).
+        case averageOfLoggedDays
+        /// Summe der Woche.
+        case sum
+    }
+
+    /// Fasst Tageswerte zu Wochen zusammen. Der Balken steht am Wochenanfang.
+    static func weekly(
+        _ days: [AnalysisDay],
+        mode: WeekMode,
+        calendar: Calendar = .current
+    ) -> [AnalysisDay] {
+        var buckets: [Date: [Double]] = [:]
+        for day in days {
+            let start = calendar.dateInterval(of: .weekOfYear, for: day.day)?.start ?? day.day
+            buckets[start, default: []].append(day.value)
+        }
+        return buckets.keys.sorted().map { start in
+            let values = buckets[start] ?? []
+            switch mode {
+            case .sum:
+                return AnalysisDay(day: start, value: values.reduce(0, +))
+            case .averageOfLoggedDays:
+                let logged = values.filter { $0 > 0 }
+                let average = logged.isEmpty ? 0 : logged.reduce(0, +) / Double(logged.count)
+                return AnalysisDay(day: start, value: average)
+            }
+        }
+    }
 }

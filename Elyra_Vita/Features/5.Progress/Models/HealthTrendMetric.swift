@@ -112,7 +112,10 @@ enum HealthTrendMetric: String, CaseIterable, Identifiable {
     }
 
     var usesHealthKit: Bool {
-        self != .calories && self != .weight && self != .water
+        switch self {
+        case .calories, .weight, .water, .protein, .carbohydrates, .fat: false
+        default: true
+        }
     }
 }
 

@@ -32,6 +32,8 @@ struct OverviewView: View {
     @State private var healthErrorMessage: String?
     /// Die Health-Freigabe wird erst nach dieser kurzen Erklärung abgefragt.
     @AppStorage("health.introShown") private var healthIntroShown = false
+    /// „Später“ blendet die Erklärkarte aus; die Verbindung bleibt im Tageswerte-Abschnitt anbietbar.
+    @AppStorage("health.introDeferred") private var healthIntroDeferred = false
 
     // MARK: - Eingaben
 
@@ -101,12 +103,6 @@ struct OverviewView: View {
         }
     }
 
-    private var dayWeightKilograms: Double? {
-        weightEntries.first {
-            Calendar.current.isDate($0.date, inSameDayAs: selectedDate)
-        }?.weightKilograms
-    }
-
     /// Summiert einen Nährwert des Tages. Ohne Einträge bleibt der Wert nil,
     /// damit die Übersicht „– g“ statt eines irreführenden Nullwerts zeigt.
     func nutritionTotal(
@@ -140,19 +136,17 @@ struct OverviewView: View {
                     .padding(.horizontal, 4)
                     .padding(.top, 8)
 
-                DailyMetricsSummaryCard(
-                    accentColor: accentColor,
-                    healthMetrics: healthMetrics,
-                    loggedWeightKilograms: dayWeightKilograms,
-                    nutritionProteinGrams: nutritionTotal(\.proteinGrams),
-                    nutritionCarbohydratesGrams: nutritionTotal(\.carbohydratesGrams),
-                    nutritionFatGrams: nutritionTotal(\.fatGrams),
-                    zoomNamespace: zoomNamespace,
-                    onMetricTap: onOpenHealthMetric
-                )
-
-                if !healthIntroShown, !HealthKitService.isDisabledForCurrentProcess {
+                if showsHealthIntro {
                     healthIntroCard
+                } else {
+                    DailyMetricsSummaryCard(
+                        accentColor: accentColor,
+                        healthMetrics: healthMetrics,
+                        isConnected: healthIntroShown,
+                        zoomNamespace: zoomNamespace,
+                        onConnect: connectHealth,
+                        onMetricTap: onOpenHealthMetric
+                    )
                 }
 
                 if let healthErrorMessage {
@@ -183,18 +177,28 @@ struct OverviewView: View {
 
     // MARK: - Apple Health
 
+    private var showsHealthIntro: Bool {
+        !healthIntroShown && !healthIntroDeferred && !HealthKitService.isDisabledForCurrentProcess
+    }
+
+    private func connectHealth() {
+        healthIntroShown = true
+        Task { await loadHealthMetrics() }
+    }
+
     private var healthIntroCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label("Mit Apple Health verbinden", systemImage: "heart.text.square.fill")
                 .font(.headline)
-            Text("Elyra Vita liest Schritte, Aktivität und Schlaf aus Apple Health und schreibt dein Gewicht und dein Wasser dorthin. Die Daten bleiben auf deinem Gerät und in deinem Konto.")
+            Text("Elyra Vita liest Schritte, Distanz, Energieverbrauch und dein Gewicht aus Apple Health und schreibt dein Gewicht und dein Wasser dorthin. Die Daten bleiben auf deinem Gerät und in deinem Konto.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            Button("Weiter") {
-                healthIntroShown = true
-                Task { await loadHealthMetrics() }
+            HStack(spacing: 12) {
+                Button("Weiter", action: connectHealth)
+                    .buttonStyle(.borderedProminent)
+                Button("Später") { healthIntroDeferred = true }
+                    .buttonStyle(.bordered)
             }
-            .buttonStyle(.borderedProminent)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)

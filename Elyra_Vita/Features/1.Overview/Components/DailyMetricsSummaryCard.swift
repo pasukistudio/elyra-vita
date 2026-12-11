@@ -14,15 +14,11 @@ struct DailyMetricsSummaryCard: View {
     /// Die für den ausgewählten Tag aus Apple Health gelesenen Werte.
     let healthMetrics: HealthMetrics?
 
-    /// Der lokal erfasste Gewichtswert für den ausgewählten Tag.
-    /// Dieser hat Vorrang vor dem optionalen Apple-Health-Wert.
-    let loggedWeightKilograms: Double?
+    /// Ob Apple Health verbunden wurde. Ohne Verbindung zeigt die Karte nur einen Hinweis.
+    let isConnected: Bool
 
-    /// Die aus den gespeicherten Ernährungseinträgen summierten Makros.
-    /// Diese Werte sind unabhängig von Apple-Health-Ernährungsdaten.
-    let nutritionProteinGrams: Double?
-    let nutritionCarbohydratesGrams: Double?
-    let nutritionFatGrams: Double?
+    /// Startet die Health-Verbindung aus dem Leerzustand.
+    let onConnect: () -> Void
 
     /// Namensraum für den Zoom-Übergang zum Verlauf.
     let zoomNamespace: Namespace.ID?
@@ -33,32 +29,53 @@ struct DailyMetricsSummaryCard: View {
     init(
         accentColor: Color,
         healthMetrics: HealthMetrics? = nil,
-        loggedWeightKilograms: Double? = nil,
-        nutritionProteinGrams: Double? = nil,
-        nutritionCarbohydratesGrams: Double? = nil,
-        nutritionFatGrams: Double? = nil,
+        isConnected: Bool = true,
         zoomNamespace: Namespace.ID? = nil,
+        onConnect: @escaping () -> Void = {},
         onMetricTap: @escaping (HealthTrendMetric) -> Void = { _ in }
     ) {
         self.accentColor = accentColor
         self.healthMetrics = healthMetrics
-        self.loggedWeightKilograms = loggedWeightKilograms
-        self.nutritionProteinGrams = nutritionProteinGrams
-        self.nutritionCarbohydratesGrams = nutritionCarbohydratesGrams
-        self.nutritionFatGrams = nutritionFatGrams
+        self.isConnected = isConnected
         self.zoomNamespace = zoomNamespace
+        self.onConnect = onConnect
         self.onMetricTap = onMetricTap
     }
 
     // MARK: - Layout
 
-    /// Jede Gesundheitszeile erhält dieselbe feste Höhe.
-    /// Dadurch kann kein mehrzeiliger Platzhalter eine einzelne Zeile vergrößern.
+    /// Mindesthöhe einer Zeile; bei großer Schrift darf sie wachsen.
     private static let metricRowHeight: CGFloat = 48
 
     // MARK: - Ansicht
 
     var body: some View {
+        if isConnected {
+            metricsList
+        } else {
+            connectHint
+        }
+    }
+
+    /// Kompakter Leerzustand, solange Apple Health nicht verbunden ist. Nicht antippbar.
+    private var connectHint: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "heart.text.square.fill")
+                .font(.title3)
+                .foregroundStyle(accentColor)
+                .accessibilityHidden(true)
+            Text("Schritte, Distanz und Energie erscheinen hier, sobald Apple Health verbunden ist.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            Button("Verbinden", action: onConnect)
+                .buttonStyle(.bordered)
+        }
+        .padding(VitaMetrics.cardPadding)
+        .vitaCardBackground()
+    }
+
+    private var metricsList: some View {
         VStack(spacing: 0) {
             metricRow(
                 metric: .steps,
@@ -108,19 +125,6 @@ struct DailyMetricsSummaryCard: View {
                 color: VitaPalette.energy
             )
 
-            metricDivider
-
-            metricRow(
-                metric: .weight,
-                title: "Gewicht",
-                value: weightText(loggedWeightKilograms ?? healthMetrics?.weightKilograms),
-                systemImage: "scalemass",
-                color: VitaPalette.weight
-            )
-
-            metricDivider
-
-            macroRow
         }
         .padding(.horizontal, VitaMetrics.cardPadding)
         .padding(.vertical, 4)
@@ -163,12 +167,11 @@ struct DailyMetricsSummaryCard: View {
                     .foregroundStyle(.tertiary)
             }
             .padding(.vertical, 10)
-            .frame(height: Self.metricRowHeight)
+            .frame(minHeight: Self.metricRowHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        // Gewicht hat seine Zoom-Quelle schon in der Gewichtskarte.
-        .vitaZoomSource(id: metric, in: metric == .weight ? nil : zoomNamespace)
+        .vitaZoomSource(id: metric, in: zoomNamespace)
         .accessibilityHint("Trend anzeigen")
     }
 
@@ -176,84 +179,6 @@ struct DailyMetricsSummaryCard: View {
     private var metricDivider: some View {
         Divider()
             .padding(.leading, 42)
-    }
-
-    // MARK: - Makronährstoffe
-
-    /// Zeigt die drei Makronährstoffe in drei gleich breiten Spalten an.
-    private var macroRow: some View {
-        HStack(spacing: 0) {
-            macroMetric(
-                metric: .protein,
-                title: "Eiweiß",
-                value: macroText(nutritionProteinGrams),
-                percent: nil,
-                color: VitaPalette.protein
-            )
-
-            Divider()
-
-            macroMetric(
-                metric: .carbohydrates,
-                title: "Kohlenhydrate",
-                value: macroText(nutritionCarbohydratesGrams),
-                percent: nil,
-                color: VitaPalette.carbohydrates
-            )
-
-            Divider()
-
-            macroMetric(
-                metric: .fat,
-                title: "Fett",
-                value: macroText(nutritionFatGrams),
-                percent: nil,
-                color: VitaPalette.fat
-            )
-        }
-        .padding(.top, 10)
-        .frame(height: 70)
-    }
-
-    /// Baut eine einzelne Makronährstoff-Spalte auf.
-    private func macroMetric(
-        metric: HealthTrendMetric,
-        title: String,
-        value: String,
-        percent: String?,
-        color: Color
-    ) -> some View {
-        Button {
-            onMetricTap(metric)
-        } label: {
-            VStack(spacing: 4) {
-                Text(title)
-                    .font(.footnote)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-
-                HStack(spacing: 5) {
-                    VStack(spacing: 1) {
-                        Text(value)
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(color)
-
-                        if let percent {
-                            Text(percent)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        // Gewicht hat seine Zoom-Quelle schon in der Gewichtskarte.
-        .vitaZoomSource(id: metric, in: metric == .weight ? nil : zoomNamespace)
-        .accessibilityHint("Trend anzeigen")
     }
 
     // MARK: - Formatierung
@@ -266,16 +191,6 @@ struct DailyMetricsSummaryCard: View {
     private func distanceText(_ value: Double?) -> String {
         guard let value else { return "– km" }
         return "\(value.formatted(.number.precision(.fractionLength(1)))) km"
-    }
-
-    private func weightText(_ value: Double?) -> String {
-        guard let value else { return "– kg" }
-        return "\(value.formatted(.number.precision(.fractionLength(1)))) kg"
-    }
-
-    private func macroText(_ value: Double?) -> String {
-        guard let value else { return "– g" }
-        return "\(Int(value.rounded())) g"
     }
 }
 
