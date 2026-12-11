@@ -11,12 +11,15 @@ enum WatchWaterIntake {
     /// Ergebnis und, bei neuem Eintrag, der gespeicherte Eintrag.
     static func book(
         _ request: WatchWaterRequest,
-        in context: ModelContext
+        in context: ModelContext,
+        defaults: UserDefaults = .standard
     ) -> (reply: WatchWaterReply, entry: WaterEntry?) {
         func reply(_ outcome: WatchWaterReply.Outcome) -> WatchWaterReply {
             WatchWaterReply(id: request.id, outcome: outcome)
         }
         guard request.isValid else { return (reply(.rejected), nil) }
+        // Die Uhr hat die Menge schon zurückgenommen, bevor sie ankam.
+        if isCancelled(request.id, defaults: defaults) { return (reply(.undone), nil) }
 
         let requestID = request.id
         let existing = (try? context.fetchCount(
@@ -33,6 +36,45 @@ enum WatchWaterIntake {
             context.rollback()
             logger.error("Wasser von der Uhr nicht gespeichert: \(error.localizedDescription)")
             return (reply(.rejected), nil)
+        }
+    }
+
+    private static let cancelledKey = "watch.cancelledWater"
+    private static let cancelledLimit = 200
+
+    /// IDs, die die Uhr zurückgenommen hat. Kommt die Menge danach noch an,
+    /// wird sie nicht mehr gebucht.
+    static func isCancelled(_ id: UUID, defaults: UserDefaults = .standard) -> Bool {
+        (defaults.stringArray(forKey: cancelledKey) ?? []).contains(id.uuidString)
+    }
+
+    /// Nimmt eine Menge zurück: merkt die ID (auch wenn die Menge noch nicht da
+    /// ist) und löscht den Eintrag, falls er schon gebucht war. `true`, wenn
+    /// ein Eintrag gelöscht wurde. Mehrfaches Aufrufen schadet nicht.
+    static func undo(
+        _ undo: WatchWaterUndo,
+        in context: ModelContext?,
+        defaults: UserDefaults = .standard
+    ) -> Bool {
+        var ids = defaults.stringArray(forKey: cancelledKey) ?? []
+        if !ids.contains(undo.id.uuidString) {
+            ids.append(undo.id.uuidString)
+            defaults.set(Array(ids.suffix(cancelledLimit)), forKey: cancelledKey)
+        }
+        guard let context else { return false }
+        let undoID = undo.id
+        let entries = (try? context.fetch(
+            FetchDescriptor<WaterEntry>(predicate: #Predicate { $0.id == undoID })
+        )) ?? []
+        guard !entries.isEmpty else { return false }
+        for entry in entries { context.delete(entry) }
+        do {
+            try context.save()
+            return true
+        } catch {
+            context.rollback()
+            logger.error("Wasser der Uhr nicht zurückgenommen: \(error.localizedDescription)")
+            return false
         }
     }
 

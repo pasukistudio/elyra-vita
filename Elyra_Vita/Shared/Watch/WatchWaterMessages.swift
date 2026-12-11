@@ -40,13 +40,22 @@ nonisolated struct WatchWaterReply: Codable, Equatable, Identifiable, Sendable {
         case duplicate
         /// Menge oder Nachricht unzulässig.
         case rejected
+        /// Antwort auf „Rückgängig": der Eintrag ist weg oder war nie da.
+        case undone
     }
 
     var id: UUID
     var outcome: Outcome
 
     /// Das iPhone hat den Eintrag (jetzt oder früher) übernommen.
-    var isAccepted: Bool { outcome != .rejected }
+    var isAccepted: Bool { outcome == .booked || outcome == .duplicate }
+}
+
+/// „Rückgängig" nach dem Buchen auf der Uhr. Dieselbe ID wie die Menge: das
+/// iPhone entfernt den Eintrag mit dieser ID, und wenn die Menge erst danach
+/// ankommt, bucht es sie nicht mehr. Mehrfach geschickt schadet nichts.
+nonisolated struct WatchWaterUndo: Codable, Equatable, Identifiable, Sendable {
+    var id: UUID
 }
 
 /// Tagessumme vom iPhone, die die Uhr anzeigt.
@@ -76,6 +85,17 @@ nonisolated enum WatchWaterMessage {
 
     static func userInfo(for reply: WatchWaterReply) throws -> [String: Any] {
         [replyKey: try encoder.encode(reply)]
+    }
+
+    /// Schlüssel im User Info (Uhr zum iPhone) für „Rückgängig".
+    static let undoKey = "waterUndo"
+
+    static func userInfo(for undo: WatchWaterUndo) throws -> [String: Any] {
+        [undoKey: try encoder.encode(undo)]
+    }
+
+    static func undo(from userInfo: [String: Any]) -> WatchWaterUndo? {
+        decode(WatchWaterUndo.self, key: undoKey, from: userInfo)
     }
 
     static func context(for state: WatchWaterState) throws -> [String: Any] {
@@ -109,5 +129,25 @@ nonisolated enum WatchWaterMessage {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return decoder
+    }
+}
+
+// MARK: - Alter des Stands
+
+/// Text „Stand: HH:mm" für die Uhr: wann sie zuletzt etwas vom iPhone bekam.
+nonisolated enum WatchStand {
+    static func text(
+        _ date: Date?,
+        now: Date = .now,
+        calendar: Calendar = .current
+    ) -> String {
+        guard let date else { return "Noch kein Stand vom iPhone" }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "de_DE")
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        let sameDay = calendar.isDate(date, inSameDayAs: now)
+        formatter.dateFormat = sameDay ? "HH:mm" : "dd.MM. HH:mm"
+        return "Stand: \(formatter.string(from: date))"
     }
 }
