@@ -4,8 +4,9 @@ import SwiftUI
 /// öffnet die Digital Crown (50–1000 ml). Danach „Wartet aufs iPhone", dann Haken.
 struct WaterEntryView: View {
     @Environment(WatchWeightStore.self) private var weightStore
-    /// Rohwert der Crown: läuft stufenlos (251, 252 …), daher nie direkt anzeigen oder buchen.
-    @State private var crownValue = Double(WatchWaterRequest.defaultAmount)
+    /// Crown in Stufen (1 Stufe = 50 ml), nicht in Millilitern: so reicht eine
+    /// kleine Drehung für einen Schritt. Der Rohwert läuft stufenlos.
+    @State private var crownValue = Double(WatchWaterRequest.defaultAmount / WatchWaterRequest.step)
     @State private var showsConfirmation = false
     @State private var showsCustomAmount = false
     /// Favoriten vom iPhone, sonst die Standardmengen.
@@ -15,12 +16,14 @@ struct WaterEntryView: View {
     }
     @FocusState private var crownFocused: Bool
 
-    /// Auf die nächste Stufe (50 ml) gerundet und auf den erlaubten Bereich begrenzt.
-    private var amount: Int {
-        let step = Double(WatchWaterRequest.step)
-        let snapped = Int((crownValue / step).rounded() * step)
+    private static let stepRange: ClosedRange<Double> = {
         let range = WatchWaterRequest.allowedRange
-        return min(max(snapped, range.lowerBound), range.upperBound)
+        return Double(range.lowerBound / WatchWaterRequest.step)...Double(range.upperBound / WatchWaterRequest.step)
+    }()
+
+    /// Auf die nächste Stufe gerundet, in Millilitern.
+    private var amount: Int {
+        Int(crownValue.rounded()) * WatchWaterRequest.step
     }
 
     private var store: WatchWaterStore { weightStore.water }
@@ -92,10 +95,10 @@ struct WaterEntryView: View {
             .focused($crownFocused)
             .digitalCrownRotation(
                 $crownValue,
-                from: Double(WatchWaterRequest.allowedRange.lowerBound),
-                through: Double(WatchWaterRequest.allowedRange.upperBound),
-                by: Double(WatchWaterRequest.step),
-                sensitivity: .medium,
+                from: Self.stepRange.lowerBound,
+                through: Self.stepRange.upperBound,
+                by: 1,
+                sensitivity: .high,
                 isContinuous: false,
                 isHapticFeedbackEnabled: true
             )
@@ -149,6 +152,6 @@ struct WaterEntryView: View {
     private func close() {
         showsConfirmation = false
         showsCustomAmount = false
-        crownValue = Double(WatchWaterRequest.defaultAmount)
+        crownValue = Double(WatchWaterRequest.defaultAmount / WatchWaterRequest.step)
     }
 }
