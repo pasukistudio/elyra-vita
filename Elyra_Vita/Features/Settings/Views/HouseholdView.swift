@@ -1,10 +1,13 @@
 // Noch nicht veröffentlicht: gibt es nur im Debug-Build.
 #if DEBUG
+import SwiftData
 import SwiftUI
 
 /// Haushalt in den Einstellungen: anlegen, jemanden einladen, mit einem Code
 /// beitreten, verlassen. Geteilte Listen sieht jedes Mitglied und darf sie ändern.
 struct HouseholdView: View {
+    @Environment(\.modelContext) private var modelContext
+    @Query(sort: \UserSettings.updatedAt, order: .reverse) private var profiles: [UserSettings]
     @State private var service = HouseholdService.shared
     @State private var newName = ""
     @State private var code = ""
@@ -72,11 +75,16 @@ struct HouseholdView: View {
                 } header: {
                     Text(household.name)
                 } footer: {
-                    Text("Teile eine Liste über ihr Menü in der Planung. Alle Mitglieder sehen sie und dürfen sie ändern.")
+                    Text("Teile eine Liste in der Planung: nach links wischen und Teilen tippen. Alle Mitglieder sehen sie und dürfen sie ändern. Ein Name erscheint, wenn du in deinem Profil einen eingetragen hast.")
                 }
             }
 
-            if service.households.isEmpty {
+            if service.loadFailed, service.households.isEmpty {
+                Section {
+                    Label("Der Haushalt konnte nicht geladen werden. Bist du online?", systemImage: "wifi.slash")
+                    Button("Erneut versuchen") { Task { await service.load() } }
+                }
+            } else if service.households.isEmpty {
                 Section {
                     TextField("Name, z. B. Zuhause", text: $newName)
                     Button("Haushalt anlegen") {
@@ -109,7 +117,10 @@ struct HouseholdView: View {
         .navigationTitle("Haushalt")
         .navigationBarTitleDisplayMode(.inline)
         .overlay { if service.isWorking { ProgressView() } }
-        .task { await service.load() }
+        .task {
+            await service.updateOwnName(profiles.first?.name ?? "")
+            await service.load()
+        }
         .confirmationDialog(
             "Sicher?", isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }),
             titleVisibility: .visible, presenting: confirmation
@@ -126,8 +137,8 @@ struct HouseholdView: View {
             }
         } message: { item in
             switch item {
-            case .leave: Text("Die geteilten Listen verschwinden von diesem Gerät. Die anderen behalten sie.")
-            case .delete: Text("Alle geteilten Listen werden für alle Mitglieder gelöscht.")
+            case .leave: Text("Die geteilten Listen verschwinden von diesem Gerät. Die anderen behalten sie, deine früher persönlichen Listen sind dann nur noch dort.")
+            case .delete: Text("Alle geteilten Listen werden für alle Mitglieder gelöscht. Das lässt sich nicht rückgängig machen.")
             case let .remove(member, _): Text("\(member.name) sieht die geteilten Listen nicht mehr.")
             }
         }

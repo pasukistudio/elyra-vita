@@ -31,6 +31,8 @@ final class HouseholdService {
 
     private(set) var households: [Household] = []
     private(set) var isWorking = false
+    /// Das letzte Laden ist gescheitert (zum Beispiel ohne Netz): "keine Haushalte" wäre dann falsch.
+    private(set) var loadFailed = false
     var errorMessage: String?
 
     private let logger = Logger(subsystem: "de.pasukistudio.elyra-vita", category: "Household")
@@ -43,6 +45,7 @@ final class HouseholdService {
             households = []
             return
         }
+        loadFailed = false
         await run {
             struct HouseholdRow: Decodable { let id: UUID; let name: String }
             struct MemberRow: Decodable { let household_id: UUID; let user_id: UUID; let role: String }
@@ -69,6 +72,18 @@ final class HouseholdService {
             }
             .sorted { $0.name < $1.name }
         }
+        if errorMessage != nil { loadFailed = true }
+    }
+
+    /// Setzt den eigenen Namen, den die anderen Mitglieder sehen (aus dem Profil der App).
+    func updateOwnName(_ name: String) async {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, BackendClient.isConfigured,
+              let me = client.auth.currentSession?.user.id else { return }
+        struct ProfileRow: Encodable { let id: UUID; let display_name: String }
+        _ = try? await client.from("profiles")
+            .upsert(ProfileRow(id: me, display_name: trimmed), returning: .minimal)
+            .execute()
     }
 
     // MARK: - Anlegen, einladen, beitreten

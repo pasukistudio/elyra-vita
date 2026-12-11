@@ -46,7 +46,7 @@ private struct HouseholdShareDialog: ViewModifier {
                 }
                 Button("Abbrechen", role: .cancel) {}
             } message: { request in
-                Text("Alle Mitglieder sehen \"\(request.name)\" und dürfen sie ändern. Deine persönliche Liste wird durch die geteilte ersetzt.")
+                Text("Alle Mitglieder sehen \"\(request.name)\" und dürfen sie ändern. Deine persönliche Liste wird durch die geteilte ersetzt. Verlässt du den Haushalt später, bleibt die Liste dort und ist nicht mehr bei dir.")
             }
             .alert("Liste teilen", isPresented: Binding(get: { resultMessage != nil }, set: { if !$0 { resultMessage = nil } })) {
                 Button("OK", role: .cancel) {}
@@ -60,7 +60,7 @@ private struct HouseholdShareDialog: ViewModifier {
                 guard request != nil else { return }
                 await service.load()
                 if service.households.isEmpty {
-                    showsNoHousehold = true
+                    if service.loadFailed { resultMessage = "Der Haushalt konnte nicht geladen werden. Bist du online?" } else { showsNoHousehold = true }
                     request = nil
                 }
             }
