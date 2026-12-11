@@ -199,7 +199,7 @@ struct FavoriteQuickAddView: View {
                     }
                 }
             }
-            .tint(accentColor)
+            .tint(accentColor.vitaReadable)
             .navigationTitle(food.name)
             .navigationBarTitleDisplayMode(.inline)
             .onChange(of: pieceWeightText) { _, _ in
