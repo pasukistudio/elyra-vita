@@ -22,6 +22,9 @@ struct ContentView: View {
     /// Steuert die Präsentation der Datumsauswahl.
     @State var showingDatePicker = false
 
+    /// Steuert das Blatt „Karten anpassen“ auf Heute.
+    @State var showingTodayCards = false
+
     /// Steuert die Präsentation der Ansicht zum Wasser hinzufügen.
     @State var showingAddWater = false
 
@@ -267,6 +270,7 @@ struct ContentView: View {
                     onAddWeight: { showingAddWeight = true },
                     zoomNamespace: overviewZoom,
                     onChangeDay: { moveSelectedDate(by: $0) },
+                    onCustomizeCards: { showingTodayCards = true },
                     onOpenWaterTrend: {
                         overviewMetric = .water
                         selectedHealthMetricDate = selectedDate
@@ -278,7 +282,13 @@ struct ContentView: View {
                 )
                 .vitaTabHeader(headerDayTitle, subtitle: overviewSubtitle)
                 .vitaHeaderBar { dayStrip }
-                .toolbar { dayToolbar }
+                .toolbar { overviewToolbar }
+                .sheet(isPresented: $showingTodayCards) {
+                    TodayCardsSheet()
+                        .tint(selectedAccentColor)
+                        .environment(\.elyraAccentColor, selectedAccentColor)
+                        .preferredColorScheme(preferredColorScheme)
+                }
                 .navigationDestination(item: $overviewMetric) { metric in
                     healthTrendView(for: metric)
                         .navigationTransition(.zoom(sourceID: metric, in: overviewZoom))

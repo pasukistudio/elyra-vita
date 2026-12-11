@@ -1,47 +1,44 @@
-import Charts
 import SwiftData
 import SwiftUI
 
-// MARK: - Karten der Heute-Seite
+// MARK: - Karten der Heute-Seite: Kalorien, Wasser, Gewicht
 
 extension OverviewView {
+    // MARK: Kalorien und Makros
+
     var calorieCard: some View {
         let remaining = calorieGoal - consumedCalories
-        return VStack(alignment: .leading, spacing: 16) {
+        let progress = calorieGoal > 0 ? Double(consumedCalories) / Double(calorieGoal) : 0
+        return VStack(alignment: .leading, spacing: VitaSpacing.large) {
             Button { onOpenHealthMetric(.calories) } label: {
-                // Bei sehr großer Schrift steht der Ring unter dem Text statt daneben.
+                // Bei sehr großer Schrift stehen die Zahlen unter dem Ring statt daneben.
                 let layout = dynamicTypeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-                    : AnyLayout(HStackLayout())
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: VitaSpacing.large))
+                    : AnyLayout(HStackLayout(spacing: 20))
                 layout {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(remaining >= 0 ? "Noch übrig" : "Über dem Ziel")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                        Text(VitaFormat.kcal(abs(remaining)))
-                            .font(.vitaHero)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.5)
-                            .contentTransition(.numericText(value: Double(remaining)))
-                            .animation(.smooth, value: remaining)
-                        Text("\(VitaFormat.number(consumedCalories)) von \(VitaFormat.number(calorieGoal)) gegessen")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                    CalorieRing(progress: progress, remaining: remaining)
+                    VStack(alignment: .leading, spacing: VitaSpacing.medium) {
+                        calorieStat("Gegessen", value: consumedCalories, systemImage: "fork.knife", color: VitaPalette.calories)
+                        calorieStat("Ziel", value: calorieGoal, systemImage: "target", color: .secondary)
                     }
-                    Spacer()
-                    VitaRing(
-                        progress: calorieGoal > 0 ? Double(consumedCalories) / Double(calorieGoal) : 0,
-                        color: VitaPalette.calories
-                    )
+                    Spacer(minLength: 0)
                 }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .vitaZoomSource(id: HealthTrendMetric.calories, in: zoomNamespace)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Kalorien")
+            .accessibilityValue(
+                "\(VitaFormat.kcal(abs(remaining))) \(remaining >= 0 ? "übrig" : "über dem Ziel"), \(VitaFormat.number(consumedCalories)) von \(VitaFormat.number(calorieGoal)) gegessen"
+            )
+            .accessibilityHint("Verlauf anzeigen")
+            .accessibilityAddTraits(.isButton)
 
             macroRow
 
             Button(action: onAddMeal) {
-                Text("Mahlzeit erfassen")
+                Label("Mahlzeit erfassen", systemImage: "plus")
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 34)
             }
@@ -50,7 +47,26 @@ extension OverviewView {
         .vitaCard()
     }
 
-    /// Die Balken zeigen den Anteil an der gegessenen Energie, nicht ein Ziel.
+    private func calorieStat(_ title: String, value: Int, systemImage: String, color: Color) -> some View {
+        HStack(spacing: VitaSpacing.small) {
+            Image(systemName: systemImage)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(color)
+                .frame(minWidth: 22)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(VitaFormat.number(value))
+                    .font(.vitaStat)
+                    .contentTransition(.numericText(value: Double(value)))
+                    .animation(.smooth, value: value)
+                Text(title)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// Die Balken zeigen den Anteil an der gegessenen Energie, kein Ziel.
     private var macroRow: some View {
         let protein = nutritionTotal(\.proteinGrams) ?? 0
         let carbohydrates = nutritionTotal(\.carbohydratesGrams) ?? 0
@@ -63,10 +79,10 @@ extension OverviewView {
                 macro(.fat, "Fett", grams: fat, share: fat * 9 / energy, color: VitaPalette.fat)
             }
         }
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: VitaSpacing.xSmall) {
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { items() }
-                VStack(spacing: 8) { items() }
+                HStack(alignment: .top, spacing: 14) { items() }
+                VStack(spacing: VitaSpacing.medium) { items() }
             }
             Text("Anteil an der gegessenen Energie")
                 .font(.caption2)
@@ -76,44 +92,28 @@ extension OverviewView {
 
     private func macro(_ metric: HealthTrendMetric, _ title: String, grams: Double, share: Double, color: Color) -> some View {
         Button { onOpenHealthMetric(metric) } label: {
-            macroContent(title, grams: grams, share: share, color: color)
+            VitaMacroBar(title: title, value: grams, share: share, color: color)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .vitaZoomSource(id: metric, in: zoomNamespace)
         .accessibilityHint("Verlauf anzeigen")
     }
 
-    private func macroContent(_ title: String, grams: Double, share: Double, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            // Name und Menge getrennt, damit „Kohlenh.“ nie mitten im Wort umbricht.
-            ViewThatFits(in: .horizontal) {
-                Text("\(title) \(VitaFormat.grams(grams))")
-                    .lineLimit(1)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(title).lineLimit(1).minimumScaleFactor(0.8)
-                    Text(VitaFormat.grams(grams)).lineLimit(1)
-                }
-            }
-            .font(.caption.weight(.semibold).monospacedDigit())
-            SwiftUI.ProgressView(value: min(share, 1))
-                .tint(color)
-            Text("\(VitaFormat.number(min(share, 1) * 100)) %")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
+    // MARK: Wasser
 
     var waterCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: VitaSpacing.medium) {
             Button(action: onOpenWaterTrend) {
-                HStack(alignment: .firstTextBaseline) {
+                HStack(spacing: VitaSpacing.small) {
                     VitaSectionHeader(
                         title: "Wasser",
-                        detail: "\(VitaFormat.number(consumedWater)) / \(VitaFormat.water(waterGoal))"
+                        detail: "\(VitaFormat.number(consumedWater)) / \(VitaFormat.water(waterGoal))",
+                        systemImage: TodayCard.water.systemImage,
+                        color: VitaPalette.water
                     )
                     Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(.tertiary)
                         .accessibilityHidden(true)
                 }
@@ -121,107 +121,51 @@ extension OverviewView {
             }
             .buttonStyle(.plain)
             .vitaZoomSource(id: HealthTrendMetric.water, in: zoomNamespace)
+            .accessibilityHint("Verlauf anzeigen")
+
             SwiftUI.ProgressView(value: waterGoal > 0 ? min(Double(consumedWater) / Double(waterGoal), 1) : 0)
                 .tint(VitaPalette.water)
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { waterButtons }
-                VStack(spacing: 8) { waterButtons }
+                .accessibilityHidden(true)
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: waterChipWidth), spacing: VitaSpacing.small)], spacing: VitaSpacing.small) {
+                ForEach(waterFavorites, id: \.self) { amount in
+                    Button { onQuickWater(amount) } label: {
+                        Text("+\(VitaFormat.number(amount))")
+                            .font(.subheadline.weight(.semibold).monospacedDigit())
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .foregroundStyle(VitaPalette.water.vitaReadable)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(VitaPalette.water.opacity(0.15), in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(VitaFormat.water(amount)) Wasser hinzufügen")
+                }
+                Button(action: onOtherWater) {
+                    Label("Andere", systemImage: "ellipsis")
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .foregroundStyle(.primary)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(Color.secondary.opacity(0.12), in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Andere Wassermenge")
             }
         }
         .vitaCard()
     }
 
-    @ViewBuilder
-    private var waterButtons: some View {
-        waterButton("+ 250 ml") { onQuickWater(250) }
-        waterButton("+ 500 ml") { onQuickWater(500) }
-        waterButton("Andere", action: onOtherWater)
-    }
-
-    private func waterButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.subheadline.weight(.semibold).monospacedDigit())
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .foregroundStyle(VitaPalette.water.vitaReadable)
-                .frame(maxWidth: .infinity, minHeight: 28)
-        }
-        .buttonStyle(.bordered)
-        .tint(VitaPalette.water)
-    }
-
-    @ViewBuilder
-    var habitsCard: some View {
-        let due = dueHabits
-        if !due.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
-                VitaSectionHeader(
-                    title: "Gewohnheiten",
-                    detail: "\(due.filter(isDone).count) von \(due.count)"
-                )
-                ForEach(due) { habit in
-                    Button { toggle(habit) } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: isDone(habit) ? "checkmark.circle.fill" : "circle")
-                    .vitaCheck(isOn: isDone(habit))
-                                .font(.title3)
-                                .foregroundStyle(isDone(habit) ? accentColor : .secondary)
-                            Text(habit.name)
-                                .strikethrough(isDone(habit))
-                                .foregroundStyle(isDone(habit) ? .secondary : .primary)
-                            Spacer()
-                            if let time = habit.reminderTimeOrNil {
-                                Text(time)
-                                    .font(.subheadline.monospacedDigit())
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .vitaCard()
-        }
-    }
-
-    private var dueHabits: [Habit] {
-        habits.filter { habit in
-            guard !habit.isArchived else { return false }
-            let days = habitCompletions.filter { $0.habitID == habit.id }.map(\.day)
-            return isDone(habit) || habit.isDue(on: selectedDate, completionDays: days)
-        }
-        .sorted { $0.isBeforeByTime($1) }
-    }
-
-    private func isDone(_ habit: Habit) -> Bool {
-        habitCompletions.contains {
-            $0.habitID == habit.id && Calendar.current.isDate($0.day, inSameDayAs: selectedDate)
-        }
-    }
-
-    private func toggle(_ habit: Habit) {
-        let matching = habitCompletions.filter {
-            $0.habitID == habit.id && Calendar.current.isDate($0.day, inSameDayAs: selectedDate)
-        }
-        if matching.isEmpty {
-            modelContext.insert(HabitCompletion(habitID: habit.id, day: selectedDate))
-        } else {
-            matching.forEach(modelContext.delete)
-        }
-        PersistenceErrorReporter.save(modelContext, operation: "Habit-Abschluss ändern")
-    }
-
-    // MARK: - Gewicht
+    // MARK: Gewicht
 
     var weightCard: some View {
         let upToSelectedDay = weightEntries.filter { $0.date < endOfSelectedDay }
         let latest = upToSelectedDay.first
-        let previous = upToSelectedDay.dropFirst().first
         let recent = Array(upToSelectedDay.prefix(14).reversed())
-        return HStack(spacing: 12) {
+        return HStack(spacing: VitaSpacing.medium) {
             Button {
                 if latest == nil {
                     onAddWeight()
@@ -229,16 +173,22 @@ extension OverviewView {
                     onOpenHealthMetric(.weight)
                 }
             } label: {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Gewicht").font(.headline)
+                HStack(spacing: VitaSpacing.medium) {
+                    VStack(alignment: .leading, spacing: VitaSpacing.xxSmall) {
+                        HStack(spacing: VitaSpacing.small) {
+                            VitaIconTile(systemImage: TodayCard.weight.systemImage, color: VitaPalette.weight)
+                            Text("Gewicht").font(.vitaCardTitle)
+                        }
                         if let latest {
                             Text(VitaFormat.kilograms(latest.weightKilograms))
                                 .font(.vitaValue)
-                            if let previous {
-                                Text(weightChangeText(latest.weightKilograms - previous.weightKilograms))
-                                    .font(.footnote)
+                                .contentTransition(.numericText(value: latest.weightKilograms))
+                            if let change = weightChange(in: recent) {
+                                Label(change.text, systemImage: change.symbol)
+                                    .font(.caption)
                                     .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
                             }
                         } else {
                             Text("Noch keine Messung")
@@ -247,20 +197,9 @@ extension OverviewView {
                         }
                     }
                     Spacer(minLength: 0)
-                    if recent.count > 1 {
-                        Chart(recent) { entry in
-                            LineMark(
-                                x: .value("Datum", entry.date),
-                                y: .value("kg", entry.weightKilograms)
-                            )
-                            .foregroundStyle(VitaPalette.weight)
-                            .interpolationMethod(.catmullRom)
-                        }
-                        .chartXAxis(.hidden)
-                        .chartYAxis(.hidden)
-                        .chartYScale(domain: .automatic(includesZero: false))
-                        .frame(width: 96, height: 40)
-                        .accessibilityHidden(true)
+                    if recent.count > 1, !dynamicTypeSize.isAccessibilitySize {
+                        VitaSparkline(values: recent.map(\.weightKilograms), color: VitaPalette.weight)
+                            .frame(width: 96, height: 56)
                     }
                 }
                 .contentShape(Rectangle())
@@ -271,7 +210,9 @@ extension OverviewView {
             Button(action: onAddWeight) {
                 Image(systemName: "plus.circle.fill")
                     .font(.title)
+                    .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(accentColor)
+                    .frame(minWidth: 44, minHeight: 44)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Gewicht erfassen")
@@ -285,9 +226,57 @@ extension OverviewView {
         return Calendar.current.date(byAdding: .day, value: 1, to: start) ?? selectedDate
     }
 
-    private func weightChangeText(_ change: Double) -> String {
-        guard abs(change) >= 0.05 else { return "unverändert zur letzten Messung" }
+    /// Veränderung über die gezeigten Messungen (älteste bis neueste).
+    private func weightChange(in entries: [WeightEntry]) -> (text: String, symbol: String)? {
+        guard let first = entries.first, let last = entries.last, entries.count > 1 else { return nil }
+        let change = last.weightKilograms - first.weightKilograms
+        let days = Calendar.current.dateComponents(
+            [.day],
+            from: Calendar.current.startOfDay(for: first.date),
+            to: Calendar.current.startOfDay(for: last.date)
+        ).day ?? 0
+        let span = days > 0 ? (days == 1 ? "seit gestern" : "in \(days) Tagen") : "zur letzten Messung"
+        guard abs(change) >= 0.05 else { return ("unverändert \(span)", "arrow.right") }
         let value = change.formatted(.number.precision(.fractionLength(1)).sign(strategy: .always()).locale(VitaFormat.locale))
-        return "\(value) kg zur letzten Messung"
+            .replacingOccurrences(of: "-", with: "−")
+        return ("\(value) kg \(span)", change < 0 ? "arrow.down.right" : "arrow.up.right")
+    }
+}
+
+// MARK: - CalorieRing
+
+/// Großer Kalorienring mit den übrigen Kilokalorien in der Mitte.
+struct CalorieRing: View {
+    let progress: Double
+    let remaining: Int
+    @ScaledMetric(relativeTo: .title) private var size: CGFloat = 120
+    @ScaledMetric(relativeTo: .title) private var lineWidth: CGFloat = 14
+
+    var body: some View {
+        let side = min(size, 180)
+        let line = min(lineWidth, 20)
+        ZStack {
+            Circle().stroke(VitaPalette.calories.opacity(0.18), lineWidth: line)
+            Circle()
+                .trim(from: 0, to: min(max(progress, 0), 1))
+                .stroke(VitaPalette.calories.gradient, style: StrokeStyle(lineWidth: line, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .animation(.smooth, value: progress)
+            VStack(spacing: 0) {
+                Text(VitaFormat.number(abs(remaining)))
+                    .font(.title.weight(.bold).monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .contentTransition(.numericText(value: Double(remaining)))
+                    .animation(.smooth, value: remaining)
+                Text(remaining >= 0 ? "kcal übrig" : "kcal drüber")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .padding(.horizontal, line + 4)
+        }
+        .frame(width: side, height: side)
     }
 }

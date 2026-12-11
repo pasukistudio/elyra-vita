@@ -45,10 +45,8 @@ struct DailyMetricsSummaryCard: View {
         self.onMetricTap = onMetricTap
     }
 
-    // MARK: - Layout
-
-    /// Mindesthöhe einer Zeile; bei großer Schrift darf sie wachsen.
-    private static let metricRowHeight: CGFloat = 48
+    /// Mindestbreite einer Kachel; wächst mit der Schrift.
+    @ScaledMetric(relativeTo: .subheadline) private var tileMinimumWidth: CGFloat = 96
 
     // MARK: - Ansicht
 
@@ -78,66 +76,54 @@ struct DailyMetricsSummaryCard: View {
         .vitaCardBackground()
     }
 
+    /// Kompakte Kacheln: auf normaler Breite drei nebeneinander, bei großer Schrift weniger.
     private var metricsList: some View {
-        VStack(spacing: 0) {
-            metricRow(
+        LazyVGrid(
+            columns: [GridItem(.adaptive(minimum: tileMinimumWidth), spacing: 10)],
+            spacing: 10
+        ) {
+            metricTile(
                 metric: .steps,
                 title: "Schritte",
-                value: integerText(healthMetrics?.steps, unit: "Schritte"),
+                value: integerText(healthMetrics?.steps, unit: nil),
                 systemImage: "shoeprints.fill",
                 color: VitaPalette.steps
             )
-
-            metricDivider
-
-            metricRow(
+            metricTile(
                 metric: .walkingRunningDistance,
-                title: "Geh-/Laufdistanz",
+                title: "Distanz",
                 value: distanceText(healthMetrics?.walkingRunningDistanceKilometers),
                 systemImage: "mappin.and.ellipse",
                 color: VitaPalette.distance
             )
-
-            metricDivider
-
-            metricRow(
+            metricTile(
                 metric: .activeEnergy,
-                title: "Aktiv verbrannt",
+                title: "Aktiv",
                 value: integerText(healthMetrics?.activeEnergyKilocalories, unit: "kcal"),
-                systemImage: "figure.run",
+                systemImage: "flame.fill",
                 color: VitaPalette.energy
             )
-
-            metricDivider
-
-            metricRow(
+            metricTile(
                 metric: .basalEnergy,
                 title: "Ruheenergie",
                 value: integerText(healthMetrics?.basalEnergyKilocalories, unit: "kcal"),
                 systemImage: "figure.mind.and.body",
                 color: .secondary
             )
-
-            metricDivider
-
-            metricRow(
+            metricTile(
                 metric: .totalEnergy,
-                title: "Gesamtverbrauch",
+                title: "Gesamt",
                 value: integerText(healthMetrics?.totalEnergyKilocalories, unit: "kcal"),
                 systemImage: "bolt.fill",
                 color: VitaPalette.energy
             )
-
         }
-        .padding(.horizontal, VitaMetrics.cardPadding)
-        .padding(.vertical, 4)
-        .vitaCardBackground()
     }
 
-    // MARK: - Gesundheitszeile
+    // MARK: - Kachel
 
-    /// Baut eine einzelne Zeile mit Icon, Bezeichnung und Wert auf.
-    private func metricRow(
+    /// Eine Kachel mit Symbol, Wert und Bezeichnung; öffnet den Verlauf.
+    private func metricTile(
         metric: HealthTrendMetric,
         title: String,
         value: String,
@@ -147,48 +133,42 @@ struct DailyMetricsSummaryCard: View {
         Button {
             onMetricTap(metric)
         } label: {
-            HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 6) {
                 Image(systemName: systemImage)
-                    .font(.title3)
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(color)
-                    .frame(width: iconColumnWidth)
-
-                Text(title)
-                    .font(.body)
-                    .lineLimit(1)
-
-                Spacer(minLength: 10)
-
+                    .frame(height: iconColumnWidth, alignment: .leading)
+                    .accessibilityHidden(true)
                 Text(value)
-                    .font(.footnote)
+                    .font(.subheadline.weight(.bold).monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Text(title)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.trailing)
-                    .lineLimit(2)
-
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
-            .padding(.vertical, 10)
-            .frame(minHeight: Self.metricRowHeight)
-            .contentShape(Rectangle())
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(VitaPalette.card, in: RoundedRectangle(cornerRadius: VitaMetrics.innerRadius + 2, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: VitaMetrics.innerRadius + 2, style: .continuous))
         }
         .buttonStyle(.plain)
         .vitaZoomSource(id: metric, in: zoomNamespace)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(value)
         .accessibilityHint("Trend anzeigen")
-    }
-
-    /// Trennt die Gesundheitszeilen, ohne die Icon-Spalte zu durchschneiden.
-    private var metricDivider: some View {
-        Divider()
-            .padding(.leading, iconColumnWidth + 14)
+        .accessibilityAddTraits(.isButton)
     }
 
     // MARK: - Formatierung
 
-    private func integerText(_ value: Double?, unit: String) -> String {
-        guard let value else { return "– \(unit)" }
-        return "\(VitaFormat.number(value)) \(unit)"
+    private func integerText(_ value: Double?, unit: String?) -> String {
+        let number = value.map { VitaFormat.number($0) } ?? "–"
+        guard let unit else { return number }
+        return "\(number) \(unit)"
     }
 
     private func distanceText(_ value: Double?) -> String {

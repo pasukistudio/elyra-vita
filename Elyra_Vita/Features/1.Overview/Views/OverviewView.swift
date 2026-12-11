@@ -28,6 +28,17 @@ struct OverviewView: View {
     @Query(sort: \WeightEntry.date, order: .reverse)
     var weightEntries: [WeightEntry]
 
+    @Query(sort: \TodoList.createdAt) var todoLists: [TodoList]
+    @Query var todoTasks: [TodoTask]
+
+    /// Reihenfolge und Sichtbarkeit der Karten („Karten anpassen“).
+    @AppStorage(TodayCardLayout.storageKey) private var cardLayoutData = Data()
+
+    /// Schnellwahl-Mengen; werden in den Einstellungen gepflegt.
+    @State var waterFavorites = WaterFavorites.load()
+    /// Mindestbreite eines Wasser-Knopfs; bei großer Schrift weniger Spalten.
+    @ScaledMetric(relativeTo: .subheadline) var waterChipWidth: CGFloat = 90
+
     @State private var healthMetrics: HealthMetrics?
     @State private var healthErrorMessage: String?
     /// Die Health-Freigabe wird erst nach dieser kurzen Erklärung abgefragt.
@@ -50,6 +61,8 @@ struct OverviewView: View {
     var zoomNamespace: Namespace.ID?
     /// Wechselt den Tag: -1 zurück, +1 vor.
     var onChangeDay: (Int) -> Void = { _ in }
+    /// Öffnet „Karten anpassen“.
+    var onCustomizeCards: () -> Void = {}
 
     init(
         selectedDate: Date = .now,
@@ -62,6 +75,7 @@ struct OverviewView: View {
         onAddWeight: @escaping () -> Void = {},
         zoomNamespace: Namespace.ID? = nil,
         onChangeDay: @escaping (Int) -> Void = { _ in },
+        onCustomizeCards: @escaping () -> Void = {},
         onOpenWaterTrend: @escaping () -> Void = {},
         onOpenHealthMetric: @escaping (HealthTrendMetric) -> Void = { _ in }
     ) {
@@ -72,6 +86,7 @@ struct OverviewView: View {
         self.onAddWeight = onAddWeight
         self.zoomNamespace = zoomNamespace
         self.onChangeDay = onChangeDay
+        self.onCustomizeCards = onCustomizeCards
         self.calorieGoal = calorieGoal
         self.waterGoal = waterGoal
         self.accentColor = accentColor
@@ -120,42 +135,27 @@ struct OverviewView: View {
     }
 
     var body: some View {
+        let cards = TodayCardLayout(data: cardLayoutData).visibleCards
         ScrollView {
             VStack(spacing: VitaSpacing.cards) {
-                calorieCard
-                waterCard
-                habitsCard
-                weightCard
-
-                VitaSectionHeader(title: "Tageswerte", detail: healthStatusText)
-                    .padding(.horizontal, 4)
-                    .padding(.top, 8)
-
-                if showsHealthIntro {
-                    healthIntroCard
-                } else {
-                    DailyMetricsSummaryCard(
-                        accentColor: accentColor,
-                        healthMetrics: healthMetrics,
-                        isConnected: healthIntroShown,
-                        zoomNamespace: zoomNamespace,
-                        onConnect: connectHealth,
-                        onMetricTap: onOpenHealthMetric
-                    )
+                ForEach(cards) { card in
+                    cardView(card)
                 }
-
-                if let healthErrorMessage {
-                    Text("Apple Health: \(healthErrorMessage)")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                if cards.isEmpty {
+                    allHiddenHint
                 }
             }
             .padding(.horizontal, VitaSpacing.page)
             .padding(.top, VitaSpacing.belowHeader)
             .padding(.bottom, VitaSpacing.xLarge)
+            .animation(.snappy, value: cards)
         }
         .appBackground()
         .simultaneousGesture(daySwipe)
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+            let favorites = WaterFavorites.load()
+            if favorites != waterFavorites { waterFavorites = favorites }
+        }
         .task(id: selectedDate) {
             await loadHealthMetrics()
         }
@@ -170,7 +170,61 @@ struct OverviewView: View {
         }
     }
 
+    // MARK: - Karten
+
+    @ViewBuilder
+    private func cardView(_ card: TodayCard) -> some View {
+        switch card {
+        case .calories: calorieCard
+        case .water: waterCard
+        case .habits: habitsCard
+        case .weight: weightCard
+        case .tasks: tasksCard
+        case .health: healthSection
+        }
+    }
+
+    private var allHiddenHint: some View {
+        VitaEmptyState(
+            title: "Alle Karten ausgeblendet",
+            systemImage: "rectangle.stack",
+            message: "Blende unter „Karten anpassen“ wieder Karten ein.",
+            tint: accentColor
+        ) {
+            Button("Karten anpassen", action: onCustomizeCards)
+                .buttonStyle(.vitaProminent)
+        }
+    }
+
     // MARK: - Apple Health
+
+    /// Tageswerte mit Kopf, Erklärkarte oder kompakten Kacheln und Fehlerhinweis.
+    private var healthSection: some View {
+        VStack(alignment: .leading, spacing: VitaSpacing.small) {
+            VitaSectionHeader(title: "Tageswerte", detail: healthStatusText)
+                .padding(.horizontal, 4)
+                .padding(.top, VitaSpacing.xSmall)
+
+            if showsHealthIntro {
+                healthIntroCard
+            } else {
+                DailyMetricsSummaryCard(
+                    accentColor: accentColor,
+                    healthMetrics: healthMetrics,
+                    isConnected: healthIntroShown,
+                    zoomNamespace: zoomNamespace,
+                    onConnect: connectHealth,
+                    onMetricTap: onOpenHealthMetric
+                )
+            }
+
+            if let healthErrorMessage {
+                Text("Apple Health: \(healthErrorMessage)")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
 
     private var showsHealthIntro: Bool {
         !healthIntroShown && !healthIntroDeferred && !HealthKitService.isDisabledForCurrentProcess
@@ -239,7 +293,7 @@ struct OverviewView: View {
 #Preview("OverviewView") {
     OverviewView(accentColor: .blue)
         .modelContainer(
-            for: [WaterEntry.self, NutritionEntry.self, CustomFood.self, WeightEntry.self, Habit.self, HabitCompletion.self],
+            for: [WaterEntry.self, NutritionEntry.self, CustomFood.self, WeightEntry.self, Habit.self, HabitCompletion.self, TodoList.self, TodoTask.self],
             inMemory: true
         )
 }
