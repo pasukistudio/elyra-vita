@@ -38,6 +38,7 @@ struct PlanningView: View {
     @State var editingList: ShoppingList?
     @State var editingTodoList: TodoList?
     @State var pendingShoppingListDeletion: ShoppingList?
+    @State var sharingRequest: ListShareRequest?
     @State var pendingTodoListDeletion: TodoList?
     @Binding private var selectedArea: PlanningArea
 
@@ -86,6 +87,7 @@ struct PlanningView: View {
                 .presentationDetents([.medium])
                 .presentationDragIndicator(.visible)
         }
+        .householdShareDialog(request: $sharingRequest)
         .confirmationDialog(
             "Einkaufsliste löschen?",
             isPresented: shoppingListDeletionAlertIsPresented,

@@ -12,6 +12,12 @@ protocol SyncBackend {
     func rows(_ table: SyncTable, scope: UUID, after: Int, upTo: Int) async throws -> [SyncRow]
     func upsert(_ rows: [SyncRow], into table: SyncTable) async throws
     func markDeleted(_ ids: [String], in table: SyncTable) async throws
+    /// Haushalte, in denen die angemeldete Person Mitglied ist.
+    func households() async throws -> [UUID]
+}
+
+extension SyncBackend {
+    func households() async throws -> [UUID] { [] }
 }
 
 /// Der Abgleich gegen das Supabase-Projekt.
@@ -34,8 +40,8 @@ struct SupabaseSyncBackend: SyncBackend {
         while true {
             let page: [SyncRow] = try await client.from(table.rawValue)
                 .select()
-                .is("household_id", value: nil)
-                .eq("owner_id", value: SyncFormat.key(scope))
+                // Ein Bereich ist das Konto (persönliche Zeilen) oder ein Haushalt.
+                .or("and(household_id.is.null,owner_id.eq.\(SyncFormat.key(scope))),household_id.eq.\(SyncFormat.key(scope))")
                 .gt("change_seq", value: cursor)
                 .lte("change_seq", value: upTo)
                 .order("change_seq")
@@ -46,6 +52,16 @@ struct SupabaseSyncBackend: SyncBackend {
             guard page.count == pageSize, let last = page.last?.int("change_seq") else { return result }
             cursor = last
         }
+    }
+
+    func households() async throws -> [UUID] {
+        struct Membership: Decodable { let household_id: UUID }
+        let memberships: [Membership] = try await client.from("household_members")
+            .select("household_id")
+            .execute()
+            .value
+        // Die Regel zeigt auch die anderen Mitglieder: jeder Haushalt nur einmal.
+        return Array(Set(memberships.map(\.household_id)))
     }
 
     func upsert(_ rows: [SyncRow], into table: SyncTable) async throws {

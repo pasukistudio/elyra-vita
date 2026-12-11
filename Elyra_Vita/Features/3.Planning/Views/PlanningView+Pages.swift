@@ -20,7 +20,8 @@ extension PlanningView {
                         list: list,
                         items: shoppingItems.filter { $0.listID == list.id },
                         onEdit: { editingList = list },
-                        onDelete: { pendingShoppingListDeletion = list }
+                        onDelete: { pendingShoppingListDeletion = list },
+                        onShare: shareAction(id: list.id, name: list.name, isShopping: true)
                     )
                 }
             }
@@ -47,7 +48,8 @@ extension PlanningView {
                         list: list,
                         tasks: todoTasks.filter { $0.listID == list.id },
                         onEdit: { editingTodoList = list },
-                        onDelete: { pendingTodoListDeletion = list }
+                        onDelete: { pendingTodoListDeletion = list },
+                        onShare: shareAction(id: list.id, name: list.name, isShopping: false)
                     )
                 }
             }
