@@ -136,7 +136,7 @@ struct CookingModeView: View {
                             .frame(maxWidth: .infinity)
                         if remainingSeconds > 0 {
                             Text(timerText)
-                                .font(.system(size: 42, weight: .semibold, design: .rounded))
+                                .font(.system(.largeTitle, design: .rounded, weight: .semibold))
                                 .monospacedDigit()
                         }
                         HStack {

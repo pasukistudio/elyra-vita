@@ -22,7 +22,7 @@ struct NutritionFoodRow: View {
             Spacer()
             if isFavorite {
                 Image(systemName: "star.fill")
-                    .foregroundStyle(.yellow)
+                    .foregroundStyle(VitaPalette.favorite)
                     .accessibilityLabel("Favorit")
             }
             if food.needsDetails {

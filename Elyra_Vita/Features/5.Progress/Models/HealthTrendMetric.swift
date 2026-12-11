@@ -86,17 +86,16 @@ enum HealthTrendMetric: String, CaseIterable, Identifiable {
 
     var color: Color {
         switch self {
-        case .calories: .orange
-        case .steps: .green
-        case .walkingRunningDistance: .blue
-        case .activeEnergy: .teal
+        case .calories: VitaPalette.calories
+        case .steps: VitaPalette.steps
+        case .walkingRunningDistance: VitaPalette.distance
+        case .activeEnergy, .totalEnergy: VitaPalette.energy
         case .basalEnergy: .secondary
-        case .totalEnergy: .orange
-        case .protein: .blue
-        case .carbohydrates: .teal
-        case .fat: .purple
-        case .weight: .cyan
-        case .water: .blue
+        case .protein: VitaPalette.protein
+        case .carbohydrates: VitaPalette.carbohydrates
+        case .fat: VitaPalette.fat
+        case .weight: VitaPalette.weight
+        case .water: VitaPalette.water
         }
     }
 

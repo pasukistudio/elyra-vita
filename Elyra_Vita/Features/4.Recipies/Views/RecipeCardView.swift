@@ -16,7 +16,7 @@ struct RecipeCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Color.orange.opacity(0.14)
+            VitaPalette.recipes.opacity(0.14)
                 .frame(height: 128)
                 .overlay { recipeImage }
                 .clipped()
@@ -34,7 +34,7 @@ struct RecipeCardView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: VitaMetrics.cardRadius, style: .continuous))
     }
 
     @ViewBuilder
@@ -55,6 +55,6 @@ struct RecipeCardView: View {
     private var placeholderImage: some View {
         Image(systemName: "fork.knife")
             .font(.title)
-            .foregroundStyle(.orange)
+            .foregroundStyle(VitaPalette.recipes)
     }
 }

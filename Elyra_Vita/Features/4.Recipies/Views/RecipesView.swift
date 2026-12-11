@@ -230,18 +230,16 @@ struct RecipesView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "fork.knife.circle.fill").font(.system(size: 42)).foregroundStyle(.orange)
-                .accessibilityHidden(true)
-            Text(recipes.isEmpty ? "Noch keine Rezepte" : "Keine passenden Rezepte")
-                .font(.title3.weight(.bold))
-            Text("Speichere deine Lieblingsrezepte mit Zutaten und Zubereitung.")
-                .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        VitaEmptyState(
+            title: recipes.isEmpty ? "Noch keine Rezepte" : "Keine passenden Rezepte",
+            systemImage: "fork.knife.circle.fill",
+            message: "Speichere deine Lieblingsrezepte mit Zutaten und Zubereitung.",
+            tint: VitaPalette.recipes
+        ) {
             if recipes.isEmpty {
                 Button("Rezept anlegen") { showingEditor = true }.buttonStyle(.borderedProminent)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(28)
     }
 }

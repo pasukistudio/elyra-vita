@@ -15,17 +15,95 @@ enum VitaBrand {
     }
 }
 
+// MARK: - Farbsystem
+
+/// Feste Bedeutungsfarben: jeder Bereich hat überall dieselbe Farbe.
+/// „Erledigt“ ist dagegen immer die Akzentfarbe des Profils.
+enum VitaPalette {
+    static let calories = Color.orange
+    static let protein = Color.pink
+    static let carbohydrates = Color.yellow
+    static let fat = Color.purple
+    static let water = Color.blue
+    static let weight = Color.indigo
+    static let steps = Color.green
+    static let distance = Color.cyan
+    static let energy = Color.orange
+    static let habits = Color.green
+    static let tasks = Color.purple
+    static let shopping = Color.blue
+    static let recipes = Color.orange
+    static let favorite = Color.yellow
+    static let streak = Color.orange
+}
+
 // MARK: - Karte
 
+/// Maße, die alle Karten gemeinsam nutzen.
+enum VitaMetrics {
+    static let cardRadius: CGFloat = 20
+    static let cardPadding: CGFloat = 16
+}
+
 extension View {
-    /// Ruhige Karte ohne Rahmen für die neu gestalteten Seiten.
+    /// Nur der Kartenhintergrund, wenn der Inhalt eigene Abstände mitbringt.
+    func vitaCardBackground() -> some View {
+        background(
+            Color(uiColor: .secondarySystemGroupedBackground),
+            in: RoundedRectangle(cornerRadius: VitaMetrics.cardRadius, style: .continuous)
+        )
+    }
+
+    /// Ruhige Karte ohne Rahmen und Schatten für alle Seiten.
     func vitaCard() -> some View {
-        padding(16)
+        padding(VitaMetrics.cardPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                Color(uiColor: .secondarySystemGroupedBackground),
-                in: RoundedRectangle(cornerRadius: 20, style: .continuous)
-            )
+            .vitaCardBackground()
+    }
+}
+
+// MARK: - Leerzustand
+
+/// Einheitlicher Leerzustand auf Basis der Systemansicht.
+struct VitaEmptyState<Actions: View>: View {
+    let title: String
+    let systemImage: String
+    let message: String
+    let tint: Color
+    @ViewBuilder var actions: () -> Actions
+
+    var body: some View {
+        ContentUnavailableView {
+            Label {
+                Text(title)
+            } icon: {
+                Image(systemName: systemImage).foregroundStyle(tint)
+            }
+        } description: {
+            Text(message)
+        } actions: {
+            actions()
+        }
+    }
+}
+
+// MARK: - Abschnittskopf
+
+/// Kopf eines Kartenabschnitts: Titel links, optional Detail rechts.
+struct VitaSectionHeader: View {
+    let title: String
+    var detail: String?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(.headline)
+            Spacer()
+            if let detail {
+                Text(detail)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 }
 
@@ -34,6 +112,7 @@ extension View {
 struct VitaRing: View {
     let progress: Double
     let color: Color
+    @ScaledMetric(relativeTo: .headline) private var size: CGFloat = 84
 
     var body: some View {
         ZStack {
@@ -45,7 +124,7 @@ struct VitaRing: View {
             Text(progress, format: .percent.precision(.fractionLength(0)))
                 .font(.headline)
         }
-        .frame(width: 84, height: 84)
+        .frame(width: size, height: size)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Kalorienziel")
         .accessibilityValue(Text(progress, format: .percent.precision(.fractionLength(0))))

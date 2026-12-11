@@ -60,7 +60,7 @@ struct DailyMetricsSummaryCard: View {
                 title: "Schritte",
                 value: integerText(healthMetrics?.steps, unit: "Schritte"),
                 systemImage: "shoeprints.fill",
-                color: .green
+                color: VitaPalette.steps
             )
 
             metricDivider
@@ -70,7 +70,7 @@ struct DailyMetricsSummaryCard: View {
                 title: "Geh-/Laufdistanz",
                 value: distanceText(healthMetrics?.walkingRunningDistanceKilometers),
                 systemImage: "mappin.and.ellipse",
-                color: .blue
+                color: VitaPalette.distance
             )
 
             metricDivider
@@ -80,7 +80,7 @@ struct DailyMetricsSummaryCard: View {
                 title: "Aktiv verbrannt",
                 value: integerText(healthMetrics?.activeEnergyKilocalories, unit: "kcal"),
                 systemImage: "figure.run",
-                color: accentColor
+                color: VitaPalette.energy
             )
 
             metricDivider
@@ -100,7 +100,7 @@ struct DailyMetricsSummaryCard: View {
                 title: "Gesamtverbrauch",
                 value: integerText(healthMetrics?.totalEnergyKilocalories, unit: "kcal"),
                 systemImage: "bolt.fill",
-                color: .orange
+                color: VitaPalette.energy
             )
 
             metricDivider
@@ -110,7 +110,7 @@ struct DailyMetricsSummaryCard: View {
                 title: "Gewicht",
                 value: weightText(loggedWeightKilograms ?? healthMetrics?.weightKilograms),
                 systemImage: "scalemass",
-                color: .cyan
+                color: VitaPalette.weight
             )
 
             metricDivider
@@ -142,7 +142,7 @@ struct DailyMetricsSummaryCard: View {
         } label: {
             HStack(spacing: 14) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 22, weight: .regular))
+                    .font(.title3)
                     .foregroundStyle(color)
                     .frame(width: 28)
 
@@ -186,7 +186,7 @@ struct DailyMetricsSummaryCard: View {
                 title: "Eiweiß",
                 value: macroText(nutritionProteinGrams),
                 percent: nil,
-                color: .blue
+                color: VitaPalette.protein
             )
 
             Divider()
@@ -196,7 +196,7 @@ struct DailyMetricsSummaryCard: View {
                 title: "Kohlenhydrate",
                 value: macroText(nutritionCarbohydratesGrams),
                 percent: nil,
-                color: accentColor
+                color: VitaPalette.carbohydrates
             )
 
             Divider()
@@ -206,7 +206,7 @@ struct DailyMetricsSummaryCard: View {
                 title: "Fett",
                 value: macroText(nutritionFatGrams),
                 percent: nil,
-                color: .purple
+                color: VitaPalette.fat
             )
         }
         .padding(.top, 10)

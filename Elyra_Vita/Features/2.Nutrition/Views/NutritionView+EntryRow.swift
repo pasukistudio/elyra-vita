@@ -68,7 +68,7 @@ extension NutritionView {
                 ) {
                     toggleFavorite(entry)
                 }
-                .tint(.yellow)
+                .tint(VitaPalette.favorite)
             }
         }
     }

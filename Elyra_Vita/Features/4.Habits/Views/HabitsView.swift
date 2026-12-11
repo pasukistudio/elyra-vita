@@ -4,6 +4,7 @@ import SwiftUI
 import UserNotifications
 
 struct HabitsView: View {
+    @Environment(\.elyraAccentColor) private var accentColor
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \Habit.updatedAt, order: .reverse) private var habits: [Habit]
     @Query var completions: [HabitCompletion]
@@ -133,15 +134,15 @@ struct HabitsView: View {
         let allDone = completedCount == progressTotal && progressTotal > 0
         return HStack(spacing: 18) {
             ZStack {
-                Circle().stroke(Color.green.opacity(0.18), lineWidth: 10)
+                Circle().stroke(accentColor.opacity(0.18), lineWidth: 10)
                 Circle()
                     .trim(from: 0, to: fraction)
-                    .stroke(Color.green, style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                    .stroke(accentColor, style: StrokeStyle(lineWidth: 10, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .animation(.easeOut(duration: 0.3), value: fraction)
                 Image(systemName: allDone ? "checkmark" : "sun.max.fill")
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(allDone ? .green : .orange)
+                    .foregroundStyle(allDone ? accentColor : VitaPalette.streak)
             }
             .frame(width: 72, height: 72)
             VStack(alignment: .leading, spacing: 4) {
@@ -164,7 +165,7 @@ struct HabitsView: View {
 
     private var emptyState: some View {
         VStack(spacing: 12) {
-            Image(systemName: "sun.max.fill").font(.system(size: 28)).foregroundStyle(.orange)
+            Image(systemName: "sun.max.fill").font(.title).foregroundStyle(VitaPalette.streak)
             Text("Heute ist nichts fällig").font(.headline)
             Text("Lege deine erste Gewohnheit an.")
                 .font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary)
