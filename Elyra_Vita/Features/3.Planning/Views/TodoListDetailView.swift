@@ -61,6 +61,8 @@ struct TodoListDetailView: View {
                 } else {
                     ForEach(openTasks) { task in
                         taskRow(task)
+                            // Aufgaben mit Datum sortieren sich nach dem Datum und springen beim Ziehen zurück.
+                            .moveDisabled(task.dueDate != nil)
                     }
                     .onMove(perform: moveOpenTasks)
                 }

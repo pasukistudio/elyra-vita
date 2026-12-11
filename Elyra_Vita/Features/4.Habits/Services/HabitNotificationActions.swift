@@ -8,6 +8,8 @@ enum HabitNotificationAction {
     static let done = "habit-done"
     static let snooze = "habit-snooze"
     static let habitIDKey = "habitID"
+    /// Ein Tipp auf die Mitteilung selbst: die App öffnet Planung > Gewohnheiten.
+    static let openHabitsNotification = Notification.Name("de.pasukistudio.elyra-vita.openHabits")
     static let snoozeMinutes = 10
     /// Beginnt bewusst nicht mit „habit-“: Das neue Planen der Erinnerungen
     /// entfernt alle „habit-“-Anfragen und würde die spätere Erinnerung löschen.
@@ -141,6 +143,12 @@ final class HabitNotificationResponder: NSObject, UNUserNotificationCenterDelega
         let title = content.title
         let body = content.body
         let identifier = response.notification.request.identifier
+        if action == UNNotificationDefaultActionIdentifier {
+            await MainActor.run {
+                NotificationCenter.default.post(name: HabitNotificationAction.openHabitsNotification, object: nil)
+            }
+            return
+        }
         _ = await HabitNotificationActionHandler.handle(
             actionIdentifier: action,
             habitID: habitID,

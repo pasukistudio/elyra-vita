@@ -35,7 +35,8 @@ struct HabitCardView: View {
                 )
         }
         .buttonStyle(.plain)
-        .disabled(!isDue)
+        // Ein erledigter Haken bleibt bedienbar, sonst lässt sich ein Versehen am selben Tag nicht zurücknehmen.
+        .disabled(!isDue && !isCompleted)
     }
 
     private var title: some View {
@@ -56,6 +57,9 @@ struct HabitCardView: View {
                 Text("·")
             }
             Label(habit.reminderTimeText, systemImage: habit.hasReminder ? "bell" : "bell.slash")
+            if !isDue, !isCompleted, habit.recurrence == .weekly || habit.recurrence == .monthly {
+                Text(habit.recurrence == .weekly ? "Wochenziel erreicht" : "Monatsziel erreicht")
+            }
         }
         .font(.caption)
         .foregroundStyle(.secondary)

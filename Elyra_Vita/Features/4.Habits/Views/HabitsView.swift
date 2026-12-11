@@ -180,12 +180,18 @@ struct HabitsView: View {
     @ViewBuilder
     private func habitSection(_ title: String, habits: [Habit]) -> some View {
         if !habits.isEmpty {
-            Section(title) {
+            Section {
                 ForEach(habits) { habit in
                     habitCard(habit)
                 }
                 .onMove { source, destination in
                     move(habits, from: source, to: destination)
+                }
+            } header: {
+                Text(title)
+            } footer: {
+                if habits.count > 1 {
+                    Text("Sortiert nach Uhrzeit. Bei gleicher Uhrzeit legst du die Reihenfolge über Bearbeiten und Ziehen fest.")
                 }
             }
         }

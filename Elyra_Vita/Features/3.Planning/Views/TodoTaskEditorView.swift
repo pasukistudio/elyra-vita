@@ -68,13 +68,18 @@ struct TodoTaskEditorView: View {
                 priority: priority
             )
         } else {
+            // Wie auf der Planungsseite: neue Aufgaben kommen ans Ende der Liste.
+            let listID = list.id
+            let existing = (try? modelContext.fetch(FetchDescriptor<TodoTask>(predicate: #Predicate { $0.listID == listID }))) ?? []
+            let next = (existing.map(\.sortOrder).max() ?? -1) + 1
             modelContext.insert(
                 TodoTask(
                     listID: list.id,
                     title: trimmedTitle,
                     note: note,
                     dueDate: hasDueDate ? dueDate : nil,
-                    priority: priority
+                    priority: priority,
+                    sortOrder: next
                 )
             )
             list.updatedAt = .now
