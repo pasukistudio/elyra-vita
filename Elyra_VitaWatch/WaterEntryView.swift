@@ -98,7 +98,7 @@ struct WaterEntryView: View {
                 from: Self.stepRange.lowerBound,
                 through: Self.stepRange.upperBound,
                 by: 1,
-                sensitivity: .high,
+                sensitivity: .medium,
                 isContinuous: false,
                 isHapticFeedbackEnabled: true
             )
