@@ -5,9 +5,17 @@ import SwiftUI
 // MARK: - Karten der Heute-Seite
 
 extension OverviewView {
-    /// Titel der Seite: die Begrüßung, wie in den anderen Tabs ein großer Titel.
-    var greetingTitle: String {
-        userName.isEmpty ? greeting : "\(greeting), \(userName)"
+    var greetingHeader: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(selectedDate.formatted(
+                .dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "de_DE"))
+            ))
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            Text(userName.isEmpty ? greeting : "\(greeting), \(userName)")
+                .font(.title.weight(.bold))
+        }
+        .padding(.horizontal, 4)
     }
 
     private var greeting: String {

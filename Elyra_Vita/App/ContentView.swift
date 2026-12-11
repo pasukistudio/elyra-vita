@@ -216,8 +216,7 @@ struct ContentView: View {
                         selectedHealthMetricDate = selectedDate
                     }
                 )
-                .dayHeader(dayBar)
-                .navigationBarTitleDisplayMode(.large)
+                .navigationBarTitleDisplayMode(.inline)
                 .toolbar { dayToolbar(menuActions: SharedToolbarAction.overview) }
                 .navigationDestination(item: $overviewMetric) { metric in
                     healthTrendView(for: metric)
@@ -243,10 +242,8 @@ struct ContentView: View {
                         nutritionRequest = NutritionRequest(mealType: mealType, scan: scan)
                     }
                 )
-                .dayHeader(dayBar)
-                .navigationTitle("Ernährung")
-                .navigationBarTitleDisplayMode(.large)
-                .toolbar { dayToolbar(menuActions: SharedToolbarAction.nutrition) }
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { dayToolbar(menuActions: SharedToolbarAction.nutrition, screenTitle: "Ernährung") }
             }
         }
     }
