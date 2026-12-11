@@ -30,6 +30,9 @@ struct RecipeEditorView: View {
     @State var carbohydratesPerServingText = ""
     @State var fatPerServingText = ""
     @State var nutritionMessage: String?
+    /// Stand beim Öffnen, damit Abbrechen nur bei echten Änderungen nachfragt.
+    @State private var initialSignature: String?
+    @State private var confirmsDiscard = false
 
     @MainActor init(
         recipe: Recipe? = nil,
@@ -163,12 +166,21 @@ struct RecipeEditorView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Abbrechen") { dismiss() }
+                    Button("Abbrechen") {
+                        if hasUnsavedChanges { confirmsDiscard = true } else { dismiss() }
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Speichern", action: save)
                         .disabled(!canSave)
                 }
+            }
+            .interactiveDismissDisabled(hasUnsavedChanges)
+            .confirmationDialog("Änderungen verwerfen?", isPresented: $confirmsDiscard, titleVisibility: .visible) {
+                Button("Verwerfen", role: .destructive) { dismiss() }
+                Button("Weiter bearbeiten", role: .cancel) {}
+            } message: {
+                Text("Das Rezept ist noch nicht gespeichert.")
             }
             .alert("Rezept konnte nicht gespeichert werden", isPresented: errorPresented) {
                 Button("OK", role: .cancel) { errorMessage = nil }
@@ -183,11 +195,28 @@ struct RecipeEditorView: View {
                 }
             }
             .onAppear {
+                if initialSignature == nil { initialSignature = currentSignature }
                 if let recipe {
                     selectedBookIDs = Set(memberships.filter { $0.recipeID == recipe.id }.map(\.bookID))
                 }
             }
         }
+    }
+
+    /// Alle Eingaben des Editors als ein Text, zum Vergleichen mit dem Stand beim Öffnen.
+    private var currentSignature: String {
+        [
+            title, note, String(servings), String(prepMinutes), category, imageURL, sourceURL,
+            caloriesPerServingText, proteinPerServingText, carbohydratesPerServingText, fatPerServingText,
+            ingredients.map { "\($0.amount)|\($0.unit)|\($0.name)" }.joined(separator: ";"),
+            steps.map { "\($0.instruction)|\($0.durationSeconds)" }.joined(separator: ";"),
+            selectedBookIDs.map(\.uuidString).sorted().joined(separator: ","),
+        ].joined(separator: "\u{1F}")
+    }
+
+    private var hasUnsavedChanges: Bool {
+        guard let initialSignature else { return false }
+        return currentSignature != initialSignature
     }
 
     func parsed(_ value: String) -> Double {
