@@ -277,6 +277,7 @@ struct ContentView: View {
         ) {
             NavigationStack {
                 RecipesView()
+                    .toolbar { profileToolbar }
             }
         }
     }
@@ -300,14 +301,7 @@ struct ContentView: View {
                 )
                 .navigationTitle("Analyse")
                 .navigationBarTitleDisplayMode(.large)
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { showingSettings = true } label: {
-                            Image(systemName: "person.crop.circle")
-                        }
-                        .accessibilityLabel("Profil und Einstellungen")
-                    }
-                }
+                .toolbar { profileToolbar }
                 .navigationDestination(item: $analysisMetric) { healthTrendView(for: $0) }
             }
         }
