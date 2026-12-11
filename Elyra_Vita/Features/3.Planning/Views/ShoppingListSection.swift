@@ -18,6 +18,8 @@ struct ShoppingListSection: View {
     var onShare: (() -> Void)?
 
     @State private var newItem = ""
+    @State private var editingItem: ShoppingListItem?
+    @State private var pendingItemDeletion: ShoppingListItem?
     @FocusState private var fieldFocused: Bool
 
     private var suggestions: [String] {
@@ -109,6 +111,28 @@ struct ShoppingListSection: View {
                 row(for: item)
             }
         }
+        .sheet(item: $editingItem) { item in
+            ShoppingListItemEditorView(listID: list.id, item: item)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
+        .alert("Artikel löschen?", isPresented: deletionAlertIsPresented, presenting: pendingItemDeletion) { item in
+            Button("Löschen", role: .destructive) {
+                modelContext.delete(item)
+                PersistenceErrorReporter.save(modelContext, operation: "Einkaufsartikel löschen")
+                pendingItemDeletion = nil
+            }
+            Button("Abbrechen", role: .cancel) { pendingItemDeletion = nil }
+        } message: { item in
+            Text("\"\(item.name)\" wird dauerhaft aus dieser Liste entfernt.")
+        }
+    }
+
+    private var deletionAlertIsPresented: Binding<Bool> {
+        Binding(
+            get: { pendingItemDeletion != nil },
+            set: { if !$0 { pendingItemDeletion = nil } }
+        )
     }
 
     // MARK: - Gruppen
@@ -134,30 +158,37 @@ struct ShoppingListSection: View {
 
     // MARK: - Zeile
 
+    /// Wie bei den Aufgaben: Kreis hakt ab, Tipp auf den Text öffnet das Bearbeiten.
     private func row(for item: ShoppingListItem) -> some View {
-        Button { toggle(item) } label: {
-            HStack(spacing: 12) {
+        HStack(spacing: 12) {
+            Button { toggle(item) } label: {
                 Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
                     .vitaCheck(isOn: item.isCompleted)
                     .font(.title3)
                     .foregroundStyle(item.isCompleted ? accentColor : .secondary)
-                Text(item.name)
-                    .strikethrough(item.isCompleted)
-                    .foregroundStyle(item.isCompleted ? .secondary : .primary)
-                Spacer()
-                Text("\(item.quantity.formatted(.number.precision(.fractionLength(0 ... 2)))) \(item.unit)")
-                    .foregroundStyle(.secondary)
             }
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityLabel(item.name)
+            .accessibilityValue(item.isCompleted ? "erledigt" : "offen")
+
+            Text(item.name)
+                .strikethrough(item.isCompleted)
+                .foregroundStyle(item.isCompleted ? .secondary : .primary)
+            Spacer()
+            Text("\(item.quantity.formatted(.number.precision(.fractionLength(0 ... 2)))) \(item.unit)")
+                .foregroundStyle(.secondary)
         }
-        .buttonStyle(.plain)
+        .contentShape(Rectangle())
+        .onTapGesture { editingItem = item }
         .swipeActions {
             Button("Löschen", systemImage: "trash", role: .destructive) {
-                modelContext.delete(item)
-                PersistenceErrorReporter.save(modelContext, operation: "Einkaufsartikel löschen")
+                pendingItemDeletion = item
             }
+            Button("Bearbeiten", systemImage: "pencil") { editingItem = item }
+                .tint(.blue)
         }
         .contextMenu {
+            Button("Bearbeiten", systemImage: "pencil") { editingItem = item }
             ShoppingCategoryMenu(item: item)
             ShoppingStapleButton(item: item)
         }
