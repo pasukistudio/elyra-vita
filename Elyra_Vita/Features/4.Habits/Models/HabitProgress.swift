@@ -6,7 +6,8 @@ import Foundation
 /// Monatsziele). Ohne Oberfläche, damit sie getestet werden können.
 enum HabitProgress {
     /// Stand eines Wochen- oder Monatsziels: erledigte Tage im laufenden Zeitraum
-    /// und das Ziel. `nil` für tägliche Gewohnheiten und feste Wochentage.
+    /// und das Ziel. `nil` für tägliche Gewohnheiten, feste Wochentage und den
+    /// festen Tag im Monat.
     struct Period: Equatable {
         let done: Int
         let target: Int
@@ -29,7 +30,7 @@ enum HabitProgress {
         switch habit.recurrence {
         case .weekly: component = .weekOfYear
         case .monthly: component = .month
-        case .daily, .selectedDays: return nil
+        case .daily, .selectedDays, .monthDay: return nil
         }
         guard let interval = calendar.dateInterval(of: component, for: date) else { return nil }
         let days = Set(

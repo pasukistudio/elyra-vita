@@ -14,4 +14,9 @@ struct HabitUpdateConfiguration {
     var symbolName: String = ""
     /// Leer heißt Grün der Gewohnheiten.
     var colorName: String = ""
+    /// Eigene Uhrzeit je Wochentag in Minuten seit Mitternacht (1 = Sonntag).
+    /// Nur bei festen Wochentagen; fehlende Tage nutzen `hour`/`minute`.
+    var weekdayTimes: [Int: Int] = [:]
+    /// Tag im Monat für `.monthDay`, 0 = letzter Tag.
+    var monthDay: Int = 0
 }
