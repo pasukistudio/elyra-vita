@@ -563,10 +563,14 @@ struct VitaRing: View {
 
 /// Nährwert mit Punkt, Balken und Menge („Eiweiß · 42 / 140 g“). Der Name
 /// bricht nicht um, sondern verkleinert sich minimal.
+///
+/// Ohne Ziel kann `share` (0…1) den Balken füllen, z. B. den Anteil an der
+/// gegessenen Energie; die Menge zeigt dann „42 g · 30 %“.
 struct VitaMacroBar: View {
     let title: String
     let value: Double
     var goal: Double?
+    var share: Double?
     let color: Color
 
     var body: some View {
@@ -593,13 +597,17 @@ struct VitaMacroBar: View {
     }
 
     private var progress: Double {
-        guard let goal, goal > 0 else { return 0 }
-        return min(value / goal, 1)
+        if let goal, goal > 0 { return min(value / goal, 1) }
+        if let share { return min(max(share, 0), 1) }
+        return 0
     }
 
     private var amountText: String {
         if let goal, goal > 0 {
             return "\(VitaFormat.number(value)) / \(VitaFormat.grams(goal))"
+        }
+        if let share {
+            return "\(VitaFormat.grams(value)) · \(VitaFormat.number(min(max(share, 0), 1) * 100)) %"
         }
         return VitaFormat.grams(value)
     }

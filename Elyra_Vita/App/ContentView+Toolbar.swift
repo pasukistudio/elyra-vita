@@ -25,6 +25,41 @@ extension ContentView {
         profileToolbar
     }
 
+    /// Heute: wie das Tagebuch, dazu „…“ mit „Karten anpassen“.
+    @ToolbarContentBuilder
+    var overviewToolbar: some ToolbarContent {
+        if !Calendar.current.isDateInToday(selectedDate) {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Heute") {
+                    withAnimation(.snappy) { selectedDate = .now }
+                }
+                .accessibilityLabel("Zu heute springen")
+                .accessibilityIdentifier("toolbar.today")
+            }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Button { showingDatePicker = true } label: {
+                Image(systemName: "calendar")
+            }
+            .accessibilityLabel("Datum auswählen")
+            .accessibilityIdentifier("toolbar.calendar")
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu {
+                Button("Karten anpassen", systemImage: "rectangle.3.group") {
+                    showingTodayCards = true
+                }
+                .accessibilityIdentifier("toolbar.overview.customizeCards")
+            } label: {
+                Image(systemName: "ellipsis")
+            }
+            .accessibilityLabel("Mehr")
+            .accessibilityIdentifier("toolbar.overview.more")
+        }
+        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        profileToolbar
+    }
+
     /// Profil und Einstellungen, auf jedem Tab an derselben Stelle.
     @ToolbarContentBuilder
     var profileToolbar: some ToolbarContent {

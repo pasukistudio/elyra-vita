@@ -1,0 +1,60 @@
+import Foundation
+
+// MARK: - TodayAgenda
+
+/// Was die Heute-Seite für einen Tag an Gewohnheiten und Aufgaben zeigt.
+/// Reine Logik, damit sie ohne Oberfläche testbar ist.
+enum TodayAgenda {
+    /// Gewohnheiten, die am Tag fällig sind, sortiert nach Uhrzeit. Am Tag bereits
+    /// abgehakte bleiben stehen (durchgestrichen), auch wenn sie danach nicht
+    /// mehr fällig wären (z. B. „1× pro Woche“). Archivierte fallen weg.
+    static func dueHabits(
+        _ habits: [Habit],
+        completions: [HabitCompletion],
+        on date: Date,
+        calendar: Calendar = .current
+    ) -> [Habit] {
+        habits.filter { habit in
+            guard !habit.isArchived else { return false }
+            let days = completions.filter { $0.habitID == habit.id }.map(\.day)
+            let doneToday = days.contains { calendar.isDate($0, inSameDayAs: date) }
+            return doneToday || habit.isDue(on: date, calendar: calendar, completionDays: days)
+        }
+        .sorted { $0.isBeforeByTime($1) }
+    }
+
+    /// Aufgaben aller aktiven Listen, die bis zum Ende des Tages fällig sind und
+    /// noch offen sind (überfällige eingeschlossen). Am Tag erledigte bleiben
+    /// durchgestrichen stehen, damit das Abhaken nicht sofort alles verschiebt.
+    /// Reihenfolge: offene zuerst nach Fälligkeit, dann erledigte.
+    static func dueTasks(
+        _ tasks: [TodoTask],
+        lists: [TodoList],
+        on date: Date,
+        calendar: Calendar = .current
+    ) -> [TodoTask] {
+        let activeLists = Set(lists.filter { !$0.isArchived }.map(\.id))
+        let dayStart = calendar.startOfDay(for: date)
+        guard let dayEnd = calendar.date(byAdding: .day, value: 1, to: dayStart) else { return [] }
+
+        let relevant = tasks.filter { task in
+            guard activeLists.contains(task.listID), let due = task.dueDate, due < dayEnd else { return false }
+            if task.isCompleted {
+                guard let completedAt = task.completedAt else { return false }
+                return calendar.isDate(completedAt, inSameDayAs: date)
+            }
+            return true
+        }
+        let open = relevant.filter { !$0.isCompleted }.sorted(by: TodoTask.isInOpenOrder)
+        let done = relevant.filter(\.isCompleted).sorted {
+            ($0.completedAt ?? .distantPast) < ($1.completedAt ?? .distantPast)
+        }
+        return open + done
+    }
+
+    /// Ob eine offene Aufgabe vor dem Tag fällig war.
+    static func isOverdue(_ task: TodoTask, on date: Date, calendar: Calendar = .current) -> Bool {
+        guard !task.isCompleted, let due = task.dueDate else { return false }
+        return due < calendar.startOfDay(for: date)
+    }
+}
