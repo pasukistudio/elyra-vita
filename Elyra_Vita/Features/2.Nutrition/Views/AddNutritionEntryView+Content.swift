@@ -9,44 +9,39 @@ extension AddNutritionEntryView {
                         Label("\(savedFoodCount) Lebensmittel erfasst", systemImage: "checkmark.circle.fill")
                             .foregroundStyle(.secondary)
                     }
-                    VStack(spacing: 12) {
-                        Picker("Lebensmittel anzeigen", selection: $foodFilter) {
-                            ForEach(FoodFilter.allCases) { filter in
-                                Text(filter.title).tag(filter)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .accessibilityLabel("Lebensmittelfilter")
-
-                        Divider()
-
-                        HStack {
-                            TextField("Suchen", text: $searchText)
-                                .textInputAutocapitalization(.never)
-
-                            Button {
-                                scannerPresented = true
-                            } label: {
-                                Image(systemName: "barcode.viewfinder")
-                                    .font(.title3)
-                                    .foregroundStyle(accentColor)
-                                    .frame(minWidth: 44, minHeight: 44)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Barcode scannen")
-                        }
-
-                        Divider()
-
-                        Button {
-                            customFoodSheetPresented = true
-                        } label: {
-                            Label("Eigenes Lebensmittel anlegen", systemImage: "plus.circle")
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                    // Jede Bedienung hat eine eigene Formularzeile: Mehrere Knöpfe in
+                    // einer Zeile lösen sonst gemeinsam aus.
+                    Picker("Lebensmittel anzeigen", selection: $foodFilter) {
+                        ForEach(FoodFilter.allCases) { filter in
+                            Text(filter.title).tag(filter)
                         }
                     }
-                    .padding(.vertical, 4)
+                    .pickerStyle(.segmented)
+                    .accessibilityLabel("Lebensmittelfilter")
+
+                    HStack {
+                        TextField("Suchen", text: $searchText)
+                            .textInputAutocapitalization(.never)
+
+                        Button {
+                            scannerPresented = true
+                        } label: {
+                            Image(systemName: "barcode.viewfinder")
+                                .font(.title3)
+                                .foregroundStyle(accentColor)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Barcode scannen")
+                    }
+
+                    Button {
+                        customFoodSheetPresented = true
+                    } label: {
+                        Label("Eigenes Lebensmittel anlegen", systemImage: "plus.circle")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
             }
 

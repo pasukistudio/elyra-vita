@@ -11,6 +11,7 @@ extension HealthTrendView {
                 ForEach(waterLogEntries) { entry in
                     logbookRow(
                         value: Double(entry.amount),
+                        fractionDigits: 0,
                         unit: "ml",
                         date: entry.date,
                         onEdit: { editingWaterEntry = entry },
@@ -25,6 +26,7 @@ extension HealthTrendView {
                 ForEach(weightLogEntries) { entry in
                     logbookRow(
                         value: entry.weightKilograms,
+                        fractionDigits: 1,
                         unit: "kg",
                         date: entry.date,
                         onEdit: { editingWeightEntry = entry },
@@ -70,31 +72,31 @@ extension HealthTrendView {
 
     private func logbookRow(
         value: Double,
+        fractionDigits: Int,
         unit: String,
         date: Date,
         onEdit: @escaping () -> Void,
         onDelete: @escaping () -> Void
     ) -> some View {
         HStack {
-            Text(value, format: .number.precision(.fractionLength(1)))
+            Text(value, format: .number.precision(.fractionLength(fractionDigits)))
                 .font(.body.weight(.medium))
             Text(unit).foregroundStyle(.secondary)
             Spacer()
-            Text(date, format: .dateTime.day().month().year())
+            Text(date, format: .dateTime.day().month().year().hour().minute())
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-
-            Menu {
-                Button("Bearbeiten", systemImage: "pencil", action: onEdit)
-                Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
-            } label: {
-                Image(systemName: "ellipsis.circle")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(accentColor)
-                    .frame(width: 32, height: 32)
-            }
-            .menuStyle(.borderlessButton)
-            .accessibilityLabel("Weitere Aktionen")
+                .monospacedDigit()
         }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onEdit)
+        .swipeActions {
+            Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
+            Button("Bearbeiten", systemImage: "pencil", action: onEdit)
+                .tint(accentColor)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Zum Bearbeiten tippen, zum Löschen nach links wischen")
     }
 }
