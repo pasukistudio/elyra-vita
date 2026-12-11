@@ -192,6 +192,7 @@ struct ContentView: View {
                     onQuickWater: { addWater($0, for: selectedDate) },
                     onOtherWater: { showingAddWater = true },
                     onAddWeight: { showingAddWeight = true },
+                    onChangeDay: { moveSelectedDate(by: $0) },
                     onOpenWaterTrend: {
                         overviewMetric = .water
                         selectedHealthMetricDate = selectedDate

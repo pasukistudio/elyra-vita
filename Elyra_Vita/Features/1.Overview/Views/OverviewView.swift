@@ -44,6 +44,8 @@ struct OverviewView: View {
     var onQuickWater: (Int) -> Void = { _ in }
     var onOtherWater: () -> Void = {}
     var onAddWeight: () -> Void = {}
+    /// Wechselt den Tag: -1 zurück, +1 vor.
+    var onChangeDay: (Int) -> Void = { _ in }
 
     init(
         selectedDate: Date = .now,
@@ -55,6 +57,7 @@ struct OverviewView: View {
         onQuickWater: @escaping (Int) -> Void = { _ in },
         onOtherWater: @escaping () -> Void = {},
         onAddWeight: @escaping () -> Void = {},
+        onChangeDay: @escaping (Int) -> Void = { _ in },
         onOpenWaterTrend: @escaping () -> Void = {},
         onOpenHealthMetric: @escaping (HealthTrendMetric) -> Void = { _ in }
     ) {
@@ -64,6 +67,7 @@ struct OverviewView: View {
         self.onQuickWater = onQuickWater
         self.onOtherWater = onOtherWater
         self.onAddWeight = onAddWeight
+        self.onChangeDay = onChangeDay
         self.calorieGoal = calorieGoal
         self.waterGoal = waterGoal
         self.accentColor = accentColor
@@ -107,6 +111,16 @@ struct OverviewView: View {
         return dayNutritionEntries.reduce(0) { $0 + $1[keyPath: keyPath] }
     }
 
+    /// Wischen nach rechts zeigt den Vortag, nach links den nächsten Tag.
+    private var daySwipe: some Gesture {
+        DragGesture(minimumDistance: 40)
+            .onEnded { value in
+                let horizontal = value.translation.width
+                guard abs(horizontal) > abs(value.translation.height) * 2 else { return }
+                onChangeDay(horizontal > 0 ? -1 : 1)
+            }
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
@@ -117,16 +131,9 @@ struct OverviewView: View {
                 habitsCard
                 weightCard
 
-                HStack {
-                    Text("Tageswerte")
-                        .font(.headline)
-                    Spacer()
-                    Text(healthStatusText)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 4)
-                .padding(.top, 8)
+                VitaSectionHeader(title: "Tageswerte", detail: healthStatusText)
+                    .padding(.horizontal, 4)
+                    .padding(.top, 8)
 
                 DailyMetricsSummaryCard(
                     accentColor: accentColor,
@@ -150,9 +157,10 @@ struct OverviewView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
-            .padding(.bottom, 100)
+            .padding(.bottom, 24)
         }
         .appBackground()
+        .simultaneousGesture(daySwipe)
         .task(id: selectedDate) {
             await loadHealthMetrics()
         }
