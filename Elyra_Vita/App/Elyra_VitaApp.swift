@@ -41,7 +41,7 @@ struct Elyra_VitaApp: App {
     // MARK: - Gemeinsamer ModelContainer
 
     /// Der zentrale SwiftData-Container der App oder der Grund, warum er fehlt.
-    private let containerResult = AppModelContainer.result()
+    private let containerResult = AppModelContainer.sharedResult
 
     // MARK: - App-Szene
 

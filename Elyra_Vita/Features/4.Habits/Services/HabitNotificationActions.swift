@@ -32,7 +32,7 @@ enum HabitNotificationActionHandler {
         category: "HabitNotificationActions"
     )
 
-    /// Öffnet den Speicher erst, wenn eine Aktion eintrifft.
+    /// Nutzt den gemeinsamen Container der App (auch bei einem Start im Hintergrund).
     static func handle(
         actionIdentifier: String,
         habitID idText: String?,
@@ -41,13 +41,14 @@ enum HabitNotificationActionHandler {
         notificationIdentifier: String,
         now: Date = .now,
         center: UNUserNotificationCenter = .current(),
-        makeContainer: () throws -> ModelContainer = AppModelContainer.make
+        makeContainer: () throws -> ModelContainer = AppModelContainer.shared
     ) async -> Outcome {
         guard let idText, let habitID = UUID(uuidString: idText) else { return .ignored }
         switch actionIdentifier {
         case HabitNotificationAction.done:
             do {
-                let context = ModelContext(try makeContainer())
+                // Der Hauptkontext ist derselbe, den die Oberfläche anzeigt.
+                let context = try makeContainer().mainContext
                 let outcome = try complete(habitID: habitID, in: context, now: now)
                 center.removeDeliveredNotifications(withIdentifiers: [notificationIdentifier])
                 center.removePendingNotificationRequests(
