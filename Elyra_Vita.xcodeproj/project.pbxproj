@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		A1B2C3D4E5F60718293A4B5C /* WatchWaterMessages.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* WatchWaterMessages.swift */; };
+		D1E2F3A4B5C60718293A4B5C /* WaterFavorites.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E2F3A4B5C60718293A4B5D /* WaterFavorites.swift */; };
 		B1C2D3E4F5A60718293A4B5C /* WatchHabitMessages.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5A60718293A4B5D /* WatchHabitMessages.swift */; };
 		C1D2E3F4A5B60718293A4B5C /* WatchListMessages.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1D2E3F4A5B60718293A4B5D /* WatchListMessages.swift */; };
 		506DD9F8303706B0001A3523 /* PasukiUI in Frameworks */ = {isa = PBXBuildFile; productRef = 9A6E3C2A4061A00100000001 /* PasukiUI */; };
@@ -58,6 +59,7 @@
 /* Begin PBXFileReference section */
 		C1D2E3F4A5B60718293A4B5D /* WatchListMessages.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WatchListMessages.swift; path = Elyra_Vita/Shared/Watch/WatchListMessages.swift; sourceTree = "<group>"; };
 		B1C2D3E4F5A60718293A4B5D /* WatchHabitMessages.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WatchHabitMessages.swift; path = Elyra_Vita/Shared/Watch/WatchHabitMessages.swift; sourceTree = "<group>"; };
+		D1E2F3A4B5C60718293A4B5D /* WaterFavorites.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WaterFavorites.swift; path = Elyra_Vita/Shared/Watch/WaterFavorites.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B5D /* WatchWaterMessages.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WatchWaterMessages.swift; path = Elyra_Vita/Shared/Watch/WatchWaterMessages.swift; sourceTree = "<group>"; };
 		38293DD39A3B4772523166D5 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/WatchOS.platform/Developer/SDKs/WatchOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		50C536EC302F94320002EE51 /* Elyra_Vita.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Elyra_Vita.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -163,6 +165,7 @@
 				D585E3F200C1ED41548A6D9C /* Elyra_VitaWatch */,
 				F6941FD578C586E06A4C78E5 /* WatchWeightMessages.swift */,
 				A1B2C3D4E5F60718293A4B5D /* WatchWaterMessages.swift */,
+				D1E2F3A4B5C60718293A4B5D /* WaterFavorites.swift */,
 				B1C2D3E4F5A60718293A4B5D /* WatchHabitMessages.swift */,
 				C1D2E3F4A5B60718293A4B5D /* WatchListMessages.swift */,
 			);
@@ -386,6 +389,7 @@
 			files = (
 				94174863C9183CFF9B6FCB6C /* WatchWeightMessages.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5C /* WatchWaterMessages.swift in Sources */,
+				D1E2F3A4B5C60718293A4B5C /* WaterFavorites.swift in Sources */,
 				B1C2D3E4F5A60718293A4B5C /* WatchHabitMessages.swift in Sources */,
 				C1D2E3F4A5B60718293A4B5C /* WatchListMessages.swift in Sources */,
 			);

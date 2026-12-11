@@ -8,12 +8,11 @@ struct WaterEntryView: View {
     @State private var crownValue = Double(WatchWaterRequest.defaultAmount)
     @State private var showsConfirmation = false
     @State private var showsCustomAmount = false
-    private static let presets: [(name: String, symbol: String, milliliters: Int)] = [
-        ("Kleines Glas", "cup.and.saucer.fill", 150),
-        ("Glas", "waterbottle.fill", 250),
-        ("Großes Glas", "waterbottle.fill", 330),
-        ("Flasche", "waterbottle.fill", 500)
-    ]
+    /// Favoriten vom iPhone, sonst die Standardmengen.
+    private var presets: [Int] {
+        guard let favorites = store.state?.favorites, !favorites.isEmpty else { return WaterFavorites.defaults }
+        return favorites
+    }
     @FocusState private var crownFocused: Bool
 
     /// Auf die nächste Stufe (50 ml) gerundet und auf den erlaubten Bereich begrenzt.
@@ -44,19 +43,15 @@ struct WaterEntryView: View {
 
     private var presetList: some View {
         List {
-            ForEach(Self.presets, id: \.milliliters) { preset in
+            ForEach(presets, id: \.self) { milliliters in
                 Button {
-                    store.save(milliliters: preset.milliliters)
+                    store.save(milliliters: milliliters)
                     showsConfirmation = true
                 } label: {
-                    HStack {
-                        Image(systemName: preset.symbol)
-                            .foregroundStyle(.cyan)
-                            .frame(width: 24)
-                        Text(preset.name)
-                        Spacer(minLength: 4)
-                        Text("\(preset.milliliters) ml")
-                            .foregroundStyle(.secondary)
+                    Label {
+                        Text("\(milliliters.formatted(.number.locale(Self.locale))) ml")
+                    } icon: {
+                        Image(systemName: "drop.fill").foregroundStyle(.cyan)
                     }
                 }
             }

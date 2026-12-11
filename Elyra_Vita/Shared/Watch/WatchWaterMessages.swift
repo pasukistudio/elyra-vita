@@ -55,6 +55,8 @@ nonisolated struct WatchWaterState: Codable, Equatable, Sendable {
     var totalMilliliters: Int
     /// Tag, zu dem die Summe gehört (Beginn des Tages).
     var day: Date
+    /// Favoriten vom iPhone für die Schnellwahl; fehlt bei älteren Ständen.
+    var favorites: [Int]? = nil
 }
 
 // MARK: - Nachrichten
