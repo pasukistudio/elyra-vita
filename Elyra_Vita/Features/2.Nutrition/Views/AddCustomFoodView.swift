@@ -97,12 +97,23 @@ struct AddCustomFoodView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Beschreibung") {
-                    if let barcode = initialBarcode, foodToEdit == nil {
-                        Label("Barcode \(barcode) wird mit diesem Lebensmittel gespeichert.", systemImage: "barcode")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                if let barcode = initialBarcode, foodToEdit == nil {
+                    Section {
+                        HStack(spacing: VitaSpacing.medium) {
+                            VitaIconTile(systemImage: "barcode", color: VitaBrand.color)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Barcode \(barcode)")
+                                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                                Text("Wird mit diesem Lebensmittel gespeichert.")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
                     }
+                }
+
+                Section {
                     TextField("Name", text: $name)
                         .focused($focusedField, equals: .name)
                         .submitLabel(.next)
@@ -116,12 +127,17 @@ struct AddCustomFoodView: View {
                         Text("Milliliter").tag("ml")
                     }
 
-                    TextField("Gewicht pro Stück (optional)", text: $pieceWeight)
-                        .keyboardType(.decimalPad)
-                        .focused($focusedField, equals: .pieceWeight)
-                    Text("Damit kann das Lebensmittel später auch als Stück erfasst werden.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    HStack {
+                        TextField("Gewicht pro Stück (optional)", text: $pieceWeight)
+                            .keyboardType(.decimalPad)
+                            .focused($focusedField, equals: .pieceWeight)
+                        Text("g")
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Beschreibung")
+                } footer: {
+                    Text("Mit Gewicht pro Stück kann das Lebensmittel später auch als Stück erfasst werden.")
                 }
 
                 Section("Nährwerte pro 100 \(unit)") {
@@ -168,12 +184,15 @@ struct AddCustomFoodView: View {
 
     private func nutrientField(_ title: String, text: Binding<String>, unit: String) -> some View {
         HStack {
+            // Der Name hat Vorrang, damit z. B. „Gesättigte Fettsäuren“ nicht getrennt wird.
             Text(title)
-            Spacer()
+                .layoutPriority(1)
+            Spacer(minLength: VitaSpacing.small)
             TextField("0,0", text: text)
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.trailing)
-                .frame(minWidth: 72)
+                .frame(minWidth: 56, maxWidth: 110)
+                .accessibilityLabel(title)
             Text(unit)
                 .foregroundStyle(.secondary)
         }

@@ -22,7 +22,7 @@ struct FavoritesView: View {
                 ContentUnavailableView(
                     "Noch keine Favoriten",
                     systemImage: "star",
-                    description: Text("Markiere Lebensmittel über das Drei-Punkte-Menü als Favorit.")
+                    description: Text("Wische im Tagebuch einen Eintrag nach rechts oder halte ihn gedrückt, um ihn als Favorit zu markieren.")
                 )
                 .listRowBackground(Color.clear)
             } else {
@@ -41,7 +41,7 @@ struct FavoritesView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
+        .vitaList()
         .navigationTitle("Meine Favoriten")
         .sheet(item: $selectedFood) { food in
             FavoriteQuickAddView(

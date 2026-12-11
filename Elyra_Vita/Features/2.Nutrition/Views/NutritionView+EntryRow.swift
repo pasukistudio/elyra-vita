@@ -13,9 +13,10 @@ extension NutritionView {
                     .font(.headline)
                     .foregroundStyle(Color.primary)
                 if let calories {
+                    // Feste Farben: Abschnittsköpfe dimmen hierarchische Stile zusätzlich.
                     Text(VitaFormat.kcal(calories))
                         .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.secondary)
                         .contentTransition(.numericText(value: Double(calories)))
                         .animation(.smooth, value: calories)
                 }

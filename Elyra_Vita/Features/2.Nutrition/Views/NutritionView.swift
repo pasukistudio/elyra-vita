@@ -72,6 +72,8 @@ struct NutritionView: View {
                 calorieSummary(day)
             }
 
+            // Mehrere Knöpfe in einer Zeile brauchen `.borderless`, sonst löst
+            // die ganze Zeile den ersten Knopf aus.
             // Ein Einstieg: Suchen öffnet die Lebensmittelsuche, der Knopf daneben
             // den Scanner. Favoriten und eigene Lebensmittel stehen darunter.
             Section {
@@ -184,13 +186,14 @@ struct NutritionView: View {
                         .minimumScaleFactor(0.8)
                     Spacer(minLength: 0)
                 }
-                .foregroundStyle(.secondary)
+                // Feste Farbe statt `.secondary`: randlose Knöpfe würden sonst die Akzentfarbe nehmen.
+                .foregroundStyle(Color.secondary)
                 .padding(.horizontal, VitaSpacing.medium)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background(Color(.tertiarySystemFill), in: Capsule())
                 .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.borderless)
             .accessibilityLabel("Lebensmittel suchen")
             .accessibilityIdentifier("nutrition.search")
 
@@ -202,7 +205,7 @@ struct NutritionView: View {
                     .background(accentColor.opacity(0.14), in: Circle())
                     .contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.borderless)
             .accessibilityLabel("Barcode scannen")
             .accessibilityIdentifier("nutrition.scan")
         }
@@ -230,11 +233,8 @@ struct NutritionView: View {
             .accessibilityLabel("Meine Lebensmittel, \(customFoods.count)")
             .accessibilityIdentifier("nutrition.customFoods")
         }
-        .buttonStyle(.plain)
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: VitaSpacing.small) { chips }
-            VStack(alignment: .leading, spacing: VitaSpacing.small) { chips }
-        }
+        .buttonStyle(.borderless)
+        return VitaFlowLayout { chips }
     }
 
     // MARK: - Logbuch

@@ -200,11 +200,8 @@ extension AddNutritionEntryView {
             .buttonStyle(.borderless)
             .accessibilityAddTraits(foodFilter == filter ? .isSelected : [])
         }
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: VitaSpacing.small) { chips }
-            VStack(alignment: .leading, spacing: VitaSpacing.small) { chips }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Lebensmittelfilter")
+        return VitaFlowLayout { chips }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Lebensmittelfilter")
     }
 }

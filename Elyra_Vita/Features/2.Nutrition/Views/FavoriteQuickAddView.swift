@@ -106,19 +106,20 @@ struct FavoriteQuickAddView: View {
         NavigationStack {
             Form {
                 Section {
-                    HStack(spacing: 12) {
-                        VitaSymbolBadge(systemImage: "star.fill", color: VitaPalette.favorite, size: 36)
+                    HStack(spacing: VitaSpacing.medium) {
+                        VitaIconTile(systemImage: "star.fill", color: VitaPalette.favorite, size: 36)
 
-                        VStack(alignment: .leading, spacing: 3) {
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(food.name)
                                 .font(.headline)
-                            if !food.brand.isEmpty {
-                                Text(food.brand)
-                                    .font(.caption)
+                            if let detail = NutritionFoodRow.detail(for: food) {
+                                Text(detail)
+                                    .font(.subheadline)
                                     .foregroundStyle(.secondary)
                             }
                         }
                     }
+                    .accessibilityElement(children: .combine)
                 }
 
                 Section("Menge") {
@@ -153,10 +154,7 @@ struct FavoriteQuickAddView: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    LazyVGrid(
-                        columns: [GridItem(.flexible()), GridItem(.flexible())],
-                        spacing: 8
-                    ) {
+                    VitaFlowLayout {
                         ForEach(food.quickAmounts, id: \.self) { value in
                             quickAmountButton(value, unit: baseUnit)
                         }
@@ -165,24 +163,34 @@ struct FavoriteQuickAddView: View {
                             quickAmountButton(1, unit: "piece", title: "1 Stück")
                         }
 
-                        Button("Eigene Menge") {
+                        Button {
                             selectedUnit = baseUnit
                             amountText = ""
+                        } label: {
+                            VitaChip(title: "Eigene Menge", systemImage: "pencil", isSelected: amountText.isEmpty, tint: accentColor)
                         }
-                        .buttonStyle(.bordered)
-                        .tint(accentColor)
+                        .buttonStyle(.borderless)
                     }
+                    .padding(.vertical, VitaSpacing.xxSmall)
                 }
 
                 if let preview {
-                    Section {
-                        Text("= \(VitaFormat.kcal(preview.calories)) · \(VitaFormat.decimal(preview.protein, upTo: 1)) g Eiweiß · \(VitaFormat.decimal(preview.carbs, upTo: 1)) g Kohlenhydrate · \(VitaFormat.decimal(preview.fat, upTo: 1)) g Fett")
-                            .font(.subheadline)
+                    Section("Diese Menge") {
+                        HStack(alignment: .firstTextBaseline, spacing: VitaSpacing.xxSmall) {
+                            Text(VitaFormat.number(preview.calories))
+                                .font(.vitaStat)
+                            Text("kcal")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        Text("E \(VitaFormat.decimal(preview.protein, upTo: 1)) g · K \(VitaFormat.decimal(preview.carbs, upTo: 1)) g · F \(VitaFormat.decimal(preview.fat, upTo: 1)) g")
+                            .font(.subheadline.monospacedDigit())
                             .foregroundStyle(.secondary)
+                            .accessibilityLabel("Eiweiß \(VitaFormat.decimal(preview.protein, upTo: 1)) Gramm, Kohlenhydrate \(VitaFormat.decimal(preview.carbs, upTo: 1)) Gramm, Fett \(VitaFormat.decimal(preview.fat, upTo: 1)) Gramm")
                     }
                 }
 
-                Section("Mahlzeit") {
+                Section {
                     Picker("Mahlzeit", selection: $selectedMealType) {
                         ForEach(NutritionMealType.allCases) { mealType in
                             Label(mealType.title, systemImage: mealType.icon)
@@ -191,6 +199,7 @@ struct FavoriteQuickAddView: View {
                     }
                 }
             }
+            .tint(accentColor)
             .navigationTitle(food.name)
             .navigationBarTitleDisplayMode(.inline)
             .onChange(of: pieceWeightText) { _, _ in
@@ -228,12 +237,18 @@ struct FavoriteQuickAddView: View {
         unit: String,
         title: String? = nil
     ) -> some View {
-        Button(title ?? quickAmountTitle(value, unit: unit)) {
-            amountText = value.formatted(.number.precision(.fractionLength(0)))
+        let amount = value.formatted(.number.precision(.fractionLength(0)))
+        return Button {
+            amountText = amount
             selectedUnit = unit
+        } label: {
+            VitaChip(
+                title: title ?? quickAmountTitle(value, unit: unit),
+                isSelected: amountText == amount && selectedUnit == unit,
+                tint: accentColor
+            )
         }
-        .buttonStyle(.bordered)
-        .tint(accentColor)
+        .buttonStyle(.borderless)
     }
 
     private func quickAmountTitle(_ value: Double, unit: String) -> String {
