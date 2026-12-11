@@ -21,6 +21,7 @@ protocol WatchWeightTransport: AnyObject {
     var onReady: (() -> Void)? { get set }
     var onRequest: ((WatchWeightRequest) -> Void)? { get set }
     var onWaterRequest: ((WatchWaterRequest) -> Void)? { get set }
+    var onWaterUndo: ((WatchWaterUndo) -> Void)? { get set }
     var onHabitRequest: ((WatchHabitRequest) -> Void)? { get set }
     var onListRequest: ((WatchListToggle) -> Void)? { get set }
     /// Setzt den Delegaten und aktiviert die Sitzung.
@@ -94,6 +95,20 @@ final class WatchConnector {
         Task { await process(request) }
     }
 
+    /// „Rückgängig" für eine Wassermenge. Die ID wird sofort gemerkt, auch ohne
+    /// Speicher: eine noch wartende Menge wird dann nicht mehr gebucht.
+    func process(_ undo: WatchWaterUndo) async {
+        let removed = WatchWaterIntake.undo(undo, in: context, defaults: pendingDefaults)
+        waitingWater.removeAll { $0.id == undo.id }
+        removePending(undo.id.uuidString, key: Self.pendingWaterKey)
+        if let info = try? WatchWaterMessage.userInfo(for: WatchWaterReply(id: undo.id, outcome: .undone)) {
+            transport.send(reply: info)
+        }
+        if removed { pushState(force: false) }
+        // Aus Apple Health nehmen, soweit der Zugriff das erlaubt (ohne Eintrag harmlos).
+        await waterHealth.remove(id: undo.id)
+    }
+
     /// Abhaken von der Uhr: Zustand setzen, Erinnerungen neu planen, Stand zurück.
     func process(_ request: WatchHabitRequest) async {
         guard let context else { return }
@@ -117,7 +132,7 @@ final class WatchConnector {
             waitingWater.append(request)
             return
         }
-        let result = WatchWaterIntake.book(request, in: context)
+        let result = WatchWaterIntake.book(request, in: context, defaults: pendingDefaults)
         // Erst der Uhr antworten: Health kann im Hintergrund oder bei
         // gesperrtem iPhone lange brauchen oder scheitern.
         if let info = try? WatchWaterMessage.userInfo(for: result.reply) {
@@ -221,6 +236,7 @@ final class WCSessionWeightTransport: NSObject, WatchWeightTransport, WCSessionD
     var onReady: (() -> Void)?
     var onRequest: ((WatchWeightRequest) -> Void)?
     var onWaterRequest: ((WatchWaterRequest) -> Void)?
+    var onWaterUndo: ((WatchWaterUndo) -> Void)?
     var onHabitRequest: ((WatchHabitRequest) -> Void)?
     var onListRequest: ((WatchListToggle) -> Void)?
 
@@ -280,6 +296,9 @@ final class WCSessionWeightTransport: NSObject, WatchWeightTransport, WCSessionD
         if let request = WatchWaterMessage.request(from: userInfo) {
             Task { @MainActor in self.onWaterRequest?(request) }
         }
+        if let undo = WatchWaterMessage.undo(from: userInfo) {
+            Task { @MainActor in self.onWaterUndo?(undo) }
+        }
         if let request = WatchHabitMessage.request(from: userInfo) {
             Task { @MainActor in self.onHabitRequest?(request) }
         }
@@ -297,6 +316,9 @@ final class WCSessionWeightTransport: NSObject, WatchWeightTransport, WCSessionD
         }
         if let request = WatchWaterMessage.request(from: message) {
             Task { @MainActor in self.onWaterRequest?(request) }
+        }
+        if let undo = WatchWaterMessage.undo(from: message) {
+            Task { @MainActor in self.onWaterUndo?(undo) }
         }
         if let request = WatchHabitMessage.request(from: message) {
             Task { @MainActor in self.onHabitRequest?(request) }
@@ -350,6 +372,7 @@ final class WatchSync {
         connector.attach(context: container.mainContext)
         transport.onRequest = { [weak self] request in self?.run { await $0.process(request) } }
         transport.onWaterRequest = { [weak self] request in self?.run { await $0.process(request) } }
+        transport.onWaterUndo = { [weak self] undo in self?.run { await $0.process(undo) } }
         transport.onHabitRequest = { [weak self] request in self?.run { await $0.process(request) } }
         transport.onListRequest = { [weak self] request in self?.run { await $0.process(request) } }
         transport.onReady = { [weak self] in self?.run { $0.pushState(force: true) } }

@@ -67,6 +67,7 @@ struct WaterEntryView: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .listRowBackground(Color.clear)
+            WatchStandLabel()
         }
     }
 
@@ -130,10 +131,16 @@ struct WaterEntryView: View {
                     .foregroundStyle(.green)
                 Text("Gespeichert")
                     .font(.headline)
-                    .task {
-                        try? await Task.sleep(for: .seconds(2))
-                        close()
-                    }
+                Button("Rückgängig") {
+                    store.undoLastSaved()
+                    close()
+                }
+                .controlSize(.small)
+                .task {
+                    // Etwas länger stehen lassen, damit „Rückgängig" erreichbar bleibt.
+                    try? await Task.sleep(for: .seconds(5))
+                    close()
+                }
             } else {
                 ProgressView()
                 Text("Wartet aufs iPhone")
@@ -143,8 +150,14 @@ struct WaterEntryView: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                Button("Neue Menge") { close() }
-                    .controlSize(.small)
+                VStack(spacing: 4) {
+                    Button("Rückgängig") {
+                        store.undoLastSaved()
+                        close()
+                    }
+                    Button("Neue Menge") { close() }
+                }
+                .controlSize(.small)
             }
         }
     }

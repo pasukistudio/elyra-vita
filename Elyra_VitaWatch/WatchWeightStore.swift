@@ -18,6 +18,7 @@ struct PendingWeight: Codable, Equatable, Identifiable {
 final class WatchWeightStore: NSObject, WCSessionDelegate {
     private static let queueKey = "watch.weightQueue"
     private static let stateKey = "watch.weightState"
+    private static let receivedKey = "watch.lastReceivedAt"
     /// Nach so vielen Sekunden ohne Antwort geht ein Eintrag noch einmal raus
     /// (das iPhone erkennt die ID).
     private static let resendAfter: TimeInterval = 300
@@ -33,6 +34,8 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
     /// Das iPhone hat einen Eintrag abgelehnt.
     var showsRejection = false
     /// Wasser nutzt dieselbe Sitzung zum iPhone.
+    /// Wann die Uhr zuletzt einen Stand vom iPhone bekam.
+    private(set) var lastReceivedAt: Date? = UserDefaults.standard.object(forKey: "watch.lastReceivedAt") as? Date
     let water = WatchWaterStore()
     let habits = WatchHabitStore()
     let lists = WatchListStore()
@@ -123,6 +126,12 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
         }
     }
 
+    private func markReceived() {
+        let now = Date()
+        lastReceivedAt = now
+        UserDefaults.standard.set(now, forKey: Self.receivedKey)
+    }
+
     private func persistQueue() {
         if let data = try? JSONEncoder().encode(queue) {
             UserDefaults.standard.set(data, forKey: Self.queueKey)
@@ -169,6 +178,7 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
         _ session: WCSession,
         didReceiveApplicationContext applicationContext: [String: Any]
     ) {
+        Task { @MainActor in self.markReceived() }
         if let received = WatchWeightMessage.state(from: applicationContext) {
             Task { @MainActor in self.apply(state: received) }
         }

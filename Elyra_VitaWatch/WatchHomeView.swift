@@ -54,6 +54,7 @@ struct WatchHomeView: View {
                 } label: {
                     row(title: "Gewicht", detail: weightDetail, systemImage: "scalemass.fill", tint: .teal)
                 }
+                WatchStandLabel()
             }
             .navigationTitle("Elyra Vita")
         }

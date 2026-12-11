@@ -45,6 +45,7 @@ final class FakeWatchTransport: WatchWeightTransport {
     var onReady: (() -> Void)?
     var onRequest: ((WatchWeightRequest) -> Void)?
     var onWaterRequest: ((WatchWaterRequest) -> Void)?
+    var onWaterUndo: ((WatchWaterUndo) -> Void)?
     var onHabitRequest: ((WatchHabitRequest) -> Void)?
     var onListRequest: ((WatchListToggle) -> Void)?
     var startCount = 0
