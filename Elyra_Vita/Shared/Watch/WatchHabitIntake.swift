@@ -61,8 +61,10 @@ enum WatchHabitIntake {
                 case .weekly, .monthly: return false
                 }
             }
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-            .map { WatchHabitItem(id: $0.id, name: $0.name, isDone: doneIDs.contains($0.id)) }
+            .sorted { $0.isBeforeByTime($1) }
+            .map {
+                WatchHabitItem(id: $0.id, name: $0.name, isDone: doneIDs.contains($0.id), time: $0.reminderTimeOrNil)
+            }
         return WatchHabitState(day: start, items: items)
     }
 }

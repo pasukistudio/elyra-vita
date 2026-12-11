@@ -17,10 +17,17 @@ struct HabitsListView: View {
                         HStack(spacing: 8) {
                             Image(systemName: item.isDone ? "checkmark.circle.fill" : "circle")
                                 .foregroundStyle(item.isDone ? Color.green : Color.secondary)
-                            Text(item.name)
-                                .strikethrough(item.isDone)
-                                .foregroundStyle(item.isDone ? .secondary : .primary)
-                                .lineLimit(2)
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(item.name)
+                                    .strikethrough(item.isDone)
+                                    .foregroundStyle(item.isDone ? .secondary : .primary)
+                                    .lineLimit(2)
+                                if let time = item.time {
+                                    Text(time)
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
                         }
                     }
                     .accessibilityValue(item.isDone ? "erledigt" : "offen")

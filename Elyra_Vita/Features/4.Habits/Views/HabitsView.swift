@@ -20,7 +20,7 @@ struct HabitsView: View {
     }
 
     var activeHabits: [Habit] {
-        habits.filter { !$0.isArchived }
+        habits.filter { !$0.isArchived }.sorted { $0.isBeforeByTime($1) }
     }
 
     private var selectedDate: Date {
@@ -96,6 +96,11 @@ struct HabitsView: View {
                 habitSection("Monatlich", habits: monthlyHabits)
             }
             .listStyle(.insetGrouped)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    if activeHabits.count > 1 { EditButton() }
+                }
+            }
             }
         }
         .sheet(isPresented: $showingNewHabit) { HabitEditorView().presentationDetents([.medium, .large]) }
@@ -179,7 +184,24 @@ struct HabitsView: View {
                 ForEach(habits) { habit in
                     habitCard(habit)
                 }
+                .onMove { source, destination in
+                    move(habits, from: source, to: destination)
+                }
             }
+        }
+    }
+
+    /// Legt die neue Reihenfolge fest. Die Uhrzeit bleibt der erste Schlüssel:
+    /// Gewohnheiten mit verschiedenen Zeiten springen auf ihren Platz zurück.
+    private func move(_ habits: [Habit], from source: IndexSet, to destination: Int) {
+        var reordered = habits
+        reordered.move(fromOffsets: source, toOffset: destination)
+        for (index, habit) in reordered.enumerated() where habit.sortOrder != index {
+            habit.sortOrder = index
+            habit.updatedAt = .now
+        }
+        PersistenceErrorReporter.save(modelContext, operation: "Reihenfolge ändern") { message in
+            saveErrorMessage = message
         }
     }
 

@@ -66,6 +66,8 @@ final class Habit {
     var reminderHour: Int = 8
     var reminderMinute: Int = 0
     var isArchived: Bool = false
+    /// Reihenfolge bei gleicher Uhrzeit; per Ziehen in der Planung festgelegt.
+    var sortOrder: Int = 0
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
 
@@ -101,6 +103,20 @@ final class Habit {
 
     var hasReminder: Bool {
         timePreset != .noReminder
+    }
+
+    /// Uhrzeit der Erinnerung oder nil ohne Erinnerung.
+    var reminderTimeOrNil: String? {
+        hasReminder ? reminderTimeText : nil
+    }
+
+    /// Sortierung nach Tageszeit; Gewohnheiten ohne Erinnerung kommen zuletzt.
+    func isBeforeByTime(_ other: Habit) -> Bool {
+        let mine = hasReminder ? reminderHour * 60 + reminderMinute : Int.max
+        let theirs = other.hasReminder ? other.reminderHour * 60 + other.reminderMinute : Int.max
+        if mine != theirs { return mine < theirs }
+        if sortOrder != other.sortOrder { return sortOrder < other.sortOrder }
+        return name.localizedStandardCompare(other.name) == .orderedAscending
     }
 
     var reminderTimeText: String {
