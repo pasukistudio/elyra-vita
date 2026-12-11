@@ -13,6 +13,8 @@ struct TodoListSection: View {
     let tasks: [TodoTask]
     let onEdit: () -> Void
     let onDelete: () -> Void
+    /// Nur wenn Teilen verfügbar ist (derzeit Debug-Build mit Konto).
+    var onShare: (() -> Void)?
 
     @State private var newTask = ""
     @FocusState private var fieldFocused: Bool
@@ -51,6 +53,9 @@ struct TodoListSection: View {
             }
             .contextMenu {
                 Button("Bearbeiten", systemImage: "pencil", action: onEdit)
+                if let onShare {
+                    Button("Im Haushalt teilen", systemImage: "person.2", action: onShare)
+                }
                 Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
             }
 

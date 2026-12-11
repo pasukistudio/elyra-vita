@@ -105,6 +105,7 @@ struct AccountSection: View {
                 }
                 .font(.footnote)
             }
+            NavigationLink("Haushalt") { HouseholdView() }
             Button("Abmelden", role: .destructive) {
                 askAboutSignOut = true
             }
