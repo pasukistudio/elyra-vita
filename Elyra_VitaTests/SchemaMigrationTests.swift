@@ -81,6 +81,12 @@ final class SchemaMigrationTests: XCTestCase {
             XCTAssertEqual(habit.weekdayTimesRaw, "")
             XCTAssertEqual(habit.monthDay, 0)
             XCTAssertFalse(habit.hasPerDayTimes)
+            // Felder aus V4: Health-Automatik aus.
+            XCTAssertEqual(habit.autoMetricRaw, "")
+            XCTAssertEqual(habit.autoTarget, 0)
+            XCTAssertNil(habit.autoCheckedDay)
+            XCTAssertNil(habit.autoPausedDay)
+            XCTAssertFalse(habit.hasHealthAutomation)
         }
         let yoga = try XCTUnwrap(habits.first { $0.name == "Yoga" })
         XCTAssertEqual(yoga.reminderHour, 7)
@@ -150,9 +156,10 @@ final class SchemaMigrationTests: XCTestCase {
             Schema.Version(1, 0, 0),
             Schema.Version(2, 0, 0),
             Schema.Version(3, 0, 0),
+            Schema.Version(4, 0, 0),
         ])
-        XCTAssertEqual(AppMigrationPlan.stages.count, 2)
-        XCTAssertTrue(AppSchemaCurrent.self == AppSchemaV3.self)
+        XCTAssertEqual(AppMigrationPlan.stages.count, 3)
+        XCTAssertTrue(AppSchemaCurrent.self == AppSchemaV4.self)
     }
 
     // MARK: - V2 nach V3
@@ -234,6 +241,109 @@ final class SchemaMigrationTests: XCTestCase {
         XCTAssertEqual(reloaded.first { $0.name == "Stunden schreiben" }?.time(for: 6), DateComponents(hour: 13, minute: 0))
         XCTAssertEqual(reloaded.first { $0.name == "Großputz" }?.monthDay, 31)
         XCTAssertEqual(reloaded.first { $0.name == "Großputz" }?.recurrence, .monthDay)
+        XCTAssertEqual(try again.fetchCount(FetchDescriptor<HabitCompletion>()), fixture.completions)
+    }
+
+    // MARK: - V3 nach V4
+
+    /// Speicher, wie ihn Optik 2.0 (9) schreibt: versioniert, V3, mit Uhrzeit je Tag.
+    private func makeV3Store(at url: URL) throws -> (habitIDs: Set<UUID>, completions: Int) {
+        let schema = Schema(versionedSchema: AppSchemaV3.self)
+        let container = try ModelContainer(
+            for: schema,
+            configurations: [ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)]
+        )
+        let context = ModelContext(container)
+
+        let work = AppSchemaV3.Habit(name: "Stunden schreiben")
+        work.recurrenceRawValue = HabitRecurrence.selectedDays.rawValue
+        work.selectedWeekdaysMask = 0b0111110
+        work.timePresetRawValue = HabitTimePreset.custom.rawValue
+        work.reminderHour = 15
+        work.weekdayTimesRaw = "6=13:00"
+        work.symbolName = "pencil"
+        work.colorName = "blue"
+        let walk = AppSchemaV3.Habit(name: "Spazieren")
+        walk.sortOrder = 2
+        let rent = AppSchemaV3.Habit(name: "Miete")
+        rent.recurrenceRawValue = HabitRecurrence.monthDay.rawValue
+        rent.monthDay = 0
+        let old = AppSchemaV3.Habit(name: "Alt")
+        old.isArchived = true
+        [work, walk, rent, old].forEach(context.insert)
+        let today = Calendar.current.startOfDay(for: .now)
+        for offset in 0 ..< 6 {
+            context.insert(HabitCompletion(
+                habitID: walk.id,
+                day: Calendar.current.date(byAdding: .day, value: -offset, to: today) ?? today
+            ))
+        }
+        context.insert(HabitCompletion(habitID: work.id, day: today))
+        context.insert(TodoList(name: "Haushalt"))
+        context.insert(WaterEntry(amount: 300))
+        try context.save()
+        return ([work.id, walk.id, rent.id, old.id], 7)
+    }
+
+    func testV3StoreMigratesToV4WithAutomationOff() throws {
+        let url = directory.appendingPathComponent("v3.store")
+        let fixture = try makeV3Store(at: url)
+
+        // Ausdrücklich über den Plan, ohne die Ausweichöffnung der App.
+        let schema = AppModelContainer.schema
+        let planned = try ModelContainer(
+            for: schema,
+            migrationPlan: AppMigrationPlan.self,
+            configurations: [ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)]
+        )
+        XCTAssertEqual(try ModelContext(planned).fetchCount(FetchDescriptor<Habit>()), 4)
+
+        let container = try AppModelContainer.make(storeURL: url, inMemory: false)
+        let context = ModelContext(container)
+        let habits = try context.fetch(FetchDescriptor<Habit>())
+        XCTAssertEqual(Set(habits.map(\.id)), fixture.habitIDs)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<HabitCompletion>()), fixture.completions)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<TodoList>()), 1)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<WaterEntry>()), 1)
+        for habit in habits {
+            XCTAssertEqual(habit.autoMetricRaw, "")
+            XCTAssertEqual(habit.autoTarget, 0)
+            XCTAssertNil(habit.autoCheckedDay)
+            XCTAssertNil(habit.autoPausedDay)
+            XCTAssertNil(habit.autoMetric)
+        }
+
+        let work = try XCTUnwrap(habits.first { $0.name == "Stunden schreiben" })
+        XCTAssertEqual(work.recurrence, .selectedDays)
+        XCTAssertEqual(work.selectedWeekdaysMask, 0b0111110)
+        XCTAssertEqual(work.time(for: 6), DateComponents(hour: 13, minute: 0))
+        XCTAssertEqual(work.time(for: 2), DateComponents(hour: 15, minute: 0))
+        XCTAssertEqual(work.symbolName, "pencil")
+        XCTAssertEqual(work.colorName, "blue")
+        XCTAssertEqual(habits.first { $0.name == "Spazieren" }?.sortOrder, 2)
+        XCTAssertEqual(habits.first { $0.name == "Miete" }?.recurrence, .monthDay)
+        XCTAssertEqual(habits.first { $0.name == "Alt" }?.isArchived, true)
+
+        // Ohne Kennzahl hakt die Auswertung nichts ab, auch bei hohen Werten.
+        let checked = try HabitAutoCheck.apply(
+            values: [.steps: 50000, .activeEnergy: 5000, .workoutMinutes: 600, .sleepHours: 14],
+            in: context
+        )
+        XCTAssertTrue(checked.isEmpty)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<HabitCompletion>()), fixture.completions)
+
+        // Neue Felder speichern und nach erneutem Öffnen wieder lesen.
+        let walk = try XCTUnwrap(habits.first { $0.name == "Spazieren" })
+        walk.autoMetricRaw = HabitAutoMetric.steps.rawValue
+        walk.autoTarget = 8000
+        walk.autoPausedDay = Calendar.current.startOfDay(for: .now)
+        try context.save()
+        let again = ModelContext(try AppModelContainer.make(storeURL: url, inMemory: false))
+        let reloaded = try XCTUnwrap(try again.fetch(FetchDescriptor<Habit>()).first { $0.name == "Spazieren" })
+        XCTAssertEqual(reloaded.autoMetric, .steps)
+        XCTAssertEqual(reloaded.autoTarget, 8000)
+        XCTAssertTrue(reloaded.isAutoPaused(on: .now))
+        XCTAssertEqual(try again.fetchCount(FetchDescriptor<Habit>()), 4)
         XCTAssertEqual(try again.fetchCount(FetchDescriptor<HabitCompletion>()), fixture.completions)
     }
 
