@@ -117,14 +117,9 @@ struct DailyMetricsSummaryCard: View {
 
             macroRow
         }
-        .appCard(
-            padding: EdgeInsets(
-                top: 8,
-                leading: 20,
-                bottom: 12,
-                trailing: 20
-            )
-        )
+        .padding(.horizontal, VitaMetrics.cardPadding)
+        .padding(.vertical, 4)
+        .vitaCardBackground()
     }
 
     // MARK: - Gesundheitszeile

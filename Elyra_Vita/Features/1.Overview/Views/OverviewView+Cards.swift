@@ -37,6 +37,8 @@ extension OverviewView {
                             .foregroundStyle(.secondary)
                         Text("\(abs(remaining)) kcal")
                             .font(.largeTitle.weight(.bold))
+                            .contentTransition(.numericText(value: Double(remaining)))
+                            .animation(.smooth, value: remaining)
                         Text("\(consumedCalories) von \(calorieGoal) gegessen")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -108,7 +110,14 @@ extension OverviewView {
                     Text("\(consumedWater) / \(waterGoal) ml")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                        .contentTransition(.numericText(value: Double(consumedWater)))
+                        .animation(.smooth, value: consumedWater)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
                 }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             SwiftUI.ProgressView(value: waterGoal > 0 ? min(Double(consumedWater) / Double(waterGoal), 1) : 0)
@@ -143,13 +152,10 @@ extension OverviewView {
         let due = dueHabits
         if !due.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("Gewohnheiten").font(.headline)
-                    Spacer()
-                    Text("\(due.filter(isDone).count) von \(due.count)")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+                VitaSectionHeader(
+                    title: "Gewohnheiten",
+                    detail: "\(due.filter(isDone).count) von \(due.count)"
+                )
                 ForEach(due) { habit in
                     Button { toggle(habit) } label: {
                         HStack(spacing: 12) {
@@ -161,7 +167,7 @@ extension OverviewView {
                                 .foregroundStyle(isDone(habit) ? .secondary : .primary)
                             Spacer()
                         }
-                        .frame(minHeight: 40)
+                        .frame(minHeight: 44)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -200,9 +206,10 @@ extension OverviewView {
     // MARK: - Gewicht
 
     var weightCard: some View {
-        let latest = weightEntries.first
-        let previous = weightEntries.dropFirst().first
-        let recent = Array(weightEntries.prefix(14).reversed())
+        let upToSelectedDay = weightEntries.filter { $0.date < endOfSelectedDay }
+        let latest = upToSelectedDay.first
+        let previous = upToSelectedDay.dropFirst().first
+        let recent = Array(upToSelectedDay.prefix(14).reversed())
         return HStack(spacing: 12) {
             Button {
                 if latest == nil {
@@ -258,6 +265,12 @@ extension OverviewView {
             .accessibilityLabel("Gewicht erfassen")
         }
         .vitaCard()
+    }
+
+    /// Beginn des Folgetags: Messungen danach zählen für den gewählten Tag nicht.
+    private var endOfSelectedDay: Date {
+        let start = Calendar.current.startOfDay(for: selectedDate)
+        return Calendar.current.date(byAdding: .day, value: 1, to: start) ?? selectedDate
     }
 
     private func weightChangeText(_ change: Double) -> String {
