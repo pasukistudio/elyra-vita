@@ -107,10 +107,7 @@ struct FavoriteQuickAddView: View {
             Form {
                 Section {
                     HStack(spacing: 12) {
-                        Image(systemName: "star.fill")
-                            .foregroundStyle(VitaPalette.favorite)
-                            .frame(width: 36, height: 36)
-                            .background(.yellow.opacity(0.14), in: Circle())
+                        VitaSymbolBadge(systemImage: "star.fill", color: VitaPalette.favorite, size: 36)
 
                         VStack(alignment: .leading, spacing: 3) {
                             Text(food.name)
@@ -179,7 +176,7 @@ struct FavoriteQuickAddView: View {
 
                 if let preview {
                     Section {
-                        Text("= \(preview.calories.formatted(.number.precision(.fractionLength(0)))) kcal · \(preview.protein.formatted(.number.precision(.fractionLength(0 ... 1)))) g Eiweiß · \(preview.carbs.formatted(.number.precision(.fractionLength(0 ... 1)))) g Kohlenhydrate · \(preview.fat.formatted(.number.precision(.fractionLength(0 ... 1)))) g Fett")
+                        Text("= \(VitaFormat.kcal(preview.calories)) · \(VitaFormat.decimal(preview.protein, upTo: 1)) g Eiweiß · \(VitaFormat.decimal(preview.carbs, upTo: 1)) g Kohlenhydrate · \(VitaFormat.decimal(preview.fat, upTo: 1)) g Fett")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }

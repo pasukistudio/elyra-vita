@@ -26,6 +26,9 @@ struct DailyMetricsSummaryCard: View {
     /// Öffnet die historische Detailansicht des ausgewählten Werts.
     let onMetricTap: (HealthTrendMetric) -> Void
 
+    /// Breite der Symbolspalte; wächst mit der Schrift.
+    @ScaledMetric(relativeTo: .title3) private var iconColumnWidth: CGFloat = 28
+
     init(
         accentColor: Color,
         healthMetrics: HealthMetrics? = nil,
@@ -148,7 +151,7 @@ struct DailyMetricsSummaryCard: View {
                 Image(systemName: systemImage)
                     .font(.title3)
                     .foregroundStyle(color)
-                    .frame(width: 28)
+                    .frame(width: iconColumnWidth)
 
                 Text(title)
                     .font(.body)
@@ -178,19 +181,19 @@ struct DailyMetricsSummaryCard: View {
     /// Trennt die Gesundheitszeilen, ohne die Icon-Spalte zu durchschneiden.
     private var metricDivider: some View {
         Divider()
-            .padding(.leading, 42)
+            .padding(.leading, iconColumnWidth + 14)
     }
 
     // MARK: - Formatierung
 
     private func integerText(_ value: Double?, unit: String) -> String {
         guard let value else { return "– \(unit)" }
-        return "\(Int(value.rounded())) \(unit)"
+        return "\(VitaFormat.number(value)) \(unit)"
     }
 
     private func distanceText(_ value: Double?) -> String {
         guard let value else { return "– km" }
-        return "\(value.formatted(.number.precision(.fractionLength(1)))) km"
+        return "\(VitaFormat.decimal(value)) km"
     }
 }
 

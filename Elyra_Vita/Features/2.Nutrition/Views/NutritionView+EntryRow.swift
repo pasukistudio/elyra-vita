@@ -9,10 +9,7 @@ extension NutritionView {
                     .foregroundStyle(isSelected ? accentColor : .secondary)
                     .font(.title3)
             }
-            Image(systemName: entry.mealType.icon)
-                .foregroundStyle(accentColor)
-                .frame(width: 32, height: 32)
-                .background(accentColor.opacity(0.12), in: Circle())
+            VitaSymbolBadge(systemImage: entry.mealType.icon, color: accentColor)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(entry.foodName)
@@ -28,8 +25,8 @@ extension NutritionView {
             Spacer()
 
             VStack(alignment: .trailing, spacing: 3) {
-                Text(entry.calories, format: .number.precision(.fractionLength(0)))
-                    .font(.body.weight(.semibold))
+                Text(VitaFormat.number(entry.calories))
+                    .font(.body.weight(.semibold).monospacedDigit())
                 Text("kcal")
                     .font(.caption)
                     .foregroundStyle(.secondary)

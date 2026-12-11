@@ -71,19 +71,16 @@ struct FavoritesView: View {
     static func subtitle(for favorite: FavoriteFood) -> String {
         let kcal: String
         if favorite.unit == "portion" {
-            kcal = "\((favorite.caloriesPer100 / 100).formatted(.number.precision(.fractionLength(0)))) kcal / Portion"
+            kcal = "\(VitaFormat.kcal(favorite.caloriesPer100 / 100)) / Portion"
         } else {
-            kcal = "\(favorite.caloriesPer100.formatted(.number.precision(.fractionLength(0)))) kcal / 100 \(favorite.unit)"
+            kcal = "\(VitaFormat.kcal(favorite.caloriesPer100)) / 100 \(favorite.unit)"
         }
         return favorite.brand.isEmpty ? kcal : "\(favorite.brand) · \(kcal)"
     }
 
     private func favoriteRow(_ favorite: FavoriteFood) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: "star.fill")
-                .foregroundStyle(VitaPalette.favorite)
-                .frame(width: 32, height: 32)
-                .background(.yellow.opacity(0.14), in: Circle())
+            VitaSymbolBadge(systemImage: "star.fill", color: VitaPalette.favorite)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(favorite.name)

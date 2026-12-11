@@ -67,7 +67,7 @@ struct AnalysisBarChart: View {
     private var barUnit: Calendar.Component { isWeekly ? .weekOfYear : .day }
 
     private func valueText(_ value: Double) -> String {
-        let number = Int(value.rounded()).formatted()
+        let number = VitaFormat.number(value)
         return unit.isEmpty ? number : "\(number) \(unit)"
     }
 

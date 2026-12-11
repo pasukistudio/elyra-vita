@@ -4,6 +4,7 @@ import SwiftUI
 
 struct RecipeDetailView: View {
     @Environment(\.elyraAccentColor) private var accentColor
+    @ScaledMetric(relativeTo: .headline) private var stepBadgeSize: CGFloat = 30
     @Environment(\.modelContext) var modelContext
     @Environment(\.dismiss) var dismiss
     @Query(sort: \ShoppingList.updatedAt, order: .reverse) private var shoppingLists: [ShoppingList]
@@ -45,7 +46,7 @@ struct RecipeDetailView: View {
                     }
                     if recipe.caloriesPerServing > 0 {
                         statTile(
-                            recipe.caloriesPerServing.formatted(.number.precision(.fractionLength(0))),
+                            VitaFormat.number(recipe.caloriesPerServing),
                             "kcal pro Portion",
                             systemImage: "flame"
                         )
@@ -56,7 +57,7 @@ struct RecipeDetailView: View {
                     Button { cookingModePresented = true } label: {
                         Label("Kochmodus", systemImage: "play.circle.fill")
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.vitaProminent)
                     .tint(accentColor)
                     .frame(maxWidth: .infinity)
                     Button { portionsSheetPresented = true } label: {
@@ -95,7 +96,7 @@ struct RecipeDetailView: View {
                         HStack(alignment: .top, spacing: 12) {
                             Text("\(step.position + 1)")
                                 .font(.headline)
-                                .frame(width: 30, height: 30)
+                                .frame(minWidth: stepBadgeSize, minHeight: stepBadgeSize)
                                 .background(.gray.opacity(0.2), in: Circle())
                             Text(step.instruction)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -179,10 +180,10 @@ struct RecipeDetailView: View {
 
     private var placeholder: some View {
         Image(systemName: "fork.knife")
-            .font(.largeTitle)
-            .foregroundStyle(VitaPalette.recipes)
+            .font(.largeTitle.weight(.semibold))
+            .foregroundStyle(.white)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(.orange.opacity(0.12))
+            .background(VitaPalette.recipes.vitaSymbolFill)
     }
 
     private func addIngredientsToNewList() {

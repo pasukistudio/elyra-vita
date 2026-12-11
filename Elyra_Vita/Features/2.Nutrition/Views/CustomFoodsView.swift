@@ -118,7 +118,7 @@ struct CustomFoodsView: View {
                     .font(.body.weight(.semibold))
                 Text(
                     food.brand.isEmpty
-                        ? "\(food.caloriesPer100.formatted(.number.precision(.fractionLength(0)))) kcal / 100 "
+                        ? "\(VitaFormat.kcal(food.caloriesPer100)) / 100 "
                         + food.unit
                         : food.brand
                 )

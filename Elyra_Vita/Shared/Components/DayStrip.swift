@@ -72,19 +72,21 @@ struct DayStrip: View {
         return Button {
             select(day)
         } label: {
+            // Schrift auf dem gewählten Tag folgt dem Kontrast der Akzentfarbe:
+            // Weiß auf dunklen, fast Schwarz auf hellen Farben (z. B. Türkis im Dunkelmodus).
             VStack(spacing: 2) {
                 Text(weekday)
                     .font(.caption2)
-                    .foregroundStyle(isSelected ? AnyShapeStyle(.white.opacity(0.9)) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(isSelected ? AnyShapeStyle(accentColor.vitaOnColor) : AnyShapeStyle(.secondary))
                 Text(day.formatted(.dateTime.day()))
                     .font(.callout.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(isSelected ? Color.white : (isToday ? accentColor : Color.primary))
+                    .foregroundStyle(isSelected ? accentColor.vitaOnColor : (isToday ? accentColor.vitaReadable : Color.primary))
             }
             .frame(maxWidth: .infinity, minHeight: 44)
             .padding(.vertical, 2)
             .background {
                 if isSelected {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: VitaMetrics.innerRadius, style: .continuous)
                         .fill(accentColor)
                 }
             }

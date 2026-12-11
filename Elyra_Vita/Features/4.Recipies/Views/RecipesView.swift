@@ -3,8 +3,8 @@ import SwiftData
 import SwiftUI
 
 struct RecipesView: View {
-    @Environment(\.elyraAccentColor) private var accentColor
     @Environment(\.modelContext) var modelContext
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query(sort: \Recipe.updatedAt, order: .reverse) private var recipes: [Recipe]
     @Query var ingredients: [RecipeIngredient]
     @Query var steps: [RecipeStep]
@@ -144,7 +144,12 @@ struct RecipesView: View {
     }
 
     private var recipeGrid: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+        // Bei sehr großer Schrift eine Spalte, sonst brechen Titel und Werte ziffernweise um.
+        let columnCount = dynamicTypeSize.isAccessibilitySize ? 1 : 2
+        return LazyVGrid(
+            columns: Array(repeating: GridItem(.flexible(), spacing: VitaSpacing.medium), count: columnCount),
+            spacing: VitaSpacing.medium
+        ) {
             ForEach(filteredRecipes) { recipe in
                 NavigationLink {
                     RecipeDetailView(
@@ -172,9 +177,9 @@ struct RecipesView: View {
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 4)
-        .padding(.bottom, 24)
+        .padding(.horizontal, VitaSpacing.page)
+        .padding(.top, VitaSpacing.xxSmall)
+        .padding(.bottom, VitaSpacing.xLarge)
     }
 
     private var filterBar: some View {
@@ -197,8 +202,9 @@ struct RecipesView: View {
                 }
                 .accessibilityLabel("Rezeptbuch anlegen")
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.horizontal, VitaSpacing.page)
+            .padding(.top, VitaSpacing.belowHeader)
+            .padding(.bottom, VitaSpacing.small)
         }
     }
 
@@ -218,12 +224,8 @@ struct RecipesView: View {
     }
 
     private func chipLabel(_ title: String, systemImage: String, selected: Bool) -> some View {
-        Label(title, systemImage: systemImage)
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(selected ? Color.white : Color.primary)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(selected ? accentColor : Color.secondary.opacity(0.12), in: Capsule())
+        VitaChip(title: title, systemImage: systemImage, isSelected: selected)
+            .frame(minHeight: 44)
     }
 
     private var emptyState: some View {
@@ -234,7 +236,7 @@ struct RecipesView: View {
             tint: VitaPalette.recipes
         ) {
             if recipes.isEmpty {
-                Button("Rezept anlegen") { showingEditor = true }.buttonStyle(.borderedProminent)
+                Button("Rezept anlegen") { showingEditor = true }.buttonStyle(.vitaProminent)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

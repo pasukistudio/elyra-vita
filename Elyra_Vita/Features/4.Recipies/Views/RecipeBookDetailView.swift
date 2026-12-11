@@ -8,6 +8,7 @@ struct RecipeBookDetailView: View {
     @Query private var ingredients: [RecipeIngredient]
     @Query private var steps: [RecipeStep]
     let book: RecipeBook
+    @ScaledMetric(relativeTo: .headline) private var thumbnailSize: CGFloat = 68
 
     private var bookRecipes: [Recipe] {
         let ids = Set(memberships.filter { $0.bookID == book.id }.map(\.recipeID))
@@ -46,8 +47,9 @@ struct RecipeBookDetailView: View {
         HStack(spacing: 14) {
             Image(systemName: "fork.knife")
                 .foregroundStyle(VitaPalette.recipes)
-                .frame(width: 68, height: 68)
-                .background(VitaPalette.recipes.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+                .font(.title2)
+                .frame(width: min(thumbnailSize, 110), height: min(thumbnailSize, 110))
+                .background(VitaPalette.recipes.opacity(0.12), in: RoundedRectangle(cornerRadius: VitaMetrics.innerRadius, style: .continuous))
             VStack(alignment: .leading, spacing: 5) {
                 Text(recipe.title)
                     .font(.headline)

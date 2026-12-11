@@ -32,13 +32,13 @@ struct NutritionFoodRow: View {
             } else {
                 // Rezepte und Portionen sind intern pro 100 "Portionen" gespeichert.
                 if food.unit == "portion" {
-                    Text(food.caloriesPer100 / 100, format: .number.precision(.fractionLength(0)))
+                    Text(VitaFormat.number(food.caloriesPer100 / 100))
                         .foregroundStyle(.secondary)
                     Text("kcal/Portion")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    Text(food.caloriesPer100, format: .number.precision(.fractionLength(0)))
+                    Text(VitaFormat.number(food.caloriesPer100))
                         .foregroundStyle(.secondary)
                     Text("kcal/100 \(food.unit)")
                         .font(.caption)
