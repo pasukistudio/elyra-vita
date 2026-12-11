@@ -282,8 +282,16 @@ struct ContentView: View {
                         selectedHealthMetricDate = .now
                     }
                 )
-                // Eigene Kopfzeile bis zur Neugestaltung der Analyse (#77).
-                .toolbar(.hidden, for: .navigationBar)
+                .navigationTitle("Analyse")
+                .navigationBarTitleDisplayMode(.large)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { showingSettings = true } label: {
+                            Image(systemName: "person.crop.circle")
+                        }
+                        .accessibilityLabel("Profil und Einstellungen")
+                    }
+                }
                 .navigationDestination(item: $analysisMetric) { healthTrendView(for: $0) }
             }
         }

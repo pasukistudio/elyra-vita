@@ -18,6 +18,7 @@ struct HealthTrendView: View {
     @State var selectedRange: HealthTrendRange = .week
     @State var points: [HealthTrendPoint] = []
     @State var isLoading = false
+    @State var selectedChartDate: Date?
     @State var errorMessage: String?
     @State var editingWaterEntry: WaterEntry?
     @State var editingWeightEntry: WeightEntry?
@@ -75,13 +76,6 @@ struct HealthTrendView: View {
         .onChange(of: scenePhase) { _, newPhase in
             guard newPhase == .active else { return }
             Task { await loadPoints() }
-        }
-        .overlay {
-            if isLoading {
-                SwiftUI.ProgressView("Daten werden geladen …")
-                    .padding(20)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-            }
         }
         .alert(
             "Trend konnte nicht geladen werden",
