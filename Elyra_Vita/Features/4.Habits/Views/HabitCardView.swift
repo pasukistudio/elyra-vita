@@ -135,6 +135,42 @@ struct HabitCardView: View {
         }
     }
 
+    /// Health-Automatik: Herz, Kennzahl und Stand von heute, sonst das Ziel.
+    @ViewBuilder
+    private var healthProgress: some View {
+        if habit.hasHealthAutomation, let metric = habit.autoMetric {
+            let service = HabitAutoCheckService.shared
+            let value = service.value(for: metric, on: selectedDate)
+            let autoChecked = isCompleted && habit.isAutoChecked(on: selectedDate)
+            let text = value.map { metric.progressText(value: $0, target: habit.autoTarget) }
+                ?? "Ziel: \(metric.targetText(habit.autoTarget))"
+            VStack(alignment: .leading, spacing: 3) {
+                if let value, !isCompleted {
+                    SwiftUI.ProgressView(value: min(value, habit.autoTarget), total: max(habit.autoTarget, 1))
+                        .tint(VitaPalette.health.vitaSymbolFill)
+                        .frame(maxWidth: 220)
+                }
+                Label {
+                    Text(autoChecked ? "Automatisch abgehakt · \(text)" : text)
+                } icon: {
+                    Image(systemName: "heart.fill")
+                        .foregroundStyle(VitaPalette.health.vitaReadable)
+                }
+                .labelStyle(CompactLabelStyle())
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(
+                autoChecked
+                    ? "Automatisch abgehakt aus Apple Health, \(text)"
+                    : "Apple Health, \(metric.title): \(text)"
+            )
+        }
+    }
+
     var body: some View {
         HStack(alignment: isLargeText ? .top : .center, spacing: VitaSpacing.medium) {
             if !isLargeText {
@@ -145,6 +181,7 @@ struct HabitCardView: View {
                 title
                 info
                 periodProgress
+                healthProgress
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if editMode?.wrappedValue.isEditing != true {

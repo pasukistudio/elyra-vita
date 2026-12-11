@@ -29,6 +29,10 @@ enum WatchHabitIntake {
             context.insert(HabitCompletion(habitID: habitID, day: request.day))
         } else {
             matching.forEach(context.delete)
+            // Von der Uhr zurückgenommen: Die Health-Automatik hakt heute nicht erneut ab.
+            if !matching.isEmpty {
+                habit.noteManualUncheck(on: request.day, calendar: calendar)
+            }
         }
         do {
             try context.save()

@@ -23,6 +23,14 @@ struct HabitEditorView: View {
     @State private var symbolName: String
     @State private var colorName: String
     @State private var symbolsExpanded = false
+    /// Health-Automatik: an/aus, Kennzahl und Ziel.
+    @State private var autoEnabled: Bool
+    @State private var autoMetric: HabitAutoMetric
+    @State private var autoTarget: Double
+    /// Stand der Leseberechtigung für die gewählte Kennzahl; nil = wird geprüft.
+    @State private var healthAccess: HabitHealthAccess?
+    /// Heutiger Wert der gewählten Kennzahl, falls Apple Health einen liefert.
+    @State private var healthValue: Double?
     @State private var saveErrorMessage: String?
     @FocusState private var focusedField: Field?
     @ScaledMetric(relativeTo: .subheadline) private var weekdaySize: CGFloat = 40
@@ -129,6 +137,12 @@ struct HabitEditorView: View {
         _preset = State(initialValue: habit?.timePreset ?? .morning)
         _symbolName = State(initialValue: habit?.symbolName ?? "")
         _colorName = State(initialValue: habit?.colorName ?? "")
+        let metric = habit?.autoMetric
+        _autoEnabled = State(initialValue: habit?.hasHealthAutomation ?? false)
+        _autoMetric = State(initialValue: metric ?? .steps)
+        _autoTarget = State(initialValue: habit?.hasHealthAutomation == true
+            ? (habit?.autoTarget ?? HabitAutoMetric.steps.defaultTarget)
+            : (metric ?? .steps).defaultTarget)
         _reminderTime = State(
             initialValue: Calendar.current.date(
                 from: habit?.reminderDateComponents ?? HabitTimePreset.morning.defaultComponents
@@ -159,6 +173,7 @@ struct HabitEditorView: View {
                 }
                 repeatSection
                 reminderSection
+                automationSection
             }
             .navigationTitle("Gewohnheit")
             .navigationBarTitleDisplayMode(.inline)
@@ -169,6 +184,7 @@ struct HabitEditorView: View {
                         .disabled(
                             name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                 || validationMessage != nil
+                                || automationValidationMessage != nil
                         )
                 }
             }
@@ -416,6 +432,106 @@ struct HabitEditorView: View {
         }
     }
 
+    // MARK: Automatisch abhaken
+
+    private var automationValidationMessage: String? {
+        autoEnabled ? autoMetric.validationMessage(for: autoTarget) : nil
+    }
+
+    private var automationSection: some View {
+        Section {
+            Toggle(isOn: $autoEnabled.animation(.snappy)) {
+                Label {
+                    Text("Mit Apple Health abhaken")
+                } icon: {
+                    Image(systemName: "heart.fill").foregroundStyle(VitaPalette.health.vitaReadable)
+                }
+            }
+            .accessibilityIdentifier("habit.auto.toggle")
+            if autoEnabled {
+                Picker("Wert", selection: $autoMetric) {
+                    ForEach(HabitAutoMetric.allCases) { metric in
+                        Label(metric.title, systemImage: metric.symbol).tag(metric)
+                    }
+                }
+                Stepper(value: $autoTarget, in: autoMetric.range, step: autoMetric.step) {
+                    LabeledContent("Ziel", value: autoMetric.targetText(autoTarget))
+                }
+                .accessibilityValue(autoMetric.targetText(autoTarget))
+                healthStatus
+                if let automationValidationMessage {
+                    Label(automationValidationMessage, systemImage: "exclamationmark.circle")
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                }
+            }
+        } header: {
+            Text("Automatisch abhaken")
+        } footer: {
+            Text(autoEnabled
+                ? "Nutzt Apple Health. Beim Öffnen der App setzt sich der Haken, sobald das Ziel erreicht ist. Nimmst du ihn zurück, bleibt er für heute offen."
+                : "Optional: Schritte, aktive Energie, Trainingsminuten oder Schlaf haken die Gewohnheit selbst ab.")
+        }
+        .onChange(of: autoEnabled) { _, isOn in
+            if isOn { Task { await requestAccessIfNeeded() } }
+        }
+        .onChange(of: autoMetric) { _, newValue in
+            autoTarget = newValue.defaultTarget
+            Task { await requestAccessIfNeeded() }
+        }
+        .task(id: autoEnabled ? autoMetric.rawValue : "") {
+            guard autoEnabled else { return }
+            healthValue = nil
+            healthAccess = await HabitAutoCheckService.shared.access(for: autoMetric)
+            if healthAccess == .requested {
+                healthValue = await HabitAutoCheckService.shared.todayValue(for: autoMetric)
+            }
+        }
+    }
+
+    /// Verbindungsstand ehrlich: nicht verfügbar, noch nicht erlaubt oder Wert von heute.
+    @ViewBuilder
+    private var healthStatus: some View {
+        switch healthAccess {
+        case .none:
+            EmptyView()
+        case .unavailable:
+            Label(
+                "Apple Health ist hier nicht verbunden. Die Gewohnheit wird nicht automatisch abgehakt.",
+                systemImage: "exclamationmark.triangle.fill"
+            )
+            .font(.footnote)
+            .foregroundStyle(.orange)
+        case .notRequested:
+            Button("Zugriff auf \(autoMetric.title) erlauben", systemImage: "heart.text.square") {
+                Task { await requestAccessIfNeeded() }
+            }
+        case .requested:
+            if let value = healthValue {
+                LabeledContent("Heute", value: autoMetric.progressText(value: value, target: autoTarget))
+                    .font(.footnote)
+            } else {
+                Text("Noch keine Daten von heute. Kommt nichts an, erlaube das Lesen in der Health-App unter „Teilen“ › „Apps“ › „Elyra Vita“.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// Fragt nur, wenn der Nutzer die Automatik einschaltet oder die Kennzahl wechselt.
+    private func requestAccessIfNeeded() async {
+        guard autoEnabled else { return }
+        let metric = autoMetric
+        var access = await HabitAutoCheckService.shared.access(for: metric)
+        if access == .notRequested {
+            try? await HabitAutoCheckService.shared.requestReadAccess(for: metric)
+            access = await HabitAutoCheckService.shared.access(for: metric)
+        }
+        guard metric == autoMetric else { return }
+        healthAccess = access
+        healthValue = access == .requested ? await HabitAutoCheckService.shared.todayValue(for: metric) : nil
+    }
+
     // MARK: Wochentage
 
     private var weekdayPicker: some View {
@@ -471,7 +587,9 @@ struct HabitEditorView: View {
             symbolName: symbolName,
             colorName: colorName,
             weekdayTimes: usesPerDayTimes && hasReminder ? weekdayTimes : [:],
-            monthDay: monthlyKind == .lastDay ? 0 : monthDay
+            monthDay: monthlyKind == .lastDay ? 0 : monthDay,
+            autoMetric: autoEnabled ? autoMetric : nil,
+            autoTarget: autoTarget
         )
         if let habit {
             habit.update(with: configuration)

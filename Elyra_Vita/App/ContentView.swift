@@ -266,8 +266,17 @@ struct ContentView: View {
         )
     }
 
+    /// Hakt zuerst Gewohnheiten mit erreichtem Health-Ziel ab, damit für sie
+    /// keine Erinnerung mehr kommt, und plant dann die Mitteilungen neu.
     private func synchronizeHabitNotifications() async {
-        _ = await HabitNotificationService.synchronize(habits: habits, completions: habitCompletions)
+        let autoChecked = await HabitAutoCheckService.shared.refresh(in: modelContext)
+        if autoChecked > 0,
+           let freshHabits = try? modelContext.fetch(FetchDescriptor<Habit>()),
+           let freshCompletions = try? modelContext.fetch(FetchDescriptor<HabitCompletion>()) {
+            _ = await HabitNotificationService.synchronize(habits: freshHabits, completions: freshCompletions)
+        } else {
+            _ = await HabitNotificationService.synchronize(habits: habits, completions: habitCompletions)
+        }
     }
 
     // MARK: - Tab-Bereiche
