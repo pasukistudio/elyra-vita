@@ -51,9 +51,15 @@ extension AddNutritionEntryView {
     func loadBarcode(_ barcode: String) async {
         isLoadingBarcode = true
         defer { isLoadingBarcode = false }
+        // Ein früher selbst angelegtes Lebensmittel mit diesem Barcode zuerst verwenden.
+        if let known = customFoods.first(where: { !$0.barcode.isEmpty && $0.barcode == barcode }) {
+            selectFood(known.nutritionFood)
+            return
+        }
         do {
             guard let food = try await OpenFoodFactsService().product(for: barcode) else {
-                customFoodSheetPresented = true
+                // Unbekannter Barcode: erst erklären, dann (nach Bestätigung) anlegen lassen.
+                unknownBarcode = barcode
                 return
             }
 

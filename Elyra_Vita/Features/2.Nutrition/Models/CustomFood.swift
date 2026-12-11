@@ -18,6 +18,8 @@ final class CustomFood {
     var unit: String = "g"
     var pieceWeight: Double = 0
     var source: String = "custom"
+    /// Barcode, mit dem das Lebensmittel gescannt wurde (leer, wenn keiner bekannt ist).
+    var barcode: String = ""
 
     // MARK: - Nährwerte pro 100 g/ml
 
@@ -88,7 +90,8 @@ final class CustomFood {
             fiberPer100: fiberPer100,
             saturatedFatPer100: saturatedFatPer100,
             saltPer100: saltPer100,
-            source: source
+            source: source,
+            barcode: barcode.isEmpty ? nil : barcode
         )
     }
 }

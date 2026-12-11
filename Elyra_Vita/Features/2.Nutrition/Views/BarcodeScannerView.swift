@@ -119,6 +119,8 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
                   let value = barcode.payloadStringValue else { return }
 
             didScan = true
+            // Spürbare Rückmeldung, dass der Barcode erkannt wurde.
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
             onBarcode(value)
         }
     }
