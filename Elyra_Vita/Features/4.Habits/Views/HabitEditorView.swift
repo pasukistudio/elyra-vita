@@ -25,7 +25,7 @@ struct HabitEditorView: View {
     @State private var symbolsExpanded = false
     @State private var saveErrorMessage: String?
     @FocusState private var focusedField: Field?
-    @ScaledMetric(relativeTo: .subheadline) private var weekdaySize: CGFloat = 38
+    @ScaledMetric(relativeTo: .subheadline) private var weekdaySize: CGFloat = 40
 
     /// Gewähltes Symbol, sonst Vorschau nach der gewählten Tageszeit.
     private var symbol: String {
@@ -270,11 +270,7 @@ struct HabitEditorView: View {
 
     private var repeatSection: some View {
         Section {
-            Picker("Häufigkeit", selection: $frequency.animation(.snappy)) {
-                ForEach(Frequency.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .listRowSeparator(.hidden)
+            kindPicker("Häufigkeit", selection: $frequency.animation(.snappy), cases: Frequency.allCases) { $0.title }
             switch frequency {
             case .daily:
                 EmptyView()
@@ -423,29 +419,36 @@ struct HabitEditorView: View {
     // MARK: Wochentage
 
     private var weekdayPicker: some View {
-        let symbols = Calendar.current.veryShortWeekdaySymbols
-        let first = Calendar.current.firstWeekday
+        let symbols = Calendar.current.shortStandaloneWeekdaySymbols
         let names = Calendar.current.standaloneWeekdaySymbols
-        let side = min(weekdaySize, 56)
-        // Bei sehr großer Schrift zwei Reihen statt abgeschnittener Kreise.
-        return VitaFlowLayout(spacing: VitaSpacing.xSmall) {
-            ForEach((0 ..< 7).map { (first - 1 + $0) % 7 + 1 }, id: \.self) { weekday in
-                let selected = weekdaysMask & (1 << (weekday - 1)) != 0
-                Button { weekdaysMask ^= 1 << (weekday - 1) } label: {
-                    Text(symbols[weekday - 1])
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .frame(width: side, height: side)
-                        .foregroundStyle(selected ? accentColor.vitaOnColor : .primary)
-                        .background(selected ? accentColor : Color.secondary.opacity(0.12), in: Circle())
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(names[weekday - 1])
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .sensoryFeedback(.selection, trigger: selected)
+        // In einer Reihe höchstens 44 Punkte, damit sieben Kreise auch bei großer Schrift passen.
+        let side = min(weekdaySize, isLargeText ? 56 : 44)
+        let chips = ForEach(Habit.weekdaysInWeekOrder(), id: \.self) { weekday in
+            let selected = weekdaysMask & (1 << (weekday - 1)) != 0
+            Button { weekdaysMask ^= 1 << (weekday - 1) } label: {
+                Text(symbols[weekday - 1])
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .frame(width: side, height: side)
+                    .foregroundStyle(selected ? accentColor.vitaOnColor : .primary)
+                    .background(selected ? accentColor : Color.secondary.opacity(0.12), in: Circle())
+                    .frame(maxWidth: isLargeText ? nil : .infinity, minHeight: 44)
+                    .frame(minWidth: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(names[weekday - 1])
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .sensoryFeedback(.selection, trigger: selected)
+        }
+        // Eine Reihe wie im Prototyp; bei sehr großer Schrift zwei Reihen statt
+        // abgeschnittener Kreise.
+        return Group {
+            if isLargeText {
+                VitaFlowLayout(spacing: VitaSpacing.xSmall) { chips }
+            } else {
+                HStack(spacing: 0) { chips }
             }
         }
         .padding(.vertical, VitaSpacing.xxSmall)
