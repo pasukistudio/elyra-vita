@@ -1,29 +1,15 @@
 import Foundation
+import OSLog
 import SwiftData
 
 /// Baut den SwiftData-Container der App. Die App und die Mitteilungsaktionen
 /// im Hintergrund öffnen damit denselben Speicher.
 enum AppModelContainer {
-    static let schema = Schema([
-        UserSettings.self,
-        WaterEntry.self,
-        WeightEntry.self,
-        NutritionEntry.self,
-        CustomFood.self,
-        FavoriteFood.self,
-        ShoppingList.self,
-        ShoppingListItem.self,
-        ShoppingListItemHistory.self,
-        TodoList.self,
-        TodoTask.self,
-        Habit.self,
-        HabitCompletion.self,
-        Recipe.self,
-        RecipeIngredient.self,
-        RecipeStep.self,
-        RecipeBook.self,
-        RecipeBookMembership.self,
-    ])
+    private static let logger = Logger(subsystem: "de.pasukistudio.elyra-vita", category: "Database")
+
+    /// Immer die neueste Version aus `AppSchema.swift`. Neue Modelle oder Felder
+    /// kommen dort als neue Version hinzu, nie direkt hier.
+    static let schema = Schema(versionedSchema: AppSchemaCurrent.self)
 
     /// Die Daten bleiben nach dem Neustart erhalten und liegen nur auf dem Gerät.
     /// `.none` muss ausdrücklich gesetzt sein, weil SwiftData sonst selbst über
@@ -43,7 +29,26 @@ enum AppModelContainer {
                 cloudKitDatabase: .none
             )
         }
-        return try ModelContainer(for: schema, configurations: [configuration])
+        return try open(configuration)
+    }
+
+    /// Öffnet den Speicher über den Migrationsplan. Scheitert das, versucht
+    /// SwiftData die leichte Migration selbst abzuleiten (neue Felder mit
+    /// Standardwert). Erst wenn auch das scheitert, zeigt die App die
+    /// Fehlerseite; der Speicher bleibt dabei unangetastet.
+    private static func open(_ configuration: ModelConfiguration) throws -> ModelContainer {
+        do {
+            return try ModelContainer(
+                for: schema,
+                migrationPlan: AppMigrationPlan.self,
+                configurations: [configuration]
+            )
+        } catch {
+            logger.error(
+                "Öffnen mit Migrationsplan fehlgeschlagen, versuche ohne: \(error.localizedDescription, privacy: .public)"
+            )
+            return try ModelContainer(for: schema, configurations: [configuration])
+        }
     }
 
     /// Wie `make`, liefert aber den Fehler zurück. Die App zeigt dann eine

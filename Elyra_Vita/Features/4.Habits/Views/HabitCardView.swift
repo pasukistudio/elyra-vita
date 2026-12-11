@@ -130,7 +130,7 @@ struct HabitCardView: View {
     var body: some View {
         HStack(alignment: isLargeText ? .top : .center, spacing: VitaSpacing.medium) {
             if !isLargeText {
-                VitaIconTile(systemImage: HabitProgress.symbol(for: habit), color: VitaPalette.habits, size: 36)
+                VitaIconTile(systemImage: habit.displaySymbol, color: habit.displayColor, size: 36)
                     .opacity(isResting ? 0.5 : 1)
             }
             VStack(alignment: .leading, spacing: 4) {

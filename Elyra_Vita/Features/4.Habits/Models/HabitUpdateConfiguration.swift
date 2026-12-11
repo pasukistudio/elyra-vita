@@ -10,4 +10,8 @@ struct HabitUpdateConfiguration {
     let preset: HabitTimePreset
     let hour: Int
     let minute: Int
+    /// Leer heißt Symbol nach Tageszeit.
+    var symbolName: String = ""
+    /// Leer heißt Grün der Gewohnheiten.
+    var colorName: String = ""
 }

@@ -73,10 +73,11 @@ enum HabitProgress {
 // MARK: - Symbol
 
 extension HabitProgress {
-    /// Symbol der Kachel nach Tageszeit der Erinnerung, bis Gewohnheiten ein
-    /// eigenes Symbol bekommen: morgens Sonnenaufgang, tagsüber Sonne, abends Mond.
+    /// Symbol der Kachel: das gewählte Symbol, sonst nach Tageszeit der
+    /// Erinnerung (morgens Sonnenaufgang, tagsüber Sonne, abends Mond).
     static func symbol(for habit: Habit) -> String {
-        symbol(reminderHour: habit.hasReminder ? habit.reminderHour : nil)
+        if HabitSymbols.isAvailable(habit.symbolName) { return habit.symbolName }
+        return symbol(reminderHour: habit.hasReminder ? habit.reminderHour : nil)
     }
 
     /// `nil` heißt ohne Erinnerung.
