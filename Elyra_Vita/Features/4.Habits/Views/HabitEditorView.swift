@@ -5,6 +5,7 @@ struct HabitEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @Environment(\.elyraAccentColor) private var accentColor
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let habit: Habit?
     @State private var name: String
     @State private var note: String
@@ -131,9 +132,19 @@ struct HabitEditorView: View {
 
     // MARK: Symbol und Farbe
 
+    /// Zwei volle Reihen Farben wie im Prototyp; bei sehr großer Schrift weniger
+    /// Spalten, damit jede Fläche 44 Punkte breit bleibt.
+    private func gridColumns(_ count: Int) -> [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: VitaSpacing.xxSmall), count: count)
+    }
+
+    private var isLargeText: Bool {
+        dynamicTypeSize.isAccessibilitySize
+    }
+
     private var symbolPicker: some View {
         DisclosureGroup(isExpanded: $symbolsExpanded) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: VitaSpacing.xxSmall)], spacing: VitaSpacing.xxSmall) {
+            LazyVGrid(columns: gridColumns(isLargeText ? 4 : 7), spacing: VitaSpacing.xxSmall) {
                 ForEach(HabitSymbols.all, id: \.name) { item in
                     let selected = symbolName == item.name
                     Button {
@@ -142,6 +153,8 @@ struct HabitEditorView: View {
                     } label: {
                         Image(systemName: item.name)
                             .font(.title3)
+                            // Symbole wachsen nur mäßig mit, sonst passen keine Spalten mehr.
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .foregroundStyle(selected ? selectedColor.color.vitaReadable : .primary)
                             .background(selected ? selectedColor.color.opacity(0.22) : .clear, in: Circle())
@@ -169,7 +182,7 @@ struct HabitEditorView: View {
     }
 
     private var colorPicker: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: VitaSpacing.xxSmall)], spacing: VitaSpacing.xxSmall) {
+        LazyVGrid(columns: gridColumns(isLargeText ? 4 : 8), spacing: VitaSpacing.xxSmall) {
             ForEach(HabitColor.allCases) { item in
                 let selected = selectedColor == item
                 Button { colorName = item.rawValue } label: {
@@ -180,6 +193,7 @@ struct HabitEditorView: View {
                             if selected {
                                 Image(systemName: "checkmark")
                                     .font(.caption.bold())
+                                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                                     .foregroundStyle(.white)
                             }
                         }
