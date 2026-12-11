@@ -75,7 +75,7 @@ struct TodoTaskEditorView: View {
                 Section {
                     HStack(spacing: VitaSpacing.medium) {
                         VitaIconTile(systemImage: "checklist", color: VitaPalette.tasks, size: 40)
-                        TextField("Was ist zu tun?", text: $title, axis: .vertical)
+                        TextField("Was ist zu tun?", text: $title)
                             .font(.title3.weight(.semibold))
                             .focused($titleFocused)
                     }
