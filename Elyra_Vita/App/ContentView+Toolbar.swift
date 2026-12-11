@@ -18,9 +18,21 @@ extension ContentView {
         )
     }
 
+    /// Profil und Einstellungen: auf jedem Tab links, wie auf Heute und Ernährung.
+    @ToolbarContentBuilder
+    var profileToolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button { showingSettings = true } label: {
+                Image(systemName: "person.crop.circle")
+            }
+            .accessibilityLabel("Profil und Einstellungen")
+        }
+    }
+
     /// Toolbar der Planung mit Titel und Plus.
     @ToolbarContentBuilder
     var planningToolbar: some ToolbarContent {
+        profileToolbar
         ToolbarItem(placement: .topBarTrailing) {
             Button(action: addPlanningItem) {
                 Image(systemName: "plus")
