@@ -42,7 +42,7 @@ enum HealthConnectionState: Equatable {
         case .unavailable:
             "Apple Health ist auf diesem Gerät nicht verfügbar."
         case .notConnected:
-            "Schritte, Energie und Gewicht erscheinen auf „Heute“ und in der Analyse. Gewicht und Wasser werden in Apple Health gesichert."
+            "Schritte, Energie und Gewicht erscheinen auf „Heute“ und in der Analyse. Gewicht und Wasser werden in Apple Health gesichert. Gewohnheiten können sich auf Wunsch mit Health-Werten selbst abhaken."
         case .connected:
             "Welche Daten geteilt werden, legst du in der Health-App unter „Teilen“ › „Apps“ fest."
         case .denied:
