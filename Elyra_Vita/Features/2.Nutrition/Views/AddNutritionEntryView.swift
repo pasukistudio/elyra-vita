@@ -213,6 +213,7 @@ struct AddNutritionEntryView: View {
                     Text(errorMessage ?? "")
                 }
         }
+        .tint(accentColor)
     }
 }
 
