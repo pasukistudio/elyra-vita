@@ -13,9 +13,9 @@ final class FakeSyncBackend {
     struct Offline: Error {}
     struct Forbidden: Error {}
 
-    private var counters: [UUID: Int] = [:]
-    private var tables: [SyncTable: [String: SyncRow]] = [:]
-    private var owners: [String: UUID] = [:]
+    fileprivate var counters: [UUID: Int] = [:]
+    fileprivate var tables: [SyncTable: [String: SyncRow]] = [:]
+    fileprivate var owners: [String: UUID] = [:]
     var failAfterUpserts: Int?
     /// Das Herunterladen dieser Tabelle bricht einmal ab.
     var failRowsOnce: SyncTable?
@@ -33,13 +33,80 @@ final class FakeSyncBackend {
         }.keys)
     }
 
+    // MARK: Haushalte
+
+    private var members: [UUID: Set<UUID>] = [:]
+
+    func addMember(_ user: UUID, to household: UUID) {
+        members[household, default: []].insert(user)
+    }
+
+    func removeMember(_ user: UUID, from household: UUID) {
+        members[household]?.remove(user)
+    }
+
+    /// Bereich einer Serverzeile: Haushalt oder Besitzer.
+    private func scope(of row: SyncRow, owner: UUID) -> UUID {
+        row.uuid("household_id") ?? owner
+    }
+
+    private func canSee(_ scope: UUID, user: UUID) -> Bool {
+        scope == user || members[scope]?.contains(user) == true
+    }
+
+    /// Wie `share_list`: Kopie mit neuen IDs im Haushalt, das Persönliche gilt als gelöscht.
+    func shareShoppingList(_ listID: UUID, owner: UUID, into household: UUID) {
+        let listKey = SyncFormat.key(listID)
+        guard var list = tables[.shoppingLists]?[listKey] else { return }
+        let newList = UUID()
+        func store(_ table: SyncTable, _ row: SyncRow, id: UUID, creator: UUID) {
+            var copy = row
+            copy["id"] = SyncFormat.value(id)
+            copy["household_id"] = SyncFormat.value(household)
+            copy["deleted_at"] = .null
+            counters[household, default: 0] += 1
+            copy["change_seq"] = .int(counters[household, default: 0])
+            copy["updated_at"] = SyncFormat.timestamp(.now)
+            tables[table, default: [:]][SyncFormat.key(id)] = copy
+            owners["\(table.rawValue)/\(SyncFormat.key(id))"] = creator
+        }
+        store(.shoppingLists, list, id: newList, creator: owner)
+        for (id, row) in tables[.shoppingItems] ?? [:] where row.uuid("list_id") == listID && !row.isDeleted {
+            var child = row
+            child["list_id"] = SyncFormat.value(newList)
+            store(.shoppingItems, child, id: UUID(), creator: owner)
+            _ = id
+        }
+        // Persönliche Zeilen als gelöscht markieren.
+        for table in [SyncTable.shoppingItems, .shoppingLists] {
+            for (id, var row) in tables[table] ?? [:] where
+                (table == .shoppingLists ? id == listKey : row.uuid("list_id") == listID) && row.uuid("household_id") == nil {
+                counters[owner, default: 0] += 1
+                row["deleted_at"] = SyncFormat.timestamp(.now)
+                row["change_seq"] = .int(counters[owner, default: 0])
+                tables[table]?[id] = row
+            }
+        }
+        list["deleted_at"] = tables[.shoppingLists]?[listKey]?["deleted_at"] ?? .null
+    }
+
+    func householdLiveIDs(_ table: SyncTable, household: UUID) -> Set<String> {
+        Set((tables[table] ?? [:]).filter { _, row in
+            !row.isDeleted && row.uuid("household_id") == household
+        }.keys)
+    }
+
     fileprivate struct Access: SyncBackend {
         let server: FakeSyncBackend
         let user: UUID
 
+        func households() async throws -> [UUID] {
+            server.members.filter { $0.value.contains(user) }.map(\.key)
+        }
+
         func sequence(of scope: UUID) async throws -> Int {
             // Wie `scope_seq`: für fremde Bereiche kommt nichts.
-            scope == user ? server.counters[scope, default: 0] : 0
+            server.canSee(scope, user: user) ? server.counters[scope, default: 0] : 0
         }
 
         func rows(_ table: SyncTable, scope: UUID, after: Int, upTo: Int) async throws -> [SyncRow] {
@@ -47,11 +114,14 @@ final class FakeSyncBackend {
                 server.failRowsOnce = nil
                 throw Offline()
             }
-            guard scope == user else { return [] }
-            return (server.tables[table] ?? [:]).filter { server.owners["\(table.rawValue)/\($0.key)"] == scope }
-                .values
-                .filter { ($0.int("change_seq") ?? 0) > after && ($0.int("change_seq") ?? 0) <= upTo }
-                .sorted { ($0.int("change_seq") ?? 0) < ($1.int("change_seq") ?? 0) }
+            guard server.canSee(scope, user: user) else { return [] }
+            return (server.tables[table] ?? [:]).filter { id, row in
+                guard let owner = server.owners["\(table.rawValue)/\(id)"] else { return false }
+                return server.scope(of: row, owner: owner) == scope
+            }
+            .values
+            .filter { ($0.int("change_seq") ?? 0) > after && ($0.int("change_seq") ?? 0) <= upTo }
+            .sorted { ($0.int("change_seq") ?? 0) < ($1.int("change_seq") ?? 0) }
         }
 
         func upsert(_ rows: [SyncRow], into table: SyncTable) async throws {
@@ -59,22 +129,33 @@ final class FakeSyncBackend {
                 if let limit = server.failAfterUpserts, server.upsertedRows >= limit { throw Offline() }
                 guard let id = row.string("id") else { continue }
                 let key = "\(table.rawValue)/\(id)"
-                // Zugriffsregel: fremde Zeilen sind tabu.
-                if let owner = server.owners[key], owner != user { throw Forbidden() }
-                // Ein Eintrag braucht seine Liste im eigenen Bereich.
-                if let parent = table.parent, let listID = row.string("list_id"),
-                   server.owners["\(parent.rawValue)/\(listID)"] != user { throw Forbidden() }
+                let household = row.uuid("household_id")
+                let scope = household ?? user
+                if let household {
+                    // Zugriffsregel: nur Mitglieder schreiben im Haushalt.
+                    guard server.members[household]?.contains(user) == true else { throw Forbidden() }
+                } else if let owner = server.owners[key], owner != user {
+                    // Persönlich: fremde Zeilen sind tabu.
+                    throw Forbidden()
+                }
+                // Ein Eintrag braucht seine Liste im selben Bereich.
+                if let parent = table.parent, let listID = row.string("list_id") {
+                    guard let parentRow = server.tables[parent]?[listID],
+                          let parentOwner = server.owners["\(parent.rawValue)/\(listID)"],
+                          server.scope(of: parentRow, owner: parentOwner) == scope || parentRow.isEmpty
+                    else { throw Forbidden() }
+                }
                 var stored = server.tables[table]?[id] ?? [:]
                 for (field, value) in row {
                     stored[field] = value
                 }
                 // Gelöscht bleibt gelöscht.
                 if case .string = stored["deleted_at"] {} else { stored["deleted_at"] = .null }
-                server.counters[user, default: 0] += 1
-                stored["change_seq"] = .int(server.counters[user, default: 0])
+                server.counters[scope, default: 0] += 1
+                stored["change_seq"] = .int(server.counters[scope, default: 0])
                 stored["updated_at"] = SyncFormat.timestamp(.now)
                 server.tables[table, default: [:]][id] = stored
-                server.owners[key] = user
+                if server.owners[key] == nil { server.owners[key] = user }
                 server.upsertedRows += 1
             }
         }
@@ -83,10 +164,12 @@ final class FakeSyncBackend {
             server.deleteCalls += 1
             for id in ids {
                 // Fremde Zeilen sieht das Konto nicht, das Löschen trifft nichts.
-                guard server.owners["\(table.rawValue)/\(id)"] == user, var stored = server.tables[table]?[id] else { continue }
-                server.counters[user, default: 0] += 1
+                guard let owner = server.owners["\(table.rawValue)/\(id)"], var stored = server.tables[table]?[id] else { continue }
+                let scope = server.scope(of: stored, owner: owner)
+                guard server.canSee(scope, user: user) else { continue }
+                server.counters[scope, default: 0] += 1
                 stored["deleted_at"] = SyncFormat.timestamp(.now)
-                stored["change_seq"] = .int(server.counters[user, default: 0])
+                stored["change_seq"] = .int(server.counters[scope, default: 0])
                 server.tables[table]?[id] = stored
             }
         }
@@ -497,6 +580,117 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(received, [0.1, 0.25, 0.333, 1.2, 1000])
         let second = try await b.sync()
         XCTAssertEqual(second.uploaded, 0)
+    }
+}
+// MARK: - Haushalt
+
+@MainActor
+final class SyncHouseholdTests: XCTestCase {
+    private let anna = UUID()
+    private let sophie = UUID()
+    private let household = UUID()
+
+    private func setUpShared() async throws -> (FakeSyncBackend, Device, Device, ShoppingList) {
+        let server = FakeSyncBackend()
+        server.addMember(anna, to: household)
+        server.addMember(sophie, to: household)
+        let a = try Device(backend: server, user: anna)
+        let s = try Device(backend: server, user: sophie)
+        let list = ShoppingList(name: "Wocheneinkauf")
+        a.context.insert(list)
+        a.context.insert(ShoppingListItem(listID: list.id, name: "Milch"))
+        a.context.insert(ShoppingListItem(listID: list.id, name: "Brot"))
+        try a.context.save()
+        try await a.sync()
+        server.shareShoppingList(list.id, owner: anna, into: household)
+        return (server, a, s, list)
+    }
+
+    func testSharedListArrivesAtTheOtherPerson() async throws {
+        let (_, a, s, original) = try await setUpShared()
+        try await a.sync()
+        try await s.sync()
+
+        // Annas persönliche Liste ist durch die Kopie im Haushalt ersetzt.
+        XCTAssertEqual(try a.lists().count, 1)
+        XCTAssertNotEqual(try a.lists().first?.id, original.id)
+        XCTAssertEqual(try s.lists().map(\.name), ["Wocheneinkauf"])
+        XCTAssertEqual(try s.items().map(\.name).sorted(), ["Brot", "Milch"])
+    }
+
+    func testTickOffTravelsBothWays() async throws {
+        let (server, a, s, _) = try await setUpShared()
+        try await a.sync()
+        try await s.sync()
+
+        let milk = try XCTUnwrap(s.items().first { $0.name == "Milch" })
+        milk.update(isCompleted: true)
+        try s.context.save()
+        let upload = try await s.sync()
+        XCTAssertEqual(upload.uploaded, 1)
+        XCTAssertEqual(server.householdLiveIDs(.shoppingItems, household: household).count, 2)
+
+        try await a.sync()
+        XCTAssertEqual(try a.items().first { $0.name == "Milch" }?.isCompleted, true)
+    }
+
+    func testNewItemInSharedListGoesToTheHousehold() async throws {
+        let (server, a, s, _) = try await setUpShared()
+        try await a.sync()
+        try await s.sync()
+
+        let list = try XCTUnwrap(s.lists().first)
+        s.context.insert(ShoppingListItem(listID: list.id, name: "Eier"))
+        try s.context.save()
+        try await s.sync()
+
+        XCTAssertEqual(server.householdLiveIDs(.shoppingItems, household: household).count, 3)
+        try await a.sync()
+        XCTAssertTrue(try a.items().contains { $0.name == "Eier" })
+    }
+
+    func testPersonalListStaysPersonal() async throws {
+        let (server, a, s, _) = try await setUpShared()
+        let own = ShoppingList(name: "Nur für mich")
+        a.context.insert(own)
+        try a.context.save()
+        try await a.sync()
+        try await s.sync()
+
+        XCTAssertFalse(try s.lists().contains { $0.name == "Nur für mich" })
+        XCTAssertEqual(server.liveIDs(.shoppingLists, owner: anna).count, 2)
+    }
+
+    func testLeavingRemovesTheHouseholdFromTheDevice() async throws {
+        let (server, a, s, _) = try await setUpShared()
+        try await a.sync()
+        try await s.sync()
+        XCTAssertEqual(try s.lists().count, 1)
+
+        server.removeMember(sophie, from: household)
+        let report = try await s.sync()
+        XCTAssertEqual(try s.lists().count, 0)
+        XCTAssertEqual(try s.items().count, 0)
+        XCTAssertGreaterThan(report.removedLocally, 0)
+        // Nichts davon wird beim nächsten Mal zurückgeschickt.
+        let again = try await s.sync()
+        XCTAssertEqual(again.uploaded, 0)
+        XCTAssertEqual(try a.lists().count, 1)
+    }
+
+    func testPersonalAndSharedDeletionsDoNotMix() async throws {
+        let (_, a, s, _) = try await setUpShared()
+        try await a.sync()
+        try await s.sync()
+
+        // Sophie löscht ihre Kopie der gemeinsamen Liste samt Artikeln.
+        for item in try s.items() { s.context.delete(item) }
+        for list in try s.lists() { s.context.delete(list) }
+        try s.context.save()
+        try await s.sync(force: true)
+
+        try await a.sync()
+        XCTAssertEqual(try a.lists().count, 0)
     }
 }
 #endif

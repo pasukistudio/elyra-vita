@@ -42,28 +42,85 @@ struct SyncEngine {
         var report = SyncReport()
         try claimLocalData(for: scope, state: &state, context: context)
 
+        // Erst das Persönliche, dann jeder Haushalt, in dem die Person Mitglied ist.
+        let households = try await backend.households()
+        try removeLeftHouseholds(current: Set(households.map(SyncFormat.key)), state: &state, context: context, report: &report)
+        try await run(scope: scope, household: nil, state: &state, context: context, report: &report, force: force)
+        for household in households {
+            try await run(scope: household, household: SyncFormat.key(household), state: &state,
+                          context: context, report: &report, force: force)
+        }
+
+        state.lastSyncAt = .now
+        try store.save(state)
+        return report
+    }
+
+    /// Ein Bereich: `household` ist nil für das Persönliche, sonst die Haushalt-ID.
+    @MainActor
+    private func run(
+        scope: UUID, household: String?, state: inout SyncState, context: ModelContext,
+        report: inout SyncReport, force: Bool
+    ) async throws {
         // Zuerst den Zählerstand, dann die Zeilen: Was dazwischen geändert wird,
         // kommt beim nächsten Mal.
         let upTo = try await backend.sequence(of: scope)
         var deletedRemotely: Set<String> = []
+        let cursor = household.map { state.householdCursors[$0] ?? 0 } ?? state.cursor
 
-        if upTo > state.cursor {
+        if upTo > cursor {
             for table in SyncTable.allCases {
-                let rows = try await backend.rows(table, scope: scope, after: state.cursor, upTo: upTo)
-                try receive(rows, table: table, state: &state, context: context,
+                let rows = try await backend.rows(table, scope: scope, after: cursor, upTo: upTo)
+                try receive(rows, table: table, household: household, state: &state, context: context,
                             report: &report, deletedRemotely: &deletedRemotely)
                 // Was schon übernommen ist, muss als bekannt gelten, auch wenn es
                 // später abbricht. Der Zählerstand folgt erst am Ende.
                 try store.save(state)
             }
-            state.cursor = upTo
+            if let household { state.householdCursors[household] = upTo } else { state.cursor = upTo }
             try store.save(state)
         }
 
-        try await upload(state: &state, context: context, report: &report, deletedRemotely: deletedRemotely, force: force)
-        state.lastSyncAt = .now
+        try await upload(household: household, state: &state, context: context, report: &report,
+                         deletedRemotely: deletedRemotely, force: force)
         try store.save(state)
-        return report
+    }
+
+    /// Ein Haushalt, in dem die Person nicht mehr Mitglied ist (ausgetreten,
+    /// entfernt, Haushalt gelöscht): seine Zeilen verschwinden von diesem Gerät.
+    @MainActor
+    private func removeLeftHouseholds(
+        current: Set<String>, state: inout SyncState, context: ModelContext, report: inout SyncReport
+    ) throws {
+        let left = Set(state.householdOf.values).union(state.householdCursors.keys).subtracting(current)
+        guard !left.isEmpty else { return }
+        // Einträge vor Listen löschen ist nicht nötig: `delete` nimmt Einträge mit der Liste mit.
+        for table in SyncTable.allCases {
+            let prefix = "\(table.rawValue)/"
+            let ids = state.householdOf.filter { left.contains($0.value) && $0.key.hasPrefix(prefix) }
+                .map { String($0.key.dropFirst(prefix.count)) }
+            try SyncLocalStore.delete(ids: ids, from: table, in: context)
+            report.removedLocally += ids.count
+            for id in ids {
+                let key = SyncState.key(table, id)
+                state.householdOf[key] = nil
+                state.fingerprints[key] = nil
+                state.parents[key] = nil
+            }
+        }
+        for household in left { state.householdCursors[household] = nil }
+        try context.save()
+        try store.save(state)
+    }
+
+    /// Zu welchem Haushalt gehört eine lokale Zeile? nil heißt persönlich.
+    /// Neue Einträge gehören dorthin, wo ihre Liste liegt.
+    private func household(of table: SyncTable, id: String, row: SyncRow, state: SyncState) -> String? {
+        if let known = state.householdOf[SyncState.key(table, id)] { return known }
+        if let parent = table.parent, let list = row.uuid("list_id") {
+            return state.householdOf[SyncState.key(parent, SyncFormat.key(list))]
+        }
+        return nil
     }
 
     /// Gehören die lokalen Daten einem anderen Konto, bleiben sie hier liegen
@@ -90,7 +147,7 @@ struct SyncEngine {
 
     @MainActor
     private func receive(
-        _ rows: [SyncRow], table: SyncTable, state: inout SyncState, context: ModelContext,
+        _ rows: [SyncRow], table: SyncTable, household: String?, state: inout SyncState, context: ModelContext,
         report: inout SyncReport, deletedRemotely: inout Set<String>
     ) throws {
         guard !rows.isEmpty else { return }
@@ -107,6 +164,7 @@ struct SyncEngine {
                 if local[id] != nil { toRemove.append(id) }
                 state.fingerprints[key] = nil
                 state.parents[key] = nil
+                state.householdOf[key] = nil
                 state.ignored.remove(key)
                 deletedRemotely.insert(key)
                 continue
@@ -135,6 +193,7 @@ struct SyncEngine {
             let after = SyncFingerprint.of(row)
             let key = SyncState.key(table, id)
             state.fingerprints[key] = after
+            state.householdOf[key] = household
             state.ignored.remove(key)
             if table.parent != nil, let list = row.uuid("list_id") { state.parents[key] = SyncFormat.key(list) }
             // Die eigenen Änderungen kommen noch einmal zurück: sie zählen nicht.
@@ -146,12 +205,17 @@ struct SyncEngine {
 
     @MainActor
     private func upload(
-        state: inout SyncState, context: ModelContext, report: inout SyncReport,
+        household: String?, state: inout SyncState, context: ModelContext, report: inout SyncReport,
         deletedRemotely: Set<String>, force: Bool
     ) async throws {
+        // Alle lokalen Zeilen, auch die anderer Bereiche: ob eine Liste noch da
+        // ist, hängt nicht vom Bereich ab. Hochgeladen wird nur der eigene Bereich.
         var localByTable: [SyncTable: [String: SyncRow]] = [:]
         for table in SyncTable.allCases {
             localByTable[table] = try SyncLocalStore.rows(of: table, in: context)
+        }
+        func inScope(_ table: SyncTable, _ id: String, _ row: SyncRow) -> Bool {
+            self.household(of: table, id: id, row: row, state: state) == household
         }
 
         // Fremdes, das nicht mehr da ist, muss nicht mehr gemerkt werden.
@@ -170,6 +234,7 @@ struct SyncEngine {
         for table in SyncTable.allCases {
             let prefix = "\(table.rawValue)/"
             let ids = state.fingerprints.keys.filter { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }
+                .filter { state.householdOf[SyncState.key(table, $0)] == household }
             let gone = ids.filter { localByTable[table]?[$0] == nil }
             deletions[table] = gone
             let goneWithList = gone.filter { id in
@@ -191,6 +256,7 @@ struct SyncEngine {
             for (id, row) in local {
                 let key = SyncState.key(table, id)
                 if deletedRemotely.contains(key) || state.ignored.contains(key) { continue }
+                if !inScope(table, id, row) { continue }
                 // Ohne Liste lässt der Server den Eintrag nicht zu; er bleibt hier.
                 if let parentIDs, let parent = row.uuid("list_id"), !parentIDs.contains(SyncFormat.key(parent)) { continue }
                 if let parentTable = table.parent, let parent = row.uuid("list_id"),
@@ -202,10 +268,18 @@ struct SyncEngine {
 
             for start in stride(from: 0, to: changed.count, by: 200) {
                 let batch = Array(changed[start ..< min(start + 200, changed.count)])
-                try await backend.upsert(batch.map(\.row), into: table)
+                // Im Haushalt trägt jede Zeile den Haushalt mit (der Server braucht ihn beim Anlegen).
+                let payload = batch.map { item -> SyncRow in
+                    guard let household else { return item.row }
+                    var row = item.row
+                    row["household_id"] = .string(household)
+                    return row
+                }
+                try await backend.upsert(payload, into: table)
                 for item in batch {
                     let key = SyncState.key(table, item.id)
                     state.fingerprints[key] = item.fingerprint
+                    state.householdOf[key] = household
                     if table.parent != nil, let list = item.row.uuid("list_id") { state.parents[key] = SyncFormat.key(list) }
                 }
                 report.uploaded += batch.count
@@ -217,6 +291,7 @@ struct SyncEngine {
                 for id in ids {
                     state.fingerprints[SyncState.key(table, id)] = nil
                     state.parents[SyncState.key(table, id)] = nil
+                    state.householdOf[SyncState.key(table, id)] = nil
                 }
                 report.deletedOnServer += ids.count
                 try store.save(state)

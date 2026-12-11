@@ -17,6 +17,11 @@ struct SyncState: Codable, Equatable {
     /// Zeilen, die zu einem anderen Konto gehören: bleiben hier, nichts davon
     /// geht hoch.
     var ignored: Set<String> = []
+    /// Stand des Änderungszählers je Haushalt (Haushalt-ID); persönlich steht in `cursor`.
+    var householdCursors: [String: Int] = [:]
+    /// "Tabelle/ID" zur ID des Haushalts, zu dem die Zeile gehört. Fehlt eine
+    /// Zeile hier, ist sie persönlich.
+    var householdOf: [String: String] = [:]
 
     init() {}
 
@@ -27,6 +32,8 @@ struct SyncState: Codable, Equatable {
         lastSyncAt = try container.decodeIfPresent(Date.self, forKey: .lastSyncAt)
         parents = try container.decodeIfPresent([String: String].self, forKey: .parents) ?? [:]
         ignored = try container.decodeIfPresent(Set<String>.self, forKey: .ignored) ?? []
+        householdCursors = try container.decodeIfPresent([String: Int].self, forKey: .householdCursors) ?? [:]
+        householdOf = try container.decodeIfPresent([String: String].self, forKey: .householdOf) ?? [:]
     }
 
     static func key(_ table: SyncTable, _ id: String) -> String {
