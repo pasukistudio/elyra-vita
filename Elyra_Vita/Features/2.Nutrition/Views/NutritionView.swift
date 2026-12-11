@@ -181,7 +181,8 @@ struct NutritionView: View {
                 HStack(spacing: VitaSpacing.small) {
                     Image(systemName: "magnifyingglass")
                         .accessibilityHidden(true)
-                    Text("Lebensmittel suchen")
+                    // Bei sehr großer Schrift kurz, damit nichts getrennt wird.
+                    Text(dynamicTypeSize.isAccessibilitySize ? "Suchen" : "Lebensmittel suchen")
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                     Spacer(minLength: 0)
@@ -189,9 +190,10 @@ struct NutritionView: View {
                 // Feste Farbe statt `.secondary`: randlose Knöpfe würden sonst die Akzentfarbe nehmen.
                 .foregroundStyle(Color.secondary)
                 .padding(.horizontal, VitaSpacing.medium)
+                .padding(.vertical, VitaSpacing.xSmall)
                 .frame(maxWidth: .infinity, minHeight: 44)
-                .background(Color(.tertiarySystemFill), in: Capsule())
-                .contentShape(Capsule())
+                .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             }
             .buttonStyle(.borderless)
             .accessibilityLabel("Lebensmittel suchen")

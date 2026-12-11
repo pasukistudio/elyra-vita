@@ -334,6 +334,7 @@ struct VitaChip: View {
     let isSelected: Bool
     var tint: Color?
     @Environment(\.elyraAccentColor) private var accentColor
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let fill = tint ?? accentColor
@@ -344,7 +345,8 @@ struct VitaChip: View {
             Text(title)
         }
         .font(.subheadline.weight(.semibold))
-        .lineLimit(1)
+        // Bei sehr großer Schrift lieber zweizeilig als abgeschnitten.
+        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
         .foregroundStyle(isSelected ? fill.vitaOnColor : Color.primary)
         .padding(.horizontal, 14)
         .padding(.vertical, 9)

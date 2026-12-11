@@ -12,6 +12,8 @@ extension NutritionView {
                 Text(meal.title)
                     .font(.headline)
                     .foregroundStyle(Color.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 if let calories {
                     // Feste Farben: Abschnittsköpfe dimmen hierarchische Stile zusätzlich.
                     Text(VitaFormat.kcal(calories))
