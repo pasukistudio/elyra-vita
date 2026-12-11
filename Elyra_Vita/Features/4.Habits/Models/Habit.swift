@@ -70,6 +70,11 @@ final class Habit {
     var sortOrder: Int = 0
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
+    /// Name eines SF Symbols. Leer heißt Symbol nach Tageszeit der Erinnerung.
+    /// Seit Schema V2; ändert sich das Modell erneut, hier einfrieren (siehe `AppSchema`).
+    var symbolName: String = ""
+    /// Schlüssel aus `HabitColor` (z. B. "blue"). Leer heißt Grün der Gewohnheiten.
+    var colorName: String = ""
 
     init(name: String, recurrence: HabitRecurrence = .daily, anchorDate: Date = .now) {
         let timestamp = Date()
@@ -154,6 +159,8 @@ final class Habit {
             configuration.recurrence == .monthly ? 31 : 7
         )
         timePresetRawValue = configuration.preset.rawValue
+        symbolName = configuration.symbolName
+        colorName = configuration.colorName
         reminderHour = min(max(configuration.hour, 0), 23)
         reminderMinute = min(max(configuration.minute, 0), 59)
         updatedAt = .now

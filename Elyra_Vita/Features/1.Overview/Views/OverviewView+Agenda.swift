@@ -24,7 +24,8 @@ extension OverviewView {
                         title: habit.name,
                         detail: habit.reminderTimeOrNil,
                         isDone: isDone(habit),
-                        isWarning: false
+                        isWarning: false,
+                        symbol: (habit.displaySymbol, habit.displayColor)
                     ) { toggle(habit) }
                 }
             }
@@ -115,6 +116,7 @@ extension OverviewView {
         detail: String?,
         isDone: Bool,
         isWarning: Bool,
+        symbol: (name: String, color: Color)? = nil,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -124,6 +126,11 @@ extension OverviewView {
                     .foregroundStyle(isDone ? accentColor : Color.secondary.opacity(0.6))
                     .vitaCheck(isOn: isDone)
                     .accessibilityHidden(true)
+                // Symbol und Farbe der Gewohnheit; bei sehr großer Schrift weg,
+                // damit der Name Platz behält.
+                if let symbol, !dynamicTypeSize.isAccessibilitySize {
+                    VitaSymbolBadge(systemImage: symbol.name, color: symbol.color.vitaReadable, size: 30)
+                }
                 // Bei sehr großer Schrift steht das Detail unter dem Titel,
                 // sonst würden beide Spalten Wörter mitten im Wort trennen.
                 let layout = dynamicTypeSize.isAccessibilitySize

@@ -13,15 +13,24 @@ struct HabitEditorView: View {
     @State private var targetCount: Int
     @State private var preset: HabitTimePreset
     @State private var reminderTime: Date
+    @State private var symbolName: String
+    @State private var colorName: String
+    @State private var symbolsExpanded = false
     @State private var saveErrorMessage: String?
     @FocusState private var focusedField: Field?
     @ScaledMetric(relativeTo: .subheadline) private var weekdaySize: CGFloat = 38
 
-    /// Vorschau des Kachelsymbols nach der gewählten Tageszeit.
+    /// Gewähltes Symbol, sonst Vorschau nach der gewählten Tageszeit.
     private var symbol: String {
-        HabitProgress.symbol(
+        if HabitSymbols.isAvailable(symbolName) { return symbolName }
+        return HabitProgress.symbol(
             reminderHour: preset == .noReminder ? nil : Calendar.current.component(.hour, from: reminderTime)
         )
+    }
+
+    /// Ohne Wahl Grün wie bisher.
+    private var selectedColor: HabitColor {
+        HabitColor.resolved(colorName)
     }
 
     private enum Field { case name, note }
@@ -34,6 +43,8 @@ struct HabitEditorView: View {
         _weekdaysMask = State(initialValue: habit?.selectedWeekdaysMask ?? 0)
         _targetCount = State(initialValue: habit?.targetCount ?? 1)
         _preset = State(initialValue: habit?.timePreset ?? .morning)
+        _symbolName = State(initialValue: habit?.symbolName ?? "")
+        _colorName = State(initialValue: habit?.colorName ?? "")
         _reminderTime = State(
             initialValue: Calendar.current.date(
                 from: habit?.reminderDateComponents ?? HabitTimePreset.morning.defaultComponents
@@ -46,7 +57,8 @@ struct HabitEditorView: View {
             Form {
                 Section {
                     HStack(spacing: VitaSpacing.medium) {
-                        VitaIconTile(systemImage: symbol, color: VitaPalette.habits, size: 40)
+                        VitaIconTile(systemImage: symbol, color: selectedColor.color, size: 44)
+                            .animation(.snappy, value: symbol)
                         TextField("Name, z. B. Lesen", text: $name)
                             .font(.title3.weight(.semibold))
                             .focused($focusedField, equals: .name)
@@ -56,6 +68,10 @@ struct HabitEditorView: View {
                     .padding(.vertical, VitaSpacing.xxSmall)
                     TextField("Notiz (optional)", text: $note, axis: .vertical)
                         .focused($focusedField, equals: .note)
+                }
+                Section {
+                    symbolPicker
+                    colorPicker
                 }
                 Section("Wiederholung") {
                     Picker("Häufigkeit", selection: $recurrence) {
@@ -113,6 +129,76 @@ struct HabitEditorView: View {
         }
     }
 
+    // MARK: Symbol und Farbe
+
+    private var symbolPicker: some View {
+        DisclosureGroup(isExpanded: $symbolsExpanded) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: VitaSpacing.xxSmall)], spacing: VitaSpacing.xxSmall) {
+                ForEach(HabitSymbols.all, id: \.name) { item in
+                    let selected = symbolName == item.name
+                    Button {
+                        symbolName = item.name
+                        withAnimation(.snappy) { symbolsExpanded = false }
+                    } label: {
+                        Image(systemName: item.name)
+                            .font(.title3)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .foregroundStyle(selected ? selectedColor.color.vitaReadable : .primary)
+                            .background(selected ? selectedColor.color.opacity(0.22) : .clear, in: Circle())
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(item.title)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            .padding(.vertical, VitaSpacing.xSmall)
+            if !symbolName.isEmpty {
+                Button("Symbol nach Tageszeit") {
+                    symbolName = ""
+                    withAnimation(.snappy) { symbolsExpanded = false }
+                }
+            }
+        } label: {
+            Label {
+                Text("Symbol ändern")
+            } icon: {
+                Image(systemName: symbol).foregroundStyle(selectedColor.color.vitaReadable)
+            }
+        }
+    }
+
+    private var colorPicker: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: VitaSpacing.xxSmall)], spacing: VitaSpacing.xxSmall) {
+            ForEach(HabitColor.allCases) { item in
+                let selected = selectedColor == item
+                Button { colorName = item.rawValue } label: {
+                    Circle()
+                        .fill(item.color.vitaSymbolFill)
+                        .frame(width: 30, height: 30)
+                        .overlay {
+                            if selected {
+                                Image(systemName: "checkmark")
+                                    .font(.caption.bold())
+                                    .foregroundStyle(.white)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(item.title)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .sensoryFeedback(.selection, trigger: selected)
+            }
+        }
+        .padding(.vertical, VitaSpacing.xxSmall)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Farbe")
+    }
+
+    // MARK: Wochentage
+
     private var weekdayPicker: some View {
         let symbols = Calendar.current.veryShortWeekdaySymbols
         let first = Calendar.current.firstWeekday
@@ -167,7 +253,9 @@ struct HabitEditorView: View {
             targetCount: targetCount,
             preset: preset,
             hour: hour,
-            minute: minute
+            minute: minute,
+            symbolName: symbolName,
+            colorName: colorName
         )
         if let habit {
             habit.update(with: configuration)
