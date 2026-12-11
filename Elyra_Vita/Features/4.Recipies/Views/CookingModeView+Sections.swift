@@ -1,0 +1,231 @@
+import SwiftUI
+
+/// Bausteine des Kochmodus: Schritt oben, Timer, große Knöpfe unten, Helfer eingeklappt.
+extension CookingModeView {
+    var progressHeader: some View {
+        VStack(alignment: .leading, spacing: VitaSpacing.small) {
+            if !steps.isEmpty {
+                Text("Schritt \(safeStep + 1) von \(steps.count)")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .contentTransition(.numericText())
+                    .accessibilityIdentifier("cooking.stepCounter")
+            }
+            SwiftUI.ProgressView(value: Double(steps.isEmpty ? 0 : safeStep + 1), total: Double(max(steps.count, 1)))
+                .tint(accentColor)
+                .animation(.snappy, value: safeStep)
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// Der aktuelle Schritt groß und gut lesbar, damit er aus der Entfernung erkennbar ist.
+    var stepCard: some View {
+        Text(sortedSteps[safeStep].instruction)
+            .font(.system(.title2, design: .rounded, weight: .semibold))
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .id(safeStep)
+            .transition(.asymmetric(
+                insertion: .move(edge: .trailing).combined(with: .opacity),
+                removal: .opacity
+            ))
+            .vitaCard(padding: VitaSpacing.xLarge - 4)
+            .accessibilityIdentifier("cooking.step")
+    }
+
+    @ViewBuilder
+    var timerSection: some View {
+        if remainingSeconds > 0 {
+            VStack(spacing: VitaSpacing.medium) {
+                Label("Timer läuft", systemImage: "timer")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Text(timerText)
+                    .font(.system(.largeTitle, design: .rounded, weight: .bold).monospacedDigit())
+                    .contentTransition(.numericText(countsDown: true))
+                    .accessibilityLabel("Restzeit \(remainingSeconds / 60) Minuten \(remainingSeconds % 60) Sekunden")
+                Button(role: .destructive) { stopTimer() } label: {
+                    Label("Timer stoppen", systemImage: "stop.fill")
+                        .frame(minHeight: 32)
+                }
+                .buttonStyle(.bordered)
+                .tint(.red)
+            }
+            .frame(maxWidth: .infinity)
+            .vitaCard()
+        } else if currentStepDuration > 0 {
+            Button { startTimer(seconds: currentStepDuration) } label: {
+                Label("Timer \(currentStepDuration / 60) Min. starten", systemImage: "timer")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityIdentifier("cooking.startTimer")
+        } else {
+            Button { customTimerSheetPresented = true } label: {
+                Label("Eigenen Timer stellen", systemImage: "timer")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityIdentifier("cooking.customTimer")
+        }
+    }
+
+    /// Zurück und Weiter/Fertig, groß und unten erreichbar.
+    var navigationButtons: some View {
+        HStack(spacing: VitaSpacing.medium) {
+            Button {
+                withAnimation(.snappy) { currentStep = max(0, safeStep - 1) }
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.title3.weight(.semibold))
+                    .frame(width: min(navigationButtonHeight, 80), height: min(navigationButtonHeight, 80))
+            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .disabled(steps.isEmpty || safeStep == 0)
+            .accessibilityLabel("Vorheriger Schritt")
+            .accessibilityIdentifier("cooking.previous")
+
+            Button {
+                if steps.isEmpty || isLastStep {
+                    completionSheetPresented = true
+                } else {
+                    withAnimation(.snappy) { currentStep = safeStep + 1 }
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
+            } label: {
+                HStack(spacing: VitaSpacing.small) {
+                    if steps.isEmpty || isLastStep {
+                        Image(systemName: "checkmark")
+                        Text("Fertig")
+                    } else {
+                        Text("Weiter")
+                        Image(systemName: "chevron.right")
+                    }
+                }
+                .font(.title3.weight(.semibold))
+                .frame(maxWidth: .infinity, minHeight: min(navigationButtonHeight, 80))
+            }
+            .buttonStyle(.glassProminent)
+            .tint(accentColor)
+            .foregroundStyle(accentColor.vitaOnColor)
+            .accessibilityIdentifier("cooking.next")
+        }
+        .padding(.horizontal, VitaSpacing.page)
+        .padding(.bottom, VitaSpacing.small)
+    }
+
+    /// Gescannte Produkte und Zutaten zum Abhaken, eingeklappt.
+    var helpersSection: some View {
+        DisclosureGroup(isExpanded: $helpersExpanded) {
+            VStack(spacing: VitaSpacing.large) {
+                HStack {
+                    Button { scannerPresented = true } label: {
+                        Label("Produkt scannen", systemImage: "barcode.viewfinder")
+                    }
+                    .buttonStyle(.vitaProminent(tint: accentColor))
+                    Spacer()
+                    Text("\(scannedProducts.count) erfasst")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                if !scannedProducts.isEmpty { scannedProductsList }
+                if !ingredients.isEmpty { ingredientChecklist }
+            }
+            .padding(.top, VitaSpacing.medium)
+        } label: {
+            Label("Zutaten und Scanner", systemImage: "list.bullet.clipboard")
+                .font(.headline)
+                .foregroundStyle(.primary)
+        }
+        .tint(accentColor)
+        .vitaCard()
+    }
+
+    private var scannedProductsList: some View {
+        VStack(alignment: .leading, spacing: VitaSpacing.small) {
+            Text("Verwendete Produkte").font(.subheadline.weight(.semibold))
+            ForEach($scannedProducts) { $product in
+                HStack(spacing: VitaSpacing.small) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(product.food.name).font(.subheadline.weight(.semibold))
+                        if ingredients.isEmpty {
+                            Text("Keine Rezeptzutaten vorhanden")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Picker("Rezeptzutat", selection: $product.matchedIngredient) {
+                                Text("Nicht zugeordnet").tag("")
+                                ForEach(ingredients.sorted { $0.position < $1.position }) { ingredient in
+                                    Text(ingredient.name).tag(ingredient.name)
+                                }
+                            }
+                            .font(.caption)
+                            .tint(product.matchedIngredient.isEmpty ? .orange : .secondary)
+                        }
+                    }
+                    Spacer()
+                    TextField("Menge", text: $product.amountText)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 58)
+                    Text(product.unit).foregroundStyle(.secondary)
+                    if product.isLogged {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(accentColor)
+                            .accessibilityLabel("Eingetragen")
+                    }
+                }
+                .disabled(product.isLogged)
+            }
+            Button("Alle als gegessen eintragen") { saveScannedProducts() }
+                .buttonStyle(.bordered)
+                .disabled(scannedProducts.allSatisfy(\.isLogged))
+        }
+        .padding(VitaSpacing.medium)
+        .background(VitaPalette.background, in: RoundedRectangle(cornerRadius: VitaMetrics.innerRadius, style: .continuous))
+    }
+
+    private var ingredientChecklist: some View {
+        VStack(alignment: .leading, spacing: VitaSpacing.xxSmall) {
+            HStack {
+                Text("Zutaten").font(.subheadline.weight(.semibold))
+                Spacer()
+                Text("\(checkedIngredientIDs.count)/\(ingredients.count)")
+                    .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            ForEach(ingredients.sorted { $0.position < $1.position }) { ingredient in
+                let checked = checkedIngredientIDs.contains(ingredient.id)
+                Button {
+                    if checked {
+                        checkedIngredientIDs.remove(ingredient.id)
+                    } else {
+                        checkedIngredientIDs.insert(ingredient.id)
+                    }
+                } label: {
+                    HStack(spacing: VitaSpacing.medium) {
+                        Image(systemName: checked ? "checkmark.circle.fill" : "circle")
+                            .font(.title3)
+                            .foregroundStyle(checked ? accentColor : Color.secondary.opacity(0.6))
+                            .vitaCheck(isOn: checked)
+                        Text(
+                            [ingredient.amount, ingredient.unit, ingredient.name]
+                                .filter { !$0.isEmpty }
+                                .joined(separator: " ")
+                        )
+                        .strikethrough(checked)
+                        .foregroundStyle(checked ? .secondary : .primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(checked ? "Abgehakt" : "")
+            }
+        }
+    }
+}

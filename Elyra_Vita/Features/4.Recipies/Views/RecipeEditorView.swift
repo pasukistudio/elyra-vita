@@ -13,9 +13,12 @@ struct RecipeEditorView: View {
 
     let recipe: Recipe?
     @State var title: String
-    @FocusState private var focusedField: EditorField?
+    @FocusState var focusedField: EditorField?
 
-    private enum EditorField { case title, category, note, imageURL, sourceURL }
+    enum EditorField: Hashable {
+        case importURL, title, category, note, imageURL, sourceURL
+        case ingredientAmount(UUID), ingredientUnit(UUID), ingredientName(UUID)
+    }
     @State var note: String
     @State var servings: Int
     @State var prepMinutes: Int
@@ -83,95 +86,67 @@ struct RecipeEditorView: View {
             Form {
                 if !canSave {
                     Section {
-                        Label("Fehlt noch: \(missingRequirements.joined(separator: ", "))", systemImage: "exclamationmark.circle")
-                            .font(.subheadline)
-                            .foregroundStyle(.orange)
+                        Label {
+                            Text("Fehlt noch: \(missingRequirements.joined(separator: ", "))")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                        } icon: {
+                            Image(systemName: "exclamationmark.circle.fill")
+                                .foregroundStyle(VitaPalette.calories)
+                        }
+                        .accessibilityIdentifier("recipeEditor.missing")
                     }
+                    .listRowBackground(VitaPalette.calories.opacity(0.14))
                 }
+
+                if recipe == nil { importSection }
 
                 Section {
-                    TextField("Rezept-URL", text: $importURL)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                    Button {
-                        requestImport()
-                    } label: {
-                        Label("Rezept aus URL importieren", systemImage: "link.badge.plus")
+                    if !imageURL.trimmingCharacters(in: .whitespaces).isEmpty {
+                        RecipeImageView(imageURL: imageURL)
+                            .frame(height: 140)
+                            .listRowInsets(EdgeInsets())
                     }
-                    .disabled(importURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isImporting)
-                    .confirmationDialog("Rezept importieren?", isPresented: $confirmsImport, titleVisibility: .visible) {
-                        Button("Importieren und ersetzen", role: .destructive) { importRecipe() }
-                        Button("Abbrechen", role: .cancel) {}
-                    } message: {
-                        Text("Titel, Zutaten und Schritte werden durch das importierte Rezept ersetzt.")
-                    }
-                } header: {
-                    Text("Schnellstart")
-                } footer: {
-                    Text("Die importierten Angaben kannst du vor dem Speichern bearbeiten.")
-                }
-
-                Section("Rezept") {
                     TextField("Name", text: $title)
+                        .font(.headline)
                         .focused($focusedField, equals: .title)
                         .submitLabel(.next)
                         .onSubmit { focusedField = .category }
-                    Stepper("Portionen: \(servings)", value: $servings, in: 1 ... 50)
-                    Stepper("Zubereitungszeit: \(prepMinutes) Min.", value: $prepMinutes, in: 0 ... 600, step: 5)
+                        .accessibilityIdentifier("recipeEditor.title")
+                    Stepper(value: $servings, in: 1 ... 50) {
+                        Label(servings == 1 ? "1 Portion" : "\(servings) Portionen", systemImage: "person.2")
+                            .monospacedDigit()
+                    }
+                    Stepper(value: $prepMinutes, in: 0 ... 600, step: 5) {
+                        Label(prepMinutes == 0 ? "Zeit offen" : "\(prepMinutes) Min.", systemImage: "clock")
+                            .monospacedDigit()
+                    }
                     TextField("Kategorie (optional)", text: $category)
                         .focused($focusedField, equals: .category)
                         .submitLabel(.next)
                         .onSubmit { focusedField = .note }
                     TextField("Notiz (optional)", text: $note, axis: .vertical)
                         .focused($focusedField, equals: .note)
-                    TextField("Bild-URL (optional)", text: $imageURL)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .focused($focusedField, equals: .imageURL)
-                        .submitLabel(.next)
-                        .onSubmit { focusedField = .sourceURL }
-                    TextField("Quelle (URL, optional)", text: $sourceURL)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .focused($focusedField, equals: .sourceURL)
+                } header: {
+                    Text("Rezept")
                 }
 
                 recipeBookSection
 
-                Section("Nährwerte pro Portion (optional)") {
-                    nutrientTextField("Kalorien", text: $caloriesPerServingText, unit: "kcal")
-                    nutrientTextField("Eiweiß", text: $proteinPerServingText, unit: "g")
-                    nutrientTextField("Kohlenhydrate", text: $carbohydratesPerServingText, unit: "g")
-                    nutrientTextField("Fett", text: $fatPerServingText, unit: "g")
-                    Button {
-                        calculateNutrition()
-                    } label: {
-                        Label("Nährwerte aus Zutaten berechnen", systemImage: "function")
-                    }
-                    if let nutritionMessage {
-                        Text(nutritionMessage)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
                 Section {
                     ForEach($ingredients) { $ingredient in
-                        HStack(spacing: 8) {
-                            TextField("Menge", text: $ingredient.amount)
-                                .frame(width: 72)
-                            TextField("Einheit", text: $ingredient.unit)
-                                .frame(width: 72)
-                            TextField("Lebensmittel", text: $ingredient.name)
-                        }
+                        ingredientRow($ingredient)
                     }
                     .onDelete { ingredients.remove(atOffsets: $0) }
 
-                    Button { ingredients.append(IngredientDraft()) } label: {
-                        Label("Zutat hinzufügen", systemImage: "plus")
+                    Button { addIngredient() } label: {
+                        Label("Zutat hinzufügen", systemImage: "plus.circle.fill")
                     }
+                    .accessibilityIdentifier("recipeEditor.addIngredient")
                 } header: {
                     Text("Zutaten")
+                } footer: {
+                    Text("Menge, Einheit und Lebensmittel, z. B. 200 g Rote Linsen.")
                 }
 
                 Section {
@@ -181,8 +156,9 @@ struct RecipeEditorView: View {
                     .onDelete { steps.remove(atOffsets: $0) }
 
                     Button { steps.append(StepDraft(position: steps.count)) } label: {
-                        Label("Schritt hinzufügen", systemImage: "plus")
+                        Label("Schritt hinzufügen", systemImage: "plus.circle.fill")
                     }
+                    .accessibilityIdentifier("recipeEditor.addStep")
                 } header: {
                     Text("Zubereitung")
                 } footer: {
@@ -190,6 +166,47 @@ struct RecipeEditorView: View {
                         Text("Zum Sichern braucht das Rezept einen Titel, mindestens eine Zutat und einen Schritt.")
                     }
                 }
+
+                Section {
+                    nutrientTextField("Kalorien", text: $caloriesPerServingText, unit: "kcal", color: VitaPalette.calories)
+                    nutrientTextField("Eiweiß", text: $proteinPerServingText, unit: "g", color: VitaPalette.protein)
+                    nutrientTextField(
+                        "Kohlenhydrate", text: $carbohydratesPerServingText, unit: "g", color: VitaPalette.carbohydrates
+                    )
+                    nutrientTextField("Fett", text: $fatPerServingText, unit: "g", color: VitaPalette.fat)
+                    Button {
+                        calculateNutrition()
+                    } label: {
+                        Label("Aus Zutaten berechnen", systemImage: "wand.and.stars")
+                    }
+                    if let nutritionMessage {
+                        Text(nutritionMessage)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Nährwerte pro Portion (optional)")
+                }
+
+                Section {
+                    TextField("Bild-URL (optional)", text: $imageURL)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .focused($focusedField, equals: .imageURL)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .sourceURL }
+                    TextField("Quelle (URL, optional)", text: $sourceURL)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .focused($focusedField, equals: .sourceURL)
+                        .submitLabel(.done)
+                } header: {
+                    Text("Bild und Quelle")
+                }
+
+                if recipe != nil { importSection }
             }
             .navigationTitle("Rezept")
             .navigationBarTitleDisplayMode(.inline)
@@ -313,6 +330,44 @@ struct RecipeEditorView: View {
 }
 
 private extension RecipeEditorView {
+    var importSection: some View {
+        Section {
+            HStack(spacing: VitaSpacing.small) {
+                Image(systemName: "link")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                TextField("Rezept-URL", text: $importURL)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .focused($focusedField, equals: .importURL)
+                    .submitLabel(.go)
+                    .onSubmit { if canImport { requestImport() } }
+                    .accessibilityIdentifier("recipeEditor.importURL")
+            }
+            Button {
+                requestImport()
+            } label: {
+                Label("Rezept aus URL importieren", systemImage: "square.and.arrow.down")
+            }
+            .disabled(!canImport)
+            .confirmationDialog("Rezept importieren?", isPresented: $confirmsImport, titleVisibility: .visible) {
+                Button("Importieren und ersetzen", role: .destructive) { importRecipe() }
+                Button("Abbrechen", role: .cancel) {}
+            } message: {
+                Text("Titel, Zutaten und Schritte werden durch das importierte Rezept ersetzt.")
+            }
+        } header: {
+            Text(recipe == nil ? "Schnellstart" : "Neu importieren")
+        } footer: {
+            Text("Die importierten Angaben kannst du vor dem Speichern bearbeiten.")
+        }
+    }
+
+    var canImport: Bool {
+        !importURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isImporting
+    }
+
     var recipeBookSection: some View {
         Section("Rezeptbücher") {
             if recipeBooks.isEmpty {
