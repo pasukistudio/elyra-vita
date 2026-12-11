@@ -4,9 +4,10 @@ import SwiftUI
 extension ContentView {
     /// Toolbar für Heute und Ernährung: Profil, Tagesnavigation, Plus-Menü.
     @ToolbarContentBuilder
-    func dayToolbar(menuActions: [SharedToolbarAction]) -> some ToolbarContent {
+    func dayToolbar(menuActions: [SharedToolbarAction], screenTitle: String? = nil) -> some ToolbarContent {
         SharedToolbar(
             title: dateTitle,
+            screenTitle: screenTitle,
             onPrevious: { moveSelectedDate(by: -1) },
             onSelectDate: { showingDatePicker = true },
             onNext: { moveSelectedDate(by: 1) },

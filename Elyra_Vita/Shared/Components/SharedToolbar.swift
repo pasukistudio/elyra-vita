@@ -73,6 +73,8 @@ struct SharedToolbar: ToolbarContent {
     // MARK: - Daten und Aktionen
 
     let title: String
+    /// Name der Seite, wird über dem Datum gezeigt, damit der Tab erkennbar bleibt.
+    var screenTitle: String?
     let onPrevious: () -> Void
     let onSelectDate: () -> Void
     let onNext: () -> Void
@@ -93,17 +95,25 @@ struct SharedToolbar: ToolbarContent {
 
         // Mitte: Durch Tage navigieren und ein Datum auswählen.
         ToolbarItem(placement: .principal) {
-            DateNavigationControl(
-                title: title,
-                labels: .init(
-                    previous: "Vorheriger Tag",
-                    selection: "Datum auswählen",
-                    next: "Nächster Tag"
-                ),
-                onPrevious: onPrevious,
-                onSelect: onSelectDate,
-                onNext: onNext
-            )
+            VStack(spacing: 0) {
+                if let screenTitle {
+                    Text(screenTitle)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                DateNavigationControl(
+                    title: title,
+                    labels: .init(
+                        previous: "Vorheriger Tag",
+                        selection: "Datum auswählen",
+                        next: "Nächster Tag"
+                    ),
+                    onPrevious: onPrevious,
+                    onSelect: onSelectDate,
+                    onNext: onNext
+                )
+            }
         }
 
         // Rechte Seite: die für den Bereich konfigurierten Aktionen.

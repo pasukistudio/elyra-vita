@@ -79,7 +79,8 @@ struct ContentView: View {
         .tint(selectedAccentColor)
         .environment(\.elyraAccentColor, selectedAccentColor)
         .preferredColorScheme(preferredColorScheme)
-        .tabBarMinimizeBehavior(.onScrollDown)
+        // Das Einklappen beim Scrollen kam laut Test nicht zuverlässig zurück; die Leiste bleibt stehen.
+        .tabBarMinimizeBehavior(.automatic)
         .onReceive(NotificationCenter.default.publisher(for: HabitNotificationAction.openHabitsNotification)) { _ in
             selectedSection = .planning
             selectedPlanningArea = .habits
@@ -242,7 +243,7 @@ struct ContentView: View {
                     }
                 )
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { dayToolbar(menuActions: SharedToolbarAction.nutrition) }
+                .toolbar { dayToolbar(menuActions: SharedToolbarAction.nutrition, screenTitle: "Ernährung") }
             }
         }
     }
