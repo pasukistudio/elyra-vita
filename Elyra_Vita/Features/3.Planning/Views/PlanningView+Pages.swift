@@ -11,7 +11,7 @@ extension PlanningView {
                 tint: VitaPalette.shopping
             ) {
                 Button("Einkaufsliste anlegen") { showingNewList = true }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.vitaProminent)
             }
         } else {
             List {
@@ -25,7 +25,7 @@ extension PlanningView {
                     )
                 }
             }
-            .listStyle(.insetGrouped)
+            .vitaList()
         }
     }
 
@@ -39,7 +39,7 @@ extension PlanningView {
                 tint: VitaPalette.tasks
             ) {
                 Button("To-do-Liste anlegen") { showingNewTodoList = true }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.vitaProminent)
             }
         } else {
             List {
@@ -53,7 +53,7 @@ extension PlanningView {
                     )
                 }
             }
-            .listStyle(.insetGrouped)
+            .vitaList()
         }
     }
 }

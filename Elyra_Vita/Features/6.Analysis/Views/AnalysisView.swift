@@ -98,8 +98,8 @@ struct AnalysisView: View {
             title: "Wasser",
             symbol: "drop.fill",
             tint: VitaPalette.water,
-            value: AnalysisCalculator.averageOfLoggedDays(water).map { "\(Int($0.rounded())) ml" },
-            caption: "Schnitt an Tagen mit Einträgen · Ziel \(waterGoal) ml",
+            value: AnalysisCalculator.averageOfLoggedDays(water).map { VitaFormat.water($0) },
+            caption: "Schnitt an Tagen mit Einträgen · Ziel \(VitaFormat.water(waterGoal))",
             onOpen: { onOpenMetric(.water) }
         ) {
             AnalysisBarChart(
@@ -119,8 +119,8 @@ struct AnalysisView: View {
             title: "Kalorien",
             symbol: "flame.fill",
             tint: VitaPalette.calories,
-            value: AnalysisCalculator.averageOfLoggedDays(calories).map { "\(Int($0.rounded())) kcal" },
-            caption: "Schnitt an Tagen mit Einträgen · Ziel \(calorieGoal) kcal",
+            value: AnalysisCalculator.averageOfLoggedDays(calories).map { VitaFormat.kcal($0) },
+            caption: "Schnitt an Tagen mit Einträgen · Ziel \(VitaFormat.kcal(calorieGoal))",
             onOpen: { onOpenMetric(.calories) }
         ) {
             AnalysisBarChart(
@@ -140,7 +140,7 @@ struct AnalysisView: View {
             title: "Gewicht",
             symbol: "scalemass.fill",
             tint: VitaPalette.weight,
-            value: weight.last.map { $0.value.formatted(.number.precision(.fractionLength(1))) + " kg" },
+            value: weight.last.map { VitaFormat.kilograms($0.value) },
             caption: weightChangeText,
             onOpen: { onOpenMetric(.weight) }
         ) {
@@ -159,7 +159,7 @@ struct AnalysisView: View {
             title: "Gewohnheiten",
             symbol: "checkmark.circle.fill",
             tint: VitaPalette.habits,
-            value: "\(Int(habits.reduce(0) { $0 + $1.value })) Mal erledigt",
+            value: "\(VitaFormat.number(habits.reduce(0) { $0 + $1.value })) Mal erledigt",
             caption: "Du hast an \(AnalysisCalculator.loggedDayCount(habits)) von \(habits.count) Tagen mindestens eine Gewohnheit erledigt.",
             onOpen: nil
         ) {
@@ -213,9 +213,13 @@ struct AnalysisView: View {
     ) -> some View {
         let content = VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Label(title, systemImage: symbol)
-                    .font(.headline)
-                    .foregroundStyle(tint)
+                // Wie im Prototyp: Symbol in der Bereichsfarbe, Titel in Textfarbe.
+                Label {
+                    Text(title)
+                } icon: {
+                    Image(systemName: symbol).foregroundStyle(tint)
+                }
+                .font(.headline)
                 Spacer()
                 if onOpen != nil {
                     Image(systemName: "chevron.right")

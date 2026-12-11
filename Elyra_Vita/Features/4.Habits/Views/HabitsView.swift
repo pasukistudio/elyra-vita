@@ -6,6 +6,8 @@ import UserNotifications
 struct HabitsView: View {
     @Environment(\.elyraAccentColor) private var accentColor
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .title3) private var progressRingSize: CGFloat = 72
     @Query(sort: \Habit.updatedAt, order: .reverse) private var habits: [Habit]
     @Query var completions: [HabitCompletion]
     @Binding var showingNewHabit: Bool
@@ -84,7 +86,7 @@ struct HabitsView: View {
                     tint: VitaPalette.streak
                 ) {
                     Button("Gewohnheit anlegen") { showingNewHabit = true }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.vitaProminent)
                 }
             } else {
             List {
@@ -95,7 +97,7 @@ struct HabitsView: View {
                 habitSection("Wöchentlich", habits: weeklyHabits)
                 habitSection("Monatlich", habits: monthlyHabits)
             }
-            .listStyle(.insetGrouped)
+            .vitaList()
             // „Reihenfolge ändern“ steht im Plus-Menü der Kopfzeile (ContentView).
             }
         }
@@ -142,7 +144,11 @@ struct HabitsView: View {
     private var progressCard: some View {
         let fraction = progressTotal == 0 ? 0 : Double(completedCount) / Double(progressTotal)
         let allDone = completedCount == progressTotal && progressTotal > 0
-        return HStack(spacing: 18) {
+        // Bei sehr großer Schrift steht der Ring über dem Text statt daneben.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 18))
+        return layout {
             ZStack {
                 Circle().stroke(accentColor.opacity(0.18), lineWidth: 10)
                 Circle()
@@ -154,7 +160,7 @@ struct HabitsView: View {
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(allDone ? accentColor : VitaPalette.streak)
             }
-            .frame(width: 72, height: 72)
+            .frame(width: min(progressRingSize, 110), height: min(progressRingSize, 110))
             VStack(alignment: .leading, spacing: 4) {
                 Text("\(completedCount) von \(progressTotal) erledigt")
                     .font(.title3.weight(.bold))
@@ -166,10 +172,7 @@ struct HabitsView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity)
-        .background(
-            Color(uiColor: .secondarySystemGroupedBackground),
-            in: RoundedRectangle(cornerRadius: 20, style: .continuous)
-        )
+        .vitaCardBackground()
         .accessibilityElement(children: .combine)
     }
 
