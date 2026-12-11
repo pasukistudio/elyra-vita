@@ -83,6 +83,22 @@ extension HealthTrendView {
                     value: grouped[date, default: []].reduce(0) { $0 + $1.calories }
                 )
             }
+        case .protein, .carbohydrates, .fat:
+            // Dieselbe Quelle wie die Kalorienkarte auf Heute: die eigenen Einträge.
+            let keyPath: KeyPath<NutritionEntry, Double> = switch metric {
+            case .protein: \.proteinGrams
+            case .carbohydrates: \.carbohydratesGrams
+            default: \.fatGrams
+            }
+            let grouped = Dictionary(grouping: nutritionEntries.filter {
+                $0.date >= rangeStart && $0.date < rangeEnd
+            }) { calendar.startOfDay(for: $0.date) }
+            return grouped.keys.sorted().map { date in
+                HealthTrendPoint(
+                    date: date,
+                    value: grouped[date, default: []].reduce(0) { $0 + $1[keyPath: keyPath] }
+                )
+            }
         case .water:
             let grouped = Dictionary(grouping: waterEntries.filter {
                 $0.date >= rangeStart && $0.date < rangeEnd

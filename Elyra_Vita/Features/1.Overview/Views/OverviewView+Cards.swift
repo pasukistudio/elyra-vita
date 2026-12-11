@@ -79,9 +79,9 @@ extension OverviewView {
         let energy = max(protein * 4 + carbohydrates * 4 + fat * 9, 1)
         let items = {
             Group {
-                macro("Eiweiß", grams: protein, share: protein * 4 / energy, color: VitaPalette.protein)
-                macro("Kohlenh.", grams: carbohydrates, share: carbohydrates * 4 / energy, color: VitaPalette.carbohydrates)
-                macro("Fett", grams: fat, share: fat * 9 / energy, color: VitaPalette.fat)
+                macro(.protein, "Eiweiß", grams: protein, share: protein * 4 / energy, color: VitaPalette.protein)
+                macro(.carbohydrates, "Kohlenh.", grams: carbohydrates, share: carbohydrates * 4 / energy, color: VitaPalette.carbohydrates)
+                macro(.fat, "Fett", grams: fat, share: fat * 9 / energy, color: VitaPalette.fat)
             }
         }
         return VStack(alignment: .leading, spacing: 6) {
@@ -95,7 +95,16 @@ extension OverviewView {
         }
     }
 
-    private func macro(_ title: String, grams: Double, share: Double, color: Color) -> some View {
+    private func macro(_ metric: HealthTrendMetric, _ title: String, grams: Double, share: Double, color: Color) -> some View {
+        Button { onOpenHealthMetric(metric) } label: {
+            macroContent(title, grams: grams, share: share, color: color)
+        }
+        .buttonStyle(.plain)
+        .vitaZoomSource(id: metric, in: zoomNamespace)
+        .accessibilityHint("Verlauf anzeigen")
+    }
+
+    private func macroContent(_ title: String, grams: Double, share: Double, color: Color) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text("\(title) \(grams.formatted(.number.precision(.fractionLength(0)))) g")
                 .font(.caption.weight(.semibold))

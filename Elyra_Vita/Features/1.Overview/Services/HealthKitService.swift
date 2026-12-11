@@ -33,10 +33,7 @@ final class HealthKitService {
             .distanceWalkingRunning,
             .activeEnergyBurned,
             .basalEnergyBurned,
-            .bodyMass,
-            .dietaryProtein,
-            .dietaryCarbohydrates,
-            .dietaryFatTotal
+            .bodyMass
         ]
 
         return Set(identifiers.compactMap { HKObjectType.quantityType(forIdentifier: $0) })
