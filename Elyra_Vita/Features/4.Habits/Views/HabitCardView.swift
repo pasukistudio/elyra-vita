@@ -22,6 +22,7 @@ struct HabitCardView: View {
         HStack(spacing: 14) {
             Button(action: onToggle) {
                 Image(systemName: isCompleted ? "checkmark.circle.fill" : "circle")
+                    .vitaCheck(isOn: isCompleted)
                     .font(.title)
                     .foregroundStyle(
                         isCompleted

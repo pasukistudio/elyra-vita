@@ -62,6 +62,30 @@ extension View {
     }
 }
 
+// MARK: - Bewegung und Rückmeldung
+
+extension View {
+    /// Abhak-Symbol: wechselt mit Symbol-Effekt, federt kurz und gibt Rückmeldung
+    /// (Erfolg beim Erledigen, leichter Klick beim Zurücknehmen).
+    func vitaCheck(isOn: Bool) -> some View {
+        contentTransition(.symbolEffect(.replace))
+            .symbolEffect(.bounce, value: isOn)
+            .sensoryFeedback(trigger: isOn) { _, newValue in
+                newValue ? .success : .impact(weight: .light)
+            }
+    }
+
+    /// Quelle für den Zoom-Übergang, wenn ein Namensraum vorhanden ist.
+    @ViewBuilder
+    func vitaZoomSource(id: some Hashable, in namespace: Namespace.ID?) -> some View {
+        if let namespace {
+            matchedTransitionSource(id: id, in: namespace)
+        } else {
+            self
+        }
+    }
+}
+
 // MARK: - Leerzustand
 
 /// Einheitlicher Leerzustand auf Basis der Systemansicht.
@@ -102,6 +126,8 @@ struct VitaSectionHeader: View {
                 Text(detail)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                    .contentTransition(.numericText())
+                    .animation(.smooth, value: detail)
             }
         }
     }
@@ -121,8 +147,11 @@ struct VitaRing: View {
                 .trim(from: 0, to: min(max(progress, 0), 1))
                 .stroke(color, style: StrokeStyle(lineWidth: 9, lineCap: .round))
                 .rotationEffect(.degrees(-90))
+                .animation(.smooth, value: progress)
             Text(progress, format: .percent.precision(.fractionLength(0)))
                 .font(.headline)
+                .contentTransition(.numericText(value: progress))
+                .animation(.smooth, value: progress)
         }
         .frame(width: size, height: size)
         .accessibilityElement(children: .ignore)

@@ -25,6 +25,12 @@ struct ContentView: View {
     /// Steuert die Präsentation der Ansicht zum Wasser hinzufügen.
     @State var showingAddWater = false
 
+    /// Zählt gespeicherte Wassereinträge und löst die Rückmeldung aus.
+    @State private var waterAddedCount = 0
+
+    /// Namensraum für den Zoom von Heute-Karten zum Verlauf.
+    @Namespace private var overviewZoom
+
     /// Steuert die Präsentation der Ansicht zum Gewicht erfassen.
     @State var showingAddWeight = false
 
@@ -74,6 +80,8 @@ struct ContentView: View {
         .environment(\.elyraAccentColor, selectedAccentColor)
         .preferredColorScheme(preferredColorScheme)
         .tabBarMinimizeBehavior(.onScrollDown)
+        .sensoryFeedback(.selection, trigger: selectedDate)
+        .sensoryFeedback(.increase, trigger: waterAddedCount)
         .sheet(isPresented: $showingSettings) {
             NavigationStack {
                 SettingsView()
@@ -192,6 +200,7 @@ struct ContentView: View {
                     onQuickWater: { addWater($0, for: selectedDate) },
                     onOtherWater: { showingAddWater = true },
                     onAddWeight: { showingAddWeight = true },
+                    zoomNamespace: overviewZoom,
                     onChangeDay: { moveSelectedDate(by: $0) },
                     onOpenWaterTrend: {
                         overviewMetric = .water
@@ -204,7 +213,10 @@ struct ContentView: View {
                 )
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { dayToolbar(menuActions: SharedToolbarAction.overview) }
-                .navigationDestination(item: $overviewMetric) { healthTrendView(for: $0) }
+                .navigationDestination(item: $overviewMetric) { metric in
+                    healthTrendView(for: metric)
+                        .navigationTransition(.zoom(sourceID: metric, in: overviewZoom))
+                }
             }
         }
     }
@@ -360,6 +372,7 @@ struct ContentView: View {
 
         PersistenceErrorReporter.save(modelContext, operation: "Wassereintrag speichern")
         WaterHealthWriter.shared.scheduleWrite(entry)
+        waterAddedCount += 1
     }
 }
 

@@ -51,6 +51,7 @@ extension OverviewView {
                 }
             }
             .buttonStyle(.plain)
+            .vitaZoomSource(id: HealthTrendMetric.calories, in: zoomNamespace)
 
             macroRow
 
@@ -120,6 +121,7 @@ extension OverviewView {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .vitaZoomSource(id: HealthTrendMetric.water, in: zoomNamespace)
             SwiftUI.ProgressView(value: waterGoal > 0 ? min(Double(consumedWater) / Double(waterGoal), 1) : 0)
                 .tint(VitaPalette.water)
             ViewThatFits(in: .horizontal) {
@@ -160,6 +162,7 @@ extension OverviewView {
                     Button { toggle(habit) } label: {
                         HStack(spacing: 12) {
                             Image(systemName: isDone(habit) ? "checkmark.circle.fill" : "circle")
+                    .vitaCheck(isOn: isDone(habit))
                                 .font(.title3)
                                 .foregroundStyle(isDone(habit) ? accentColor : .secondary)
                             Text(habit.name)
@@ -255,6 +258,7 @@ extension OverviewView {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .vitaZoomSource(id: HealthTrendMetric.weight, in: zoomNamespace)
 
             Button(action: onAddWeight) {
                 Image(systemName: "plus.circle.fill")
