@@ -70,7 +70,7 @@ struct AddWeightView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Fertig") { dismiss() }
+                    Button("Fertig") { finish() }
                 }
             }
             .confirmationDialog(
@@ -231,8 +231,30 @@ struct AddWeightView: View {
         return "Messung ersetzen"
     }
 
-    private func saveWeight() {
-        guard let parsedWeight else { return }
+    /// "Fertig" speichert eine geänderte, gültige Eingabe, statt sie zu verwerfen.
+    private func finish() {
+        let trimmed = weightText.trimmingCharacters(in: .whitespaces)
+        // Leer oder unverändert (zum Beispiel der vorbelegte letzte Wert): nichts zu speichern.
+        if trimmed.isEmpty || trimmed == untouchedText { dismiss(); return }
+        guard parsedWeight != nil else { weightFocused = true; return }
+        if saveWeight() { dismiss() }
+    }
+
+    /// Text, mit dem das Feld beim Öffnen gefüllt wurde.
+    private var untouchedText: String? {
+        if let entry = editingEntry ?? entryToEdit {
+            return entry.weightKilograms.formatted(.number.locale(Locale(identifier: "de_DE")))
+        }
+        return entries.first?.weightKilograms.formatted(
+            .number.precision(.fractionLength(0 ... 1)).locale(Locale(identifier: "de_DE"))
+        )
+    }
+
+    /// Speichert den eingegebenen Wert. Gibt true zurück, wenn gespeichert wurde; bei
+    /// Rückfrage (Tageswert ersetzen) oder Fehler false.
+    @discardableResult
+    private func saveWeight() -> Bool {
+        guard let parsedWeight else { return false }
 
         if let editingEntry {
             editingEntry.update(weightKilograms: parsedWeight)
@@ -242,12 +264,13 @@ struct AddWeightView: View {
                 self.editingEntry = nil
                 weightText = ""
                 weightFocused = false
+                return true
             } catch {
                 modelContext.rollback()
                 logger.error("Gewicht konnte nicht aktualisiert werden: \(error.localizedDescription)")
                 errorMessage = "Die Gewichtsmessung konnte nicht aktualisiert werden."
+                return false
             }
-            return
         }
 
         // MARK: - Eine Messung pro Kalendertag
@@ -257,7 +280,7 @@ struct AddWeightView: View {
         // erzeugen. Der ursprüngliche Messzeitpunkt bleibt dabei erhalten.
         if !entriesForSelectedDay.isEmpty {
             pendingReplacementWeight = parsedWeight
-            return
+            return false
         }
 
         let now = Date()
@@ -277,10 +300,12 @@ struct AddWeightView: View {
             WeightHealthWriter.shared.scheduleWrite(newEntry)
             weightText = ""
             weightFocused = false
+            return true
         } catch {
             modelContext.rollback()
             logger.error("Gewicht konnte nicht gespeichert werden: \(error.localizedDescription)")
             errorMessage = "Die Gewichtsmessung konnte nicht gespeichert werden."
+            return false
         }
     }
 

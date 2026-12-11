@@ -78,7 +78,7 @@ struct AddWaterView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Fertig") { dismiss() }
+                    Button("Fertig") { finish() }
                 }
             }
             .confirmationDialog(
@@ -241,6 +241,24 @@ struct AddWaterView: View {
     var entriesForSelectedDay: [WaterEntry] {
         waterEntries.filter {
             Calendar.current.isDate($0.date, inSameDayAs: selectedDate)
+        }
+    }
+
+    /// "Fertig" speichert eine noch nicht gebuchte, gültige Eingabe, statt sie zu verwerfen.
+    private func finish() {
+        let trimmed = customAmountText.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty { dismiss(); return }
+        guard customAmount != nil else {
+            // Ungültig: das Blatt bleibt offen, der Hinweis unter dem Feld erklärt warum.
+            customAmountFocused = true
+            return
+        }
+        if editingEntry == nil {
+            addCustomAmount()
+        } else {
+            updateWaterEntry()
+            // Bei einem Fehler bleibt der Eintrag in Bearbeitung und das Blatt offen.
+            if editingEntry == nil { dismiss() }
         }
     }
 

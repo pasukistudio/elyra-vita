@@ -3,11 +3,14 @@ import SwiftUI
 struct CookingCompletionSheet: View {
     @Environment(\.dismiss) private var dismiss
     let defaultServings: Int
+    /// Schon als gegessen eingetragene gescannte Produkte: Sie sind in den Portionen nicht enthalten.
+    var loggedScanCount = 0
     let onComplete: (Double) -> Void
     @State private var portionsText: String
 
-    init(defaultServings: Int, onComplete: @escaping (Double) -> Void) {
+    init(defaultServings: Int, loggedScanCount: Int = 0, onComplete: @escaping (Double) -> Void) {
         self.defaultServings = defaultServings
+        self.loggedScanCount = loggedScanCount
         self.onComplete = onComplete
         _portionsText = State(initialValue: "1")
     }
@@ -22,6 +25,11 @@ struct CookingCompletionSheet: View {
                     Text("Das Rezept ist für \(defaultServings) Portion(en) angelegt.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    if loggedScanCount > 0 {
+                        Text("Achtung: \(loggedScanCount) gescannte(s) Produkt(e) hast du schon als gegessen eingetragen. Zählen sie zu den Portionen, buchst du sie doppelt.")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                    }
                 }
             }
             .navigationTitle("Fertig")

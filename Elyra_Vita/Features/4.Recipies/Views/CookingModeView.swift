@@ -18,8 +18,18 @@ struct CookingModeView: View {
     @State var scannerPresented = false
     @State var scannedProducts: [ScannedCookingProduct] = []
     @State var scanMessage: String?
+    @State var confirmsDiscardScans = false
     @State var completionSheetPresented = false
     @State var checkedIngredientIDs = Set<UUID>()
+
+    /// Gescannte Produkte, die noch nicht als gegessen eingetragen sind.
+    var hasUnloggedScans: Bool {
+        scannedProducts.contains { !$0.isLogged }
+    }
+
+    func closeCooking() {
+        if hasUnloggedScans { confirmsDiscardScans = true } else { dismiss() }
+    }
 
     var body: some View {
         NavigationStack {
@@ -145,7 +155,7 @@ struct CookingModeView: View {
                             Spacer()
                             Button(safeStep == steps.count - 1 ? "Fertig" : "Weiter") {
                                 if safeStep == steps.count - 1 {
-                                    dismiss()
+                                    closeCooking()
                                 } else {
                                     currentStep = safeStep + 1
                                 }
@@ -176,7 +186,14 @@ struct CookingModeView: View {
             .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
             .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Schließen") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Schließen") { closeCooking() } } }
+            .interactiveDismissDisabled(hasUnloggedScans)
+            .confirmationDialog("Gescannte Produkte verwerfen?", isPresented: $confirmsDiscardScans, titleVisibility: .visible) {
+                Button("Verwerfen", role: .destructive) { dismiss() }
+                Button("Weiter kochen", role: .cancel) {}
+            } message: {
+                Text("Du hast Produkte gescannt, aber noch nicht als gegessen eingetragen.")
+            }
             .fullScreenCover(isPresented: $scannerPresented) {
                 BarcodeScannerScreen(
                     onBarcode: { barcode in
@@ -198,7 +215,10 @@ struct CookingModeView: View {
                 Text(scanMessage ?? "")
             }
             .sheet(isPresented: $completionSheetPresented) {
-                CookingCompletionSheet(defaultServings: recipe.servings) { portions in
+                CookingCompletionSheet(
+                    defaultServings: recipe.servings,
+                    loggedScanCount: scannedProducts.filter(\.isLogged).count
+                ) { portions in
                     finishCooking(portions: portions)
                 }
                 .presentationDetents([.medium])
