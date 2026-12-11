@@ -80,6 +80,10 @@ struct ContentView: View {
         .environment(\.elyraAccentColor, selectedAccentColor)
         .preferredColorScheme(preferredColorScheme)
         .tabBarMinimizeBehavior(.onScrollDown)
+        .onReceive(NotificationCenter.default.publisher(for: HabitNotificationAction.openHabitsNotification)) { _ in
+            selectedSection = .planning
+            selectedPlanningArea = .habits
+        }
         .sensoryFeedback(.selection, trigger: selectedDate)
         .sensoryFeedback(.increase, trigger: waterAddedCount)
         .sheet(isPresented: $showingSettings) {

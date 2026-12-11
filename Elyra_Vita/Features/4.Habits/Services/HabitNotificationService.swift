@@ -70,6 +70,11 @@ enum HabitNotificationService {
             center: center
         )
         let calendar = Calendar.current
+        removeSnoozeRequests(
+            of: Set(completions.filter { calendar.isDate($0.day, inSameDayAs: startDate) }.map { $0.habitID.uuidString.lowercased() }),
+            from: existingRequests,
+            center: center
+        )
         let requests = requests(
             for: habits,
             completions: completions,
@@ -91,6 +96,19 @@ enum HabitNotificationService {
             skippedCount: max(0, candidates.count - availableSlots),
             failedCount: failedCount
         )
+    }
+
+    /// Eine "In 10 Minuten"-Erinnerung gilt nicht mehr, wenn die Gewohnheit heute schon erledigt ist.
+    private static func removeSnoozeRequests(
+        of doneHabitIDs: Set<String>,
+        from requests: [UNNotificationRequest],
+        center: UNUserNotificationCenter
+    ) {
+        let prefix = HabitNotificationAction.snoozePrefix
+        let obsolete = requests.map(\.identifier).filter {
+            $0.hasPrefix(prefix) && doneHabitIDs.contains(String($0.dropFirst(prefix.count)).lowercased())
+        }
+        if !obsolete.isEmpty { center.removePendingNotificationRequests(withIdentifiers: obsolete) }
     }
 
     private static func removeExistingHabitRequests(
