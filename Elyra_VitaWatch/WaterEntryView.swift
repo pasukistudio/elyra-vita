@@ -11,7 +11,7 @@ struct WaterEntryView: View {
     private static let presets: [(name: String, symbol: String, milliliters: Int)] = [
         ("Kleines Glas", "cup.and.saucer.fill", 150),
         ("Glas", "waterbottle.fill", 250),
-        ("Großes Glas", "waterbottle.fill", 350),
+        ("Großes Glas", "waterbottle.fill", 330),
         ("Flasche", "waterbottle.fill", 500)
     ]
     @FocusState private var crownFocused: Bool
