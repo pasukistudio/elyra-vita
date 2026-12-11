@@ -7,7 +7,11 @@ struct HabitsListView: View {
     var body: some View {
         let habits = store.habits
         List {
-            if habits.items.isEmpty {
+            if habits.isStale {
+                Label("Noch nicht für heute geladen. Öffne Elyra Vita einmal auf dem iPhone.", systemImage: "iphone.gen3.radiowaves.left.and.right")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else if habits.items.isEmpty {
                 Text("Heute ist nichts fällig. Wochen- und Monatsziele findest du auf dem iPhone.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)

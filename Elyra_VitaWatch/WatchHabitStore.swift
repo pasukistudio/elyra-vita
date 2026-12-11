@@ -34,6 +34,12 @@ final class WatchHabitStore {
     }
 
     /// Heutige Liste mit den eigenen, noch offenen Änderungen darüber.
+    /// Der Stand fehlt oder ist von einem früheren Tag: "nichts fällig" wäre dann falsch.
+    var isStale: Bool {
+        guard let state else { return true }
+        return !Calendar.current.isDateInToday(state.day)
+    }
+
     var items: [WatchHabitItem] {
         guard let state, Calendar.current.isDateInToday(state.day) else { return [] }
         return state.items.map { item in
