@@ -86,9 +86,10 @@ struct PlanningView: View {
                 .presentationDetents([.medium])
                 .presentationDragIndicator(.visible)
         }
-        .alert(
+        .confirmationDialog(
             "Einkaufsliste löschen?",
             isPresented: shoppingListDeletionAlertIsPresented,
+            titleVisibility: .visible,
             presenting: pendingShoppingListDeletion
         ) { list in
             Button("Löschen", role: .destructive) {
@@ -101,9 +102,10 @@ struct PlanningView: View {
         } message: { list in
             Text("\"\(list.name)\" und alle enthaltenen Artikel werden dauerhaft entfernt.")
         }
-        .alert(
+        .confirmationDialog(
             "To-do-Liste löschen?",
             isPresented: todoListDeletionAlertIsPresented,
+            titleVisibility: .visible,
             presenting: pendingTodoListDeletion
         ) { list in
             Button("Löschen", role: .destructive) {
@@ -174,13 +176,4 @@ struct PlanningView: View {
             }
         )
     }
-}
-
-struct PlanningEmptyState {
-    let title: String
-    let description: String
-    let actionTitle: String
-    let systemImage: String
-    let color: Color
-    let action: () -> Void
 }

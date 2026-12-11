@@ -75,23 +75,32 @@ struct HabitsView: View {
     }
 
     var body: some View {
-        List {
-            Section { progressCard }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
+        Group {
             if activeHabits.isEmpty {
-                emptyState
-                    .listRowBackground(Color.clear)
+                VitaEmptyState(
+                    title: "Noch keine Gewohnheit",
+                    systemImage: "sun.max.fill",
+                    message: "Lege deine erste Gewohnheit an, zum Beispiel Wasser trinken oder Lesen.",
+                    tint: VitaPalette.streak
+                ) {
+                    Button("Gewohnheit anlegen") { showingNewHabit = true }
+                        .buttonStyle(.borderedProminent)
+                }
             } else {
+            List {
+                Section { progressCard }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
                 habitSection("Täglich", habits: dailyHabits)
                 habitSection("Wöchentlich", habits: weeklyHabits)
                 habitSection("Monatlich", habits: monthlyHabits)
             }
+            .listStyle(.insetGrouped)
+            }
         }
-        .listStyle(.insetGrouped)
         .sheet(isPresented: $showingNewHabit) { HabitEditorView().presentationDetents([.medium, .large]) }
         .sheet(item: $editingHabit) { HabitEditorView(habit: $0).presentationDetents([.medium, .large]) }
-        .alert("Gewohnheit löschen?", isPresented: deletingAlert, presenting: deletingHabit) { habit in
+        .confirmationDialog("Gewohnheit löschen?", isPresented: deletingAlert, titleVisibility: .visible, presenting: deletingHabit) { habit in
             Button("Löschen", role: .destructive) {
                 do {
                     let habitID = habit.id
@@ -161,21 +170,6 @@ struct HabitsView: View {
             in: RoundedRectangle(cornerRadius: 20, style: .continuous)
         )
         .accessibilityElement(children: .combine)
-    }
-
-    private var emptyState: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "sun.max.fill").font(.title).foregroundStyle(VitaPalette.streak)
-            Text("Heute ist nichts fällig").font(.headline)
-            Text("Lege deine erste Gewohnheit an.")
-                .font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary)
-            if activeHabits.isEmpty {
-                Button("Gewohnheit anlegen") { showingNewHabit = true }
-                    .buttonStyle(.borderedProminent)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 28)
     }
 
     @ViewBuilder

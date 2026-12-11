@@ -245,6 +245,7 @@ struct ContentView: View {
                     showingNewTodoList: $showingNewTodoList,
                     showingNewHabit: $showingNewHabit
                 )
+                .navigationTitle("Planung")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { planningToolbar }
             }

@@ -1,18 +1,20 @@
 import SwiftUI
 
 extension PlanningView {
+    @ViewBuilder
     var shoppingPage: some View {
-        List {
-            if shoppingLists.isEmpty {
-                emptyPlanningCard(PlanningEmptyState(
-                    title: "Noch keine Einkaufsliste",
-                    description: "Lege eine Liste an, um deine Einkäufe zu planen.",
-                    actionTitle: "Einkaufsliste anlegen",
-                    systemImage: "cart.fill",
-                    color: VitaPalette.shopping,
-                    action: { showingNewList = true }
-                ))
-            } else {
+        if shoppingLists.isEmpty {
+            VitaEmptyState(
+                title: "Noch keine Einkaufsliste",
+                systemImage: "cart.fill",
+                message: "Lege eine Liste an, um deine Einkäufe zu planen.",
+                tint: VitaPalette.shopping
+            ) {
+                Button("Einkaufsliste anlegen") { showingNewList = true }
+                    .buttonStyle(.borderedProminent)
+            }
+        } else {
+            List {
                 ForEach(shoppingLists) { list in
                     ShoppingListSection(
                         list: list,
@@ -22,22 +24,24 @@ extension PlanningView {
                     )
                 }
             }
+            .listStyle(.insetGrouped)
         }
-        .listStyle(.insetGrouped)
     }
 
+    @ViewBuilder
     var todoPage: some View {
-        List {
-            if todoLists.isEmpty {
-                emptyPlanningCard(PlanningEmptyState(
-                    title: "Noch keine To-do-Liste",
-                    description: "Lege eine Liste für deine Aufgaben an.",
-                    actionTitle: "To-do-Liste anlegen",
-                    systemImage: "checklist",
-                    color: VitaPalette.tasks,
-                    action: { showingNewTodoList = true }
-                ))
-            } else {
+        if todoLists.isEmpty {
+            VitaEmptyState(
+                title: "Noch keine To-do-Liste",
+                systemImage: "checklist",
+                message: "Lege eine Liste für deine Aufgaben an.",
+                tint: VitaPalette.tasks
+            ) {
+                Button("To-do-Liste anlegen") { showingNewTodoList = true }
+                    .buttonStyle(.borderedProminent)
+            }
+        } else {
+            List {
                 ForEach(todoLists) { list in
                     TodoListSection(
                         list: list,
@@ -47,7 +51,7 @@ extension PlanningView {
                     )
                 }
             }
+            .listStyle(.insetGrouped)
         }
-        .listStyle(.insetGrouped)
     }
 }

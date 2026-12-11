@@ -21,9 +21,6 @@ extension ContentView {
     /// Toolbar der Planung mit Titel und Plus.
     @ToolbarContentBuilder
     var planningToolbar: some ToolbarContent {
-        ToolbarItem(placement: .principal) {
-            Text("Planung").font(.headline)
-        }
         ToolbarItem(placement: .topBarTrailing) {
             Button(action: addPlanningItem) {
                 Image(systemName: "plus")
