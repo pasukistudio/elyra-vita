@@ -66,7 +66,7 @@ struct AnalysisView: View {
             symbol: "drop.fill",
             tint: VitaPalette.water,
             value: AnalysisCalculator.averageOfLoggedDays(water).map { "\(Int($0.rounded())) ml" },
-            caption: "Schnitt pro Tag · Ziel \(waterGoal) ml",
+            caption: "Schnitt an Tagen mit Einträgen · Ziel \(waterGoal) ml",
             onOpen: { onOpenMetric(.water) }
         ) {
             AnalysisBarChart(title: "Wasser", days: water, tint: VitaPalette.water, goal: Double(waterGoal), unit: "ml")
@@ -79,7 +79,7 @@ struct AnalysisView: View {
             symbol: "flame.fill",
             tint: VitaPalette.calories,
             value: AnalysisCalculator.averageOfLoggedDays(calories).map { "\(Int($0.rounded())) kcal" },
-            caption: "Schnitt pro Tag · Ziel \(calorieGoal) kcal",
+            caption: "Schnitt an Tagen mit Einträgen · Ziel \(calorieGoal) kcal",
             onOpen: { onOpenMetric(.calories) }
         ) {
             AnalysisBarChart(title: "Kalorien", days: calories, tint: VitaPalette.calories, goal: Double(calorieGoal), unit: "kcal")
@@ -98,7 +98,9 @@ struct AnalysisView: View {
             if weight.count >= 2 {
                 AnalysisWeightChart(points: weight, tint: VitaPalette.weight)
             } else {
-                emptyHint(weight.isEmpty ? "Noch kein Gewicht eingetragen." : "Ein weiterer Wert zeigt den Verlauf.")
+                emptyHint(weightEntries.isEmpty
+                    ? "Noch kein Gewicht eingetragen."
+                    : weight.isEmpty ? "Im gewählten Zeitraum keine Messung." : "Ein weiterer Wert zeigt den Verlauf.")
             }
         }
     }

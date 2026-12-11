@@ -170,14 +170,21 @@ extension HealthTrendView {
         if let selectedChartPoint { return selectedChartPoint.value }
         guard !chartPoints.isEmpty else { return nil }
         if metric == .weight { return chartPoints.last?.value }
-        return chartPoints.map(\.value).reduce(0, +) / Double(chartPoints.count)
+        // Durchschnitt pro Tag über alle Tage seit dem ersten Eintrag im Zeitraum, nicht nur über Tage mit
+        // Einträgen: ein Tag mit 1.000 ml und sechs leere Tage sind kein Schnitt von 1.000 ml.
+        let calendar = Calendar.current
+        guard let first = points.map(\.date).min() else { return nil }
+        let start = calendar.startOfDay(for: first)
+        let end = calendar.startOfDay(for: min(rangeEnd, Date()))
+        let days = max(1, (calendar.dateComponents([.day], from: start, to: end).day ?? 0) + 1)
+        return points.map(\.value).reduce(0, +) / Double(days)
     }
 
     private var headlineCaption: String {
         if let selectedChartPoint {
             return selectedChartPoint.date.formatted(.dateTime.day().month(.wide).year())
         }
-        return metric == .weight ? "Letzte Messung im Zeitraum" : "Durchschnitt im Zeitraum"
+        return metric == .weight ? "Letzte Messung im Zeitraum" : "Durchschnitt pro Tag im Zeitraum"
     }
 
     private var headlineText: String {
