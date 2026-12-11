@@ -11,7 +11,7 @@ import SwiftUI
 struct AccountSection: View {
     @Environment(\.modelContext) private var modelContext
     @State private var account = AccountService()
-    @State private var sync = SyncCoordinator()
+    @State private var sync = SyncCoordinator.shared
     @State private var email = ""
     @State private var code = ""
     @State private var codeSent = false

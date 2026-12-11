@@ -4,6 +4,7 @@ import Foundation
 import Observation
 import OSLog
 import SwiftData
+import SwiftUI
 import Supabase
 
 /// Startet den Abgleich für das angemeldete Konto und merkt sich das Ergebnis
@@ -11,6 +12,9 @@ import Supabase
 @MainActor
 @Observable
 final class SyncCoordinator {
+    /// Gemeinsamer Abgleich der App: Start, Zurückkehren, Änderungen und die Einstellungen nutzen denselben.
+    static let shared = SyncCoordinator()
+
     private(set) var isSyncing = false
     private(set) var lastReport: SyncReport?
     private(set) var lastSyncAt: Date?
@@ -20,6 +24,67 @@ final class SyncCoordinator {
     var pendingDeletions: Int?
 
     private let logger = Logger(subsystem: "de.pasukistudio.elyra-vita", category: "Sync")
+    @ObservationIgnored private var saveObserver: NSObjectProtocol?
+    @ObservationIgnored private var debounceTask: Task<Void, Never>?
+    @ObservationIgnored private var pollTask: Task<Void, Never>?
+    @ObservationIgnored private var context: ModelContext?
+
+    /// So lange nach der letzten Änderung wird gewartet, bevor hochgeladen wird.
+    private static let debounce: Duration = .seconds(3)
+    /// So oft wird bei geöffneter App nach Änderungen anderer gefragt.
+    private static let pollInterval: Duration = .seconds(45)
+
+    // MARK: - Automatisch abgleichen
+
+    /// Merkt sich den Speicher und gleicht kurz nach jeder lokalen Änderung ab.
+    func start(container: ModelContainer) {
+        guard saveObserver == nil, BackendClient.isConfigured else { return }
+        context = container.mainContext
+        saveObserver = NotificationCenter.default.addObserver(
+            forName: ModelContext.didSave, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.scheduleSync() }
+        }
+    }
+
+    /// Die App ist im Vordergrund: sofort abgleichen und regelmäßig nachfragen.
+    func appBecameActive() {
+        guard context != nil else { return }
+        scheduleSync(after: .zero)
+        pollTask?.cancel()
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.pollInterval)
+                guard !Task.isCancelled else { return }
+                await self?.syncIfSignedIn()
+            }
+        }
+    }
+
+    /// Die App ist im Hintergrund: letzten Stand hochladen, dann nicht mehr nachfragen.
+    func appLeftForeground() {
+        pollTask?.cancel()
+        pollTask = nil
+        scheduleSync(after: .zero)
+    }
+
+    private func scheduleSync(after delay: Duration = SyncCoordinator.debounce) {
+        // Änderungen, die der Abgleich selbst speichert, lösen keinen neuen aus.
+        guard !isSyncing else { return }
+        debounceTask?.cancel()
+        debounceTask = Task { [weak self] in
+            if delay != .zero { try? await Task.sleep(for: delay) }
+            guard !Task.isCancelled else { return }
+            await self?.syncIfSignedIn()
+        }
+    }
+
+    /// Gleicht nur ab, wenn eine Anmeldung gespeichert ist; offline oder ohne Konto geschieht nichts.
+    func syncIfSignedIn() async {
+        guard let context, BackendClient.isConfigured,
+              BackendClient.shared.auth.currentSession != nil else { return }
+        await sync(context: context)
+    }
 
     /// Zeigt, wann zuletzt abgeglichen wurde, auch nach einem Neustart.
     func loadLastSync() async {
@@ -60,6 +125,21 @@ final class SyncCoordinator {
         } catch {
             logger.error("Abgleich fehlgeschlagen: \(error.localizedDescription)")
             errorMessage = error.localizedDescription
+        }
+    }
+}
+
+/// Stößt den automatischen Abgleich an, wenn die App aktiv wird oder in den Hintergrund geht.
+struct AutoSyncModifier: ViewModifier {
+    @Environment(\.scenePhase) private var scenePhase
+
+    func body(content: Content) -> some View {
+        content.onChange(of: scenePhase, initial: true) { _, phase in
+            switch phase {
+            case .active: SyncCoordinator.shared.appBecameActive()
+            case .background: SyncCoordinator.shared.appLeftForeground()
+            default: break
+            }
         }
     }
 }

@@ -32,6 +32,9 @@ struct Elyra_VitaApp: App {
         // Uhr das iPhone im Hintergrund, wird nie eine Szene gebaut.
         if case let .success(container) = containerResult, !HealthKitService.isDisabledForCurrentProcess {
             WatchSync.shared.start(container: container)
+            #if DEBUG
+            SyncCoordinator.shared.start(container: container)
+            #endif
         }
     }
 
@@ -53,6 +56,9 @@ struct Elyra_VitaApp: App {
                     .scrollDismissesKeyboard(.interactively)
                     .onAppear { KeyboardDismissal.install() }
                     .syncsWithWatch()
+                    #if DEBUG
+                    .modifier(AutoSyncModifier())
+                    #endif
                     .task {
                         await proAccess.refresh()
                     }
