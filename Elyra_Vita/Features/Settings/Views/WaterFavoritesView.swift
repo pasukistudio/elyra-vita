@@ -7,14 +7,12 @@ struct WaterFavoritesView: View {
     @State private var newAmount = 250
     @State private var isAdding = false
 
-    private static let locale = Locale(identifier: "de_DE")
-
     var body: some View {
         List {
             Section {
                 ForEach(favorites, id: \.self) { milliliters in
                     Label {
-                        Text("\(milliliters.formatted(.number.locale(Self.locale))) ml")
+                        Text(VitaFormat.water(milliliters))
                     } icon: {
                         Image(systemName: "drop.fill").foregroundStyle(VitaPalette.water)
                     }
@@ -53,7 +51,7 @@ struct WaterFavoritesView: View {
                     in: WaterFavorites.range,
                     step: WaterFavorites.step
                 ) {
-                    Text("\(newAmount.formatted(.number.locale(Self.locale))) ml")
+                    Text("\(VitaFormat.number(newAmount)) ml")
                         .font(.title2.weight(.semibold).monospacedDigit())
                         .contentTransition(.numericText())
                 }

@@ -19,7 +19,7 @@ extension AddWaterView {
                                 .foregroundStyle(accentColor)
                                 .frame(width: 28)
 
-                            Text(formattedAmount(entry.amount) + " ml")
+                            Text(VitaFormat.water(entry.amount))
                                 .font(.body.weight(.medium))
 
                             Spacer()
@@ -39,7 +39,7 @@ extension AddWaterView {
                             }
                             .buttonStyle(.borderless)
                             .accessibilityLabel(
-                                "\(formattedAmount(entry.amount)) Milliliter löschen"
+                                "\(VitaFormat.number(entry.amount)) Milliliter löschen"
                             )
                         }
                         .padding(.vertical, 9)

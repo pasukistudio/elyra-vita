@@ -17,12 +17,4 @@ extension RecipesView {
             deletingRecipe = nil
         }
     }
-
-    var deletingPresented: Binding<Bool> {
-        Binding(get: { deletingRecipe != nil }, set: {
-            if !$0 {
-                deletingRecipe = nil
-            }
-        })
-    }
 }

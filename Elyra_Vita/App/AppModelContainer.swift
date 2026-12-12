@@ -5,7 +5,7 @@ import SwiftData
 /// Baut den SwiftData-Container der App. Die App und die Mitteilungsaktionen
 /// im Hintergrund öffnen damit denselben Speicher.
 enum AppModelContainer {
-    private static let logger = Logger(subsystem: "de.pasukistudio.elyra-vita", category: "Database")
+    private static let logger = Logger.vita("Database")
 
     /// Immer die neueste Version aus `AppSchema.swift`. Neue Modelle oder Felder
     /// kommen dort als neue Version hinzu, nie direkt hier.

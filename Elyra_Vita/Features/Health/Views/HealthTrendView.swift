@@ -104,50 +104,16 @@ struct HealthTrendView: View {
             guard newPhase == .active else { return }
             Task { await loadPoints() }
         }
-        .alert(
-            "Trend konnte nicht geladen werden",
-            isPresented: Binding(
-                get: { errorMessage != nil },
-                set: {
-                    if !$0 {
-                        errorMessage = nil
-                    }
-                }
-            )
-        ) {
-            Button("OK") { errorMessage = nil }
-        } message: {
-            Text(errorMessage ?? "Unbekannter Fehler")
+        .vitaMessageAlert("Trend konnte nicht geladen werden", message: $errorMessage, fallback: "Unbekannter Fehler")
+        .vitaDeleteConfirmation("Wassereintrag löschen?", item: $deletingWaterEntry, confirmTitle: "Eintrag löschen") { _ in
+            EmptyView()
+        } delete: { _ in
+            deleteWaterEntry()
         }
-        .confirmationDialog(
-            "Wassereintrag löschen?",
-            isPresented: Binding(
-                get: { deletingWaterEntry != nil },
-                set: {
-                    if !$0 {
-                        deletingWaterEntry = nil
-                    }
-                }
-            ),
-            titleVisibility: .visible
-        ) {
-            Button("Eintrag löschen", role: .destructive) { deleteWaterEntry() }
-            Button("Abbrechen", role: .cancel) { deletingWaterEntry = nil }
-        }
-        .confirmationDialog(
-            "Gewichtseintrag löschen?",
-            isPresented: Binding(
-                get: { deletingWeightEntry != nil },
-                set: {
-                    if !$0 {
-                        deletingWeightEntry = nil
-                    }
-                }
-            ),
-            titleVisibility: .visible
-        ) {
-            Button("Eintrag löschen", role: .destructive) { deleteWeightEntry() }
-            Button("Abbrechen", role: .cancel) { deletingWeightEntry = nil }
+        .vitaDeleteConfirmation("Gewichtseintrag löschen?", item: $deletingWeightEntry, confirmTitle: "Eintrag löschen") { _ in
+            EmptyView()
+        } delete: { _ in
+            deleteWeightEntry()
         }
         .sheet(item: $editingWaterEntry) { entry in
             AddWaterView(selectedDate: entry.date, entryToEdit: entry)

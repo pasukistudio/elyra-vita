@@ -228,11 +228,7 @@ struct RecipeEditorView: View {
             } message: {
                 Text("Das Rezept ist noch nicht gespeichert.")
             }
-            .alert("Rezept konnte nicht gespeichert werden", isPresented: errorPresented) {
-                Button("OK", role: .cancel) { errorMessage = nil }
-            } message: {
-                Text(errorMessage ?? "Bitte versuche es erneut.")
-            }
+            .vitaMessageAlert("Rezept konnte nicht gespeichert werden", message: $errorMessage, fallback: "Bitte versuche es erneut.")
             .overlay {
                 if isImporting {
                     SwiftUI.ProgressView("Rezept wird importiert…")
@@ -293,7 +289,7 @@ struct RecipeEditorView: View {
     }
 
     private static func number(_ value: Double) -> String {
-        value == 0 ? "" : value.formatted(.number.precision(.fractionLength(0 ... 2)))
+        value == 0 ? "" : VitaFormat.amount(value)
     }
 
     /// Der Import ersetzt Titel, Zutaten und Schritte: bei vorhandenen Eingaben vorher nachfragen.

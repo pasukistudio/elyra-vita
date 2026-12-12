@@ -164,21 +164,7 @@ struct AddCustomFoodView: View {
                         .disabled(!canSave)
                 }
             }
-            .alert(
-                "Lebensmittel konnte nicht gespeichert werden",
-                isPresented: Binding(
-                    get: { saveErrorMessage != nil },
-                    set: {
-                        if !$0 {
-                            saveErrorMessage = nil
-                        }
-                    }
-                )
-            ) {
-                Button("OK", role: .cancel) { saveErrorMessage = nil }
-            } message: {
-                Text(saveErrorMessage ?? "Unbekannter Speicherfehler.")
-            }
+            .vitaMessageAlert("Lebensmittel konnte nicht gespeichert werden", message: $saveErrorMessage, fallback: "Unbekannter Speicherfehler.")
         }
     }
 

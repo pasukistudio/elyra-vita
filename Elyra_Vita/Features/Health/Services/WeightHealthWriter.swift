@@ -13,7 +13,7 @@ final class WeightHealthWriter {
     )
 
     private let store: BodyMassStoring?
-    private let logger = Logger(subsystem: "de.pasukistudio.elyra-vita", category: "WeightHealth")
+    private let logger = Logger.vita("WeightHealth")
 
     /// `nil` schaltet das Schreiben ab (Tests, Vorschau).
     init(store: BodyMassStoring?) {

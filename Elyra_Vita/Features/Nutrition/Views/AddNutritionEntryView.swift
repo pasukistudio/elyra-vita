@@ -199,10 +199,7 @@ struct AddNutritionEntryView: View {
                     .presentationBackground(Color(.systemBackground))
                     .presentationDragIndicator(.visible)
                 }
-                .alert("Keine Nährwerte hinterlegt", isPresented: Binding(
-                    get: { incompleteProduct != nil },
-                    set: { if !$0 { incompleteProduct = nil } }
-                ), presenting: incompleteProduct) { product in
+                .alert("Keine Nährwerte hinterlegt", isPresented: $incompleteProduct.isPresent, presenting: incompleteProduct) { product in
                     Button("Selbst anlegen") {
                         customFoodBarcode = product.barcode
                         customFoodPrefill = product
@@ -215,18 +212,7 @@ struct AddNutritionEntryView: View {
                     Text("\(name) ist bei Open Food Facts bekannt, aber ohne Kalorien. "
                         + "Du kannst es mit den Werten von der Packung selbst anlegen. Name und Barcode sind schon eingetragen.")
                 }
-                .alert("Hinweis", isPresented: Binding(
-                    get: { errorMessage != nil },
-                    set: {
-                        if !$0 {
-                            errorMessage = nil
-                        }
-                    }
-                )) {
-                    Button("OK", role: .cancel) { errorMessage = nil }
-                } message: {
-                    Text(errorMessage ?? "")
-                }
+                .vitaMessageAlert("Hinweis", message: $errorMessage)
         }
         .tint(accentColor.vitaReadable)
     }

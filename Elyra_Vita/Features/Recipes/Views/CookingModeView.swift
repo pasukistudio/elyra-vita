@@ -114,11 +114,7 @@ struct CookingModeView: View {
                     }
                 }
             }
-            .alert("Produkt scannen", isPresented: scanMessagePresented) {
-                Button("OK", role: .cancel) { scanMessage = nil }
-            } message: {
-                Text(scanMessage ?? "")
-            }
+            .vitaMessageAlert("Produkt scannen", message: $scanMessage)
             .sheet(isPresented: $completionSheetPresented) {
                 CookingCompletionSheet(
                     defaultServings: recipe.servings,

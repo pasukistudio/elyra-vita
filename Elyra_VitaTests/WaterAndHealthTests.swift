@@ -630,29 +630,7 @@ final class WaterAndHealthTests: XCTestCase {
 
     /// Erstellt für jeden Test einen isolierten SwiftData-Speicher.
     private func makeInMemoryContainer() throws -> ModelContainer {
-        let schema = Schema([
-            WaterEntry.self,
-            WeightEntry.self,
-            NutritionEntry.self,
-            CustomFood.self,
-            FavoriteFood.self,
-            ShoppingList.self,
-            ShoppingListItem.self,
-            ShoppingListItemHistory.self,
-            TodoList.self,
-            TodoTask.self,
-            Habit.self,
-            HabitCompletion.self
-        ])
-        let configuration = ModelConfiguration(
-            schema: schema,
-            isStoredInMemoryOnly: true
-        )
-
-        return try ModelContainer(
-            for: schema,
-            configurations: [configuration]
-        )
+        return try TestStore.inMemory()
     }
 }
 

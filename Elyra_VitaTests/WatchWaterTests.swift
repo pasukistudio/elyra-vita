@@ -34,11 +34,7 @@ nonisolated final class FakeWaterStore: WaterStoring, @unchecked Sendable {
 @MainActor
 final class WatchWaterTests: XCTestCase {
     private func makeContext() throws -> ModelContext {
-        let schema = Schema([WaterEntry.self, WeightEntry.self])
-        let container = try ModelContainer(
-            for: schema,
-            configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)]
-        )
+        let container = try TestStore.inMemory()
         return ModelContext(container)
     }
 

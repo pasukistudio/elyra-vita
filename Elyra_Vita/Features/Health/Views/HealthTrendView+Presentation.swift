@@ -25,13 +25,8 @@ extension HealthTrendView {
 
     @discardableResult
     private func saveLocalChanges(errorMessage: String) -> Bool {
-        do {
-            try modelContext.save()
-            return true
-        } catch {
-            modelContext.rollback()
+        PersistenceErrorReporter.save(modelContext, operation: "Eintrag löschen") { _ in
             self.errorMessage = errorMessage
-            return false
         }
     }
 
@@ -206,7 +201,7 @@ extension HealthTrendView {
     private var headlineText: String {
         guard let headlineValue else { return "Keine Daten" }
         let digits = metric == .water || metric == .steps || metric.unit == "kcal" ? 0 : 1
-        return headlineValue.formatted(.number.precision(.fractionLength(digits))) + " " + metric.unit + ", " + headlineCaption
+        return VitaFormat.decimal(headlineValue, digits: digits) + " " + metric.unit + ", " + headlineCaption
     }
 
     /// Kopfwert als Zahl ohne Einheit („1.788“, „80,6“).

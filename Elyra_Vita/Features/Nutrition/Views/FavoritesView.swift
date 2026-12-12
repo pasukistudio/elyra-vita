@@ -52,18 +52,7 @@ struct FavoritesView: View {
             .presentationDragIndicator(.visible)
             .presentationBackground(Color(.systemBackground))
         }
-        .alert("Favorit konnte nicht entfernt werden", isPresented: Binding(
-            get: { errorMessage != nil },
-            set: {
-                if !$0 {
-                    errorMessage = nil
-                }
-            }
-        )) {
-            Button("OK", role: .cancel) { errorMessage = nil }
-        } message: {
-            Text(errorMessage ?? "Unbekannter Speicherfehler.")
-        }
+        .vitaMessageAlert("Favorit konnte nicht entfernt werden", message: $errorMessage, fallback: "Unbekannter Speicherfehler.")
     }
 
     /// „52 kcal / 100 g“, bei Portionen „520 kcal / Portion“; mit Marke davor.
@@ -104,12 +93,7 @@ struct FavoritesView: View {
     private func removeFavorite(_ favorite: FavoriteFood) {
         modelContext.delete(favorite)
 
-        do {
-            try modelContext.save()
-        } catch {
-            modelContext.rollback()
-            errorMessage = error.localizedDescription
-        }
+        PersistenceErrorReporter.save(modelContext, operation: "Favorit entfernen") { errorMessage = $0 }
     }
 }
 

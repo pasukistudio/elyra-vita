@@ -49,8 +49,7 @@ final class ShoppingListSmartTests: XCTestCase {
     }
 
     func testOwnChoiceBeatsDetectionAndIsRemembered() throws {
-        let schema = Schema([ShoppingListItem.self, ShoppingListItemHistory.self])
-        let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)])
+        let container = try TestStore.inMemory()
         let context = ModelContext(container)
         let listID = UUID()
 
@@ -75,8 +74,7 @@ final class ShoppingListSmartTests: XCTestCase {
     // MARK: Zusammenführen
 
     func testSameItemIsMergedAndUnitsAreConverted() throws {
-        let schema = Schema([ShoppingListItem.self, ShoppingListItemHistory.self])
-        let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)])
+        let container = try TestStore.inMemory()
         let context = ModelContext(container)
         let listID = UUID()
 
@@ -96,8 +94,7 @@ final class ShoppingListSmartTests: XCTestCase {
     }
 
     func testCompletedItemsAreNotMergedIntoNewOnes() throws {
-        let schema = Schema([ShoppingListItem.self, ShoppingListItemHistory.self])
-        let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)])
+        let container = try TestStore.inMemory()
         let context = ModelContext(container)
         let listID = UUID()
 
@@ -166,8 +163,7 @@ final class ShoppingListSmartTests: XCTestCase {
     // MARK: Dauerartikel
 
     func testStaplesComeBackWithTheirAmountAndOnlyWhenMissing() throws {
-        let schema = Schema([ShoppingListItem.self, ShoppingListItemHistory.self])
-        let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)])
+        let container = try TestStore.inMemory()
         let context = ModelContext(container)
         let listID = UUID()
 

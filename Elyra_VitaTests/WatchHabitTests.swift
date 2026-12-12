@@ -6,11 +6,7 @@ import XCTest
 @MainActor
 final class WatchHabitTests: XCTestCase {
     private func makeContext() throws -> ModelContext {
-        let schema = Schema([Habit.self, HabitCompletion.self])
-        let container = try ModelContainer(
-            for: schema,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
-        )
+        let container = try TestStore.inMemory()
         return ModelContext(container)
     }
 

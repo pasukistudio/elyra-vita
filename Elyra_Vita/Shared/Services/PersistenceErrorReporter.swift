@@ -2,6 +2,13 @@ import Foundation
 import OSLog
 import SwiftData
 
+extension Logger {
+    /// Protokoll der App mit einheitlichem Subsystem.
+    nonisolated static func vita(_ category: String) -> Logger {
+        Logger(subsystem: "de.pasukistudio.elyra-vita", category: category)
+    }
+}
+
 extension Notification.Name {
     static let persistenceError = Notification.Name("ElyraVita.PersistenceError")
 }
@@ -21,10 +28,7 @@ enum PersistenceErrorReporter {
         } catch {
             context.rollback()
             let message = error.localizedDescription
-            Logger(
-                subsystem: "de.pasukistudio.elyra-vita",
-                category: "Persistence"
-            ).error("\(operation, privacy: .public) fehlgeschlagen: \(message, privacy: .public)")
+            Logger.vita("Persistence").error("\(operation, privacy: .public) fehlgeschlagen: \(message, privacy: .public)")
             onError?(message)
 
             // Views mit eigenem Fehlerzustand zeigen die Meldung selbst.

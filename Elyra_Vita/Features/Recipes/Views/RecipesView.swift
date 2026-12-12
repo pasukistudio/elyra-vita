@@ -118,16 +118,10 @@ struct RecipesView: View {
                 steps: steps.filter { $0.recipeID == recipe.id }
             )
         }
-        .confirmationDialog(
-            "Rezept löschen?",
-            isPresented: deletingPresented,
-            titleVisibility: .visible,
-            presenting: deletingRecipe
-        ) { recipe in
-            Button("Löschen", role: .destructive) { delete(recipe) }
-            Button("Abbrechen", role: .cancel) { deletingRecipe = nil }
-        } message: { recipe in
+        .vitaDeleteConfirmation("Rezept löschen?", item: $deletingRecipe) { recipe in
             Text("\"\(recipe.title)\" wird dauerhaft entfernt.")
+        } delete: { recipe in
+            delete(recipe)
         }
         .appBackground()
     }
