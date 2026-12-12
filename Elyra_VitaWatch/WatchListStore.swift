@@ -4,7 +4,7 @@ import WatchConnectivity
 import WatchKit
 
 /// Eine Änderung, die das iPhone noch nicht bestätigt hat.
-struct PendingListToggle: Codable, Equatable, Identifiable {
+struct PendingListToggle: Codable, Equatable, Identifiable, WatchPending {
     var request: WatchListToggle
     var sentAt: Date?
 
@@ -17,18 +17,15 @@ struct PendingListToggle: Codable, Equatable, Identifiable {
 final class WatchListStore {
     private static let queueKey = "watch.listQueue"
     private static let stateKey = "watch.listState"
-    private static let resendAfter: TimeInterval = 300
 
     private(set) var queue: [PendingListToggle] = []
     private(set) var state: WatchListState?
 
     init() {
-        if let data = UserDefaults.standard.data(forKey: Self.queueKey),
-           let stored = try? JSONDecoder().decode([PendingListToggle].self, from: data) {
+        if let stored = WatchDefaults.load([PendingListToggle].self, key: Self.queueKey) {
             queue = stored
         }
-        if let data = UserDefaults.standard.data(forKey: Self.stateKey),
-           let stored = try? JSONDecoder().decode(WatchListState.self, from: data) {
+        if let stored = WatchDefaults.load(WatchListState.self, key: Self.stateKey) {
             state = stored
         }
     }
@@ -68,15 +65,9 @@ final class WatchListStore {
     func flush() {
         guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
         let now = Date()
-        for index in queue.indices {
-            if let sentAt = queue[index].sentAt, now.timeIntervalSince(sentAt) < Self.resendAfter { continue }
-            guard let info = try? WatchListMessage.userInfo(for: queue[index].request) else { continue }
-            WCSession.default.transferUserInfo(info)
-            if WCSession.default.isReachable {
-                WCSession.default.sendMessage(info, replyHandler: nil, errorHandler: nil)
-            }
-            queue[index].sentAt = now
-        }
+        WatchOutbox.send(&queue, now: now, userInfo: {
+            try WatchListMessage.userInfo(for: $0.request)
+        }, deliver: WCSession.default.deliver)
         persistQueue()
     }
 
@@ -91,15 +82,11 @@ final class WatchListStore {
             guard let item = all.first(where: { $0.id == pending.request.itemID }) else { return true }
             return item.isDone == pending.request.isDone
         }
-        if let data = try? JSONEncoder().encode(received) {
-            UserDefaults.standard.set(data, forKey: Self.stateKey)
-        }
+        WatchDefaults.save(received, key: Self.stateKey)
         persistQueue()
     }
 
     private func persistQueue() {
-        if let data = try? JSONEncoder().encode(queue) {
-            UserDefaults.standard.set(data, forKey: Self.queueKey)
-        }
+        WatchDefaults.save(queue, key: Self.queueKey)
     }
 }

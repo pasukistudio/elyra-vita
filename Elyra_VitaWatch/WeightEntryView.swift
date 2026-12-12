@@ -9,8 +9,6 @@ struct WeightEntryView: View {
     @State private var showsConfirmation = false
     @FocusState private var crownFocused: Bool
 
-    private static let locale = Locale(identifier: "de_DE")
-
     var body: some View {
         VStack(spacing: 4) {
             if showsConfirmation {
@@ -41,7 +39,7 @@ struct WeightEntryView: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(kilograms, format: .number.precision(.fractionLength(1)).locale(Self.locale))
+                Text(kilograms, format: .number.precision(.fractionLength(1)).locale(VitaFormat.locale))
                     .font(.system(size: 44, weight: .semibold, design: .rounded).monospacedDigit())
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
@@ -83,9 +81,9 @@ struct WeightEntryView: View {
     @ViewBuilder
     private var lastValueLine: some View {
         if let last = store.state.kilograms {
-            let value = last.formatted(.number.precision(.fractionLength(1)).locale(Self.locale))
+            let value = VitaFormat.decimal(last)
             if let date = store.state.date {
-                Text("Zuletzt \(value) kg · \(date.formatted(.dateTime.day().month(.abbreviated).locale(Self.locale)))")
+                Text("Zuletzt \(value) kg · \(date.formatted(.dateTime.day().month(.abbreviated).locale(VitaFormat.locale)))")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

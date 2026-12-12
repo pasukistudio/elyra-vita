@@ -14,12 +14,10 @@ final class WatchHabitStore {
     private(set) var state: WatchHabitState?
 
     init() {
-        if let data = UserDefaults.standard.data(forKey: Self.queueKey),
-           let stored = try? JSONDecoder().decode([PendingHabit].self, from: data) {
+        if let stored = WatchDefaults.load([PendingHabit].self, key: Self.queueKey) {
             queue = stored
         }
-        if let data = UserDefaults.standard.data(forKey: Self.stateKey),
-           let stored = try? JSONDecoder().decode(WatchHabitState.self, from: data) {
+        if let stored = WatchDefaults.load(WatchHabitState.self, key: Self.stateKey) {
             state = stored
         }
         publishWidgets()
@@ -57,15 +55,9 @@ final class WatchHabitStore {
         let outstanding = WCSession.default.outstandingUserInfoTransfers
             .compactMap { WatchHabitMessage.request(from: $0.userInfo)?.id }
         queue = WatchHabitQueue.removingDelivered(from: queue, outstanding: Set(outstanding), now: now)
-        for index in queue.indices {
-            guard WatchHabitQueue.isDue(queue[index], now: now) else { continue }
-            guard let info = try? WatchHabitMessage.userInfo(for: queue[index].request) else { continue }
-            WCSession.default.transferUserInfo(info)
-            if WCSession.default.isReachable {
-                WCSession.default.sendMessage(info, replyHandler: nil, errorHandler: nil)
-            }
-            queue[index].sentAt = now
-        }
+        WatchOutbox.send(&queue, now: now, isDue: { WatchHabitQueue.isDue($0, now: now) }, userInfo: {
+            try WatchHabitMessage.userInfo(for: $0.request)
+        }, deliver: WCSession.default.deliver)
         persistQueue()
     }
 
@@ -82,9 +74,7 @@ final class WatchHabitStore {
     func apply(state received: WatchHabitState) {
         state = received
         queue = WatchHabitQueue.removingConfirmed(by: received, from: queue)
-        if let data = try? JSONEncoder().encode(received) {
-            UserDefaults.standard.set(data, forKey: Self.stateKey)
-        }
+        WatchDefaults.save(received, key: Self.stateKey)
         persistQueue()
         publishWidgets()
     }
@@ -98,8 +88,6 @@ final class WatchHabitStore {
     }
 
     private func persistQueue() {
-        if let data = try? JSONEncoder().encode(queue) {
-            UserDefaults.standard.set(data, forKey: Self.queueKey)
-        }
+        WatchDefaults.save(queue, key: Self.queueKey)
     }
 }

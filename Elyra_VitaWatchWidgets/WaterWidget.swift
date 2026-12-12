@@ -36,7 +36,7 @@ struct WaterWidgetView: View {
     var body: some View {
         switch family {
         case .accessoryInline:
-            Label(water == nil ? "Wasser: nicht geladen" : "\(number(total)) ml Wasser", systemImage: "drop.fill")
+            Label(water == nil ? "Wasser: nicht geladen" : "\(VitaFormat.number(total)) ml Wasser", systemImage: "drop.fill")
         case .accessoryRectangular:
             rectangular
         case .accessoryCorner:
@@ -55,7 +55,7 @@ struct WaterWidgetView: View {
         Gauge(value: fraction) {
             Image(systemName: "drop.fill")
         } currentValueLabel: {
-            Text(water == nil ? "–" : number(total))
+            Text(water == nil ? "–" : VitaFormat.number(total))
                 .minimumScaleFactor(0.5)
         }
         .gaugeStyle(.accessoryCircular)
@@ -83,14 +83,10 @@ struct WaterWidgetView: View {
     }
 
     private var amountText: String {
-        goal.map { "\(number(total)) / \(number($0)) ml" } ?? "\(number(total)) ml"
+        goal.map { "\(VitaFormat.number(total)) / \(VitaFormat.number($0)) ml" } ?? "\(VitaFormat.number(total)) ml"
     }
 
     private var accessibilityText: String {
         water == nil ? "Wasser noch nicht geladen" : "Wasser heute \(amountText)"
-    }
-
-    private func number(_ value: Int) -> String {
-        value.formatted(.number.locale(Locale(identifier: "de_DE")))
     }
 }

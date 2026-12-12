@@ -65,9 +65,9 @@ struct WatchHomeView: View {
         return VStack(alignment: .leading, spacing: 6) {
             card(
                 title: "Wasser",
-                detail: goal.map { "\(number(total)) / \(number($0)) ml" } ?? "Heute \(number(total)) ml",
+                detail: goal.map { "\(VitaFormat.number(total)) / \(VitaFormat.number($0)) ml" } ?? "Heute \(VitaFormat.number(total)) ml",
                 // Bei großer Schrift zwei Zeilen statt abgeschnittenem Ziel.
-                detailLines: goal.map { ["\(number(total)) ml", "von \(number($0))"] } ?? ["Heute", "\(number(total)) ml"],
+                detailLines: goal.map { ["\(VitaFormat.number(total)) ml", "von \(VitaFormat.number($0))"] } ?? ["Heute", "\(VitaFormat.number(total)) ml"],
                 systemImage: "drop.fill",
                 tint: VitaPalette.water
             )
@@ -107,17 +107,10 @@ struct WatchHomeView: View {
 
     private var weightDetail: String {
         guard let kilograms = store.state.kilograms else { return "Noch kein Wert" }
-        let value = kilograms.formatted(.number.precision(.fractionLength(1)).locale(Self.locale))
-        return "\(value) kg"
+        return VitaFormat.kilograms(kilograms)
     }
 
     // MARK: - Bausteine
-
-    private static let locale = Locale(identifier: "de_DE")
-
-    private func number(_ value: Int) -> String {
-        value.formatted(.number.locale(Self.locale))
-    }
 
     private func card(
         title: String,
