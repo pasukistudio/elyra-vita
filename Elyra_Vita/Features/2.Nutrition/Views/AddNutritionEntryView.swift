@@ -37,7 +37,11 @@ struct AddNutritionEntryView: View {
     @State var remoteFoods: [NutritionFood] = []
     /// Früher geladene Produkte aus dem lokalen Cache; nur für die Suche.
     @State var cachedFoods: [NutritionFood] = []
-    let catalog: any FoodCatalog = StarterFoodCatalog()
+    let catalog: any FoodCatalog = BLSFoodCatalog.shared
+    /// Häufige Grundlebensmittel für die Liste ohne Suchbegriff.
+    @State var browseFoods: [NutritionFood] = []
+    /// Treffer des Grundkatalogs zum Suchbegriff; werden im Hintergrund gesucht.
+    @State var catalogFoods: [NutritionFood] = []
     @State var isLoadingRemoteFoods = false
     @State var scannerPresented = false
     @State var customFoodSheetPresented = false
@@ -119,6 +123,20 @@ struct AddNutritionEntryView: View {
                 // Nach einer Auswahl kann ein neu geladenes Produkt dazugekommen sein.
                 .task(id: selectedFood?.id) {
                     cachedFoods = await FoodProductCache.shared.allFoods()
+                }
+                .task {
+                    await catalog.prepare()
+                    browseFoods = catalog.browseFoods
+                }
+                .task(id: searchText) {
+                    let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let matches = query.isEmpty
+                        ? []
+                        : await catalog.search(query, limit: FoodSearchResults.catalogLimit)
+                    // Eine neuere Eingabe hat diese Suche überholt.
+                    if !Task.isCancelled {
+                        catalogFoods = matches
+                    }
                 }
                 .task(id: "\(searchText)|\(foodFilter.rawValue)") {
                     await searchRemoteFoods()
@@ -223,12 +241,12 @@ extension AddNutritionEntryView {
 
         switch foodFilter {
         case .all:
-            guard !query.isEmpty else { return ownFoods + catalog.browseFoods }
+            guard !query.isEmpty else { return ownFoods + browseFoods }
             return FoodSearchResults.merge(
                 query: query,
                 own: ownFoods,
                 cached: cachedFoods,
-                catalog: catalog,
+                catalog: catalogFoods,
                 remote: remoteFoods
             )
         case .favorites:
@@ -414,7 +432,6 @@ extension AddNutritionEntryView {
             selectedMealType = entryToEdit.mealType
             amountText = NutritionNumberParser.format(entryToEdit.amount)
             selectedFood = catalog.food(withID: entryToEdit.externalFoodID)
-                ?? catalog.browseFoods.first { $0.name == entryToEdit.foodName }
                 ?? customFoods.map(\.nutritionFood).first { $0.id == entryToEdit.externalFoodID }
                 ?? customFoods.map(\.nutritionFood).first { $0.name == entryToEdit.foodName }
                 ?? nutritionFood(for: entryToEdit)

@@ -96,7 +96,7 @@ final class FoodSearchTests: XCTestCase {
             query: "haferflock",
             own: [food("custom-1", "Meine Haferflockenmischung", source: "custom")],
             cached: [food("off-2", "Haferflocken", source: "openFoodFacts", barcode: "2")],
-            catalog: StarterFoodCatalog(),
+            catalog: NutritionFood.localCatalog.filter { $0.id == "oatmeal" },
             remote: [food("off-3", "Haferflocken zart", source: "openFoodFacts", barcode: "3")]
         )
         XCTAssertEqual(results.map(\.id), ["custom-1", "off-2", "oatmeal", "off-3"])
@@ -106,7 +106,7 @@ final class FoodSearchTests: XCTestCase {
         let cached = food("off-2", "Haferdrink", source: "openFoodFacts", barcode: "2")
         let remote = food("off-2", "Haferdrink", source: "openFoodFacts", barcode: "2")
         let results = FoodSearchResults.merge(
-            query: "hafer", own: [], cached: [cached], catalog: StarterFoodCatalog(), remote: [remote]
+            query: "hafer", own: [], cached: [cached], catalog: [], remote: [remote]
         )
         XCTAssertEqual(results.filter { $0.barcode == "2" }.count, 1)
     }
@@ -116,7 +116,7 @@ final class FoodSearchTests: XCTestCase {
             query: "drink",
             own: [food("custom-1", "Mein Frühstück", source: "custom", barcode: "2")],
             cached: [food("off-2", "Haferdrink", source: "openFoodFacts", barcode: "2")],
-            catalog: StarterFoodCatalog(),
+            catalog: [],
             remote: [food("off-2", "Haferdrink", source: "openFoodFacts", barcode: "2")]
         )
         XCTAssertTrue(results.isEmpty)
@@ -127,7 +127,7 @@ final class FoodSearchTests: XCTestCase {
             food("off-\($0)", "Riegel \($0)", source: "openFoodFacts", barcode: "\($0)")
         }
         let results = FoodSearchResults.merge(
-            query: "riegel", own: [], cached: cached, catalog: StarterFoodCatalog(), remote: []
+            query: "riegel", own: [], cached: cached, catalog: [], remote: []
         )
         XCTAssertEqual(results.count, FoodSearchResults.cacheLimit)
     }
@@ -146,16 +146,8 @@ final class FoodSearchTests: XCTestCase {
 
     // MARK: Katalog und Herkunft
 
-    func testStarterCatalogFindsAndResolves() {
-        let catalog = StarterFoodCatalog()
-        XCTAssertEqual(catalog.browseFoods.count, 10)
-        XCTAssertEqual(catalog.food(withID: "oatmeal")?.name, "Haferflocken")
-        XCTAssertNil(catalog.food(withID: "unbekannt"))
-        XCTAssertEqual(catalog.search("haehnchen", limit: 5).map(\.id), ["chicken-breast"])
-    }
-
     func testOriginLabels() {
-        let catalog = StarterFoodCatalog()
+        let catalog = BLSFoodCatalog.shared
         func title(_ food: NutritionFood) -> String? {
             FoodOrigin(food: food, catalog: catalog)?.title
         }

@@ -22,7 +22,19 @@ Elyra Vita is a working app for everyday health tracking. Data is stored locally
 - SwiftData
 - Xcode
 - iOS 18.6+
-- Open Food Facts (food data), HealthKit (read-only)
+- Bundeslebensmittelschlüssel (BLS) 4.0 and Open Food Facts (food data), HealthKit (read-only)
+
+## Data sources
+
+The built-in basic foods come from the German nutrient database (BLS):
+
+> Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0 — Deutsche Nährstoffdatenbank. Karlsruhe. DOI: 10.25826/Data20251217-134202-0
+
+License: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.de). The data has been processed and shortened for this app (changes to the original): only code, name and 8 nutrients per 100 g are kept, rounded to 2 decimals; traces and values below the limit of detection are stored as 0, missing values stay unknown; drinks are additionally marked as liquids. The bundled file `Elyra_Vita/Resources/BLSCatalog.json` remains under CC BY 4.0.
+
+It is generated with `python3 -I Tools/bls_import.py <BLS_4_0_Daten_2025_DE.xlsx> Elyra_Vita/Resources/BLSCatalog.json`; the original files (from [blsdb.de](https://blsdb.de/download)) are not part of this repository.
+
+Branded products come from [Open Food Facts](https://openfoodfacts.org) ([ODbL](https://opendatacommons.org/licenses/odbl/1-0/)).
 
 ## Project structure
 

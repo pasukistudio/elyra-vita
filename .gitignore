@@ -22,3 +22,6 @@ Package.resolved
 .idea/
 .claude/
 Ablage/
+
+# BLS-Originaldateien (nur das Erzeugnis gehoert ins Repository)
+BLS_4_0*

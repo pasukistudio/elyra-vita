@@ -288,6 +288,24 @@ extension SettingsView {
         }
     }
 
+    // MARK: Datenquellen
+
+    var dataSourcesSection: some View {
+        Section {
+            NavigationLink {
+                DataSourcesView()
+            } label: {
+                SettingsRowLabel(
+                    title: "Datenquellen",
+                    detail: "Nährwertdaten und Lizenzen",
+                    systemImage: "books.vertical.fill",
+                    color: VitaPalette.calories
+                )
+            }
+            .accessibilityIdentifier("settings.dataSources")
+        }
+    }
+
     // MARK: Hilfen
 
     func openSystemSettings(_ string: String) {

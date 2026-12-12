@@ -69,6 +69,7 @@ struct SettingsView: View {
                 privacyURL: url(configuration.privacyURL),
                 eulaURL: url(configuration.eulaURL)
             )
+            dataSourcesSection
             PasukiAboutSection(
                 appName: configuration.appName,
                 appVersion: appVersion,
