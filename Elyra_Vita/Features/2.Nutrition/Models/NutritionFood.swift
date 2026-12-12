@@ -212,7 +212,10 @@ struct NutritionFood: Identifiable, Hashable, Codable {
         return amount * option.baseAmount
     }
 
-    // MARK: - Lokaler deutscher Startkatalog
+    // MARK: - Früherer Startkatalog
+
+    /// Die bis zum BLS-Grundkatalog eingebauten Einträge. Gespeicherte Mahlzeiten
+    /// und Favoriten verweisen auf ihre IDs; in der Suche stehen sie nicht mehr.
 
     static let localCatalog: [NutritionFood] = [
         NutritionFood(id: "apple", name: "Apfel", brand: "", unit: "g", pieceWeight: 180,

@@ -270,7 +270,11 @@ struct RecipeEditorView: View {
     }
 
     private func calculateNutrition() {
-        var foods = NutritionFood.localCatalog + customFoods.map(\.nutritionFood) + favoriteFoods.map(\.nutritionFood)
+        // Aus dem großen Grundkatalog zählen nur die häufigen Lebensmittel und
+        // exakt gleich geschriebene Namen, sonst wird aus „Reis“ schnell „Reismehl“.
+        let catalog = BLSFoodCatalog.shared
+        var foods = catalog.ingredientFoods + customFoods.map(\.nutritionFood) + favoriteFoods.map(\.nutritionFood)
+        foods += ingredients.compactMap { catalog.food(named: $0.name) }
         var seenIDs = Set<String>()
         foods = foods.filter { seenIDs.insert($0.id).inserted }
         let values = ingredients.map { RecipeIngredientValue(amount: $0.amount, unit: $0.unit, name: $0.name) }

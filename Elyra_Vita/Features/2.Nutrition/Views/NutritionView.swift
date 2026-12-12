@@ -314,8 +314,8 @@ struct NutritionView: View {
             return customFood.nutritionFood
         }
 
-        if let localFood = NutritionFood.localCatalog.first(where: { $0.id == entry.externalFoodID }) {
-            return localFood
+        if let catalogFood = BLSFoodCatalog.shared.food(withID: entry.externalFoodID) {
+            return catalogFood
         }
 
         return NutritionFood.from(entry: entry)

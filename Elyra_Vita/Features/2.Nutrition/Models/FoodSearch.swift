@@ -7,7 +7,7 @@ import Foundation
 /// Gefunden werden Wortanfänge („haferflock“), Wortteile („flocken“),
 /// Umschreibungen von Umlauten („Muesli“ und „Müsli“), einfache Plurale und
 /// kleine Tippfehler. Jedes eingegebene Wort muss passen.
-enum FoodSearch {
+nonisolated enum FoodSearch {
     // MARK: - Bewertung
 
     private enum Score {
@@ -25,7 +25,7 @@ enum FoodSearch {
     }
 
     /// Ab dieser Länge zählt ein Treffer mitten im Wort („ei“ findet nicht „Reis“).
-    private static let minimumPartLength = 3
+    static let minimumPartLength = 3
 
     // MARK: - Öffentliche Abfragen
 
@@ -110,27 +110,35 @@ enum FoodSearch {
             guard let best = [inName, inBrand].compactMap({ $0 }).max() else {
                 // Getrennt und zusammen geschrieben („Hafer Flocken“).
                 guard joinedQuery.count >= minimumPartLength, joinedName.contains(joinedQuery) else { return nil }
-                total = Score.joinedPart * query.count
-                break
+                return joinedScore + nameBonus(isExact: joinedName == joinedQuery,
+                                               isPrefix: joinedName.hasPrefix(joinedQuery))
             }
             total += best
         }
 
-        var result = total / query.count
-        if joinedName == joinedQuery {
-            result += Score.exactName
-        } else if joinedName.hasPrefix(joinedQuery) {
-            result += Score.namePrefix
-        }
-        return result
+        return total / query.count + nameBonus(isExact: joinedName == joinedQuery,
+                                               isPrefix: joinedName.hasPrefix(joinedQuery))
     }
 
-    private static func score(word: String, candidate: String) -> Int? {
+    // MARK: - Bausteine für vorberechnete Suchschlüssel
+
+    /// Güte, wenn die Eingabe nur ohne Wortgrenzen im Namen steht.
+    static let joinedScore = Score.joinedPart
+
+    /// Zuschlag, wenn der ganze Name der Eingabe entspricht oder mit ihr beginnt.
+    static func nameBonus(isExact: Bool, isPrefix: Bool) -> Int {
+        if isExact { return Score.exactName }
+        return isPrefix ? Score.namePrefix : 0
+    }
+
+    /// Güte eines eingegebenen Worts gegen ein Wort des Namens. Ohne
+    /// `typos` entfällt die teure Tippfehler-Prüfung.
+    static func score(word: String, candidate: String, typos: Bool = true) -> Int? {
         if word == candidate { return Score.exactWord }
         if candidate.hasPrefix(word) { return Score.wordPrefix }
         if word.count >= minimumPartLength, candidate.contains(word) { return Score.wordPart }
         if ["e", "n", "en", "er"].contains(where: { word == candidate + $0 }) { return Score.plural }
-        return typoScore(word: word, candidate: candidate)
+        return typos ? typoScore(word: word, candidate: candidate) : nil
     }
 
     /// Erlaubt ab 4 Zeichen einen und ab 8 Zeichen zwei Tippfehler.

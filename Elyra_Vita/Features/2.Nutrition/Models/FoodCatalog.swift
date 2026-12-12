@@ -2,32 +2,25 @@ import Foundation
 
 // MARK: - FoodCatalog
 
-/// Ein fest mitgelieferter Grundkatalog. Größere Quellen erfüllen dasselbe
-/// Protokoll und ersetzen dann den Startkatalog.
+/// Ein fest mitgelieferter Grundkatalog.
 protocol FoodCatalog: Sendable {
     /// Einträge, die auch ohne Suchbegriff in der Liste stehen.
     var browseFoods: [NutritionFood] { get }
 
+    /// Häufige Lebensmittel unter Alltagsnamen, zum Abgleich von Rezeptzutaten.
+    var ingredientFoods: [NutritionFood] { get }
+
+    /// Liest den Katalog vorab ein, ohne die Oberfläche aufzuhalten.
+    func prepare() async
+
     /// Löst die ID eines gespeicherten Eintrags oder Favoriten auf.
     func food(withID id: String) -> NutritionFood?
 
+    /// Das Lebensmittel mit genau diesem Namen.
+    func food(named name: String) -> NutritionFood?
+
     /// Passende Einträge, beste zuerst.
-    func search(_ query: String, limit: Int) -> [NutritionFood]
-}
-
-/// Die eingebauten Grundlebensmittel.
-struct StarterFoodCatalog: FoodCatalog {
-    var browseFoods: [NutritionFood] {
-        NutritionFood.localCatalog
-    }
-
-    func food(withID id: String) -> NutritionFood? {
-        NutritionFood.localCatalog.first { $0.id == id }
-    }
-
-    func search(_ query: String, limit: Int) -> [NutritionFood] {
-        Array(FoodSearch.ranked(NutritionFood.localCatalog, query: query).prefix(limit))
-    }
+    func search(_ query: String, limit: Int) async -> [NutritionFood]
 }
 
 // MARK: - FoodOrigin
@@ -73,17 +66,18 @@ enum FoodSearchResults {
 
     /// - Parameter remote: Treffer der Onlinesuche; ihre Reihenfolge und
     ///   Auswahl bestimmt der Dienst.
+    /// - Parameter catalog: Treffer des Grundkatalogs, bereits nach Güte sortiert.
     static func merge(
         query: String,
         own: [NutritionFood],
         cached: [NutritionFood],
-        catalog: any FoodCatalog,
+        catalog: [NutritionFood],
         remote: [NutritionFood]
     ) -> [NutritionFood] {
         let groups = [
             FoodSearch.ranked(own, query: query),
             Array(FoodSearch.ranked(cached, query: query).prefix(cacheLimit)),
-            catalog.search(query, limit: catalogLimit),
+            Array(catalog.prefix(catalogLimit)),
             remote,
         ]
 
