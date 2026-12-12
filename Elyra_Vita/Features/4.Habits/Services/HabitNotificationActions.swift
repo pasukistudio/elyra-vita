@@ -7,7 +7,7 @@ enum HabitNotificationAction {
     static let categoryIdentifier = "habit-reminder"
     static let done = "habit-done"
     static let snooze = "habit-snooze"
-    static let habitIDKey = "habitID"
+    nonisolated static let habitIDKey = "habitID"
     /// Ein Tipp auf die Mitteilung selbst: die App öffnet Planung > Gewohnheiten.
     static let openHabitsNotification = Notification.Name("de.pasukistudio.elyra-vita.openHabits")
     static let snoozeMinutes = 10
@@ -41,7 +41,7 @@ enum HabitNotificationActionHandler {
         notificationIdentifier: String,
         now: Date = .now,
         center: UNUserNotificationCenter = .current(),
-        makeContainer: () throws -> ModelContainer = AppModelContainer.shared
+        makeContainer: @MainActor () throws -> ModelContainer = AppModelContainer.shared
     ) async -> Outcome {
         guard let idText, let habitID = UUID(uuidString: idText) else { return .ignored }
         switch actionIdentifier {

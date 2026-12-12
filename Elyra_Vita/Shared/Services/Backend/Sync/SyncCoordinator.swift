@@ -32,7 +32,7 @@ final class SyncCoordinator {
     @ObservationIgnored private var context: ModelContext?
 
     /// So lange nach der letzten Änderung wird gewartet, bevor hochgeladen wird.
-    private static let debounce: Duration = .seconds(3)
+    private nonisolated static let debounce: Duration = .seconds(3)
     /// So oft wird bei geöffneter App nach Änderungen anderer gefragt.
     private static let pollInterval: Duration = .seconds(45)
 

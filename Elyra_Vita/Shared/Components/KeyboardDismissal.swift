@@ -55,7 +55,7 @@ enum KeyboardDismissal {
         bar.sizeToFit()
         bar.items = [
             UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil),
-            UIBarButtonItem(title: "Fertig", style: .done, target: handler, action: #selector(Handler.doneTapped)),
+            UIBarButtonItem(title: "Fertig", style: .prominent, target: handler, action: #selector(Handler.doneTapped)),
         ]
         field.inputAccessoryView = bar
         field.reloadInputViews()
