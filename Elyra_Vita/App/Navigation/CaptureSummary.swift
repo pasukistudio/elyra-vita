@@ -32,7 +32,7 @@ struct CaptureSummary: Equatable {
             .max { $0.date < $1.date }?
             .weightKilograms
 
-        let due = TodayAgenda.dueHabits(habits, completions: completions, on: date, calendar: calendar)
+        let due = TodayAgenda.progressHabits(habits, completions: completions, on: date, calendar: calendar)
         let doneIDs = Set(
             completions
                 .filter { calendar.isDate($0.day, inSameDayAs: date) }

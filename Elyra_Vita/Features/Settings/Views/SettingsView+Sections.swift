@@ -188,6 +188,7 @@ extension SettingsView {
                 Button("Mit Apple Health verbinden", systemImage: "link") {
                     Task {
                         try? await HealthKitService.shared.requestAuthorization()
+                        UserDefaults.standard.set(true, forKey: "health.introShown")
                         await refreshPermissions()
                     }
                 }

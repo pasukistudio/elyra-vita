@@ -163,13 +163,52 @@ final class HabitAutoCheckService {
     }
 
     /// Liest die Werte und hakt ab. Liefert die Zahl neuer Haken. Läuft schon
-    /// eine Auswertung, kehrt der Aufruf sofort zurück.
+    /// eine Auswertung, wird danach eine weitere angehängt (die Werte können
+    /// sich inzwischen geändert haben) und auf deren Ende gewartet. So geht
+    /// kein Abschluss verloren, und der Aufrufer sieht die Haken sofort.
     @discardableResult
     func refresh(in context: ModelContext, now: Date = .now, calendar: Calendar = .current) async -> Int {
-        guard !isRunning else { return 0 }
+        if isRunning {
+            rerunRequested = true
+            return await withCheckedContinuation { waiters.append($0) }
+        }
         isRunning = true
-        defer { isRunning = false }
+        defer {
+            isRunning = false
+            let waiting = waiters
+            waiters = []
+            for waiter in waiting { waiter.resume(returning: lastTotal) }
+        }
 
+        var total = 0
+        repeat {
+            rerunRequested = false
+            total += await evaluate(in: context, now: now, calendar: calendar)
+        } while rerunRequested
+        lastTotal = total
+        return total
+    }
+
+    /// Wie `refresh`, plant bei neuen Haken aber die Mitteilungen neu, damit für
+    /// abgehakte Gewohnheiten keine Erinnerung mehr kommt.
+    @discardableResult
+    func refreshAndReschedule(in context: ModelContext, now: Date = .now, calendar: Calendar = .current) async -> Int {
+        let checked = await refresh(in: context, now: now, calendar: calendar)
+        if checked > 0 { await reschedule(context) }
+        return checked
+    }
+
+    @ObservationIgnored var reschedule: @MainActor (ModelContext) async -> Void = { context in
+        let habits = (try? context.fetch(FetchDescriptor<Habit>())) ?? []
+        let completions = (try? context.fetch(FetchDescriptor<HabitCompletion>())) ?? []
+        _ = await HabitNotificationService.synchronize(habits: habits, completions: completions)
+    }
+
+    @ObservationIgnored private var rerunRequested = false
+    @ObservationIgnored private var lastTotal = 0
+    @ObservationIgnored private var waiters: [CheckedContinuation<Int, Never>] = []
+
+    private func evaluate(in context: ModelContext, now: Date, calendar: Calendar) async -> Int {
         let metrics = Set(
             ((try? context.fetch(FetchDescriptor<Habit>())) ?? [])
                 .filter { !$0.isArchived && $0.hasHealthAutomation }

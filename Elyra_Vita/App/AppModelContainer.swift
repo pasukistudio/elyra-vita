@@ -60,7 +60,15 @@ enum AppModelContainer {
     /// Der eine Container des Prozesses. Die App-Szene und die Mitteilungsaktionen
     /// verwenden ihn gemeinsam, damit ein Abschluss aus der Mitteilung sofort in
     /// der laufenden Oberfläche ankommt und keine zweite Kopie des Speichers entsteht.
-    static let sharedResult: Result<ModelContainer, Error> = result()
+    static let sharedResult: Result<ModelContainer, Error> = result(inMemory: usesInMemoryStore)
+
+    /// Startargument der UI-Tests: leerer Speicher im Arbeitsspeicher, damit die
+    /// Tests nie in die echten Daten schreiben.
+    static let inMemoryLaunchArgument = "--uitest-in-memory"
+
+    static var usesInMemoryStore: Bool {
+        ProcessInfo.processInfo.arguments.contains(inMemoryLaunchArgument)
+    }
 
     static func shared() throws -> ModelContainer {
         try sharedResult.get()

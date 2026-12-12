@@ -10,11 +10,12 @@ extension OverviewView {
     @ViewBuilder
     var habitsCard: some View {
         let due = TodayAgenda.dueHabits(habits, completions: habitCompletions, on: selectedDate)
+        let counted = TodayAgenda.progressHabits(habits, completions: habitCompletions, on: selectedDate)
         if !due.isEmpty {
             VStack(alignment: .leading, spacing: VitaSpacing.xxSmall) {
                 VitaSectionHeader(
                     title: "Gewohnheiten",
-                    detail: "\(due.filter(isDone).count) von \(due.count)",
+                    detail: "\(counted.filter(isDone).count) von \(counted.count)",
                     systemImage: TodayCard.habits.systemImage,
                     color: VitaPalette.habits
                 )

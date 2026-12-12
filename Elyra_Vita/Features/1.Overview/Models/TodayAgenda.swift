@@ -23,6 +23,19 @@ enum TodayAgenda {
         .sorted { $0.isBeforeByTime($1, on: date, calendar: calendar) }
     }
 
+    /// Gewohnheiten, die für den Tagesfortschritt zählen: nur die an diesem Tag
+    /// fälligen. Wochen- und Monatsziele sind keine Tagesaufgaben und zählen
+    /// nicht mit. Heute, Erfassen und Planen verwenden dieselbe Zählung.
+    static func progressHabits(
+        _ habits: [Habit],
+        completions: [HabitCompletion],
+        on date: Date,
+        calendar: Calendar = .current
+    ) -> [Habit] {
+        dueHabits(habits, completions: completions, on: date, calendar: calendar)
+            .filter { $0.recurrence != .weekly && $0.recurrence != .monthly }
+    }
+
     /// Aufgaben aller aktiven Listen, die bis zum Ende des Tages fällig sind und
     /// noch offen sind (überfällige eingeschlossen). Am Tag erledigte bleiben
     /// durchgestrichen stehen, damit das Abhaken nicht sofort alles verschiebt.
