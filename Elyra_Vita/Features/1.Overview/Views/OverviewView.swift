@@ -1,3 +1,4 @@
+import Combine
 import PasukiUI
 import SwiftData
 import SwiftUI
@@ -152,7 +153,11 @@ struct OverviewView: View {
         }
         .appBackground()
         .simultaneousGesture(daySwipe)
-        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+        // StoreKit verschickt diese Mitteilung auch aus Hintergrund-Threads.
+        .onReceive(
+            NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+                .receive(on: DispatchQueue.main)
+        ) { _ in
             let favorites = WaterFavorites.load()
             if favorites != waterFavorites { waterFavorites = favorites }
         }
