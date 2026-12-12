@@ -37,7 +37,7 @@ extension AddNutritionEntryView {
         isLoadingRemoteFoods = true
         defer { isLoadingRemoteFoods = false }
         do {
-            if let loaded = try await OpenFoodFactsService().product(for: barcode) {
+            if let loaded = try await FoodProductLookup().product(for: barcode) {
                 selectFood(loaded)
             } else {
                 errorMessage = "Dieses Produkt wurde nicht gefunden."
@@ -50,28 +50,21 @@ extension AddNutritionEntryView {
         }
     }
 
-    func loadBarcode(_ barcode: String) async {
-        isLoadingBarcode = true
-        defer { isLoadingBarcode = false }
-        // Ein früher selbst angelegtes Lebensmittel mit diesem Barcode zuerst verwenden.
-        if let known = customFoods.first(where: { !$0.barcode.isEmpty && $0.barcode == barcode }) {
-            selectFood(known.nutritionFood)
-            return
-        }
-        do {
-            guard let food = try await OpenFoodFactsService().product(for: barcode) else {
-                // Unbekannter Barcode: erst erklären, dann (nach Bestätigung) anlegen lassen.
-                unknownBarcode = barcode
-                return
-            }
-
+    /// Übernimmt das Ergebnis des Scanners: Produkt auswählen oder, wenn es
+    /// unbekannt ist beziehungsweise keine Nährwerte hat, das Anlegen öffnen.
+    func handleScan(_ outcome: FoodScanOutcome) {
+        switch outcome {
+        case let .food(food):
             customFoodSheetPresented = false
             selectFood(food)
-        } catch OpenFoodFactsError.missingNutritionData(let product) {
-            // Statt einer Sackgasse: Name, Marke und Barcode fürs Anlegen übernehmen.
-            incompleteProduct = product
-        } catch {
-            errorMessage = error.localizedDescription
+        case let .unknown(barcode):
+            customFoodBarcode = barcode
+            customFoodPrefill = nil
+            customFoodSheetPresented = true
+        case let .incomplete(product):
+            customFoodBarcode = product.barcode
+            customFoodPrefill = product
+            customFoodSheetPresented = true
         }
     }
 }

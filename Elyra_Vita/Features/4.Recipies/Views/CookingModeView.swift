@@ -106,19 +106,13 @@ struct CookingModeView: View {
                 Text("Du hast Produkte gescannt, aber noch nicht als gegessen eingetragen.")
             }
             .fullScreenCover(isPresented: $scannerPresented) {
-                BarcodeScannerScreen(
-                    onBarcode: { barcode in
-                        scannerPresented = false
-                        Task { @MainActor in
-                            try? await Task.sleep(for: .milliseconds(350))
-                            await loadProduct(barcode: barcode)
-                        }
-                    },
-                    onUnavailable: {
-                        scannerPresented = false
-                        scanMessage = BarcodeScannerMessage.unavailable
+                BarcodeScannerScreen(confirmTitle: "Hinzufügen", allowsCreation: false) { outcome in
+                    scannerPresented = false
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(350))
+                        handleScan(outcome)
                     }
-                )
+                }
             }
             .alert("Produkt scannen", isPresented: scanMessagePresented) {
                 Button("OK", role: .cancel) { scanMessage = nil }

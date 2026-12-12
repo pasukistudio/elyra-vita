@@ -37,10 +37,7 @@ struct AddNutritionEntryView: View {
     @State var remoteFoods: [NutritionFood] = []
     @State var isLoadingRemoteFoods = false
     @State var scannerPresented = false
-    @State var isLoadingBarcode = false
     @State var customFoodSheetPresented = false
-    /// Gescannter Barcode ohne Treffer; fragt, ob das Produkt selbst angelegt werden soll.
-    @State var unknownBarcode: String?
     @State var customFoodBarcode: String?
     /// Produkt, das Open Food Facts ohne Nährwerte kennt; bietet das vorbefüllte Anlegen an.
     @State var incompleteProduct: IncompleteProduct?
@@ -156,30 +153,16 @@ struct AddNutritionEntryView: View {
                           amount > 0 else { return }
                     setNutritionFields(for: selectedFood, amount: amount, unit: selectedUnit)
                 }
-                .overlay {
-                    if isLoadingBarcode {
-                        SwiftUI.ProgressView("Produkt wird gesucht…")
-                            .padding(24)
-                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-                    }
-                }
                 .fullScreenCover(isPresented: $scannerPresented) {
-                    BarcodeScannerScreen(
-                        onBarcode: { barcode in
-                            scannerPresented = false
-                            Task { @MainActor in
-                                // Erst den Scanner vollständig schließen, danach
-                                // Produkt übernehmen oder bei keinem Treffer das
-                                // eigene Lebensmittel gezielt öffnen.
-                                try? await Task.sleep(for: .milliseconds(350))
-                                await loadBarcode(barcode)
-                            }
-                        },
-                        onUnavailable: {
-                            scannerPresented = false
-                            errorMessage = BarcodeScannerMessage.unavailable
+                    BarcodeScannerScreen { outcome in
+                        scannerPresented = false
+                        Task { @MainActor in
+                            // Erst den Scanner vollständig schließen, danach
+                            // Produkt übernehmen oder das Anlegen öffnen.
+                            try? await Task.sleep(for: .milliseconds(350))
+                            handleScan(outcome)
                         }
-                    )
+                    }
                 }
                 .sheet(isPresented: $customFoodSheetPresented, onDismiss: {
                     customFoodBarcode = nil
@@ -192,19 +175,6 @@ struct AddNutritionEntryView: View {
                     .presentationDetents([.large])
                     .presentationBackground(Color(.systemBackground))
                     .presentationDragIndicator(.visible)
-                }
-                .alert("Produkt nicht gefunden", isPresented: Binding(
-                    get: { unknownBarcode != nil },
-                    set: { if !$0 { unknownBarcode = nil } }
-                )) {
-                    Button("Selbst anlegen") {
-                        customFoodBarcode = unknownBarcode
-                        unknownBarcode = nil
-                        customFoodSheetPresented = true
-                    }
-                    Button("Abbrechen", role: .cancel) { unknownBarcode = nil }
-                } message: {
-                    Text("Produkt nicht gefunden, lege es selbst an. Der Barcode wird dabei gespeichert.")
                 }
                 .alert("Keine Nährwerte hinterlegt", isPresented: Binding(
                     get: { incompleteProduct != nil },
