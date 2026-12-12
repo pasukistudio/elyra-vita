@@ -186,6 +186,7 @@ struct HabitCardView: View {
         .onTapGesture(perform: onEdit)
         .swipeActions {
             Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
+                .tint(.red)
             Button("Bearbeiten", systemImage: "pencil", action: onEdit).tint(.blue)
         }
         .contextMenu {

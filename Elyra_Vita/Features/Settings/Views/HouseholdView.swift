@@ -42,6 +42,7 @@ struct HouseholdView: View {
                         .swipeActions {
                             if household.isOwner, !member.isMe {
                                 Button("Entfernen", role: .destructive) { confirmation = .remove(member, household) }
+                                    .tint(.red)
                             }
                         }
                     }
