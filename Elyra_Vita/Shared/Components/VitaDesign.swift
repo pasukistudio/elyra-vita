@@ -35,9 +35,6 @@ enum VitaBrand {
 extension VitaPalette {
     static let background = Color(uiColor: .systemGroupedBackground)
     static let card = Color(uiColor: .secondarySystemGroupedBackground)
-
-    /// Gelb als Schrift, z. B. für „K 180 g“. Kurzform für `carbohydrates.vitaReadable`.
-    static var carbohydratesText: Color { carbohydrates.vitaReadable }
 }
 
 extension Color {
@@ -112,8 +109,6 @@ extension Font {
     static let vitaStat = Font.title3.weight(.semibold).monospacedDigit()
     /// Kartentitel.
     static let vitaCardTitle = Font.headline
-    /// Beschriftung unter Werten.
-    static let vitaLabel = Font.subheadline
     /// Kleine Mengenangaben in Balken.
     static let vitaCaption = Font.caption.weight(.semibold).monospacedDigit()
 }
@@ -150,7 +145,6 @@ enum VitaFormat {
 
     /// Wasser: immer Milliliter mit Tausenderpunkt („2.500 ml“).
     static func water(_ milliliters: Int) -> String { "\(number(milliliters)) ml" }
-    static func water(_ milliliters: Double) -> String { "\(number(milliliters)) ml" }
 
     /// Gramm ohne Nachkommastelle („42 g“).
     static func grams(_ value: Double) -> String { "\(number(value)) g" }
@@ -407,21 +401,6 @@ extension View {
     }
 }
 
-/// Runder Haken zum Abhaken mit 44-pt-Tippfläche.
-struct VitaCheckmark: View {
-    let isDone: Bool
-    var tint: Color?
-    @Environment(\.elyraAccentColor) private var accentColor
-
-    var body: some View {
-        Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
-            .font(.title2)
-            .foregroundStyle(isDone ? (tint ?? accentColor) : Color.secondary.opacity(0.6))
-            .vitaCheck(isOn: isDone)
-            .frame(minWidth: 44, minHeight: 44)
-    }
-}
-
 // MARK: - Leerzustand
 
 /// Einheitlicher Leerzustand auf Basis der Systemansicht.
@@ -493,39 +472,6 @@ struct VitaSectionHeader: View {
                 .contentTransition(.numericText())
                 .animation(.smooth, value: detail)
         }
-    }
-}
-
-// MARK: - Fortschrittsring
-
-/// Kalorienring mit Prozentangabe. Größe und Schrift wachsen mit, bleiben aber begrenzt.
-struct VitaRing: View {
-    let progress: Double
-    let color: Color
-    @ScaledMetric(relativeTo: .headline) private var size: CGFloat = 84
-    @ScaledMetric(relativeTo: .headline) private var lineWidth: CGFloat = 9
-
-    var body: some View {
-        let side = min(size, 130)
-        ZStack {
-            Circle().stroke(color.opacity(0.18), lineWidth: min(lineWidth, 14))
-            Circle()
-                .trim(from: 0, to: min(max(progress, 0), 1))
-                .stroke(color.gradient, style: StrokeStyle(lineWidth: min(lineWidth, 14), lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .animation(.smooth, value: progress)
-            Text(progress, format: .percent.precision(.fractionLength(0)).locale(VitaFormat.locale))
-                .font(.headline.monospacedDigit())
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .padding(.horizontal, min(lineWidth, 14))
-                .contentTransition(.numericText(value: progress))
-                .animation(.smooth, value: progress)
-        }
-        .frame(width: side, height: side)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Kalorienziel")
-        .accessibilityValue(Text(progress, format: .percent.precision(.fractionLength(0))))
     }
 }
 

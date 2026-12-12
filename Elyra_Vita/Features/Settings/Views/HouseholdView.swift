@@ -6,7 +6,6 @@ import SwiftUI
 /// Haushalt in den Einstellungen: anlegen, jemanden einladen, mit einem Code
 /// beitreten, verlassen. Geteilte Listen sieht jedes Mitglied und darf sie ändern.
 struct HouseholdView: View {
-    @Environment(\.modelContext) private var modelContext
     @Query(sort: \UserSettings.updatedAt, order: .reverse) private var profiles: [UserSettings]
     @State private var service = HouseholdService.shared
     @State private var newName = ""

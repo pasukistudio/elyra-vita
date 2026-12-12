@@ -6,7 +6,6 @@ struct NutritionFoodRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let food: NutritionFood
-    let accentColor: Color
     let isFavorite: Bool
     /// Kennzeichen der Quelle; steht nur in Trefferlisten.
     var origin: FoodOrigin?

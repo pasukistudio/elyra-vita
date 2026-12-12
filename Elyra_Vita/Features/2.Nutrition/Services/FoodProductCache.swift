@@ -69,12 +69,6 @@ actor FoodProductCache {
         persist()
     }
 
-    func removeAll() {
-        entries = [:]
-        isLoaded = true
-        try? FileManager.default.removeItem(at: fileURL)
-    }
-
     var count: Int {
         loadIfNeeded()
         return entries.count

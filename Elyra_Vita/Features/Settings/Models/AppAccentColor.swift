@@ -44,14 +44,6 @@ struct AppAccentColor: RawRepresentable, CaseIterable, Identifiable, Hashable {
 
     // MARK: - Darstellung
 
-    var title: LocalizedStringResource {
-        if self == .custom {
-            return "Eigene Farbe"
-        }
-
-        return preset?.title ?? ""
-    }
-
     var preset: PasukiColorPreset? {
         PasukiColorPreset(rawValue: rawValue)
     }
@@ -69,15 +61,5 @@ struct AppAccentColor: RawRepresentable, CaseIterable, Identifiable, Hashable {
 
     var isProOnly: Bool {
         requiredProFeature != nil
-    }
-
-    // MARK: - Gemeinsames Auswahlmodell
-
-    func selection(customHex: String = "") -> PasukiAccentColorSelection {
-        if self == .custom {
-            return .custom(hex: customHex)
-        }
-
-        return .preset(preset ?? .blue)
     }
 }

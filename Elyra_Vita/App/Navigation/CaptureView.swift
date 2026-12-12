@@ -23,7 +23,6 @@ enum CaptureAction: Equatable {
 /// aktuellem Stand, Wasser-Schnellwahl, Favoriten und Barcode.
 struct CaptureView: View {
     let selectedDate: Date
-    let accentColor: Color
     let waterFavorites: [Int]
     let waterGoal: Int
     let onSelect: (CaptureAction) -> Void
@@ -45,13 +44,11 @@ struct CaptureView: View {
 
     init(
         selectedDate: Date,
-        accentColor: Color,
         waterFavorites: [Int],
         waterGoal: Int = 2500,
         onSelect: @escaping (CaptureAction) -> Void
     ) {
         self.selectedDate = selectedDate
-        self.accentColor = accentColor
         self.waterFavorites = waterFavorites
         self.waterGoal = waterGoal
         self.onSelect = onSelect
@@ -286,7 +283,7 @@ struct CaptureView: View {
 }
 
 #Preview("Erfassen") {
-    CaptureView(selectedDate: .now, accentColor: VitaBrand.color, waterFavorites: [150, 250, 330, 500]) { _ in }
+    CaptureView(selectedDate: .now, waterFavorites: [150, 250, 330, 500]) { _ in }
         .modelContainer(for: [WaterEntry.self, WeightEntry.self, Habit.self, HabitCompletion.self, FavoriteFood.self],
                         inMemory: true)
 }
