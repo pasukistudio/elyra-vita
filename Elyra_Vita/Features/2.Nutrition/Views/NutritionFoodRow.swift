@@ -8,6 +8,8 @@ struct NutritionFoodRow: View {
     let food: NutritionFood
     let accentColor: Color
     let isFavorite: Bool
+    /// Kennzeichen der Quelle; steht nur in Trefferlisten.
+    var origin: FoodOrigin?
 
     var body: some View {
         let layout = dynamicTypeSize.isAccessibilitySize
@@ -31,6 +33,14 @@ struct NutritionFoodRow: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
+                }
+                if let origin {
+                    Text(origin.title)
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color(.tertiarySystemFill), in: Capsule())
                 }
             }
             if !dynamicTypeSize.isAccessibilitySize {

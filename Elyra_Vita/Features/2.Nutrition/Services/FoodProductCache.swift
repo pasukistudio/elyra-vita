@@ -50,6 +50,13 @@ actor FoodProductCache {
         return isFresh || allowStale ? entry.food : nil
     }
 
+    /// Alle gespeicherten Produkte für die Namenssuche, neueste zuerst. Auch
+    /// abgelaufene, weil sie ohne Netz ebenfalls gelten.
+    func allFoods() -> [NutritionFood] {
+        loadIfNeeded()
+        return entries.values.sorted { $0.storedAt > $1.storedAt }.map(\.food)
+    }
+
     func store(_ food: NutritionFood, for barcode: String) {
         loadIfNeeded()
         entries[Self.key(barcode)] = Entry(food: food, storedAt: now())
