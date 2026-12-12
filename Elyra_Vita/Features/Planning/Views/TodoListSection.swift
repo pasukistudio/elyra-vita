@@ -48,6 +48,7 @@ struct TodoListSection: View {
             }
             .swipeActions {
                 Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
+                    .tint(.red)
                 Button("Bearbeiten", systemImage: "pencil", action: onEdit)
                 if let onShare, !SharedLists.isShared(list.id) {
                     Button("Teilen", systemImage: "person.2", action: onShare).tint(.indigo)

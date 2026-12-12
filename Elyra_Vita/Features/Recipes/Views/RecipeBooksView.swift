@@ -32,6 +32,7 @@ struct RecipeBooksView: View {
                         .onTapGesture { editingBook = book }
                         .swipeActions {
                             Button("Löschen", role: .destructive) { deletingBook = book }
+                                .tint(.red)
                             Button("Bearbeiten") { editingBook = book }
                                 .tint(accentColor)
                         }
