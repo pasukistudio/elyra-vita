@@ -1,6 +1,12 @@
-# Umzug von iCloud zu Supabase (Entwurf)
+# Umzug von iCloud zu Supabase
 
-Stand: 01.12.2026. iCloud ist im Zweig `feature/supabase` entfernt.
+Entwurf vom 01.12.2026, Stand nachgezogen am 12.12.2026. iCloud ist im Zweig
+`feature/supabase` entfernt.
+
+**Stand:** Schritte 0 bis 8 sind erledigt. Anmeldung mit Apple, Abgleich der
+Einkaufs- und To-do-Listen, Haushalt, Einladung und Teilen (Schritte 9 bis 11)
+sind gebaut, aber nur im Debug-Build. Offen: E-Mail-Code, die Stufen 2 bis 4
+(Schritt 12) und alles vor der Veröffentlichung (Schritt 13).
 
 ## Ziel
 
@@ -94,7 +100,7 @@ Supabase läuft, gibt es keinen Abgleich und keine Kopie durch die App.
 ## Schritte
 
 Jeder Schritt endet mit etwas, das sich ausprobieren lässt. Die Nummern F und C
-stehen im [Testbericht](testbericht-2026-12-01.md). Erst die Fehler, dann der
+stammen aus einem Testbericht vom 01.12.2026. Erst die Fehler, dann der
 Umzug: Sonst wandern falsche Werte auf den Server.
 
 0. **Erledigt:** eigene Daten vom iPhone gesichert (Wiederherstellung nicht
@@ -114,7 +120,7 @@ Umzug: Sonst wandern falsche Werte auf den Server.
    dieser Reihenfolge). `supabase/checks/check-stage1.sql` prüft mit
    erfundenen Nutzern; der Block endet immer mit einer Ausnahme, es bleibt
    nichts gespeichert. Nachgeschärft mit `20261210100000_harden_stage1.sql`
-   (Issue #43, noch **nicht eingespielt**, braucht das Ja des Besitzers): siehe
+   (Issue #43, am 10.12.2026 eingespielt): siehe
    „Server nachgeschärft“.
 9. Anmeldung und Konto-Seite in der App.
 10. Abgleich für Listen, zuerst mit einem, dann mit zwei Geräten.
@@ -162,8 +168,8 @@ in Elyra Budget, aber ohne Belege, Bereiche und Haushalte (kommen mit #33).
 
 Migration `20261210100000_harden_stage1.sql`, geprüft mit 80 Punkten in
 `check-stage1.sql` gegen ein lokales Postgres 17 mit nachgebauten
-Supabase-Teilen (auth, Rollen, Standardrechte). Gegen das echte Projekt noch
-nicht gelaufen.
+Supabase-Teilen (auth, Rollen, Standardrechte). Am 10.12.2026 eingespielt und
+auf dem Projekt erneut geprüft.
 
 - **Anlegen durch Mitglieder:** Ein Mitglied darf Artikel in gemeinsamen Listen
   anderer Mitglieder anlegen. Die Bereichsprüfung vergleicht im Haushalt nur
@@ -194,7 +200,7 @@ nicht gelaufen.
 Zugang für Home Assistant zu genau einer Einkaufsliste über einen widerrufbaren
 Token: Migration `20261212100000_home_assistant_access.sql`, Vertrag und
 Einrichtung in [home-assistant.md](home-assistant.md). Lokal geprüft
-(`sh supabase/checks/lokal/pruefen.sh`), im Projekt noch **nicht eingespielt**.
+(`sh supabase/checks/lokal/pruefen.sh`), inzwischen im Projekt eingespielt.
 
 ## Gestaltung
 
