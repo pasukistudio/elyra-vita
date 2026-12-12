@@ -28,14 +28,13 @@ struct AddWeightView: View {
     )
 
     let selectedDate: Date
-    let accentColor: Color
+    @Environment(\.elyraAccentColor) var accentColor
     let entryToEdit: WeightEntry?
 
     // MARK: - Initialisierung
 
-    init(selectedDate: Date, accentColor: Color, entryToEdit: WeightEntry? = nil) {
+    init(selectedDate: Date, entryToEdit: WeightEntry? = nil) {
         self.selectedDate = selectedDate
-        self.accentColor = accentColor
         self.entryToEdit = entryToEdit
         _editingEntry = State(initialValue: entryToEdit)
         _weightText = State(
@@ -384,7 +383,7 @@ struct AddWeightView: View {
 }
 
 #Preview("AddWeightView") {
-    AddWeightView(selectedDate: .now, accentColor: .teal)
+    AddWeightView(selectedDate: .now)
         .modelContainer(for: [WeightEntry.self], inMemory: true)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)

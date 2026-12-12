@@ -101,8 +101,8 @@ final class ProfileSettingsTests: XCTestCase {
     /// für Textknöpfe so abgedunkelt bzw. aufgehellt, dass sie 4,5:1 erreichen.
     func testAccentTintIsReadableInLightAndDark() {
         let accents: [Color] = [
-            Color(hexString: ColorPreset.teal.hex),
-            Color(hexString: ColorPreset.orange.hex),
+            Color(hexString: PasukiColorPreset.teal.hex),
+            Color(hexString: PasukiColorPreset.orange.hex),
             Color(hexString: "#FFD60A"),
             VitaBrand.color,
         ]
@@ -121,7 +121,7 @@ final class ProfileSettingsTests: XCTestCase {
     /// Das Häkchen auf einem Farbfeld ist auf jeder Farbe lesbar (mindestens 3:1).
     func testSwatchCheckmarkIsReadable() {
         let traits = UITraitCollection(userInterfaceStyle: .light)
-        for preset in ColorPreset.allCases {
+        for preset in PasukiColorPreset.allCases {
             let fill = UIColor(preset.color).resolvedColor(with: traits)
             let mark = UIColor(preset.color.vitaOnColor).resolvedColor(with: traits)
             XCTAssertGreaterThanOrEqual(VitaContrast.ratio(fill, mark), 3, "\(preset)")

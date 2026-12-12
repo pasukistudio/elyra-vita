@@ -8,7 +8,7 @@ import SwiftUI
 /// Verlauf auf einen Blick: Wochenrückblick, Wasser, Kalorien, Gewicht und
 /// Gewohnheiten für 7, 30, 90 Tage oder alles.
 struct AnalysisView: View {
-    let accentColor: Color
+    @Environment(\.elyraAccentColor) private var accentColor
     let calorieGoal: Int
     let waterGoal: Int
     /// Für den Zoom-Übergang von der Karte in den Verlauf.

@@ -22,8 +22,7 @@ enum PlanningArea: String, CaseIterable, Identifiable {
 
 // MARK: - PlanningView
 
-/// Einstieg in die Planung. Die Listenstruktur kann später für To-dos,
-/// Gewohnheiten und geteilte Bereiche erweitert werden.
+/// Einstieg in die Planung: Gewohnheiten, Aufgaben und Einkaufslisten.
 struct PlanningView: View {
     @Environment(\.modelContext) var modelContext
     @Environment(\.scenePhase) private var scenePhase

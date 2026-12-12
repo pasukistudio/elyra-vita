@@ -3,13 +3,12 @@ import SwiftUI
 
 /// Zeigt die wichtigsten Gesundheitswerte in einer gemeinsamen Karte an.
 ///
-/// Die Karte ist bewusst als eigener Baustein aufgebaut, damit die
-/// Tageswerte später unabhängig von der OverviewView erweitert werden können.
+/// Die Karte ist ein eigener Baustein, unabhängig von der OverviewView.
 struct DailyMetricsSummaryCard: View {
     // MARK: - Eingaben
 
     /// Die aktuell ausgewählte Akzentfarbe der App.
-    let accentColor: Color
+    @Environment(\.elyraAccentColor) private var accentColor
 
     /// Die für den ausgewählten Tag aus Apple Health gelesenen Werte.
     let healthMetrics: HealthMetrics?
@@ -30,14 +29,12 @@ struct DailyMetricsSummaryCard: View {
     @ScaledMetric(relativeTo: .title3) private var iconColumnWidth: CGFloat = 28
 
     init(
-        accentColor: Color,
         healthMetrics: HealthMetrics? = nil,
         isConnected: Bool = true,
         zoomNamespace: Namespace.ID? = nil,
         onConnect: @escaping () -> Void = {},
         onMetricTap: @escaping (HealthTrendMetric) -> Void = { _ in }
     ) {
-        self.accentColor = accentColor
         self.healthMetrics = healthMetrics
         self.isConnected = isConnected
         self.zoomNamespace = zoomNamespace
@@ -180,20 +177,20 @@ struct DailyMetricsSummaryCard: View {
 // MARK: - Vorschauen
 
 #Preview("Tageswerte – Leerzustand") {
-    DailyMetricsSummaryCard(accentColor: .teal)
+    DailyMetricsSummaryCard()
         .padding()
         .background(Color(.systemGroupedBackground))
 }
 
 #Preview("Tageswerte – Dunkelmodus") {
-    DailyMetricsSummaryCard(accentColor: .teal)
+    DailyMetricsSummaryCard()
         .padding()
         .background(Color(.systemGroupedBackground))
         .preferredColorScheme(.dark)
 }
 
 #Preview("Tageswerte – Schmale Breite") {
-    DailyMetricsSummaryCard(accentColor: .teal)
+    DailyMetricsSummaryCard()
         .frame(width: 340)
         .padding()
         .background(Color(.systemGroupedBackground))

@@ -1,7 +1,7 @@
 import SwiftUI
 
 private struct ElyraAccentColorKey: EnvironmentKey {
-    static let defaultValue: Color = .teal
+    static let defaultValue: Color = VitaBrand.color
 }
 
 extension EnvironmentValues {

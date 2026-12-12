@@ -93,7 +93,7 @@ extension SettingsView {
                 Picker(
                     "Erscheinungsbild",
                     selection: Binding(
-                        get: { AppAppearance(rawValue: profile.appearanceRawValue) ?? .system },
+                        get: { PasukiAppearance(rawValue: profile.appearanceRawValue) ?? .system },
                         set: { appearance in
                             profile.appearanceRawValue = appearance.rawValue
                             profile.markUpdated()
@@ -101,7 +101,7 @@ extension SettingsView {
                         }
                     )
                 ) {
-                    ForEach(AppAppearance.allCases) { appearance in
+                    ForEach(PasukiAppearance.allCases) { appearance in
                         Text(appearance.title)
                             .tag(appearance)
                     }
