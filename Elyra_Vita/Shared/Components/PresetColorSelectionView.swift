@@ -13,7 +13,7 @@ struct PresetColorSelectionView: View {
     @Binding var selection: String
 
     /// Wird ausgeführt, wenn ein festes Preset ausgewählt wurde.
-    var onPresetSelected: ((ColorPreset) -> Void)?
+    var onPresetSelected: ((PasukiColorPreset) -> Void)?
 
     /// Wird ausgeführt, wenn der Benutzer eine eigene Farbe wählt.
     var onCustomColorChanged: ((String) -> Void)?
@@ -39,8 +39,8 @@ struct PresetColorSelectionView: View {
     }
 
     /// Gewähltes Preset, falls die Auswahl keines ist: eigene Farbe.
-    private var selectedPreset: ColorPreset? {
-        ColorPreset.allCases.first { selection.caseInsensitiveCompare($0.hex) == .orderedSame }
+    private var selectedPreset: PasukiColorPreset? {
+        PasukiColorPreset.allCases.first { selection.caseInsensitiveCompare($0.hex) == .orderedSame }
     }
 
     /// Binding für den nativen ColorPicker.
@@ -65,7 +65,7 @@ struct PresetColorSelectionView: View {
                 Text(selectedTitle)
             }
             LazyVGrid(columns: columns, alignment: .leading, spacing: VitaSpacing.small) {
-                ForEach(ColorPreset.allCases) { preset in
+                ForEach(PasukiColorPreset.allCases) { preset in
                     presetButton(preset)
                 }
             }
@@ -111,11 +111,11 @@ struct PresetColorSelectionView: View {
     }
 
     /// „Blau“ ist die Voreinstellung jedes Profils und steht für die Hausfarbe.
-    private func displayColor(for preset: ColorPreset) -> Color {
+    private func displayColor(for preset: PasukiColorPreset) -> Color {
         preset == .blue ? VitaBrand.color : preset.color
     }
 
-    private func presetButton(_ preset: ColorPreset) -> some View {
+    private func presetButton(_ preset: PasukiColorPreset) -> some View {
         let isSelected = selectedPreset == preset
         let color = displayColor(for: preset)
 
@@ -152,7 +152,7 @@ struct PresetColorSelectionView: View {
 }
 
 #Preview {
-    @Previewable @State var hex = ColorPreset.orange.hex
+    @Previewable @State var hex = PasukiColorPreset.orange.hex
     List {
         PresetColorSelectionView(selection: $hex)
     }

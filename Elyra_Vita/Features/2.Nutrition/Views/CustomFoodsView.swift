@@ -13,7 +13,7 @@ struct CustomFoodsView: View {
     @Query(sort: \FavoriteFood.updatedAt, order: .reverse)
     private var favoriteFoods: [FavoriteFood]
 
-    let accentColor: Color
+    @Environment(\.elyraAccentColor) private var accentColor
 
     @State private var searchText = ""
     @State private var addingFood = false
@@ -183,7 +183,8 @@ struct CustomFoodsView: View {
 
 #Preview {
     NavigationStack {
-        CustomFoodsView(accentColor: .orange)
+        CustomFoodsView()
+            .environment(\.elyraAccentColor, .orange)
     }
     .modelContainer(for: [CustomFood.self, FavoriteFood.self], inMemory: true)
 }

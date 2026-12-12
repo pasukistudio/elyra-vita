@@ -3,9 +3,10 @@ import SwiftUI
 
 // MARK: - NutritionView
 
-/// Tagesansicht für die erste lokale Ernährungserfassung.
+/// Tagesansicht des Ernährungstagebuchs.
 struct NutritionView: View {
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
+    @Environment(\.elyraAccentColor) var accentColor
     // MARK: - Abhängigkeiten
 
     @Environment(\.modelContext) private var modelContext
@@ -23,7 +24,6 @@ struct NutritionView: View {
 
     let selectedDate: Date
     let calorieGoal: Int
-    let accentColor: Color
     var onAddEntry: (NutritionMealType, Bool) -> Void = { _, _ in }
 
     // MARK: - Zustand
@@ -54,12 +54,10 @@ struct NutritionView: View {
     init(
         selectedDate: Date = .now,
         calorieGoal: Int = 1800,
-        accentColor: Color,
         onAddEntry: @escaping (NutritionMealType, Bool) -> Void = { _, _ in }
     ) {
         self.selectedDate = selectedDate
         self.calorieGoal = calorieGoal
-        self.accentColor = accentColor
         self.onAddEntry = onAddEntry
     }
 
@@ -136,9 +134,9 @@ struct NutritionView: View {
         .navigationDestination(item: $library) { library in
             switch library {
             case .favorites:
-                FavoritesView(selectedDate: selectedDate, accentColor: accentColor)
+                FavoritesView(selectedDate: selectedDate)
             case .customFoods:
-                CustomFoodsView(accentColor: accentColor)
+                CustomFoodsView()
             }
         }
         .alert("Favorit konnte nicht gespeichert werden", isPresented: favoriteErrorPresented) {
@@ -149,7 +147,6 @@ struct NutritionView: View {
         .sheet(item: $editingEntry) { entry in
             AddNutritionEntryView(
                 selectedDate: selectedDate,
-                accentColor: accentColor,
                 entryToEdit: entry
             )
             .presentationDetents([.medium, .large])
