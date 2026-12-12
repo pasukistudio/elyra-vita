@@ -1,6 +1,8 @@
 import SwiftUI
 import UIKit
 
+// Gehört zum iPhone und zur Uhr; die Ergänzung zu `Habit` steht in `Habit+Appearance.swift`.
+
 // MARK: - Farbe
 
 /// Farben zur Auswahl im Editor. Der Rohwert landet in `Habit.colorName` und
@@ -89,19 +91,5 @@ enum HabitSymbols {
     /// einer neueren Version) fällt so auf das Symbol nach Tageszeit zurück.
     static func isAvailable(_ name: String) -> Bool {
         !name.isEmpty && UIImage(systemName: name) != nil
-    }
-}
-
-// MARK: - Habit
-
-extension Habit {
-    /// Gewählte Farbe oder Grün.
-    var displayColor: Color {
-        colorName.isEmpty ? VitaPalette.habits : HabitColor.resolved(colorName).color
-    }
-
-    /// Gewähltes Symbol oder Symbol nach Tageszeit.
-    var displaySymbol: String {
-        HabitProgress.symbol(for: self)
     }
 }

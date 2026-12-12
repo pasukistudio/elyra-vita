@@ -60,6 +60,9 @@ final class WatchWaterStore {
         return state.totalMilliliters
     }
 
+    /// Tagesziel vom iPhone; es gilt auch an einem neuen Tag weiter.
+    var goalMilliliters: Int? { state?.goalMilliliters }
+
     // MARK: - Speichern
 
     func save(milliliters: Int) {

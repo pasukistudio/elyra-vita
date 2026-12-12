@@ -357,4 +357,19 @@ final class WatchWaterTests: XCTestCase {
         await writer.write(id: UUID(), milliliters: 250, date: .now, updatedAt: .now)
         XCTAssertTrue(store.samples.isEmpty)
     }
+
+    func testStateCarriesWaterGoalFromProfile() throws {
+        let container = try AppModelContainer.make(storeURL: nil, inMemory: true)
+        let context = container.mainContext
+        XCTAssertNil(WatchWaterIntake.todayState(in: context).goalMilliliters)
+        context.insert(UserSettings(waterGoalML: 3000))
+        try context.save()
+        XCTAssertEqual(WatchWaterIntake.todayState(in: context).goalMilliliters, 3000)
+    }
+
+    func testOlderWaterStateWithoutGoalStillDecodes() throws {
+        let json = #"{"totalMilliliters":500,"day":"2026-12-12T00:00:00Z"}"#
+        let state = try XCTUnwrap(WatchWaterMessage.state(from: [WatchWaterMessage.stateKey: Data(json.utf8)]))
+        XCTAssertNil(state.goalMilliliters)
+    }
 }

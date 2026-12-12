@@ -16,6 +16,8 @@
 		94174863C9183CFF9B6FCB6C /* WatchWeightMessages.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6941FD578C586E06A4C78E5 /* WatchWeightMessages.swift */; };
 		D3912602CD03E0F3986B477E /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 38293DD39A3B4772523166D5 /* Foundation.framework */; };
 		F3B91A36E937273EBB200483 /* Elyra_VitaWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 81FB005E103BFCFDD59F3CE0 /* Elyra_VitaWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		E1A2B3C4D5E6F708192A3B4C /* VitaPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A2B3C4D5E6F708192A3B4D /* VitaPalette.swift */; };
+		E2A2B3C4D5E6F708192A3B4C /* HabitAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A2B3C4D5E6F708192A3B4D /* HabitAppearance.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -67,6 +69,8 @@
 		50C53707302F94340002EE51 /* Elyra_VitaUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = Elyra_VitaUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		81FB005E103BFCFDD59F3CE0 /* Elyra_VitaWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Elyra_VitaWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F6941FD578C586E06A4C78E5 /* WatchWeightMessages.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WatchWeightMessages.swift; path = Elyra_Vita/Shared/Watch/WatchWeightMessages.swift; sourceTree = "<group>"; };
+		E1A2B3C4D5E6F708192A3B4D /* VitaPalette.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = VitaPalette.swift; path = "Elyra_Vita/Shared/Components/VitaPalette.swift"; sourceTree = "<group>"; };
+		E2A2B3C4D5E6F708192A3B4D /* HabitAppearance.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = HabitAppearance.swift; path = "Elyra_Vita/Features/4.Habits/Models/HabitAppearance.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -168,6 +172,8 @@
 				D1E2F3A4B5C60718293A4B5D /* WaterFavorites.swift */,
 				B1C2D3E4F5A60718293A4B5D /* WatchHabitMessages.swift */,
 				C1D2E3F4A5B60718293A4B5D /* WatchListMessages.swift */,
+				E2A2B3C4D5E6F708192A3B4D /* HabitAppearance.swift */,
+				E1A2B3C4D5E6F708192A3B4D /* VitaPalette.swift */,
 			);
 			sourceTree = "<group>";
 		};
@@ -392,6 +398,8 @@
 				D1E2F3A4B5C60718293A4B5C /* WaterFavorites.swift in Sources */,
 				B1C2D3E4F5A60718293A4B5C /* WatchHabitMessages.swift in Sources */,
 				C1D2E3F4A5B60718293A4B5C /* WatchListMessages.swift in Sources */,
+				E2A2B3C4D5E6F708192A3B4C /* HabitAppearance.swift in Sources */,
+				E1A2B3C4D5E6F708192A3B4C /* VitaPalette.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -58,4 +58,118 @@ final class WatchHabitTests: XCTestCase {
         let request = WatchHabitRequest(habitID: UUID(), day: .now, isDone: true)
         XCTAssertFalse(WatchHabitIntake.apply(request, in: context))
     }
+
+    func testStateCarriesSymbolAndColor() throws {
+        let context = try makeContext()
+        let own = Habit(name: "Lesen", recurrence: .daily, anchorDate: .now.addingTimeInterval(-86400))
+        own.symbolName = "book.fill"
+        own.colorName = "purple"
+        own.sortOrder = 0
+        let plain = Habit(name: "Zähne", recurrence: .daily, anchorDate: .now.addingTimeInterval(-86400))
+        plain.sortOrder = 1
+        context.insert(own)
+        context.insert(plain)
+        try context.save()
+
+        let items = WatchHabitIntake.todayState(in: context).items
+        XCTAssertEqual(items.first?.symbolName, "book.fill")
+        XCTAssertEqual(items.first?.colorName, "purple")
+        // Ohne Wahl: Symbol nach Tageszeit wie auf dem iPhone, keine Farbe.
+        XCTAssertEqual(items.last?.symbolName, plain.displaySymbol)
+        XCTAssertNil(items.last?.colorName)
+    }
+
+    func testStateCountsLikeTodayAgenda() throws {
+        let context = try makeContext()
+        let calendar = Calendar.current
+        let now = Date.now
+        let past = now.addingTimeInterval(-14 * 86400)
+        let today = calendar.component(.weekday, from: now)
+
+        let daily = Habit(name: "Täglich", recurrence: .daily, anchorDate: past)
+        let todayOnly = Habit(name: "Heute", recurrence: .selectedDays, anchorDate: past)
+        todayOnly.selectedWeekdaysMask = 1 << (today - 1)
+        let otherDay = Habit(name: "Anderer Tag", recurrence: .selectedDays, anchorDate: past)
+        otherDay.selectedWeekdaysMask = 1 << (today % 7)
+        // Nicht mehr geplant, aber heute schon abgehakt: bleibt wie auf dem iPhone stehen.
+        let doneAnyway = Habit(name: "Trotzdem erledigt", recurrence: .selectedDays, anchorDate: past)
+        doneAnyway.selectedWeekdaysMask = 1 << (today % 7)
+        let monthly = Habit(name: "Monatsziel", recurrence: .monthly, anchorDate: past)
+        let archived = Habit(name: "Archiv", recurrence: .daily, anchorDate: past)
+        archived.isArchived = true
+        let habits = [daily, todayOnly, otherDay, doneAnyway, monthly, archived]
+        habits.forEach(context.insert)
+        context.insert(HabitCompletion(habitID: doneAnyway.id, day: now))
+        try context.save()
+
+        let completions = try context.fetch(FetchDescriptor<HabitCompletion>())
+        let expected = TodayAgenda.progressHabits(habits, completions: completions, on: now)
+        let items = WatchHabitIntake.todayState(in: context, now: now).items
+        XCTAssertEqual(items.map(\.id), expected.map(\.id))
+        XCTAssertEqual(Set(items.map(\.name)), ["Täglich", "Heute", "Trotzdem erledigt"])
+        XCTAssertEqual(items.filter(\.isDone).map(\.name), ["Trotzdem erledigt"])
+    }
+
+    func testPendingChangeOfAnotherDayIsKeptButNotShown() throws {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now).addingTimeInterval(12 * 3600)
+        let yesterday = try XCTUnwrap(calendar.date(byAdding: .day, value: -1, to: today))
+        let habitID = UUID()
+        let request = WatchHabitRequest(habitID: habitID, day: yesterday, isDone: true)
+        let pending = PendingHabit(request: request, sentAt: yesterday)
+        let state = WatchHabitState(
+            day: calendar.startOfDay(for: today),
+            items: [WatchHabitItem(id: habitID, name: "Lesen", isDone: false)]
+        )
+
+        // Nicht als heute erledigt, vom neuen Stand unberührt, kein Nachsenden.
+        XCTAssertEqual(WatchHabitQueue.merged(state, with: [pending]).map(\.isDone), [false])
+        XCTAssertEqual(WatchHabitQueue.removingConfirmed(by: state, from: [pending]), [pending])
+        XCTAssertFalse(WatchHabitQueue.isDue(pending, now: today))
+        XCTAssertTrue(WatchHabitQueue.isDue(PendingHabit(request: request, sentAt: nil), now: today))
+
+        // Bleibt, solange das System sie noch zustellt; danach ist sie erledigt.
+        XCTAssertEqual(
+            WatchHabitQueue.removingDelivered(from: [pending], outstanding: [request.id], now: today), [pending]
+        )
+        XCTAssertTrue(WatchHabitQueue.removingDelivered(from: [pending], outstanding: [], now: today).isEmpty)
+
+        // Heute abhaken verdrängt die gestrige Änderung nicht.
+        let todays = WatchHabitRequest(habitID: habitID, day: today, isDone: true)
+        let queue = WatchHabitQueue.adding(todays, to: [pending])
+        XCTAssertEqual(queue.map(\.id), [request.id, todays.id])
+        XCTAssertEqual(WatchHabitQueue.merged(state, with: queue).map(\.isDone), [true])
+
+        // Fehlgeschlagene Zustellung wird nachgeholt, auch wenn schon entfernt.
+        XCTAssertEqual(
+            WatchHabitQueue.requeueing(request, in: [], now: today), [PendingHabit(request: request, sentAt: nil)]
+        )
+        XCTAssertNil(WatchHabitQueue.requeueing(request, in: [pending], now: today).first?.sentAt)
+    }
+
+    func testPendingChangeOfTodayIsConfirmedAndResent() {
+        let now = Calendar.current.startOfDay(for: .now).addingTimeInterval(12 * 3600)
+        let habitID = UUID()
+        let request = WatchHabitRequest(habitID: habitID, day: now, isDone: true)
+        let pending = PendingHabit(request: request, sentAt: now)
+        let done = WatchHabitState(
+            day: Calendar.current.startOfDay(for: now),
+            items: [WatchHabitItem(id: habitID, name: "Lesen", isDone: true)]
+        )
+
+        XCTAssertTrue(WatchHabitQueue.removingConfirmed(by: done, from: [pending]).isEmpty)
+        XCTAssertFalse(WatchHabitQueue.isDue(pending, now: now.addingTimeInterval(299)))
+        XCTAssertTrue(WatchHabitQueue.isDue(pending, now: now.addingTimeInterval(300)))
+        XCTAssertEqual(WatchHabitQueue.removingDelivered(from: [pending], outstanding: [], now: now), [pending])
+    }
+
+    func testOlderStateWithoutNewFieldsStillDecodes() throws {
+        let json = """
+        {"day":"2026-12-12T00:00:00Z","items":[{"id":"\(UUID().uuidString)","name":"Lesen","isDone":false}]}
+        """
+        let context = [WatchHabitMessage.stateKey: Data(json.utf8)]
+        let state = try XCTUnwrap(WatchHabitMessage.state(from: context))
+        XCTAssertNil(state.items.first?.symbolName)
+        XCTAssertNil(state.items.first?.colorName)
+    }
 }

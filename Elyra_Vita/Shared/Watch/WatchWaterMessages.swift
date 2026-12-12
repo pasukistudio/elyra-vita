@@ -66,6 +66,8 @@ nonisolated struct WatchWaterState: Codable, Equatable, Sendable {
     var day: Date
     /// Favoriten vom iPhone für die Schnellwahl; fehlt bei älteren Ständen.
     var favorites: [Int]? = nil
+    /// Tagesziel aus dem Profil; fehlt bei älteren Ständen.
+    var goalMilliliters: Int? = nil
 }
 
 // MARK: - Nachrichten

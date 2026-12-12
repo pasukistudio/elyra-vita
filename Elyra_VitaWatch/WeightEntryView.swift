@@ -69,10 +69,13 @@ struct WeightEntryView: View {
                 store.save(kilograms: kilograms)
                 showsConfirmation = true
             } label: {
-                Text("Speichern").frame(maxWidth: .infinity)
+                // Schwarz auf Lila: Weiß wäre zu schwach.
+                Text("Speichern")
+                    .frame(maxWidth: .infinity)
+                    .foregroundStyle(.black)
             }
             .buttonStyle(.borderedProminent)
-            .tint(.teal)
+            .tint(VitaPalette.weight)
             .controlSize(.small)
         }
     }
@@ -109,7 +112,7 @@ struct WeightEntryView: View {
             } else if store.lastSavedConfirmed {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 52))
-                    .foregroundStyle(.green)
+                    .foregroundStyle(Color.accentColor)
                 Text("Gespeichert")
                     .font(.headline)
                     .task {

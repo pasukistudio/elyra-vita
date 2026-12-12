@@ -1,10 +1,8 @@
 import SwiftUI
 
-/// Startseite der Uhr: Gewicht und Wasser als zwei Einträge.
+/// Startseite der Uhr: Karten im Stil des iPhones, Wasser und Gewohnheiten zuerst.
 struct WatchHomeView: View {
     @Environment(WatchWeightStore.self) private var store
-
-    private static let locale = Locale(identifier: "de_DE")
 
     var body: some View {
         NavigationStack {
@@ -12,79 +10,150 @@ struct WatchHomeView: View {
                 NavigationLink {
                     WaterEntryView()
                 } label: {
-                    row(
-                        title: "Wasser",
-                        detail: "Heute \(store.water.todayMilliliters.formatted(.number.locale(Self.locale))) ml",
-                        systemImage: "drop.fill",
-                        tint: .cyan
-                    )
+                    waterCard
                 }
+                .watchCard()
                 NavigationLink {
                     HabitsListView()
                 } label: {
-                    row(
-                        title: "Gewohnheiten",
-                        detail: habitsDetail,
-                        systemImage: "checkmark.circle.fill",
-                        tint: .green
-                    )
+                    habitsCard
                 }
+                .watchCard()
                 NavigationLink {
                     ListsView(kind: .shopping)
                 } label: {
-                    row(
+                    card(
                         title: "Einkauf",
                         detail: "\(store.lists.openCount(.shopping)) offen",
                         systemImage: "cart.fill",
-                        tint: .blue
+                        tint: VitaPalette.shopping
                     )
                 }
+                .watchCard()
                 NavigationLink {
                     ListsView(kind: .todo)
                 } label: {
-                    row(
+                    card(
                         title: "Aufgaben",
                         detail: "\(store.lists.openCount(.todo)) offen",
                         systemImage: "checklist",
-                        tint: .purple
+                        tint: VitaPalette.tasks
                     )
                 }
+                .watchCard()
                 NavigationLink {
                     WeightEntryView()
                 } label: {
-                    row(title: "Gewicht", detail: weightDetail, systemImage: "scalemass.fill", tint: .teal)
+                    card(title: "Gewicht", detail: weightDetail, systemImage: "scalemass.fill", tint: VitaPalette.weight)
                 }
+                .watchCard()
                 WatchStandLabel()
             }
             .navigationTitle("Elyra Vita")
         }
     }
 
+    // MARK: - Wasser
+
+    private var waterCard: some View {
+        let total = store.water.todayMilliliters
+        let goal = store.water.goalMilliliters
+        return VStack(alignment: .leading, spacing: 6) {
+            card(
+                title: "Wasser",
+                detail: goal.map { "\(number(total)) / \(number($0)) ml" } ?? "Heute \(number(total)) ml",
+                // Bei großer Schrift zwei Zeilen statt abgeschnittenem Ziel.
+                detailLines: goal.map { ["\(number(total)) ml", "von \(number($0))"] } ?? ["Heute", "\(number(total)) ml"],
+                systemImage: "drop.fill",
+                tint: VitaPalette.water
+            )
+            if let goal, goal > 0 {
+                ProgressView(value: min(Double(total) / Double(goal), 1))
+                    .tint(VitaPalette.water)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    // MARK: - Gewohnheiten
+
+    private var habitsCard: some View {
+        let habits = store.habits
+        return HStack(spacing: 8) {
+            // Der Ring steht an der Stelle der Kachel, damit der Titel Platz behält.
+            if habits.items.isEmpty {
+                WatchIconTile(systemImage: "checkmark", color: VitaPalette.habits)
+            } else {
+                WatchProgressRing(done: habits.doneCount, total: habits.items.count, lineWidth: 5)
+                    .frame(width: 28, height: 28)
+            }
+            cardText(title: "Gewohnheiten", detail: habitsDetail)
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
+
     private var habitsDetail: String {
         let habits = store.habits
+        if habits.isStale { return "Noch nicht geladen" }
         guard !habits.items.isEmpty else { return "Heute nichts fällig" }
-        return "\(habits.doneCount) von \(habits.items.count) heute"
+        return "\(habits.doneCount) von \(habits.items.count)"
     }
 
     private var weightDetail: String {
         guard let kilograms = store.state.kilograms else { return "Noch kein Wert" }
         let value = kilograms.formatted(.number.precision(.fractionLength(1)).locale(Self.locale))
-        return "Zuletzt \(value) kg"
+        return "\(value) kg"
     }
 
-    private func row(title: String, detail: String, systemImage: String, tint: Color) -> some View {
+    // MARK: - Bausteine
+
+    private static let locale = Locale(identifier: "de_DE")
+
+    private func number(_ value: Int) -> String {
+        value.formatted(.number.locale(Self.locale))
+    }
+
+    private func card(
+        title: String,
+        detail: String,
+        detailLines: [String] = [],
+        systemImage: String,
+        tint: Color
+    ) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: systemImage)
-                .foregroundStyle(tint)
-                .frame(width: 24)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(title).font(.headline)
-                Text(detail)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+            WatchIconTile(systemImage: systemImage, color: tint)
+            cardText(title: title, detail: detail, detailLines: detailLines)
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func cardText(title: String, detail: String, detailLines: [String] = []) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            if detailLines.isEmpty {
+                detailText(detail)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    detailText(detail)
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(detailLines, id: \.self) { detailText($0) }
+                    }
+                }
             }
         }
+    }
+
+    private func detailText(_ text: String) -> some View {
+        Text(text)
+            .font(.headline.monospacedDigit())
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
     }
 }
