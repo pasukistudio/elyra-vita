@@ -54,7 +54,7 @@ struct WaterEntryView: View {
                     Label {
                         Text("\(milliliters.formatted(.number.locale(Self.locale))) ml")
                     } icon: {
-                        Image(systemName: "drop.fill").foregroundStyle(.cyan)
+                        Image(systemName: "drop.fill").foregroundStyle(VitaPalette.water)
                     }
                 }
             }
@@ -89,9 +89,11 @@ struct WaterEntryView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
+                // Schwarz auf Cyan: Weiß wäre zu schwach.
+                .foregroundStyle(.black)
             }
             .buttonStyle(.borderedProminent)
-            .tint(.cyan)
+            .tint(VitaPalette.water)
             .focusable()
             .focused($crownFocused)
             .digitalCrownRotation(
@@ -128,7 +130,7 @@ struct WaterEntryView: View {
             } else if store.lastSavedConfirmed {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 52))
-                    .foregroundStyle(.green)
+                    .foregroundStyle(Color.accentColor)
                 Text("Gespeichert")
                     .font(.headline)
                 Button("Rückgängig") {

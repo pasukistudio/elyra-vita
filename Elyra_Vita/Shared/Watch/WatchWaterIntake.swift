@@ -92,7 +92,14 @@ enum WatchWaterIntake {
         return WatchWaterState(
             totalMilliliters: entries.reduce(0) { $0 + $1.amount },
             day: start,
-            favorites: WaterFavorites.load()
+            favorites: WaterFavorites.load(),
+            goalMilliliters: waterGoal(in: context)
         )
+    }
+
+    private static func waterGoal(in context: ModelContext) -> Int? {
+        // Ohne Profil im Schema (Tests mit Teilschema) gäbe die Abfrage einen Absturz.
+        guard context.container.schema.entities.contains(where: { $0.name == "UserSettings" }) else { return nil }
+        return (try? context.fetch(FetchDescriptor<UserSettings>()))?.first?.waterGoalML
     }
 }

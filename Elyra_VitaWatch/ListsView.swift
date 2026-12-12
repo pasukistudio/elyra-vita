@@ -22,18 +22,24 @@ struct ListsView: View {
                         List { ItemRows(group: group, kind: kind) }
                             .navigationTitle(group.name)
                     } label: {
-                        HStack {
+                        HStack(spacing: 8) {
+                            WatchIconTile(
+                                systemImage: kind == .shopping ? "cart.fill" : "checklist",
+                                color: kind == .shopping ? VitaPalette.shopping : VitaPalette.tasks
+                            )
                             Text(group.name).lineLimit(1)
                             Spacer()
                             Text("\(group.items.filter { !$0.isDone }.count)")
                                 .foregroundStyle(.secondary)
                         }
                     }
+                    .watchCard()
                 }
             }
             WatchStandLabel()
         }
         .navigationTitle(groups.count == 1 ? (groups.first?.name ?? title) : title)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -53,8 +59,6 @@ private struct ItemRows: View {
         ForEach(current.items) { item in
             Button { store.lists.toggle(item, kind: kind) } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: item.isDone ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(item.isDone ? Color.green : Color.secondary)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(item.title)
                             .strikethrough(item.isDone)
@@ -64,8 +68,11 @@ private struct ItemRows: View {
                             Text(detail).font(.caption2).foregroundStyle(.secondary)
                         }
                     }
+                    Spacer(minLength: 0)
+                    WatchCheckmark(isDone: item.isDone)
                 }
             }
+            .watchCard()
             .accessibilityValue(item.isDone ? "erledigt" : "offen")
         }
     }

@@ -44,9 +44,9 @@ enum WatchHabitIntake {
         }
     }
 
-    /// Täglich fällige Gewohnheiten, die für heute gewählten Wochentage und ein
-    /// fester Tag im Monat. Wochen- und Monatsziele bleiben auf dem iPhone.
-    /// `time` ist die Uhrzeit des heutigen Wochentags.
+    /// Dieselben Gewohnheiten, die auf dem iPhone für den Tagesfortschritt zählen
+    /// (`TodayAgenda.progressHabits`): Wochen- und Monatsziele bleiben auf dem
+    /// iPhone. `time` ist die Uhrzeit des heutigen Wochentags.
     static func todayState(
         in context: ModelContext,
         now: Date = .now,
@@ -58,18 +58,16 @@ enum WatchHabitIntake {
         let doneIDs = Set(
             completions.filter { calendar.isDate($0.day, inSameDayAs: now) }.map(\.habitID)
         )
-        let items = habits
-            .filter { habit in
-                guard !habit.isArchived else { return false }
-                return habit.hasFixedDays && habit.isDue(on: now, calendar: calendar)
-            }
-            .sorted { $0.isBeforeByTime($1, on: now, calendar: calendar) }
+        let items = TodayAgenda
+            .progressHabits(habits, completions: completions, on: now, calendar: calendar)
             .map {
                 WatchHabitItem(
                     id: $0.id,
                     name: $0.name,
                     isDone: doneIDs.contains($0.id),
-                    time: $0.reminderTimeOrNil(on: now, calendar: calendar)
+                    time: $0.reminderTimeOrNil(on: now, calendar: calendar),
+                    symbolName: $0.displaySymbol,
+                    colorName: $0.colorName.isEmpty ? nil : $0.colorName
                 )
             }
         return WatchHabitState(day: start, items: items)

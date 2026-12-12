@@ -72,7 +72,7 @@ struct WeightEntryView: View {
                 Text("Speichern").frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
-            .tint(.teal)
+            .tint(VitaPalette.weight)
             .controlSize(.small)
         }
     }
@@ -109,7 +109,7 @@ struct WeightEntryView: View {
             } else if store.lastSavedConfirmed {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 52))
-                    .foregroundStyle(.green)
+                    .foregroundStyle(Color.accentColor)
                 Text("Gespeichert")
                     .font(.headline)
                     .task {

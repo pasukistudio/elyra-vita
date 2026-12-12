@@ -9,6 +9,10 @@ nonisolated struct WatchHabitItem: Codable, Equatable, Identifiable, Sendable {
     var isDone: Bool
     /// Uhrzeit der Erinnerung (z. B. "08:00"); fehlt ohne Erinnerung und bei älteren Ständen.
     var time: String? = nil
+    /// SF-Symbol wie auf dem iPhone; fehlt bei älteren Ständen.
+    var symbolName: String? = nil
+    /// Rohwert aus `HabitColor`; fehlt ohne eigene Farbe (dann Grün) und bei älteren Ständen.
+    var colorName: String? = nil
 }
 
 /// Die heute fälligen Gewohnheiten vom iPhone.
