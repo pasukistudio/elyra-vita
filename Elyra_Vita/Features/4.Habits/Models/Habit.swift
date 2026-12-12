@@ -12,16 +12,6 @@ enum HabitRecurrence: String, CaseIterable, Identifiable {
     var id: Self {
         self
     }
-
-    var title: String {
-        switch self {
-        case .daily: return "Täglich"
-        case .weekly: return "Wöchentlich"
-        case .monthly: return "Monatlich"
-        case .selectedDays: return "Bestimmte Wochentage"
-        case .monthDay: return "Fester Tag im Monat"
-        }
-    }
 }
 
 enum HabitTimePreset: String, CaseIterable, Identifiable {
@@ -132,11 +122,6 @@ final class Habit {
         timePreset != .noReminder
     }
 
-    /// Uhrzeit der Erinnerung oder nil ohne Erinnerung.
-    var reminderTimeOrNil: String? {
-        hasReminder ? reminderTimeText : nil
-    }
-
     /// Sortierung nach der Uhrzeit am Tag `date`; Gewohnheiten ohne Erinnerung kommen zuletzt.
     func isBeforeByTime(_ other: Habit, on date: Date = .now, calendar: Calendar = .current) -> Bool {
         let mine = hasReminder ? reminderMinutes(on: date, calendar: calendar) : Int.max
@@ -149,20 +134,6 @@ final class Habit {
     var reminderTimeText: String {
         guard hasReminder else { return "Keine Erinnerung" }
         return Habit.timeText(minutes: reminderHour * 60 + reminderMinute)
-    }
-
-    var recurrenceText: String {
-        switch recurrence {
-        case .daily: return recurrence.title
-        case .weekly: return "\(targetCount)× pro Woche"
-        case .monthly: return "\(targetCount)× pro Monat"
-        case .selectedDays:
-            let names = Calendar.current.shortStandaloneWeekdaySymbols
-            return (1 ... 7)
-                .compactMap { selectedWeekdaysMask & (1 << ($0 - 1)) != 0 ? names[$0 - 1] : nil }
-                .joined(separator: ", ")
-        case .monthDay: return monthDayText
-        }
     }
 
     func update(with configuration: HabitUpdateConfiguration) {

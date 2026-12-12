@@ -59,11 +59,6 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
         state.kilograms.map(WatchWeightRequest.rounded) ?? 70
     }
 
-    var isWaiting: Bool {
-        guard let lastSavedID else { return false }
-        return queue.contains { $0.id == lastSavedID }
-    }
-
     // MARK: - Speichern
 
     /// Legt den Eintrag in die Warteschlange und schickt ihn ans iPhone.
