@@ -42,6 +42,9 @@ struct AddNutritionEntryView: View {
     /// Gescannter Barcode ohne Treffer; fragt, ob das Produkt selbst angelegt werden soll.
     @State var unknownBarcode: String?
     @State var customFoodBarcode: String?
+    /// Produkt, das Open Food Facts ohne Nährwerte kennt; bietet das vorbefüllte Anlegen an.
+    @State var incompleteProduct: IncompleteProduct?
+    @State var customFoodPrefill: IncompleteProduct?
     @State var errorMessage: String?
     @State var amountText = "100"
     @State var pieceWeightText = ""
@@ -178,8 +181,11 @@ struct AddNutritionEntryView: View {
                         }
                     )
                 }
-                .sheet(isPresented: $customFoodSheetPresented, onDismiss: { customFoodBarcode = nil }) {
-                    AddCustomFoodView(initialBarcode: customFoodBarcode) { food in
+                .sheet(isPresented: $customFoodSheetPresented, onDismiss: {
+                    customFoodBarcode = nil
+                    customFoodPrefill = nil
+                }) {
+                    AddCustomFoodView(initialBarcode: customFoodBarcode, prefill: customFoodPrefill) { food in
                         selectFood(food)
                         customFoodSheetPresented = false
                     }
@@ -199,6 +205,22 @@ struct AddNutritionEntryView: View {
                     Button("Abbrechen", role: .cancel) { unknownBarcode = nil }
                 } message: {
                     Text("Produkt nicht gefunden, lege es selbst an. Der Barcode wird dabei gespeichert.")
+                }
+                .alert("Keine Nährwerte hinterlegt", isPresented: Binding(
+                    get: { incompleteProduct != nil },
+                    set: { if !$0 { incompleteProduct = nil } }
+                ), presenting: incompleteProduct) { product in
+                    Button("Selbst anlegen") {
+                        customFoodBarcode = product.barcode
+                        customFoodPrefill = product
+                        incompleteProduct = nil
+                        customFoodSheetPresented = true
+                    }
+                    Button("Abbrechen", role: .cancel) { incompleteProduct = nil }
+                } message: { product in
+                    let name = product.name.isEmpty ? "Dieses Produkt" : "„\(product.name)“"
+                    Text("\(name) ist bei Open Food Facts bekannt, aber ohne Kalorien. "
+                        + "Du kannst es mit den Werten von der Packung selbst anlegen. Name und Barcode sind schon eingetragen.")
                 }
                 .alert("Hinweis", isPresented: Binding(
                     get: { errorMessage != nil },
@@ -334,6 +356,10 @@ extension AddNutritionEntryView {
             baseAmount: pieceWeight ?? 1
         ))
 
+        if let serving = selectedFood.servingOption {
+            options.append(serving)
+        }
+
         return options
     }
 
@@ -373,8 +399,11 @@ extension AddNutritionEntryView {
             ?? food.pieceWeight.map(NutritionNumberParser.format)
             ?? ""
         searchText = ""
-        amountText = recentEntry.map { NutritionNumberParser.format($0.amount) } ?? "100"
-        let rememberedUnit = recentEntry?.unit ?? NutritionUnitFormatter.baseUnit(for: food.unit)
+        amountText = recentEntry.map { NutritionNumberParser.format($0.amount) }
+            ?? (food.servingOption != nil ? "1" : "100")
+        // Ohne frühere Eingabe startet ein Produkt mit Portionsangabe bei einer Portion.
+        let defaultUnit = food.servingOption != nil ? "serving" : NutritionUnitFormatter.baseUnit(for: food.unit)
+        let rememberedUnit = recentEntry?.unit ?? defaultUnit
         selectedUnit = selectedUnitOptions.contains(where: { $0.id == rememberedUnit })
             ? rememberedUnit
             : NutritionUnitFormatter.baseUnit(for: food.unit)

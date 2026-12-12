@@ -15,6 +15,11 @@ struct OpenFoodFactsService {
     /// Open Food Facts erwartet einen identifizierbaren User-Agent.
     private let userAgent = "ElyraVita/1.0 (pasuki.studio)"
 
+    /// Felder, die für ein vollständiges Produkt gebraucht werden. Portion und
+    /// Packungsgröße liefern den Portionsvorschlag.
+    private static let productFields =
+        "code,product_name,product_name_de,brands,quantity,serving_size,serving_quantity,product_quantity,nutriments"
+
     init(session: URLSession = .shared) {
         self.session = session
         decoder = JSONDecoder()
@@ -33,7 +38,7 @@ struct OpenFoodFactsService {
         components?.queryItems = [
             URLQueryItem(
                 name: "fields",
-                value: "code,product_name,product_name_de,brands,quantity,nutriments"
+                value: Self.productFields
             ),
         ]
 
@@ -55,7 +60,7 @@ struct OpenFoodFactsService {
         // Anlegen eines neuen Lebensmittels auslösen.
         guard let product = response.product else { return nil }
         guard let food = product.food(barcode: normalizedBarcode) else {
-            throw OpenFoodFactsError.missingNutritionData
+            throw OpenFoodFactsError.missingNutritionData(product.stub(barcode: normalizedBarcode))
         }
         return food
     }
@@ -108,7 +113,7 @@ struct OpenFoodFactsService {
             URLQueryItem(name: "action", value: "process"),
             URLQueryItem(name: "json", value: "1"),
             URLQueryItem(name: "page_size", value: "20"),
-            URLQueryItem(name: "fields", value: "code,product_name,product_name_de,brands,quantity,nutriments"),
+            URLQueryItem(name: "fields", value: Self.productFields),
         ]
 
         guard let url = components?.url else { throw OpenFoodFactsError.invalidURL }
@@ -289,6 +294,9 @@ private struct Product: Decodable {
     let productNameGerman: String?
     let brands: String?
     let quantity: String?
+    let servingSize: String?
+    let servingQuantity: Double?
+    let productQuantity: Double?
     let nutriments: Nutriments?
 
     enum CodingKeys: String, CodingKey {
@@ -297,146 +305,227 @@ private struct Product: Decodable {
         case productNameGerman = "product_name_de"
         case brands
         case quantity
+        case servingSize = "serving_size"
+        case servingQuantity = "serving_quantity"
+        case productQuantity = "product_quantity"
         case nutriments
     }
 
-    func food(barcode: String) -> NutritionFood? {
-        let name = [productNameGerman, productName]
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        code = try? container.decodeIfPresent(String.self, forKey: .code)
+        productName = try? container.decodeIfPresent(String.self, forKey: .productName)
+        productNameGerman = try? container.decodeIfPresent(String.self, forKey: .productNameGerman)
+        brands = try? container.decodeIfPresent(String.self, forKey: .brands)
+        quantity = try? container.decodeIfPresent(String.self, forKey: .quantity)
+        servingSize = try? container.decodeIfPresent(String.self, forKey: .servingSize)
+        servingQuantity = Self.number(container, .servingQuantity)
+        productQuantity = Self.number(container, .productQuantity)
+        nutriments = try? container.decodeIfPresent(Nutriments.self, forKey: .nutriments)
+    }
+
+    /// Mengenfelder kommen als Zahl oder als Text.
+    private static func number(_ container: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys) -> Double? {
+        if let value = try? container.decodeIfPresent(Double.self, forKey: key) { return value }
+        if let text = try? container.decodeIfPresent(String.self, forKey: key) {
+            return NutritionNumberParser.parse(text)
+        }
+        return nil
+    }
+
+    private var displayName: String? {
+        [productNameGerman, productName]
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
             .first { !$0.isEmpty }
-        guard let name, let nutriments, nutriments.hasNutritionData else { return nil }
+    }
 
-        let isLiquid = nutriments.isLiquid || LiquidProductDetector.isLiquid(name: name, quantity: quantity)
+    private func isLiquid(name: String) -> Bool {
+        (nutriments?.isLiquid ?? false) || LiquidProductDetector.isLiquid(name: name, quantity: quantity)
+    }
 
+    /// Name, Marke und Barcode für ein Produkt ohne Nährwerte.
+    func stub(barcode: String) -> IncompleteProduct {
+        let name = displayName ?? ""
+        return IncompleteProduct(
+            barcode: barcode,
+            name: name,
+            brand: brands ?? "",
+            unit: isLiquid(name: name) ? "ml" : "g"
+        )
+    }
+
+    func food(barcode: String) -> NutritionFood? {
+        // Ohne Kalorien ist ein Produkt nicht brauchbar; fehlende Makros
+        // dürfen dagegen nicht still als 0 erscheinen (siehe `unknownNutrients`).
+        guard let name = displayName, let nutriments else { return nil }
+        let isLiquid = isLiquid(name: name)
+        guard let calories = nutriments.caloriesPer100(isLiquid: isLiquid) else { return nil }
+
+        let protein = nutriments.value("proteins", isLiquid: isLiquid)
+        let carbohydrates = nutriments.value("carbohydrates", isLiquid: isLiquid)
+        let fat = nutriments.value("fat", isLiquid: isLiquid)
+        let sugar = nutriments.value("sugars", isLiquid: isLiquid)
+        let fiber = nutriments.value("fiber", isLiquid: isLiquid)
+        let saturatedFat = nutriments.value("saturated-fat", isLiquid: isLiquid)
+        let salt = nutriments.saltPer100(isLiquid: isLiquid)
+
+        let unknown = [
+            ("Eiweiß", protein), ("Kohlenhydrate", carbohydrates), ("Fett", fat),
+            ("Zucker", sugar), ("Ballaststoffe", fiber),
+            ("Gesättigte Fettsäuren", saturatedFat), ("Salz", salt),
+        ].filter { $0.1 == nil }.map(\.0)
+
+        let serving = ServingParser.serving(size: servingSize, quantity: servingQuantity)
         return NutritionFood(
             id: "off-\(barcode)",
             name: name,
             brand: brands ?? "",
             unit: isLiquid ? "ml" : "g",
-            caloriesPer100: nutriments.caloriesPer100(isLiquid: isLiquid),
-            proteinPer100: nutriments.proteinPer100(isLiquid: isLiquid),
-            carbohydratesPer100: nutriments.carbohydratesPer100(isLiquid: isLiquid),
-            fatPer100: nutriments.fatPer100(isLiquid: isLiquid),
-            sugarPer100: nutriments.sugarPer100(isLiquid: isLiquid),
-            fiberPer100: nutriments.fiberPer100(isLiquid: isLiquid),
-            saturatedFatPer100: nutriments.saturatedFatPer100(isLiquid: isLiquid),
-            saltPer100: nutriments.saltPer100(isLiquid: isLiquid),
+            caloriesPer100: calories,
+            proteinPer100: protein ?? 0,
+            carbohydratesPer100: carbohydrates ?? 0,
+            fatPer100: fat ?? 0,
+            sugarPer100: sugar ?? 0,
+            fiberPer100: fiber ?? 0,
+            saturatedFatPer100: saturatedFat ?? 0,
+            saltPer100: salt ?? 0,
             source: "openFoodFacts",
-            barcode: barcode
+            barcode: barcode,
+            servingAmount: serving?.amount,
+            servingLabel: serving?.label,
+            packageAmount: productQuantity.flatMap { $0 > 0 ? $0 : nil },
+            unknownNutrients: unknown
         )
     }
 }
 
-private struct Nutriments: Decodable {
-    let energyKcal100g: Double?
-    let proteins100g: Double?
-    let carbohydrates100g: Double?
-    let fat100g: Double?
-    let sugars100g: Double?
-    let fiber100g: Double?
-    let saturatedFat100g: Double?
-    let salt100g: Double?
-    let energyKcal100ml: Double?
-    let proteins100ml: Double?
-    let carbohydrates100ml: Double?
-    let fat100ml: Double?
-    let sugars100ml: Double?
-    let fiber100ml: Double?
-    let saturatedFat100ml: Double?
-    let salt100ml: Double?
+// MARK: - ServingParser
 
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        // Manche Produkte liefern Zahlen als Text; beides wird gelesen.
-        func number(_ key: CodingKeys) -> Double? {
-            if let value = try? container.decodeIfPresent(Double.self, forKey: key) {
-                return value
-            }
-            if let text = try? container.decodeIfPresent(String.self, forKey: key) {
-                return NutritionNumberParser.parse(text)
-            }
-            return nil
-        }
-        energyKcal100g = number(.energyKcal100g)
-        proteins100g = number(.proteins100g)
-        carbohydrates100g = number(.carbohydrates100g)
-        fat100g = number(.fat100g)
-        sugars100g = number(.sugars100g)
-        fiber100g = number(.fiber100g)
-        saturatedFat100g = number(.saturatedFat100g)
-        salt100g = number(.salt100g)
-        energyKcal100ml = number(.energyKcal100ml)
-        proteins100ml = number(.proteins100ml)
-        carbohydrates100ml = number(.carbohydrates100ml)
-        fat100ml = number(.fat100ml)
-        sugars100ml = number(.sugars100ml)
-        fiber100ml = number(.fiber100ml)
-        saturatedFat100ml = number(.saturatedFat100ml)
-        salt100ml = number(.salt100ml)
+/// Liest die Portionsangabe eines Produkts („45 g“, „1 Riegel (45 g)“, „250 ml“).
+enum ServingParser {
+    struct Serving: Equatable {
+        /// Gramm beziehungsweise Milliliter einer Portion.
+        let amount: Double
+        /// Bezeichnung für die Anzeige („1 Riegel“), leer bei reiner Mengenangabe.
+        let label: String
     }
 
-    enum CodingKeys: String, CodingKey {
-        case energyKcal100g = "energy-kcal_100g"
-        case proteins100g = "proteins_100g"
-        case carbohydrates100g = "carbohydrates_100g"
-        case fat100g = "fat_100g"
-        case sugars100g = "sugars_100g"
-        case fiber100g = "fiber_100g"
-        case saturatedFat100g = "saturated-fat_100g"
-        case salt100g = "salt_100g"
-        case energyKcal100ml = "energy-kcal_100ml"
-        case proteins100ml = "proteins_100ml"
-        case carbohydrates100ml = "carbohydrates_100ml"
-        case fat100ml = "fat_100ml"
-        case sugars100ml = "sugars_100ml"
-        case fiber100ml = "fiber_100ml"
-        case saturatedFat100ml = "saturated-fat_100ml"
-        case salt100ml = "salt_100ml"
+    static func serving(size: String?, quantity: Double?) -> Serving? {
+        let text = size?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let parsedAmount = amount(in: text)
+        guard let value = (quantity.flatMap { $0 > 0 ? $0 : nil }) ?? parsedAmount, value <= 5000 else {
+            return nil
+        }
+        return Serving(amount: value, label: label(from: text))
+    }
+
+    /// Menge in g/ml aus dem Text; Liter, Zentiliter und Kilogramm werden umgerechnet.
+    static func amount(in text: String) -> Double? {
+        let pattern = #"(\d+(?:[.,]\d+)?)\s*(kg|g|gr|gramm|l|liter|dl|cl|ml)\b"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
+              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              let numberRange = Range(match.range(at: 1), in: text),
+              let unitRange = Range(match.range(at: 2), in: text),
+              let number = NutritionNumberParser.parse(String(text[numberRange])),
+              number > 0 else { return nil }
+        switch text[unitRange].lowercased() {
+        case "kg", "l", "liter": return number * 1000
+        case "dl": return number * 100
+        case "cl": return number * 10
+        default: return number
+        }
+    }
+
+    /// Text vor der Mengenangabe in Klammern („1 Riegel (45 g)“ wird „1 Riegel“).
+    private static func label(from text: String) -> String {
+        guard let open = text.firstIndex(of: "(") else { return "" }
+        let before = text[..<open].trimmingCharacters(in: .whitespaces)
+        // Eine bloße Menge („45 g“) ist keine Bezeichnung.
+        let isPureAmount = before.range(
+            of: #"^\d+(?:[.,]\d+)?\s*(kg|g|gr|gramm|l|liter|dl|cl|ml)$"#,
+            options: [.regularExpression, .caseInsensitive]
+        ) != nil
+        return isPureAmount ? "" : before
+    }
+}
+
+// MARK: - IncompleteProduct
+
+/// Produkt, das Open Food Facts kennt, aber ohne verwertbare Nährwerte.
+struct IncompleteProduct: Equatable {
+    let barcode: String
+    let name: String
+    let brand: String
+    let unit: String
+}
+
+private struct DynamicKey: CodingKey {
+    var stringValue: String
+    var intValue: Int? { nil }
+    init?(stringValue: String) { self.stringValue = stringValue }
+    init?(intValue: Int) { nil }
+}
+
+/// Alle `*_100g`- und `*_100ml`-Werte eines Produkts. Fehlende Werte bleiben
+/// `nil` und werden nicht zu 0.
+private struct Nutriments: Decodable {
+    private let values: [String: Double]
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: DynamicKey.self)
+        var result: [String: Double] = [:]
+        for key in container.allKeys where key.stringValue.hasSuffix("_100g") || key.stringValue.hasSuffix("_100ml") {
+            // Manche Produkte liefern Zahlen als Text; beides wird gelesen.
+            if let value = try? container.decode(Double.self, forKey: key) {
+                result[key.stringValue] = value
+            } else if let text = try? container.decode(String.self, forKey: key),
+                      let value = NutritionNumberParser.parse(text) {
+                result[key.stringValue] = value
+            }
+        }
+        values = result
+    }
+
+    /// Wert pro 100 g beziehungsweise 100 ml; Flüssigkeiten bevorzugen `_100ml`.
+    func value(_ name: String, isLiquid: Bool) -> Double? {
+        let perGram = values["\(name)_100g"]
+        let perMilliliter = values["\(name)_100ml"]
+        return isLiquid ? perMilliliter ?? perGram : perGram ?? perMilliliter
     }
 
     var isLiquid: Bool {
-        energyKcal100g == nil && energyKcal100ml != nil
+        values["energy-kcal_100g"] == nil && values["energy-kj_100g"] == nil
+            && (values["energy-kcal_100ml"] != nil || values["energy-kj_100ml"] != nil)
     }
 
-    func caloriesPer100(isLiquid: Bool) -> Double {
-        isLiquid ? energyKcal100ml ?? energyKcal100g ?? 0 : energyKcal100g ?? energyKcal100ml ?? 0
+    /// Kalorien; fehlen sie, wird der Brennwert in kJ umgerechnet. Ein Wert
+    /// von 0 kcal bei deutlich positivem kJ-Wert gilt als Pflegefehler.
+    func caloriesPer100(isLiquid: Bool) -> Double? {
+        let kcal = value("energy-kcal", isLiquid: isLiquid)
+        let kilojoules = value("energy-kj", isLiquid: isLiquid) ?? legacyEnergy(isLiquid: isLiquid)
+        if let kcal, kcal > 0 || (kilojoules ?? 0) < 5 { return kcal }
+        guard let kilojoules, kilojoules >= 0 else { return kcal }
+        return (kilojoules / Self.kilojoulesPerKilocalorie).rounded(toPlaces: 1)
     }
 
-    func proteinPer100(isLiquid: Bool) -> Double {
-        isLiquid ? proteins100ml ?? proteins100g ?? 0 : proteins100g ?? proteins100ml ?? 0
+    /// `energy_100g` ist bei Open Food Facts der Brennwert in kJ.
+    private func legacyEnergy(isLiquid: Bool) -> Double? {
+        value("energy", isLiquid: isLiquid)
     }
 
-    func carbohydratesPer100(isLiquid: Bool) -> Double {
-        isLiquid ? carbohydrates100ml ?? carbohydrates100g ?? 0 : carbohydrates100g ?? carbohydrates100ml ?? 0
+    /// Salz; fehlt es, wird es aus Natrium berechnet (Salz = Natrium × 2,5).
+    func saltPer100(isLiquid: Bool) -> Double? {
+        if let salt = value("salt", isLiquid: isLiquid) { return salt }
+        return value("sodium", isLiquid: isLiquid).map { ($0 * 2.5).rounded(toPlaces: 2) }
     }
 
-    func fatPer100(isLiquid: Bool) -> Double {
-        isLiquid ? fat100ml ?? fat100g ?? 0 : fat100g ?? fat100ml ?? 0
-    }
+    static let kilojoulesPerKilocalorie = 4.184
+}
 
-    func sugarPer100(isLiquid: Bool) -> Double {
-        isLiquid ? sugars100ml ?? sugars100g ?? 0 : sugars100g ?? sugars100ml ?? 0
-    }
-
-    func fiberPer100(isLiquid: Bool) -> Double {
-        isLiquid ? fiber100ml ?? fiber100g ?? 0 : fiber100g ?? fiber100ml ?? 0
-    }
-
-    func saturatedFatPer100(isLiquid: Bool) -> Double {
-        isLiquid ? saturatedFat100ml ?? saturatedFat100g ?? 0 : saturatedFat100g ?? saturatedFat100ml ?? 0
-    }
-
-    func saltPer100(isLiquid: Bool) -> Double {
-        isLiquid ? salt100ml ?? salt100g ?? 0 : salt100g ?? salt100ml ?? 0
-    }
-
-    var hasNutritionData: Bool {
-        [
-            energyKcal100g, energyKcal100ml,
-            proteins100g, proteins100ml,
-            carbohydrates100g, carbohydrates100ml,
-            fat100g, fat100ml,
-        ].contains { $0 != nil }
+private extension Double {
+    func rounded(toPlaces places: Int) -> Double {
+        let factor = pow(10, Double(places))
+        return (self * factor).rounded() / factor
     }
 }
 
@@ -447,7 +536,9 @@ enum OpenFoodFactsError: LocalizedError {
     case httpError
     case notFound
     case invalidResponse
-    case missingNutritionData
+    /// Produkt vorhanden, aber ohne verwertbare Kalorien. Der Rumpf erlaubt,
+    /// das Anlegen mit Name, Marke und Barcode vorzubefüllen.
+    case missingNutritionData(IncompleteProduct)
 
     var errorDescription: String? {
         switch self {

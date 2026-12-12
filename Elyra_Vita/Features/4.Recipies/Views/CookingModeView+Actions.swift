@@ -83,6 +83,10 @@ extension CookingModeView {
             scanMessage = match == nil
                 ? "\(food.name) wurde erfasst. Bitte ordne das Produkt beim Rezept zu."
                 : "\(food.name) wurde \"\(match?.name ?? "")\" zugeordnet."
+        } catch OpenFoodFactsError.missingNutritionData(let product) {
+            let name = product.name.isEmpty ? "Das Produkt" : product.name
+            scanMessage = "\(name) hat bei Open Food Facts keine Nährwerte. "
+                + "Du kannst es unter Ernährung selbst anlegen."
         } catch {
             scanMessage = "Das Produkt konnte nicht geladen werden. Bitte versuche es erneut."
         }

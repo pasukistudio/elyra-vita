@@ -10,14 +10,22 @@ extension AddNutritionEntryView {
               let values = nutritionValues,
               values.count == 8 else { return }
 
+        // Die Portion dient nur der Eingabe; gespeichert wird in g beziehungsweise ml.
+        var storedAmount = amount
+        var storedUnit = selectedUnit
+        if selectedUnit == "serving", let option = selectedFood.servingOption {
+            storedAmount = amount * option.baseAmount
+            storedUnit = selectedFood.unit
+        }
+
         if let entryToEdit {
             entryToEdit.foodName = selectedFood.name
             entryToEdit.brand = selectedFood.brand
-            entryToEdit.unit = selectedUnit
+            entryToEdit.unit = storedUnit
             entryToEdit.pieceWeight = pieceWeight ?? 0
             entryToEdit.externalFoodID = selectedFood.id
             entryToEdit.source = selectedFood.source
-            entryToEdit.update(mealType: selectedMealType, amount: amount, date: entryToEdit.date)
+            entryToEdit.update(mealType: selectedMealType, amount: storedAmount, date: entryToEdit.date)
             entryToEdit.calories = values[0]
             entryToEdit.proteinGrams = values[1]
             entryToEdit.carbohydratesGrams = values[2]
@@ -32,8 +40,8 @@ extension AddNutritionEntryView {
                 foodName: selectedFood.name,
                 brand: selectedFood.brand,
                 mealType: selectedMealType,
-                amount: amount,
-                unit: selectedUnit,
+                amount: storedAmount,
+                unit: storedUnit,
                 pieceWeight: pieceWeight ?? 0,
                 calories: values[0],
                 proteinGrams: values[1],
