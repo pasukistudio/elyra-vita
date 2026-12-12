@@ -189,6 +189,13 @@ nicht gelaufen.
 - **Rechte:** Zuerst alles entziehen (`revoke all`), dann gezielt vergeben;
   Zugriffsregeln je Befehl. Es gibt kein delete-Recht auf Planungsdaten.
 
+## Home Assistant (Issue #155, 12.12.2026)
+
+Zugang für Home Assistant zu genau einer Einkaufsliste über einen widerrufbaren
+Token: Migration `20261212100000_home_assistant_access.sql`, Vertrag und
+Einrichtung in [home-assistant.md](home-assistant.md). Lokal geprüft
+(`sh supabase/checks/lokal/pruefen.sh`), im Projekt noch **nicht eingespielt**.
+
 ## Gestaltung
 
 Die App darf grundlegend überarbeitet werden, auch das Design. Elyra Budget
