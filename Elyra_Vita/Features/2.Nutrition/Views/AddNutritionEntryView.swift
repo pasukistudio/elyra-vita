@@ -24,7 +24,7 @@ struct AddNutritionEntryView: View {
     // MARK: - Eingaben
 
     let selectedDate: Date
-    let accentColor: Color
+    @Environment(\.elyraAccentColor) var accentColor
     let entryToEdit: NutritionEntry?
     let initialFood: NutritionFood?
     let initialMealType: NutritionMealType
@@ -71,14 +71,12 @@ struct AddNutritionEntryView: View {
 
     init(
         selectedDate: Date,
-        accentColor: Color,
         entryToEdit: NutritionEntry? = nil,
         initialFood: NutritionFood? = nil,
         initialMealType: NutritionMealType = .suggested(),
         startWithScanner: Bool = false
     ) {
         self.selectedDate = selectedDate
-        self.accentColor = accentColor
         self.entryToEdit = entryToEdit
         self.initialFood = initialFood
         self.initialMealType = initialMealType

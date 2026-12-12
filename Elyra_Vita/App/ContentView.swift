@@ -134,8 +134,10 @@ struct ContentView: View {
             .preferredColorScheme(preferredColorScheme)
         }
         .sheet(isPresented: $showingDatePicker) {
-            DatePickerView(
-                selectedDate: $selectedDate
+            PasukiDatePickerSheet(
+                selectedDate: $selectedDate,
+                title: "Datum auswählen",
+                confirmationTitle: "Fertig"
             )
             .presentationDetents([.medium])
             .presentationDragIndicator(.visible)
@@ -143,7 +145,6 @@ struct ContentView: View {
         .sheet(isPresented: $showingAddWater) {
             AddWaterView(
                 selectedDate: selectedDate,
-                accentColor: selectedAccentColor,
                 onAddWater: { amount in
                     addWater(amount, for: selectedDate)
                 }
@@ -151,36 +152,37 @@ struct ContentView: View {
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
             .presentationBackground(.regularMaterial)
+            .environment(\.elyraAccentColor, selectedAccentColor)
         }
         .sheet(isPresented: $showingAddWeight) {
             AddWeightView(
-                selectedDate: selectedDate,
-                accentColor: selectedAccentColor
+                selectedDate: selectedDate
             )
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
             .presentationBackground(.regularMaterial)
+            .environment(\.elyraAccentColor, selectedAccentColor)
         }
         .sheet(item: $nutritionRequest) { request in
             AddNutritionEntryView(
                 selectedDate: selectedDate,
-                accentColor: selectedAccentColor,
                 initialMealType: request.mealType,
                 startWithScanner: request.scan
             )
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
             .presentationBackground(Color(.systemBackground))
+            .environment(\.elyraAccentColor, selectedAccentColor)
         }
         .sheet(item: $favoriteRequest) { food in
             FavoriteQuickAddView(
                 selectedDate: selectedDate,
-                accentColor: selectedAccentColor,
                 food: food
             )
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
             .presentationBackground(Color(.systemBackground))
+            .environment(\.elyraAccentColor, selectedAccentColor)
         }
         .onReceive(NotificationCenter.default.publisher(for: .persistenceError)) { notification in
             persistenceErrorMessage = notification.object as? String
@@ -204,7 +206,6 @@ struct ContentView: View {
     private func healthTrendView(for metric: HealthTrendMetric) -> some View {
         HealthTrendView(
             metric: metric,
-            accentColor: selectedAccentColor,
             referenceDate: selectedHealthMetricDate,
             onAddWater: {
                 selectedDate = selectedHealthMetricDate
@@ -292,7 +293,6 @@ struct ContentView: View {
                     selectedDate: selectedDate,
                     calorieGoal: userSettings.first?.calorieGoal ?? 1800,
                     waterGoal: userSettings.first?.waterGoalML ?? 2500,
-                    accentColor: selectedAccentColor,
                     onAddMeal: { nutritionRequest = NutritionRequest(mealType: .suggested(), scan: false) },
                     onQuickWater: { addWater($0, for: selectedDate) },
                     onOtherWater: { showingAddWater = true },
@@ -349,7 +349,6 @@ struct ContentView: View {
                         NutritionView(
                             selectedDate: selectedDate,
                             calorieGoal: userSettings.first?.calorieGoal ?? 1800,
-                            accentColor: selectedAccentColor,
                             onAddEntry: { mealType, scan in
                                 nutritionRequest = NutritionRequest(mealType: mealType, scan: scan)
                             }
@@ -416,7 +415,6 @@ struct ContentView: View {
         ) {
             NavigationStack {
                 AnalysisView(
-                    accentColor: selectedAccentColor,
                     calorieGoal: userSettings.first?.calorieGoal ?? 1800,
                     waterGoal: userSettings.first?.waterGoalML ?? 2500,
                     zoomNamespace: analysisZoom,
@@ -451,7 +449,6 @@ struct ContentView: View {
         DayStrip(
             selectedDate: $selectedDate,
             title: dateTitle,
-            accentColor: selectedAccentColor,
             onPickDate: { showingDatePicker = true }
         )
     }

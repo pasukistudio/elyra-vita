@@ -1,10 +1,9 @@
-import PasukiUI
 import SwiftUI
 
 extension AddWaterView {
     var dailyLogCard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            sectionTitle("Tageslogbuch", systemImage: "clock.fill")
+            VitaSectionHeader(title: "Tageslogbuch")
 
             if entriesForSelectedDay.isEmpty {
                 Text("Für diesen Tag gibt es noch keine Einträge.")
@@ -53,6 +52,6 @@ extension AddWaterView {
                 }
             }
         }
-        .appCard()
+        .vitaCard()
     }
 }

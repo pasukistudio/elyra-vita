@@ -27,7 +27,7 @@ struct HealthTrendView: View {
     @State var deletingWeightEntry: WeightEntry?
 
     let metric: HealthTrendMetric
-    let accentColor: Color
+    @Environment(\.elyraAccentColor) var accentColor
     let referenceDate: Date
     let onAddWater: () -> Void
     /// Plus in der Leiste beim Gewicht; ohne Wert kein Knopf.
@@ -35,13 +35,11 @@ struct HealthTrendView: View {
 
     init(
         metric: HealthTrendMetric,
-        accentColor: Color,
         referenceDate: Date = .now,
         onAddWater: @escaping () -> Void = {},
         onAddWeight: (() -> Void)? = nil
     ) {
         self.metric = metric
-        self.accentColor = accentColor
         self.referenceDate = referenceDate
         self.onAddWater = onAddWater
         self.onAddWeight = onAddWeight
@@ -152,12 +150,12 @@ struct HealthTrendView: View {
             Button("Abbrechen", role: .cancel) { deletingWeightEntry = nil }
         }
         .sheet(item: $editingWaterEntry) { entry in
-            AddWaterView(selectedDate: entry.date, accentColor: accentColor, entryToEdit: entry)
+            AddWaterView(selectedDate: entry.date, entryToEdit: entry)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
         .sheet(item: $editingWeightEntry) { entry in
-            AddWeightView(selectedDate: entry.date, accentColor: accentColor, entryToEdit: entry)
+            AddWeightView(selectedDate: entry.date, entryToEdit: entry)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }

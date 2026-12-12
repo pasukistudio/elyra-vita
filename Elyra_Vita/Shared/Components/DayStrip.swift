@@ -10,7 +10,7 @@ struct DayStrip: View {
     @Binding var selectedDate: Date
     /// Kurzer Name des gewählten Tags („Heute“, „Gestern“ …) für die schmale Form.
     let title: String
-    let accentColor: Color
+    @Environment(\.elyraAccentColor) private var accentColor
     let onPickDate: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -30,7 +30,7 @@ struct DayStrip: View {
 
     var body: some View {
         if dynamicTypeSize.isAccessibilitySize {
-            DateNavigationControl(
+            PasukiDateNavigationControl(
                 title: title,
                 labels: .init(
                     previous: "Vorheriger Tag",
@@ -122,6 +122,6 @@ struct DayStrip: View {
 
 #Preview("Tagesstreifen") {
     @Previewable @State var date = Date()
-    DayStrip(selectedDate: $date, title: "Heute", accentColor: VitaBrand.color, onPickDate: {})
+    DayStrip(selectedDate: $date, title: "Heute", onPickDate: {})
         .padding()
 }

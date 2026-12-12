@@ -16,10 +16,10 @@ struct NutritionUnitOption: Identifiable, Hashable {
 
 // MARK: - NutritionFood
 
-/// Katalogeintrag für die erste lokale deutsche Ernährungserfassung.
+/// Ein Lebensmittel aus Katalog, Online-Suche oder eigener Sammlung.
 ///
-/// Alle Nährwerte beziehen sich auf 100 g beziehungsweise 100 ml. Externe
-/// Datenquellen können später dieselbe Struktur mit ihren eigenen IDs liefern.
+/// Alle Nährwerte beziehen sich auf 100 g beziehungsweise 100 ml. Jede
+/// Quelle vergibt ihre eigenen IDs.
 struct NutritionFood: Identifiable, Hashable, Codable {
     let id: String
     let name: String

@@ -140,8 +140,7 @@ struct CaptureView: View {
     }
 
     private func sectionTitle(_ title: String) -> some View {
-        Text(title)
-            .font(.headline)
+        VitaSectionHeader(title: title)
             .accessibilityAddTraits(.isHeader)
             .padding(.top, VitaSpacing.xxSmall)
     }
