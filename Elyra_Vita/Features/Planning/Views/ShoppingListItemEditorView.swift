@@ -144,6 +144,6 @@ struct ShoppingListItemEditorView: View {
     }
 
     private static func number(_ value: Double) -> String {
-        value.formatted(.number.precision(.fractionLength(0 ... 2)))
+        VitaFormat.amount(value)
     }
 }

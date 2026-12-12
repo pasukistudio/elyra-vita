@@ -353,8 +353,7 @@ final class HabitScheduleTests: XCTestCase {
     // MARK: - Uhr
 
     private func watchContext() throws -> ModelContext {
-        let schema = Schema([Habit.self, HabitCompletion.self])
-        let container = try ModelContainer(for: schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let container = try TestStore.inMemory()
         return ModelContext(container)
     }
 

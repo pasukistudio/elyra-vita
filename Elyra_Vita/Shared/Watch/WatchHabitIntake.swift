@@ -6,7 +6,7 @@ import SwiftData
 /// der Uhr und liefert die heute fälligen Gewohnheiten für die Uhr.
 @MainActor
 enum WatchHabitIntake {
-    private static let logger = Logger(subsystem: "de.pasukistudio.elyra-vita", category: "WatchHabit")
+    private static let logger = Logger.vita("WatchHabit")
 
     /// `true`, wenn die Gewohnheit existiert und der Zustand jetzt stimmt.
     @discardableResult

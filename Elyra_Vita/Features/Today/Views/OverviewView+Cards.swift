@@ -237,8 +237,7 @@ extension OverviewView {
         ).day ?? 0
         let span = days > 0 ? (days == 1 ? "seit gestern" : "in \(days) Tagen") : "zur letzten Messung"
         guard abs(change) >= 0.05 else { return ("unverändert \(span)", "arrow.right") }
-        let value = change.formatted(.number.precision(.fractionLength(1)).sign(strategy: .always()).locale(VitaFormat.locale))
-            .replacingOccurrences(of: "-", with: "−")
+        let value = VitaFormat.signed(change)
         return ("\(value) kg \(span)", change < 0 ? "arrow.down.right" : "arrow.up.right")
     }
 }

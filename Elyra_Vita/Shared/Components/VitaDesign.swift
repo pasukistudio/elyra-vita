@@ -140,6 +140,15 @@ enum VitaFormat {
         value.formatted(.number.precision(.fractionLength(0 ... digits)).locale(locale))
     }
 
+    /// Mengen mit höchstens zwei Stellen („1,5“, „2“, „0,25“).
+    static func amount(_ value: Double) -> String { decimal(value, upTo: 2) }
+
+    /// Änderung mit Vorzeichen und typografischem Minus: „+0,4“, „−1,2“.
+    static func signed(_ value: Double) -> String {
+        value.formatted(.number.precision(.fractionLength(1)).sign(strategy: .always()).locale(locale))
+            .replacingOccurrences(of: "-", with: "−")
+    }
+
     static func kcal(_ value: Int) -> String { "\(number(value)) kcal" }
     static func kcal(_ value: Double) -> String { "\(number(value)) kcal" }
 

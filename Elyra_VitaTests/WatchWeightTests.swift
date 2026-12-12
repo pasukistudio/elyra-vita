@@ -57,11 +57,7 @@ final class FakeWatchTransport: WatchWeightTransport {
 @MainActor
 final class WatchWeightTests: XCTestCase {
     private func makeContext() throws -> ModelContext {
-        let schema = Schema([WeightEntry.self])
-        let container = try ModelContainer(
-            for: schema,
-            configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)]
-        )
+        let container = try TestStore.inMemory()
         return ModelContext(container)
     }
 

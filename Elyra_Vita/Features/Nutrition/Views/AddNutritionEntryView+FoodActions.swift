@@ -22,11 +22,6 @@ extension AddNutritionEntryView {
             modelContext.insert(FavoriteFood(food: food))
         }
 
-        do {
-            try modelContext.save()
-        } catch {
-            modelContext.rollback()
-            errorMessage = error.localizedDescription
-        }
+        PersistenceErrorReporter.save(modelContext, operation: "Favorit ändern") { errorMessage = $0 }
     }
 }

@@ -1,4 +1,3 @@
-import OSLog
 import SwiftData
 import SwiftUI
 
@@ -16,11 +15,6 @@ struct AddWaterView: View {
     @State var entryToDelete: WaterEntry?
     @State private var deleteErrorMessage: String?
     @FocusState private var customAmountFocused: Bool
-
-    private let logger = Logger(
-        subsystem: "de.pasukistudio.elyra-vita",
-        category: "WaterLog"
-    )
 
     /// Das Datum, für das der Eintrag und das Logbuch gelten.
     let selectedDate: Date
@@ -76,46 +70,12 @@ struct AddWaterView: View {
                     Button("Fertig") { finish() }
                 }
             }
-            .confirmationDialog(
-                "Wassereintrag löschen?",
-                isPresented: Binding(
-                    get: { entryToDelete != nil },
-                    set: { isPresented in
-                        if !isPresented {
-                            entryToDelete = nil
-                        }
-                    }
-                ),
-                titleVisibility: .visible
-            ) {
-                Button("Eintrag löschen", role: .destructive) {
-                    deleteSelectedEntry()
-                }
-                Button("Abbrechen", role: .cancel) {
-                    entryToDelete = nil
-                }
-            } message: {
-                if let entryToDelete {
-                    Text("\(formattedAmount(entryToDelete.amount)) ml um \(Text(entryToDelete.date, format: .dateTime.hour().minute())) wirklich löschen?")
-                }
+            .vitaDeleteConfirmation("Wassereintrag löschen?", item: $entryToDelete, confirmTitle: "Eintrag löschen") { entry in
+                Text("\(VitaFormat.number(entry.amount)) ml um \(Text(entry.date, format: .dateTime.hour().minute())) wirklich löschen?")
+            } delete: { _ in
+                deleteSelectedEntry()
             }
-            .alert(
-                "Eintrag konnte nicht gelöscht werden",
-                isPresented: Binding(
-                    get: { deleteErrorMessage != nil },
-                    set: { isPresented in
-                        if !isPresented {
-                            deleteErrorMessage = nil
-                        }
-                    }
-                )
-            ) {
-                Button("OK") {
-                    deleteErrorMessage = nil
-                }
-            } message: {
-                Text(deleteErrorMessage ?? "Unbekannter Fehler")
-            }
+            .vitaMessageAlert("Eintrag konnte nicht gelöscht werden", message: $deleteErrorMessage, fallback: "Unbekannter Fehler")
         }
     }
 
@@ -137,7 +97,7 @@ struct AddWaterView: View {
                         VStack(spacing: 7) {
                             Image(systemName: "drop.fill")
                                 .font(.title3)
-                            Text("+ " + formattedAmount(amount) + " ml")
+                            Text("+ " + VitaFormat.water(amount))
                                 .font(.body.weight(.semibold))
                         }
                         .foregroundStyle(accentColor)
@@ -148,7 +108,7 @@ struct AddWaterView: View {
                         )
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("\(formattedAmount(amount)) Milliliter hinzufügen")
+                    .accessibilityLabel("\(VitaFormat.number(amount)) Milliliter hinzufügen")
                 }
             }
         }
@@ -271,17 +231,13 @@ struct AddWaterView: View {
 
         editingEntry.update(amount: amount)
 
-        do {
-            try modelContext.save()
-            WaterHealthWriter.shared.scheduleWrite(editingEntry)
-            self.editingEntry = nil
-            customAmountText = ""
-            customAmountFocused = false
-        } catch {
-            modelContext.rollback()
-            logger.error("Wassereintrag konnte nicht aktualisiert werden: \(error.localizedDescription)")
+        guard PersistenceErrorReporter.save(modelContext, operation: "Wassereintrag aktualisieren", onError: { _ in
             deleteErrorMessage = "Der Wassereintrag konnte nicht aktualisiert werden."
-        }
+        }) else { return }
+        WaterHealthWriter.shared.scheduleWrite(editingEntry)
+        self.editingEntry = nil
+        customAmountText = ""
+        customAmountFocused = false
     }
 
     // MARK: - Löschen
@@ -294,20 +250,10 @@ struct AddWaterView: View {
         modelContext.delete(entryToDelete)
         self.entryToDelete = nil
 
-        do {
-            try modelContext.save()
-            WaterHealthWriter.shared.scheduleRemove(id: removedID)
-        } catch {
-            modelContext.rollback()
-            logger.error(
-                "Wassereintrag konnte nicht gelöscht werden: \(error.localizedDescription)"
-            )
+        guard PersistenceErrorReporter.save(modelContext, operation: "Wassereintrag löschen", onError: { _ in
             deleteErrorMessage = "Der Wassereintrag konnte nicht gelöscht werden."
-        }
-    }
-
-    func formattedAmount(_ amount: Int) -> String {
-        amount.formatted(.number.locale(Locale(identifier: "de_DE")))
+        }) else { return }
+        WaterHealthWriter.shared.scheduleRemove(id: removedID)
     }
 }
 

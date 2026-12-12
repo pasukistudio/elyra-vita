@@ -1,4 +1,3 @@
-import OSLog
 import PasukiUI
 import SwiftData
 import SwiftUI
@@ -22,11 +21,6 @@ struct AddWeightView: View {
     @State private var errorMessage: String?
     @FocusState var weightFocused: Bool
 
-    private let logger = Logger(
-        subsystem: "de.pasukistudio.elyra-vita",
-        category: "Weight"
-    )
-
     let selectedDate: Date
     @Environment(\.elyraAccentColor) var accentColor
     let entryToEdit: WeightEntry?
@@ -39,7 +33,7 @@ struct AddWeightView: View {
         _editingEntry = State(initialValue: entryToEdit)
         _weightText = State(
             initialValue: entryToEdit?.weightKilograms.formatted(
-                .number.locale(Locale(identifier: "de_DE"))
+                .number.locale(VitaFormat.locale)
             ) ?? ""
         )
     }
@@ -60,9 +54,7 @@ struct AddWeightView: View {
             .background(VitaPalette.background)
             .task {
                 if editingEntry == nil, weightText.isEmpty, let last = entries.first {
-                    weightText = last.weightKilograms.formatted(
-                        .number.precision(.fractionLength(0 ... 1)).locale(Locale(identifier: "de_DE"))
-                    )
+                    weightText = VitaFormat.decimal(last.weightKilograms, upTo: 1)
                 }
                 weightFocused = true
             }
@@ -73,37 +65,14 @@ struct AddWeightView: View {
                     Button("Fertig") { finish() }
                 }
             }
-            .confirmationDialog(
-                "Gewichtseintrag löschen?",
-                isPresented: Binding(
-                    get: { entryToDelete != nil },
-                    set: { isPresented in
-                        if !isPresented {
-                            entryToDelete = nil
-                        }
-                    }
-                ),
-                titleVisibility: .visible
-            ) {
-                Button("Eintrag löschen", role: .destructive) {
-                    deleteSelectedEntry()
-                }
-                Button("Abbrechen", role: .cancel) {
-                    entryToDelete = nil
-                }
-            } message: {
+            .vitaDeleteConfirmation("Gewichtseintrag löschen?", item: $entryToDelete, confirmTitle: "Eintrag löschen") { _ in
                 Text("Diese Messung wird aus deinem Logbuch und aus der Synchronisierung entfernt.")
+            } delete: { _ in
+                deleteSelectedEntry()
             }
             .confirmationDialog(
                 "Gewicht ersetzen?",
-                isPresented: Binding(
-                    get: { pendingReplacementWeight != nil },
-                    set: { isPresented in
-                        if !isPresented {
-                            pendingReplacementWeight = nil
-                        }
-                    }
-                ),
+                isPresented: $pendingReplacementWeight.isPresent,
                 titleVisibility: .visible
             ) {
                 Button("Gewicht ersetzen") {
@@ -115,21 +84,7 @@ struct AddWeightView: View {
             } message: {
                 Text("Für diesen Tag gibt es bereits eine Messung. Soll sie durch den neuen Wert ersetzt werden?")
             }
-            .alert(
-                "Gewicht konnte nicht gespeichert werden",
-                isPresented: Binding(
-                    get: { errorMessage != nil },
-                    set: { isPresented in
-                        if !isPresented {
-                            errorMessage = nil
-                        }
-                    }
-                )
-            ) {
-                Button("OK") { errorMessage = nil }
-            } message: {
-                Text(errorMessage ?? "Unbekannter Fehler")
-            }
+            .vitaMessageAlert("Gewicht konnte nicht gespeichert werden", message: $errorMessage, fallback: "Unbekannter Fehler")
         }
     }
 
@@ -273,11 +228,9 @@ struct AddWeightView: View {
     /// Text, mit dem das Feld beim Öffnen gefüllt wurde.
     private var untouchedText: String? {
         if let entry = editingEntry ?? entryToEdit {
-            return entry.weightKilograms.formatted(.number.locale(Locale(identifier: "de_DE")))
+            return entry.weightKilograms.formatted(.number.locale(VitaFormat.locale))
         }
-        return entries.first?.weightKilograms.formatted(
-            .number.precision(.fractionLength(0 ... 1)).locale(Locale(identifier: "de_DE"))
-        )
+        return entries.first.map { VitaFormat.decimal($0.weightKilograms, upTo: 1) }
     }
 
     /// Speichert den eingegebenen Wert. Gibt true zurück, wenn gespeichert wurde; bei
@@ -288,19 +241,14 @@ struct AddWeightView: View {
 
         if let editingEntry {
             editingEntry.update(weightKilograms: parsedWeight)
-            do {
-                try modelContext.save()
-                WeightHealthWriter.shared.scheduleWrite(editingEntry)
-                self.editingEntry = nil
-                weightText = ""
-                weightFocused = false
-                return true
-            } catch {
-                modelContext.rollback()
-                logger.error("Gewicht konnte nicht aktualisiert werden: \(error.localizedDescription)")
+            guard PersistenceErrorReporter.save(modelContext, operation: "Gewicht aktualisieren", onError: { _ in
                 errorMessage = "Die Gewichtsmessung konnte nicht aktualisiert werden."
-                return false
-            }
+            }) else { return false }
+            WeightHealthWriter.shared.scheduleWrite(editingEntry)
+            self.editingEntry = nil
+            weightText = ""
+            weightFocused = false
+            return true
         }
 
         // MARK: - Eine Messung pro Kalendertag
@@ -325,18 +273,13 @@ struct AddWeightView: View {
         let newEntry = WeightEntry(date: entryDate, weightKilograms: parsedWeight)
         modelContext.insert(newEntry)
 
-        do {
-            try modelContext.save()
-            WeightHealthWriter.shared.scheduleWrite(newEntry)
-            weightText = ""
-            weightFocused = false
-            return true
-        } catch {
-            modelContext.rollback()
-            logger.error("Gewicht konnte nicht gespeichert werden: \(error.localizedDescription)")
+        guard PersistenceErrorReporter.save(modelContext, operation: "Gewicht speichern", onError: { _ in
             errorMessage = "Die Gewichtsmessung konnte nicht gespeichert werden."
-            return false
-        }
+        }) else { return false }
+        WeightHealthWriter.shared.scheduleWrite(newEntry)
+        weightText = ""
+        weightFocused = false
+        return true
     }
 
     private func replaceExistingWeight() {
@@ -348,18 +291,14 @@ struct AddWeightView: View {
 
         existingEntry.update(weightKilograms: pendingReplacementWeight)
 
-        do {
-            try modelContext.save()
-            WeightHealthWriter.shared.scheduleWrite(existingEntry)
-            self.pendingReplacementWeight = nil
-            weightText = ""
-            weightFocused = false
-        } catch {
-            modelContext.rollback()
-            logger.error("Gewicht konnte nicht ersetzt werden: \(error.localizedDescription)")
+        guard PersistenceErrorReporter.save(modelContext, operation: "Gewicht ersetzen", onError: { _ in
             self.pendingReplacementWeight = nil
             errorMessage = "Die Gewichtsmessung konnte nicht gespeichert werden."
-        }
+        }) else { return }
+        WeightHealthWriter.shared.scheduleWrite(existingEntry)
+        self.pendingReplacementWeight = nil
+        weightText = ""
+        weightFocused = false
     }
 
     // MARK: - Löschen
@@ -371,14 +310,10 @@ struct AddWeightView: View {
         modelContext.delete(entryToDelete)
         self.entryToDelete = nil
 
-        do {
-            try modelContext.save()
-            WeightHealthWriter.shared.scheduleRemove(id: removedID)
-        } catch {
-            modelContext.rollback()
-            logger.error("Gewicht konnte nicht gelöscht werden: \(error.localizedDescription)")
+        guard PersistenceErrorReporter.save(modelContext, operation: "Gewicht löschen", onError: { _ in
             errorMessage = "Der Gewichtseintrag konnte nicht gelöscht werden."
-        }
+        }) else { return }
+        WeightHealthWriter.shared.scheduleRemove(id: removedID)
     }
 }
 

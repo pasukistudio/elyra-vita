@@ -139,7 +139,7 @@ nonisolated final class BLSIndexStore: @unchecked Sendable {
                 )
                 loadedIndex = try BLSIndex(data: read(), aliases: aliases)
             } catch {
-                Logger(subsystem: "de.pasukistudio.elyra-vita", category: "BLS")
+                Logger.vita("BLS")
                     .error("Grundkatalog nicht lesbar: \(error.localizedDescription)")
             }
         }

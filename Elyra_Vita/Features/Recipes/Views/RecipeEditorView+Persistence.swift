@@ -89,12 +89,8 @@ extension RecipeEditorView {
     }
 
     private func persistChanges() {
-        do {
-            try modelContext.save()
+        if PersistenceErrorReporter.save(modelContext, operation: "Rezept speichern", onError: { errorMessage = $0 }) {
             dismiss()
-        } catch {
-            modelContext.rollback()
-            errorMessage = error.localizedDescription
         }
     }
 

@@ -126,7 +126,7 @@ final class HabitAutoCheckService {
 
     @ObservationIgnored private let reader: any HabitHealthReading
     @ObservationIgnored private var isRunning = false
-    @ObservationIgnored private let logger = Logger(subsystem: "de.pasukistudio.elyra-vita", category: "HabitAuto")
+    @ObservationIgnored private let logger = Logger.vita("HabitAuto")
 
     /// Zuletzt gelesene Werte und ihr Tag; nur für die Anzeige.
     private(set) var values: [HabitAutoMetric: Double] = [:]
