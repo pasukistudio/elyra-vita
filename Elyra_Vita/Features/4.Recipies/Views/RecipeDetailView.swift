@@ -107,7 +107,7 @@ struct RecipeDetailView: View {
     /// stehen die Angaben unter dem Bild, damit sie es nicht verdecken.
     @ViewBuilder
     private var hero: some View {
-        let image = RecipeImageView(imageURL: recipe.imageURL, symbolFont: .largeTitle)
+        let image = RecipeImageView(imageURL: recipe.imageURL, appearance: RecipeAppearance(recipe), symbolFont: .largeTitle)
             .frame(height: min(heroHeight, dynamicTypeSize.isAccessibilitySize ? 180 : 260))
             .frame(maxWidth: .infinity)
             .clipShape(RoundedRectangle(cornerRadius: VitaMetrics.cardRadius, style: .continuous))
@@ -365,9 +365,9 @@ struct RecipeDetailView: View {
                 layout {
                     Text("\(index + 1)")
                         .font(.subheadline.weight(.bold).monospacedDigit())
-                        .foregroundStyle(VitaPalette.recipes.vitaSymbolFill.vitaOnColor)
+                        .foregroundStyle(RecipeAppearance(recipe).color.vitaSymbolFill.vitaOnColor)
                         .frame(width: min(stepBadgeSize, 56), height: min(stepBadgeSize, 56))
-                        .background(VitaPalette.recipes.vitaSymbolFill, in: Circle())
+                        .background(RecipeAppearance(recipe).color.vitaSymbolFill, in: Circle())
                         .accessibilityLabel("Schritt \(index + 1)")
                     VStack(alignment: .leading, spacing: VitaSpacing.xxSmall) {
                         Text(step.instruction)

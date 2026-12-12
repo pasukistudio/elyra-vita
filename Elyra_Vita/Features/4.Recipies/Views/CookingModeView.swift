@@ -40,44 +40,41 @@ struct CookingModeView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: VitaSpacing.large) {
-                    progressHeader
-                    if steps.isEmpty {
-                        Text("Keine Zubereitungsschritte vorhanden.")
-                            .font(.title3)
-                            .foregroundStyle(.secondary)
-                            .vitaCard()
-                    } else {
-                        stepCard
-                        timerSection
-                    }
-                    if !steps.isEmpty, !isLastStep {
-                        Button { completionSheetPresented = true } label: {
-                            Label("Kochen abschließen", systemImage: "checkmark.circle")
-                                .frame(minHeight: 44)
+            GeometryReader { proxy in
+                ScrollView {
+                    VStack(spacing: VitaSpacing.large) {
+                        progressHeader
+                        Spacer(minLength: 0)
+                        if steps.isEmpty {
+                            Text("Keine Zubereitungsschritte vorhanden.")
+                                .font(.title3)
+                                .foregroundStyle(.white.opacity(0.8))
+                                .multilineTextAlignment(.center)
+                        } else {
+                            stepCard
+                            timerSection
                         }
-                        .frame(maxWidth: .infinity)
-                        .accessibilityIdentifier("cooking.finishEarly")
+                        Spacer(minLength: 0)
+                        if !steps.isEmpty, !isLastStep {
+                            Button { completionSheetPresented = true } label: {
+                                Label("Kochen abschließen", systemImage: "checkmark.circle")
+                                    .frame(minHeight: 44)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .accessibilityIdentifier("cooking.finishEarly")
+                        }
+                        helpersSection
                     }
-                    helpersSection
+                    .padding(.horizontal, VitaSpacing.page)
+                    .padding(.top, VitaSpacing.small)
+                    .padding(.bottom, VitaSpacing.xLarge)
+                    .frame(minHeight: proxy.size.height)
                 }
-                .padding(.horizontal, VitaSpacing.page)
-                .padding(.top, VitaSpacing.small)
-                .padding(.bottom, VitaSpacing.xLarge)
+                .scrollIndicators(.hidden)
             }
-            .scrollIndicators(.hidden)
-            .background(alignment: .top) {
-                LinearGradient(
-                    colors: [VitaPalette.recipes.opacity(0.22), .clear],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: 360)
-                .ignoresSafeArea()
-                .accessibilityHidden(true)
+            .background {
+                cookingBackground.ignoresSafeArea().accessibilityHidden(true)
             }
-            .background(VitaPalette.background)
             .safeAreaInset(edge: .bottom) { navigationButtons }
             .navigationTitle(recipe.title)
             .toolbar {
@@ -100,6 +97,7 @@ struct CookingModeView: View {
             .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
             .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarColorScheme(.dark, for: .navigationBar)
             .interactiveDismissDisabled(hasUnloggedScans)
             .confirmationDialog("Gescannte Produkte verwerfen?", isPresented: $confirmsDiscardScans, titleVisibility: .visible) {
                 Button("Verwerfen", role: .destructive) { dismiss() }
@@ -156,5 +154,18 @@ struct CookingModeView: View {
                 }
             }
         }
+        // Der Kochmodus ist immer dunkel und vollflächig in der Rezeptfarbe.
+        .preferredColorScheme(.dark)
+        .tint(.white)
+    }
+
+    /// Dunkler Verlauf aus der Rezeptfarbe.
+    private var cookingBackground: some View {
+        let base = RecipeAppearance(recipe).color.vitaSymbolFill
+        return LinearGradient(
+            colors: [base.mix(with: .black, by: 0.45), base.mix(with: .black, by: 0.8)],
+            startPoint: .top,
+            endPoint: .bottom
+        )
     }
 }

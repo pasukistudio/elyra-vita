@@ -3,16 +3,16 @@ import SwiftUI
 /// Bausteine des Kochmodus: Schritt oben, Timer, große Knöpfe unten, Helfer eingeklappt.
 extension CookingModeView {
     var progressHeader: some View {
-        VStack(alignment: .leading, spacing: VitaSpacing.small) {
+        VStack(spacing: VitaSpacing.small) {
             if !steps.isEmpty {
                 Text("Schritt \(safeStep + 1) von \(steps.count)")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.white.opacity(0.8))
                     .contentTransition(.numericText())
                     .accessibilityIdentifier("cooking.stepCounter")
             }
             SwiftUI.ProgressView(value: Double(steps.isEmpty ? 0 : safeStep + 1), total: Double(max(steps.count, 1)))
-                .tint(accentColor)
+                .tint(.white)
                 .animation(.snappy, value: safeStep)
                 .accessibilityHidden(true)
         }
@@ -21,15 +21,17 @@ extension CookingModeView {
     /// Der aktuelle Schritt groß und gut lesbar, damit er aus der Entfernung erkennbar ist.
     var stepCard: some View {
         Text(sortedSteps[safeStep].instruction)
-            .font(.system(.title2, design: .rounded, weight: .semibold))
+            .font(.system(.largeTitle, design: .rounded, weight: .semibold))
+            .foregroundStyle(.white)
+            .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity)
             .id(safeStep)
             .transition(.asymmetric(
                 insertion: .move(edge: .trailing).combined(with: .opacity),
                 removal: .opacity
             ))
-            .vitaCard(padding: VitaSpacing.xLarge - 4)
+            .padding(.vertical, VitaSpacing.large)
             .accessibilityIdentifier("cooking.step")
     }
 
@@ -39,9 +41,13 @@ extension CookingModeView {
             VStack(spacing: VitaSpacing.medium) {
                 Label("Timer läuft", systemImage: "timer")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.white.opacity(0.8))
                 Text(timerText)
-                    .font(.system(.largeTitle, design: .rounded, weight: .bold).monospacedDigit())
+                    .font(.system(.title, design: .rounded, weight: .bold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, VitaSpacing.xLarge)
+                    .padding(.vertical, VitaSpacing.small)
+                    .background(.white.opacity(0.16), in: Capsule())
                     .contentTransition(.numericText(countsDown: true))
                     .accessibilityLabel("Restzeit \(remainingSeconds / 60) Minuten \(remainingSeconds % 60) Sekunden")
                 Button(role: .destructive) { stopTimer() } label: {
@@ -52,7 +58,6 @@ extension CookingModeView {
                 .tint(.red)
             }
             .frame(maxWidth: .infinity)
-            .vitaCard()
         } else if currentStepDuration > 0 {
             Button { startTimer(seconds: currentStepDuration) } label: {
                 Label("Timer \(currentStepDuration / 60) Min. starten", systemImage: "timer")

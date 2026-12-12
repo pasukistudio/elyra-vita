@@ -18,14 +18,7 @@ struct ProfileToolbarItem: ToolbarContent {
 }
 
 extension View {
-    /// Großer Titel in der Leiste mit Untertitel, gleich auf allen Tabs.
-    func vitaTabHeader(_ title: String, subtitle: String) -> some View {
-        navigationTitle(title)
-            .navigationSubtitle(subtitle)
-            .toolbarTitleDisplayMode(.inlineLarge)
-    }
-
-    /// Großer Titel in der Leiste ohne Untertitel.
+    /// Großer Titel in der Leiste, gleich auf allen Tabs (ein Untertitel würde ihn verkleinern).
     func vitaTabHeader(_ title: String) -> some View {
         navigationTitle(title)
             .toolbarTitleDisplayMode(.inlineLarge)
