@@ -6,7 +6,6 @@ import SwiftUI
 struct ShoppingListDetailView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.elyraAccentColor) private var accentColor
     @Query private var allItems: [ShoppingListItem]
     @Query private var history: [ShoppingListItemHistory]
 
@@ -113,45 +112,13 @@ struct ShoppingListDetailView: View {
         if !items.isEmpty {
             Section {
                 ForEach(items) { item in
-                    itemRow(item)
-                        .contentShape(Rectangle())
-                        .onTapGesture { editingItem = item }
-                    .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                        Button {
-                            toggleCompletion(for: item)
-                        } label: {
-                            Label(
-                                item.isCompleted ? "Offen" : "Erledigt",
-                                systemImage: item.isCompleted ? "arrow.uturn.backward" : "checkmark"
-                            )
-                        }
-                        .tint(.green)
-                    }
-                    .swipeActions {
-                        Button(role: .destructive) {
-                            pendingItemDeletion = item
-                        } label: {
-                            Label("Löschen", systemImage: "trash")
-                        }
-                        Button("Bearbeiten", systemImage: "pencil") { editingItem = item }
-                            .tint(.blue)
-                    }
-                    .contextMenu {
-                        Button("Bearbeiten", systemImage: "pencil") {
-                            editingItem = item
-                        }
-                        Button(
-                            item.isCompleted ? "Als offen markieren" : "Als erledigt markieren",
-                            systemImage: item.isCompleted ? "arrow.uturn.backward" : "checkmark"
-                        ) {
-                            toggleCompletion(for: item)
-                        }
-                        ShoppingCategoryMenu(item: item)
-                        ShoppingStapleButton(item: item)
-                        Button("Löschen", systemImage: "trash", role: .destructive) {
-                            pendingItemDeletion = item
-                        }
-                    }
+                    ShoppingItemRow(
+                        item: item,
+                        showsDetails: true,
+                        onToggle: { toggleCompletion(for: item) },
+                        onEdit: { editingItem = item },
+                        onDelete: { pendingItemDeletion = item }
+                    )
                 }
             } header: {
                 Label(title, systemImage: icon)
@@ -168,39 +135,6 @@ struct ShoppingListDetailView: View {
     private func delete(_ item: ShoppingListItem) {
         modelContext.delete(item)
         PersistenceErrorReporter.save(modelContext, operation: "Einkaufsartikel löschen")
-    }
-
-    private func itemRow(_ item: ShoppingListItem) -> some View {
-        HStack(spacing: 12) {
-            Button {
-                toggleCompletion(for: item)
-            } label: {
-                Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
-                    .vitaCheck(isOn: item.isCompleted)
-                    .font(.title3)
-                    .foregroundStyle(item.isCompleted ? accentColor : .secondary)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(item.name)
-            .accessibilityValue(item.isCompleted ? "erledigt" : "offen")
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(item.name)
-                    .strikethrough(item.isCompleted)
-                    .foregroundStyle(item.isCompleted ? .secondary : .primary)
-                if !item.note.isEmpty {
-                    Text(item.note)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            Spacer()
-            Text("\(VitaFormat.amount(item.quantity)) \(item.unit)")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
-        .padding(.vertical, 4)
     }
 
     private func removeCompletedItemsFromPreviousDays() {

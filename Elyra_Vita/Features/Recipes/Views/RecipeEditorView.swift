@@ -2,7 +2,6 @@ import SwiftData
 import SwiftUI
 
 struct RecipeEditorView: View {
-    @Environment(\.elyraAccentColor) private var accentColor
     @Environment(\.dismiss) var dismiss
     @Environment(\.modelContext) var modelContext
     @Query(sort: \RecipeBook.createdAt) private var recipeBooks: [RecipeBook]
@@ -385,12 +384,7 @@ private extension RecipeEditorView {
                         HStack {
                             Label(book.name, systemImage: "book")
                             Spacer()
-                            Image(
-                                systemName: selectedBookIDs.contains(book.id)
-                                    ? "checkmark.circle.fill"
-                                    : "circle"
-                            )
-                            .foregroundStyle(selectedBookIDs.contains(book.id) ? accentColor : .secondary)
+                            VitaCheckmark(isOn: selectedBookIDs.contains(book.id), feedback: false)
                         }
                     }
                     .buttonStyle(.plain)

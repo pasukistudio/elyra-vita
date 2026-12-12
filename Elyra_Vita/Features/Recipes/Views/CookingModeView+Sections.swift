@@ -211,10 +211,8 @@ extension CookingModeView {
                     }
                 } label: {
                     HStack(spacing: VitaSpacing.medium) {
-                        Image(systemName: checked ? "checkmark.circle.fill" : "circle")
+                        VitaCheckmark(isOn: checked, offStyle: AnyShapeStyle(Color.secondary.opacity(0.6)))
                             .font(.title3)
-                            .foregroundStyle(checked ? accentColor : Color.secondary.opacity(0.6))
-                            .vitaCheck(isOn: checked)
                         Text(
                             [ingredient.amount, ingredient.unit, ingredient.name]
                                 .filter { !$0.isEmpty }

@@ -155,44 +155,13 @@ struct ShoppingListSection: View {
 
     // MARK: - Zeile
 
-    /// Wie bei den Aufgaben: Kreis hakt ab, Tipp auf den Text öffnet das Bearbeiten.
     private func row(for item: ShoppingListItem) -> some View {
-        HStack(spacing: VitaSpacing.medium) {
-            Button { toggle(item) } label: {
-                Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
-                    .vitaCheck(isOn: item.isCompleted)
-                    .font(.title3)
-                    .foregroundStyle(item.isCompleted ? accentColor : .secondary)
-                    .frame(minWidth: 32, minHeight: 32)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(item.name)
-            .accessibilityValue(item.isCompleted ? "erledigt" : "offen")
-
-            Text(item.name)
-                .fixedSize(horizontal: false, vertical: true)
-                .strikethrough(item.isCompleted)
-                .foregroundStyle(item.isCompleted ? .secondary : .primary)
-            Spacer()
-            Text("\(VitaFormat.amount(item.quantity)) \(item.unit)")
-                .font(.subheadline.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { editingItem = item }
-        .swipeActions {
-            Button("Löschen", systemImage: "trash", role: .destructive) {
-                pendingItemDeletion = item
-            }
-            Button("Bearbeiten", systemImage: "pencil") { editingItem = item }
-                .tint(.blue)
-        }
-        .contextMenu {
-            Button("Bearbeiten", systemImage: "pencil") { editingItem = item }
-            ShoppingCategoryMenu(item: item)
-            ShoppingStapleButton(item: item)
-        }
+        ShoppingItemRow(
+            item: item,
+            onToggle: { toggle(item) },
+            onEdit: { editingItem = item },
+            onDelete: { pendingItemDeletion = item }
+        )
     }
 
     private func toggle(_ item: ShoppingListItem) {

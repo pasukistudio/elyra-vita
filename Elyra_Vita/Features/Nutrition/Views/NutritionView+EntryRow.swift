@@ -62,9 +62,8 @@ extension NutritionView {
         } label: {
             HStack(spacing: VitaSpacing.medium) {
                 if isSelectingEntries {
-                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    VitaCheckmark(isOn: isSelected, feedback: false)
                         .font(.title3)
-                        .foregroundStyle(isSelected ? accentColor : .secondary)
                         .accessibilityHidden(true)
                 }
                 let layout = dynamicTypeSize.isAccessibilitySize
