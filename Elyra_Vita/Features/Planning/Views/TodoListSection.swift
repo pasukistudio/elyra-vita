@@ -134,72 +134,13 @@ struct TodoListSection: View {
         .accessibilityHint(showsCompleted ? "Erledigte Aufgaben ausblenden" : "Zuletzt erledigte Aufgaben zeigen")
     }
 
-    /// Wie in der Detailansicht: Kreis hakt ab, Tipp auf den Text öffnet das Bearbeiten.
     private func taskRow(_ task: TodoTask) -> some View {
-        HStack(spacing: VitaSpacing.medium) {
-            Button { toggle(task) } label: {
-                Image(systemName: task.isCompleted ? "checkmark.circle.fill" : "circle")
-                    .vitaCheck(isOn: task.isCompleted)
-                    .font(.title3)
-                    .foregroundStyle(task.isCompleted ? accentColor : .secondary)
-                    .frame(minWidth: 32, minHeight: 32)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(task.title)
-            .accessibilityValue(task.isCompleted ? "erledigt" : "offen")
-
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline) {
-                    taskTitle(task)
-                    Spacer(minLength: VitaSpacing.small)
-                    dueText(task)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    taskTitle(task)
-                    dueText(task)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { editingTask = task }
-        .swipeActions {
-            Button("Löschen", systemImage: "trash", role: .destructive) {
-                pendingTaskDeletion = task
-            }
-            Button("Bearbeiten", systemImage: "pencil") { editingTask = task }
-                .tint(.blue)
-        }
-        .contextMenu {
-            Button("Bearbeiten", systemImage: "pencil") { editingTask = task }
-            Button(
-                task.isCompleted ? "Als offen markieren" : "Als erledigt markieren",
-                systemImage: task.isCompleted ? "arrow.uturn.backward" : "checkmark"
-            ) { toggle(task) }
-            Button("Löschen", systemImage: "trash", role: .destructive) { pendingTaskDeletion = task }
-        }
-    }
-
-    private func taskTitle(_ task: TodoTask) -> some View {
-        Text(task.title)
-            .strikethrough(task.isCompleted)
-            .foregroundStyle(task.isCompleted ? .secondary : .primary)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    @ViewBuilder
-    private func dueText(_ task: TodoTask) -> some View {
-        if let due = task.dueDate, !task.isCompleted {
-            let label = TodoDue.label(for: due)
-            Text(label.text)
-                .font(.caption.weight(label.urgency == .upcoming ? .regular : .semibold))
-                .foregroundStyle(
-                    label.urgency == .overdue ? Color.red.vitaReadable
-                        : label.urgency == .today ? accentColor : Color.secondary
-                )
-                .lineLimit(1)
-                .accessibilityLabel(label.accessibilityText)
-        }
+        TodoTaskRow(
+            task: task,
+            onToggle: { toggle(task) },
+            onEdit: { editingTask = task },
+            onDelete: { pendingTaskDeletion = task }
+        )
     }
 
     private func toggle(_ task: TodoTask) {

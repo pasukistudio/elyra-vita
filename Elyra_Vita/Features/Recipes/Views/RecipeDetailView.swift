@@ -307,10 +307,8 @@ struct RecipeDetailView: View {
             }
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: VitaSpacing.medium) {
-                Image(systemName: checked ? "checkmark.circle.fill" : "circle")
+                VitaCheckmark(isOn: checked, offStyle: AnyShapeStyle(Color.secondary.opacity(0.6)))
                     .font(.title3)
-                    .foregroundStyle(checked ? accentColor : Color.secondary.opacity(0.6))
-                    .vitaCheck(isOn: checked)
                     .frame(width: 32)
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline) {

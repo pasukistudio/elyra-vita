@@ -136,10 +136,8 @@ extension OverviewView {
     ) -> some View {
         Button(action: action) {
             HStack(spacing: VitaSpacing.medium) {
-                Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
+                VitaCheckmark(isOn: isDone, offStyle: AnyShapeStyle(Color.secondary.opacity(0.6)))
                     .font(.title3)
-                    .foregroundStyle(isDone ? accentColor : Color.secondary.opacity(0.6))
-                    .vitaCheck(isOn: isDone)
                     .accessibilityHidden(true)
                 // Symbol und Farbe der Gewohnheit; bei sehr großer Schrift weg,
                 // damit der Name Platz behält.

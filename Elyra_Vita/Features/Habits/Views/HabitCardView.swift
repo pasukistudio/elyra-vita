@@ -10,7 +10,6 @@ struct HabitCardView: View {
     let onToggle: () -> Void
     let onEdit: () -> Void
     let onDelete: () -> Void
-    @Environment(\.elyraAccentColor) private var accentColor
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.editMode) private var editMode
 
@@ -36,23 +35,17 @@ struct HabitCardView: View {
     }
 
     private var toggleButton: some View {
-        Button(action: onToggle) {
-            Image(systemName: isCompleted ? "checkmark.circle.fill" : "circle")
-                .vitaCheck(isOn: isCompleted)
-                .font(.title)
-                .foregroundStyle(
-                    isCompleted
-                        ? AnyShapeStyle(accentColor)
-                        : (isDue ? AnyShapeStyle(Color.secondary.opacity(0.6)) : AnyShapeStyle(.quaternary))
-                )
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        VitaCheckButton(
+            isOn: isCompleted,
+            label: "\(habit.name) abhaken",
+            value: isCompleted ? "erledigt" : (isDue ? "offen" : restingText),
+            offStyle: isDue ? AnyShapeStyle(Color.secondary.opacity(0.6)) : AnyShapeStyle(.quaternary),
+            size: 44,
+            action: onToggle
+        )
+        .font(.title)
         // Ein erledigter Haken bleibt bedienbar, sonst lässt sich ein Versehen am selben Tag nicht zurücknehmen.
         .disabled(isResting)
-        .accessibilityLabel("\(habit.name) abhaken")
-        .accessibilityValue(isCompleted ? "erledigt" : (isDue ? "offen" : restingText))
     }
 
     private var restingText: String {

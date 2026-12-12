@@ -2,14 +2,13 @@ import SwiftData
 import SwiftUI
 
 struct TodoListDetailView: View {
-    @Environment(\.modelContext) var modelContext
-    @Environment(\.elyraAccentColor) var accentColor
+    @Environment(\.modelContext) private var modelContext
     @Query private var allTasks: [TodoTask]
     @State private var showingNewTask = false
-    @State var editingTask: TodoTask?
+    @State private var editingTask: TodoTask?
     @State private var inlineTitle = ""
     @State private var completedTasksExpanded = true
-    @State var pendingTaskDeletion: TodoTask?
+    @State private var pendingTaskDeletion: TodoTask?
     @FocusState private var inlineTitleFocused: Bool
 
     let list: TodoList
@@ -143,7 +142,17 @@ struct TodoListDetailView: View {
         inlineTitleFocused = true
     }
 
-    func toggleCompletion(for task: TodoTask) {
+    private func taskRow(_ task: TodoTask) -> some View {
+        TodoTaskRow(
+            task: task,
+            showsDetails: true,
+            onToggle: { toggleCompletion(for: task) },
+            onEdit: { editingTask = task },
+            onDelete: { pendingTaskDeletion = task }
+        )
+    }
+
+    private func toggleCompletion(for task: TodoTask) {
         task.update(isCompleted: !task.isCompleted)
         list.updatedAt = .now
         PersistenceErrorReporter.save(modelContext, operation: "To-do aktualisieren")
