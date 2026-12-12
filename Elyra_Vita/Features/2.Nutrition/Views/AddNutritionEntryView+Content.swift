@@ -155,7 +155,7 @@ extension AddNutritionEntryView {
                     }
                 }
 
-                Section("Nährwerte für diese Menge") {
+                Section {
                     NutritionValueField(title: "Kalorien", text: $caloriesText, unit: "kcal")
                     NutritionValueField(title: "Eiweiß", text: $proteinText, unit: "g")
                     NutritionValueField(title: "Kohlenhydrate", text: $carbohydratesText, unit: "g")
@@ -164,6 +164,13 @@ extension AddNutritionEntryView {
                     NutritionValueField(title: "Ballaststoffe", text: $fiberText, unit: "g")
                     NutritionValueField(title: "Gesättigte Fettsäuren", text: $saturatedFatText, unit: "g")
                     NutritionValueField(title: "Salz", text: $saltText, unit: "g")
+                } header: {
+                    Text("Nährwerte für diese Menge")
+                } footer: {
+                    if let unknown = selectedFood?.unknownNutrients, !unknown.isEmpty, entryToEdit == nil {
+                        Text("Nicht angegeben: \(unknown.joined(separator: ", ")). "
+                            + "Diese Werte stehen auf 0 und gelten als unbekannt. Du kannst sie ergänzen.")
+                    }
                 }
 
                 if entryToEdit == nil {

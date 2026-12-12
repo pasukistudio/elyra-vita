@@ -42,6 +42,8 @@ extension AddNutritionEntryView {
             } else {
                 errorMessage = "Dieses Produkt wurde nicht gefunden."
             }
+        } catch OpenFoodFactsError.missingNutritionData(let product) {
+            incompleteProduct = product
         } catch {
             if OpenFoodFactsService.isCancellation(error) { return }
             errorMessage = error.localizedDescription
@@ -65,6 +67,9 @@ extension AddNutritionEntryView {
 
             customFoodSheetPresented = false
             selectFood(food)
+        } catch OpenFoodFactsError.missingNutritionData(let product) {
+            // Statt einer Sackgasse: Name, Marke und Barcode fürs Anlegen übernehmen.
+            incompleteProduct = product
         } catch {
             errorMessage = error.localizedDescription
         }

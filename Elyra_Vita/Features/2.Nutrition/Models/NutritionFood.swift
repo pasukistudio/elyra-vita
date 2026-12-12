@@ -39,6 +39,15 @@ struct NutritionFood: Identifiable, Hashable {
     /// Treffer der Onlinesuche kennen zunächst nur den Namen; die Nährwerte
     /// werden erst beim Auswählen geladen.
     let needsDetails: Bool
+    /// Portionsvorschlag der Quelle in g/ml (z. B. 45 für „1 Riegel (45 g)“).
+    let servingAmount: Double?
+    /// Bezeichnung der Portion („1 Riegel“), leer bei reiner Mengenangabe.
+    let servingLabel: String?
+    /// Packungsgröße in g/ml, soweit bekannt.
+    let packageAmount: Double?
+    /// Nährwerte, die die Quelle nicht angibt. Ihre Werte stehen auf 0, gelten
+    /// aber als unbekannt und werden in der Oberfläche so gekennzeichnet.
+    let unknownNutrients: [String]
 
     init(
         id: String,
@@ -56,7 +65,11 @@ struct NutritionFood: Identifiable, Hashable {
         saltPer100: Double = 0,
         source: String = "local",
         barcode: String? = nil,
-        needsDetails: Bool = false
+        needsDetails: Bool = false,
+        servingAmount: Double? = nil,
+        servingLabel: String? = nil,
+        packageAmount: Double? = nil,
+        unknownNutrients: [String] = []
     ) {
         self.id = id
         self.name = name
@@ -74,6 +87,10 @@ struct NutritionFood: Identifiable, Hashable {
         self.source = source
         self.barcode = barcode
         self.needsDetails = needsDetails
+        self.servingAmount = servingAmount
+        self.servingLabel = servingLabel
+        self.packageAmount = packageAmount
+        self.unknownNutrients = unknownNutrients
     }
 
     /// Rekonstruiert ein Lebensmittel aus dem gespeicherten Snapshot.
@@ -167,7 +184,26 @@ struct NutritionFood: Identifiable, Hashable {
             )
         )
 
+        if let serving = servingOption {
+            options.append(serving)
+        }
+
         return options
+    }
+
+    /// Einheit „Portion (45 g)“, falls die Quelle eine Portionsgröße nennt.
+    /// Gespeichert wird später in g/ml; die Portion dient nur der Eingabe.
+    var servingOption: NutritionUnitOption? {
+        guard let servingAmount, servingAmount > 0, unit != "portion" else { return nil }
+        let baseSymbol = unit == "ml" ? "ml" : "g"
+        let amount = NutritionNumberParser.format(servingAmount)
+        let description = servingLabel.flatMap { $0.isEmpty ? nil : $0 }
+        return NutritionUnitOption(
+            id: "serving",
+            title: "Portion",
+            symbol: "Portion (\(description.map { "\($0), " } ?? "")\(amount) \(baseSymbol))",
+            baseAmount: servingAmount
+        )
     }
 
     /// Wandelt die eingegebene Menge in Gramm beziehungsweise Milliliter um.
