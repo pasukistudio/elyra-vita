@@ -107,7 +107,7 @@ struct AnalysisView: View {
             }
         }
         .appBackground()
-        .vitaTabHeader("Analyse", subtitle: range.subtitle)
+        .vitaTabHeader("Analyse")
         .vitaHeaderBar {
             if !hasNoData { rangePicker }
         }

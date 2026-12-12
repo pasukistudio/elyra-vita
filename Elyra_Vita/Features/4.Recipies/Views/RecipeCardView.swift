@@ -10,7 +10,7 @@ struct RecipeCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            RecipeImageView(imageURL: recipe.imageURL, symbolFont: .largeTitle)
+            RecipeImageView(imageURL: recipe.imageURL, appearance: RecipeAppearance(recipe), symbolFont: .largeTitle)
                 .frame(height: min(imageHeight, 160))
                 .frame(maxWidth: .infinity)
                 .clipped()
@@ -51,7 +51,7 @@ struct RecipeRowView: View {
 
     var body: some View {
         HStack(spacing: VitaSpacing.medium) {
-            RecipeImageView(imageURL: recipe.imageURL, symbolFont: .body)
+            RecipeImageView(imageURL: recipe.imageURL, appearance: RecipeAppearance(recipe), symbolFont: .body)
                 .frame(width: min(thumbnail, 64), height: min(thumbnail, 64))
                 .clipShape(RoundedRectangle(cornerRadius: VitaMetrics.innerRadius * 0.75, style: .continuous))
             VStack(alignment: .leading, spacing: VitaSpacing.xxSmall) {
@@ -124,14 +124,15 @@ struct RecipeFavoriteBadge: View {
     }
 }
 
-/// Rezeptbild aus der URL oder ein ruhiger Platzhalter (zarte Fläche, Symbol in der Rezeptfarbe).
+/// Rezeptbild aus der URL oder ein ruhiger Platzhalter (Verlauf in der Rezeptfarbe mit weißem Symbol).
 struct RecipeImageView: View {
     let imageURL: String
+    var appearance: RecipeAppearance = .standard
     var symbolFont: Font = .largeTitle
 
     var body: some View {
         ZStack {
-            Rectangle().fill(VitaPalette.recipes.opacity(0.16))
+            Rectangle().fill(appearance.gradient)
             if let url = URL(string: imageURL), !imageURL.isEmpty {
                 AsyncImage(url: url) { phase in
                     if let image = phase.image {
@@ -148,8 +149,8 @@ struct RecipeImageView: View {
     }
 
     private var placeholderSymbol: some View {
-        Image(systemName: "fork.knife")
+        Image(systemName: appearance.symbol)
             .font(symbolFont.weight(.semibold))
-            .foregroundStyle(VitaPalette.recipes.vitaReadable)
+            .foregroundStyle(.white)
     }
 }

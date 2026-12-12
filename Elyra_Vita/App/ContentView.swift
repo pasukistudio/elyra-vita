@@ -310,8 +310,17 @@ struct ContentView: View {
                         selectedHealthMetricDate = selectedDate
                     }
                 )
-                .vitaTabHeader(headerDayTitle, subtitle: overviewSubtitle)
-                .vitaHeaderBar { dayStrip }
+                .vitaTabHeader(headerDayTitle)
+                .vitaHeaderBar {
+                    Text(overviewSubtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .accessibilityIdentifier("overview.greeting")
+                    dayStrip
+                }
                 .toolbar { overviewToolbar }
                 .sheet(isPresented: $showingTodayCards) {
                     TodayCardsSheet()
@@ -351,7 +360,7 @@ struct ContentView: View {
                         RecipesView(onProfile: { showingSettings = true })
                     }
                 }
-                .vitaTabHeader("Essen", subtitle: selectedFoodArea == .diary ? fullDateText : "Suchen, sammeln, kochen")
+                .vitaTabHeader("Essen")
                 .vitaHeaderBar {
                     Picker("Bereich", selection: $selectedFoodArea) {
                         ForEach(FoodArea.allCases) { area in
@@ -469,7 +478,7 @@ struct ContentView: View {
         return selectedDate.formatted(.dateTime.day().month(.wide).locale(Locale(identifier: "de_DE")))
     }
 
-    /// Untertitel auf Heute: Begrüßung am heutigen Tag, sonst das Datum.
+    /// Zeile unter dem Titel auf Heute: Begrüßung am heutigen Tag, sonst das Datum.
     var overviewSubtitle: String {
         guard Calendar.current.isDateInToday(selectedDate) else { return fullDateText }
         let greeting = switch Calendar.current.component(.hour, from: .now) {
@@ -479,10 +488,7 @@ struct ContentView: View {
         }
         let name = userSettings.first?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let salutation = name.isEmpty ? greeting : "\(greeting), \(name)"
-        let shortDate = selectedDate.formatted(
-            .dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(Locale(identifier: "de_DE"))
-        )
-        return "\(salutation) · \(shortDate)"
+        return salutation
     }
 
     /// Zeigt fuer bekannte Tage einen kurzen Namen an.
