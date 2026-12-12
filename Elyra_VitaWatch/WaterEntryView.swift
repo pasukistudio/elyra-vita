@@ -27,7 +27,6 @@ struct WaterEntryView: View {
     }
 
     private var store: WatchWaterStore { weightStore.water }
-    private static let locale = Locale(identifier: "de_DE")
 
     var body: some View {
         VStack(spacing: 4) {
@@ -52,7 +51,7 @@ struct WaterEntryView: View {
                     showsConfirmation = true
                 } label: {
                     Label {
-                        Text("\(milliliters.formatted(.number.locale(Self.locale))) ml")
+                        Text("\(VitaFormat.number(milliliters)) ml")
                     } icon: {
                         Image(systemName: "drop.fill").foregroundStyle(VitaPalette.water)
                     }
@@ -63,7 +62,7 @@ struct WaterEntryView: View {
             } label: {
                 Label("Andere Menge", systemImage: "digitalcrown.horizontal.arrow.clockwise")
             }
-            Text("Heute \(store.todayMilliliters.formatted(.number.locale(Self.locale))) ml")
+            Text("Heute \(VitaFormat.number(store.todayMilliliters)) ml")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .listRowBackground(Color.clear)
@@ -80,7 +79,7 @@ struct WaterEntryView: View {
                 showsConfirmation = true
             } label: {
                 VStack(spacing: 0) {
-                    Text(amount, format: .number.locale(Self.locale))
+                    Text(amount, format: .number.locale(VitaFormat.locale))
                         .font(.system(size: 40, weight: .semibold, design: .rounded).monospacedDigit())
                         .minimumScaleFactor(0.6)
                         .lineLimit(1)
@@ -107,7 +106,7 @@ struct WaterEntryView: View {
             )
             .onAppear { crownFocused = true }
 
-            Text("Heute \(store.todayMilliliters.formatted(.number.locale(Self.locale))) ml")
+            Text("Heute \(VitaFormat.number(store.todayMilliliters)) ml")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
             Text("Crown drehen")

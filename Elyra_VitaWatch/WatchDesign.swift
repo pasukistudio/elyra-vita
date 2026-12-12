@@ -12,7 +12,7 @@ enum WatchDesign {
 extension Color {
     /// Fläche für weiße Symbole: nur so weit abgedunkelt, dass Weiß darauf 3:1 erreicht.
     var watchSymbolFill: Color {
-        Color(uiColor: VitaContrast.readable(UIColor(self), on: .white, minimum: 3))
+        Color(uiColor: VitaContrast.symbolFill(UIColor(self)))
     }
 }
 

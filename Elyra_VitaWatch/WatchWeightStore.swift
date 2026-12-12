@@ -4,7 +4,7 @@ import WatchConnectivity
 import WatchKit
 
 /// Ein Eintrag, den das iPhone noch nicht bestätigt hat.
-struct PendingWeight: Codable, Equatable, Identifiable {
+struct PendingWeight: Codable, Equatable, Identifiable, WatchPending {
     var request: WatchWeightRequest
     /// Wann er zuletzt an das iPhone gegeben wurde.
     var sentAt: Date?
@@ -19,9 +19,6 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
     private static let queueKey = "watch.weightQueue"
     private static let stateKey = "watch.weightState"
     private static let receivedKey = "watch.lastReceivedAt"
-    /// Nach so vielen Sekunden ohne Antwort geht ein Eintrag noch einmal raus
-    /// (das iPhone erkennt die ID).
-    private static let resendAfter: TimeInterval = 300
 
     /// Einträge ohne Bestätigung des iPhones.
     private(set) var queue: [PendingWeight] = []
@@ -42,12 +39,10 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
 
     override init() {
         super.init()
-        if let data = UserDefaults.standard.data(forKey: Self.queueKey),
-           let stored = try? JSONDecoder().decode([PendingWeight].self, from: data) {
+        if let stored = WatchDefaults.load([PendingWeight].self, key: Self.queueKey) {
             queue = stored
         }
-        if let data = UserDefaults.standard.data(forKey: Self.stateKey),
-           let stored = try? JSONDecoder().decode(WatchWeightState.self, from: data) {
+        if let stored = WatchDefaults.load(WatchWeightState.self, key: Self.stateKey) {
             state = stored
         }
     }
@@ -78,18 +73,9 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
     func flush() {
         guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
         let now = Date()
-        for index in queue.indices {
-            let sentAt = queue[index].sentAt
-            if let sentAt, now.timeIntervalSince(sentAt) < Self.resendAfter { continue }
-            guard let info = try? WatchWeightMessage.userInfo(for: queue[index].request) else { continue }
-            WCSession.default.transferUserInfo(info)
-            // Ist das iPhone erreichbar, weckt eine direkte Nachricht die App auch im
-            // Hintergrund sofort. Die ID macht die doppelte Zustellung unschädlich.
-            if WCSession.default.isReachable {
-                WCSession.default.sendMessage(info, replyHandler: nil, errorHandler: nil)
-            }
-            queue[index].sentAt = now
-        }
+        WatchOutbox.send(&queue, now: now, userInfo: {
+            try WatchWeightMessage.userInfo(for: $0.request)
+        }, deliver: WCSession.default.deliver)
         persistQueue()
         water.flush()
         habits.flush()
@@ -116,9 +102,7 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
 
     private func apply(state received: WatchWeightState) {
         state = received
-        if let data = try? JSONEncoder().encode(received) {
-            UserDefaults.standard.set(data, forKey: Self.stateKey)
-        }
+        WatchDefaults.save(received, key: Self.stateKey)
     }
 
     private func markReceived() {
@@ -128,9 +112,7 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
     }
 
     private func persistQueue() {
-        if let data = try? JSONEncoder().encode(queue) {
-            UserDefaults.standard.set(data, forKey: Self.queueKey)
-        }
+        WatchDefaults.save(queue, key: Self.queueKey)
     }
 
     func start() {

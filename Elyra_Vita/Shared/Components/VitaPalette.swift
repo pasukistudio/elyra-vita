@@ -70,6 +70,12 @@ enum VitaContrast {
         return ratio(white, background) >= ratio(darkText, background) ? white : darkText
     }
 
+    /// Fläche für weiße Symbole: `color` wird nur so weit abgedunkelt, dass Weiß
+    /// darauf 3:1 erreicht (WCAG 1.4.11 für Grafiken).
+    static func symbolFill(_ color: UIColor) -> UIColor {
+        readable(color, on: .white, minimum: 3)
+    }
+
     /// Dunkelt (heller Hintergrund) oder hellt (dunkler Hintergrund) `color`
     /// so weit ab, bis sie als Schrift `minimum` erreicht. Lesbare Farben bleiben unverändert.
     static func readable(_ color: UIColor, on background: UIColor, minimum: Double = minimumText) -> UIColor {

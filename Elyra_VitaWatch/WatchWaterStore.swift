@@ -4,7 +4,7 @@ import WatchConnectivity
 import WatchKit
 
 /// Eine Wassermenge, die das iPhone noch nicht bestätigt hat.
-struct PendingWater: Codable, Equatable, Identifiable {
+struct PendingWater: Codable, Equatable, Identifiable, WatchPending {
     var request: WatchWaterRequest
     /// Wann sie zuletzt an das iPhone gegeben wurde.
     var sentAt: Date?
@@ -13,7 +13,7 @@ struct PendingWater: Codable, Equatable, Identifiable {
 }
 
 /// Ein „Rückgängig", das das iPhone noch nicht bestätigt hat.
-struct PendingWaterUndo: Codable, Equatable, Identifiable {
+struct PendingWaterUndo: Codable, Equatable, Identifiable, WatchPending {
     var undo: WatchWaterUndo
     var sentAt: Date?
     var createdAt = Date()
@@ -30,7 +30,6 @@ final class WatchWaterStore {
     private static let undoKey = "watch.waterUndoQueue"
     /// So lange wird ein unbestätigtes „Rückgängig" noch wiederholt.
     private static let undoLifetime: TimeInterval = 86_400
-    private static let resendAfter: TimeInterval = 300
 
     private(set) var queue: [PendingWater] = []
     private(set) var undoQueue: [PendingWaterUndo] = []
@@ -40,16 +39,13 @@ final class WatchWaterStore {
     var showsRejection = false
 
     init() {
-        if let data = UserDefaults.standard.data(forKey: Self.queueKey),
-           let stored = try? JSONDecoder().decode([PendingWater].self, from: data) {
+        if let stored = WatchDefaults.load([PendingWater].self, key: Self.queueKey) {
             queue = stored
         }
-        if let data = UserDefaults.standard.data(forKey: Self.undoKey),
-           let stored = try? JSONDecoder().decode([PendingWaterUndo].self, from: data) {
+        if let stored = WatchDefaults.load([PendingWaterUndo].self, key: Self.undoKey) {
             undoQueue = stored.filter { Date().timeIntervalSince($0.createdAt) < Self.undoLifetime }
         }
-        if let data = UserDefaults.standard.data(forKey: Self.stateKey),
-           let stored = try? JSONDecoder().decode(WatchWaterState.self, from: data) {
+        if let stored = WatchDefaults.load(WatchWaterState.self, key: Self.stateKey) {
             state = stored
         }
         publishWidgets()
@@ -100,27 +96,13 @@ final class WatchWaterStore {
         guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
         let now = Date()
         undoQueue.removeAll { now.timeIntervalSince($0.createdAt) >= Self.undoLifetime }
-        for index in undoQueue.indices {
-            if let sentAt = undoQueue[index].sentAt, now.timeIntervalSince(sentAt) < Self.resendAfter { continue }
-            guard let info = try? WatchWaterMessage.userInfo(for: undoQueue[index].undo) else { continue }
-            WCSession.default.transferUserInfo(info)
-            if WCSession.default.isReachable {
-                WCSession.default.sendMessage(info, replyHandler: nil, errorHandler: nil)
-            }
-            undoQueue[index].sentAt = now
-        }
+        WatchOutbox.send(&undoQueue, now: now, userInfo: {
+            try WatchWaterMessage.userInfo(for: $0.undo)
+        }, deliver: WCSession.default.deliver)
         persistUndo()
-        for index in queue.indices {
-            if let sentAt = queue[index].sentAt, now.timeIntervalSince(sentAt) < Self.resendAfter { continue }
-            guard let info = try? WatchWaterMessage.userInfo(for: queue[index].request) else { continue }
-            WCSession.default.transferUserInfo(info)
-            // Ist das iPhone erreichbar, weckt eine direkte Nachricht die App auch im
-            // Hintergrund sofort. Die ID macht die doppelte Zustellung unschädlich.
-            if WCSession.default.isReachable {
-                WCSession.default.sendMessage(info, replyHandler: nil, errorHandler: nil)
-            }
-            queue[index].sentAt = now
-        }
+        WatchOutbox.send(&queue, now: now, userInfo: {
+            try WatchWaterMessage.userInfo(for: $0.request)
+        }, deliver: WCSession.default.deliver)
         persistQueue()
     }
 
@@ -149,9 +131,7 @@ final class WatchWaterStore {
 
     func apply(state received: WatchWaterState) {
         state = received
-        if let data = try? JSONEncoder().encode(received) {
-            UserDefaults.standard.set(data, forKey: Self.stateKey)
-        }
+        WatchDefaults.save(received, key: Self.stateKey)
         publishWidgets()
     }
 
@@ -164,14 +144,10 @@ final class WatchWaterStore {
     }
 
     private func persistUndo() {
-        if let data = try? JSONEncoder().encode(undoQueue) {
-            UserDefaults.standard.set(data, forKey: Self.undoKey)
-        }
+        WatchDefaults.save(undoQueue, key: Self.undoKey)
     }
 
     private func persistQueue() {
-        if let data = try? JSONEncoder().encode(queue) {
-            UserDefaults.standard.set(data, forKey: Self.queueKey)
-        }
+        WatchDefaults.save(queue, key: Self.queueKey)
     }
 }
