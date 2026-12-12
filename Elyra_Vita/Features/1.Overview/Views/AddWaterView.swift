@@ -1,5 +1,4 @@
 import OSLog
-import PasukiUI
 import SwiftData
 import SwiftUI
 
@@ -30,9 +29,9 @@ struct AddWaterView: View {
     private var waterEntries: [WaterEntry]
 
     /// Akzentfarbe aus den App-Einstellungen.
-    let accentColor: Color
+    @Environment(\.elyraAccentColor) var accentColor
 
-    /// Übergibt eine Menge an die spätere HealthKit-/SwiftData-Anbindung.
+    /// Übergibt eine neue Menge an den Aufrufer, der sie speichert.
     let onAddWater: (Int) -> Void
 
     /// Häufige Portionsgrößen, die ohne Tastatureingabe hinzugefügt werden.
@@ -42,12 +41,10 @@ struct AddWaterView: View {
 
     init(
         selectedDate: Date = .now,
-        accentColor: Color = .blue,
         entryToEdit: WaterEntry? = nil,
         onAddWater: @escaping (Int) -> Void = { _ in }
     ) {
         self.selectedDate = selectedDate
-        self.accentColor = accentColor
         self.onAddWater = onAddWater
         _editingEntry = State(initialValue: entryToEdit)
         _customAmountText = State(
@@ -126,7 +123,7 @@ struct AddWaterView: View {
 
     private var quickAddCard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            sectionTitle("Schnell hinzufügen", systemImage: "bolt.fill")
+            VitaSectionHeader(title: "Schnell hinzufügen", systemImage: "bolt.fill", color: VitaPalette.water)
 
             LazyVGrid(
                 columns: [
@@ -147,7 +144,7 @@ struct AddWaterView: View {
                         .frame(maxWidth: .infinity, minHeight: 68)
                         .background(
                             accentColor.opacity(0.10),
-                            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            in: RoundedRectangle(cornerRadius: VitaMetrics.innerRadius, style: .continuous)
                         )
                     }
                     .buttonStyle(.plain)
@@ -155,16 +152,17 @@ struct AddWaterView: View {
                 }
             }
         }
-        .appCard()
+        .vitaCard()
     }
 
     // MARK: - Eigene Menge
 
     private var customAmountCard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            sectionTitle(
-                editingEntry == nil ? "Eigene Menge" : "Menge bearbeiten",
-                systemImage: "slider.horizontal.3"
+            VitaSectionHeader(
+                title: editingEntry == nil ? "Eigene Menge" : "Menge bearbeiten",
+                systemImage: "slider.horizontal.3",
+                color: VitaPalette.water
             )
 
             HStack(spacing: 12) {
@@ -177,7 +175,7 @@ struct AddWaterView: View {
                     .frame(height: 48)
                     .background(
                         Color(.tertiarySystemGroupedBackground),
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        in: RoundedRectangle(cornerRadius: VitaMetrics.innerRadius, style: .continuous)
                     )
 
                 Text("ml")
@@ -197,7 +195,7 @@ struct AddWaterView: View {
                         .foregroundStyle(accentColor)
                         .background(
                             accentColor.opacity(0.10),
-                            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            in: RoundedRectangle(cornerRadius: VitaMetrics.innerRadius, style: .continuous)
                         )
                 }
                 .buttonStyle(.plain)
@@ -213,15 +211,10 @@ struct AddWaterView: View {
                     .foregroundStyle(.red)
             }
         }
-        .appCard()
+        .vitaCard()
     }
 
     // MARK: - Aktionen und Werte
-
-    func sectionTitle(_ title: String, systemImage: String) -> some View {
-        Label(title, systemImage: systemImage)
-            .font(.headline)
-    }
 
     private var customAmount: Int? {
         InputLimits.waterAmount(from: customAmountText)
@@ -319,7 +312,7 @@ struct AddWaterView: View {
 }
 
 #Preview("AddWaterView") {
-    AddWaterView(accentColor: .teal)
+    AddWaterView()
         .modelContainer(for: [WaterEntry.self], inMemory: true)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)

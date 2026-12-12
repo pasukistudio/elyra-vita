@@ -11,7 +11,7 @@ struct FavoritesView: View {
     private var favoriteFoods: [FavoriteFood]
 
     let selectedDate: Date
-    let accentColor: Color
+    @Environment(\.elyraAccentColor) private var accentColor
 
     @State private var selectedFood: NutritionFood?
     @State private var errorMessage: String?
@@ -46,7 +46,6 @@ struct FavoritesView: View {
         .sheet(item: $selectedFood) { food in
             FavoriteQuickAddView(
                 selectedDate: selectedDate,
-                accentColor: accentColor,
                 food: food
             )
             .presentationDetents([.large])
@@ -116,7 +115,8 @@ struct FavoritesView: View {
 
 #Preview {
     NavigationStack {
-        FavoritesView(selectedDate: .now, accentColor: .orange)
+        FavoritesView(selectedDate: .now)
+            .environment(\.elyraAccentColor, .orange)
     }
     .modelContainer(for: [FavoriteFood.self, NutritionEntry.self, CustomFood.self], inMemory: true)
 }

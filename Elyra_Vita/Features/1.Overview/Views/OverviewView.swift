@@ -49,7 +49,7 @@ struct OverviewView: View {
 
     // MARK: - Eingaben
 
-    let accentColor: Color
+    @Environment(\.elyraAccentColor) var accentColor
     let calorieGoal: Int
     let waterGoal: Int
     let onOpenWaterTrend: () -> Void
@@ -69,7 +69,6 @@ struct OverviewView: View {
         selectedDate: Date = .now,
         calorieGoal: Int = 1800,
         waterGoal: Int = 2500,
-        accentColor: Color,
         onAddMeal: @escaping () -> Void = {},
         onQuickWater: @escaping (Int) -> Void = { _ in },
         onOtherWater: @escaping () -> Void = {},
@@ -90,7 +89,6 @@ struct OverviewView: View {
         self.onCustomizeCards = onCustomizeCards
         self.calorieGoal = calorieGoal
         self.waterGoal = waterGoal
-        self.accentColor = accentColor
         self.onOpenWaterTrend = onOpenWaterTrend
         self.onOpenHealthMetric = onOpenHealthMetric
     }
@@ -217,7 +215,6 @@ struct OverviewView: View {
                 healthIntroCard
             } else {
                 DailyMetricsSummaryCard(
-                    accentColor: accentColor,
                     healthMetrics: healthMetrics,
                     isConnected: healthIntroShown,
                     zoomNamespace: zoomNamespace,
@@ -299,7 +296,7 @@ struct OverviewView: View {
 // MARK: - Preview
 
 #Preview("OverviewView") {
-    OverviewView(accentColor: .blue)
+    OverviewView()
         .modelContainer(
             for: [WaterEntry.self, NutritionEntry.self, CustomFood.self, WeightEntry.self, Habit.self, HabitCompletion.self, TodoList.self, TodoTask.self],
             inMemory: true

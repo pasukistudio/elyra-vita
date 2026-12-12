@@ -15,7 +15,7 @@ final class UserSettings {
     // MARK: - Erscheinungsbild
 
     var appearanceRawValue: String =
-        AppAppearance.system.rawValue
+        PasukiAppearance.system.rawValue
 
     var accentColorRawValue: String =
         AppAccentColor.blue.rawValue
@@ -48,7 +48,7 @@ final class UserSettings {
     init(
         name: String = "",
         appearanceRawValue: String =
-            AppAppearance.system.rawValue,
+            PasukiAppearance.system.rawValue,
         accentColorRawValue: String =
             AppAccentColor.blue.rawValue,
         customAccentHex: String = "#007AFF",

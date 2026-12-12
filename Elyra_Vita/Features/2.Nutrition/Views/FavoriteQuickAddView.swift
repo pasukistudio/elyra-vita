@@ -11,7 +11,7 @@ struct FavoriteQuickAddView: View {
     @Query private var favoriteFoods: [FavoriteFood]
 
     let selectedDate: Date
-    let accentColor: Color
+    @Environment(\.elyraAccentColor) private var accentColor
     let food: NutritionFood
 
     @State private var amountText: String
@@ -20,9 +20,8 @@ struct FavoriteQuickAddView: View {
     @State private var selectedMealType: NutritionMealType = .suggested()
     @State private var errorMessage: String?
 
-    init(selectedDate: Date, accentColor: Color, food: NutritionFood) {
+    init(selectedDate: Date, food: NutritionFood) {
         self.selectedDate = selectedDate
-        self.accentColor = accentColor
         self.food = food
         _pieceWeightText = State(
             initialValue: food.pieceWeight.map {
@@ -330,7 +329,6 @@ struct FavoriteQuickAddView: View {
 #Preview {
     FavoriteQuickAddView(
         selectedDate: .now,
-        accentColor: .orange,
         food: NutritionFood.localCatalog[0]
     )
     .modelContainer(for: [NutritionEntry.self, FavoriteFood.self, CustomFood.self], inMemory: true)

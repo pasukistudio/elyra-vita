@@ -5,7 +5,7 @@ extension ContentView {
     /// Übersetzt die gespeicherte Auswahl in ein SwiftUI-Farbschema.
     var preferredColorScheme: ColorScheme? {
         guard let rawValue = userSettings.first?.appearanceRawValue,
-              let appearance = AppAppearance(rawValue: rawValue)
+              let appearance = PasukiAppearance(rawValue: rawValue)
         else {
             return nil
         }
