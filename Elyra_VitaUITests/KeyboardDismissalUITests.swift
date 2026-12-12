@@ -9,7 +9,7 @@ final class KeyboardDismissalUITests: XCTestCase {
     @MainActor
     private func openWaterSheetAndFocusField() -> (XCUIApplication, XCUIElement) {
         let app = XCUIApplication()
-        app.launchArguments.append("--disable-healthkit")
+        app.launchArguments += ["--disable-healthkit", "--uitest-in-memory"]
         app.launch()
 
         let captureTab = app.tabBars.buttons["Erfassen"]
@@ -63,7 +63,7 @@ extension KeyboardDismissalUITests {
     @MainActor
     func testTapOutsideClosesTheKeyboardInTheShoppingList() {
         let app = XCUIApplication()
-        app.launchArguments.append("--disable-healthkit")
+        app.launchArguments += ["--disable-healthkit", "--uitest-in-memory"]
         app.launch()
 
         app.tabBars.buttons["Planen"].tap()
@@ -84,8 +84,8 @@ extension KeyboardDismissalUITests {
         quickAdd.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
 
-        // Tipp auf freie Fläche weiter unten (kein Eingabefeld, kein Knopf).
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
+        // Tipp auf die Titelleiste (kein Eingabefeld, kein Knopf).
+        app.navigationBars.firstMatch.tap()
 
         let gone = NSPredicate(format: "exists == false")
         expectation(for: gone, evaluatedWith: app.keyboards.firstMatch)

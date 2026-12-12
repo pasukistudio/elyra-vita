@@ -159,7 +159,7 @@ struct OverviewView: View {
         .task(id: selectedDate) {
             await loadHealthMetrics()
             if Calendar.current.isDateInToday(selectedDate) {
-                await HabitAutoCheckService.shared.refresh(in: modelContext)
+                await HabitAutoCheckService.shared.refreshAndReschedule(in: modelContext)
             }
         }
         .onChange(of: scenePhase) { _, newPhase in
@@ -242,7 +242,7 @@ struct OverviewView: View {
         VStack(alignment: .leading, spacing: 10) {
             Label("Mit Apple Health verbinden", systemImage: "heart.text.square.fill")
                 .font(.headline)
-            Text("Elyra Vita liest Schritte, Distanz, Energieverbrauch und dein Gewicht aus Apple Health und schreibt dein Gewicht und dein Wasser dorthin. Die Daten bleiben auf deinem Gerät und in deinem Konto.")
+            Text("Elyra Vita liest Schritte, Distanz, Energieverbrauch und dein Gewicht aus Apple Health und schreibt dein Gewicht und dein Wasser dorthin. Für Gewohnheiten mit Automatik liest sie auch Trainingsminuten und Schlaf. Die Daten bleiben auf deinem Gerät.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             HStack(spacing: 12) {

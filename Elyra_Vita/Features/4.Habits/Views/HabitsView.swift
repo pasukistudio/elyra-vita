@@ -52,18 +52,7 @@ struct HabitsView: View {
     }
 
     private var progressHabits: [Habit] {
-        activeHabits.filter { habit in
-            switch habit.recurrence {
-            case .daily:
-                return true
-            case .selectedDays, .monthDay:
-                return habit.isDue(on: selectedDate, completionDays: completionDays(for: habit))
-            case .weekly, .monthly:
-                // Wochen- und Monatsziele sind keine Tagesaufgaben. Sie
-                // dürfen deshalb den Tagesfortschritt nicht vergrößern.
-                return false
-            }
-        }
+        TodayAgenda.progressHabits(activeHabits, completions: completions, on: selectedDate)
     }
 
     private var progressTotal: Int {
