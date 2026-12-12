@@ -3,21 +3,12 @@ import Observation
 import WatchConnectivity
 import WatchKit
 
-/// Eine Änderung, die das iPhone noch nicht bestätigt hat.
-struct PendingHabit: Codable, Equatable, Identifiable {
-    var request: WatchHabitRequest
-    var sentAt: Date?
-
-    var id: UUID { request.id }
-}
-
 /// Die heute fälligen Gewohnheiten und die noch nicht bestätigten Änderungen.
 /// Die Sitzung zum iPhone gehört `WatchWeightStore`.
 @Observable
 final class WatchHabitStore {
     private static let queueKey = "watch.habitQueue"
     private static let stateKey = "watch.habitState"
-    private static let resendAfter: TimeInterval = 300
 
     private(set) var queue: [PendingHabit] = []
     private(set) var state: WatchHabitState?
@@ -33,22 +24,16 @@ final class WatchHabitStore {
         }
     }
 
-    /// Heutige Liste mit den eigenen, noch offenen Änderungen darüber.
     /// Der Stand fehlt oder ist von einem früheren Tag: "nichts fällig" wäre dann falsch.
     var isStale: Bool {
         guard let state else { return true }
         return !Calendar.current.isDateInToday(state.day)
     }
 
+    /// Heutige Liste mit den eigenen, noch offenen Änderungen darüber.
     var items: [WatchHabitItem] {
         guard let state, Calendar.current.isDateInToday(state.day) else { return [] }
-        return state.items.map { item in
-            var shown = item
-            if let pending = queue.last(where: { $0.request.habitID == item.id }) {
-                shown.isDone = pending.request.isDone
-            }
-            return shown
-        }
+        return WatchHabitQueue.merged(state, with: queue)
     }
 
     var doneCount: Int { items.filter(\.isDone).count }
@@ -57,8 +42,7 @@ final class WatchHabitStore {
 
     func toggle(_ item: WatchHabitItem) {
         let request = WatchHabitRequest(habitID: item.id, day: .now, isDone: !item.isDone)
-        queue.removeAll { $0.request.habitID == item.id }
-        queue.append(PendingHabit(request: request, sentAt: nil))
+        queue = WatchHabitQueue.adding(request, to: queue)
         persistQueue()
         WKInterfaceDevice.current().play(.click)
         flush()
@@ -68,8 +52,11 @@ final class WatchHabitStore {
     func flush() {
         guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
         let now = Date()
+        let outstanding = WCSession.default.outstandingUserInfoTransfers
+            .compactMap { WatchHabitMessage.request(from: $0.userInfo)?.id }
+        queue = WatchHabitQueue.removingDelivered(from: queue, outstanding: Set(outstanding), now: now)
         for index in queue.indices {
-            if let sentAt = queue[index].sentAt, now.timeIntervalSince(sentAt) < Self.resendAfter { continue }
+            guard WatchHabitQueue.isDue(queue[index], now: now) else { continue }
             guard let info = try? WatchHabitMessage.userInfo(for: queue[index].request) else { continue }
             WCSession.default.transferUserInfo(info)
             if WCSession.default.isReachable {
@@ -80,16 +67,19 @@ final class WatchHabitStore {
         persistQueue()
     }
 
+    /// Das System konnte die Änderung nicht zustellen.
+    func transferFailed(_ request: WatchHabitRequest) {
+        queue = WatchHabitQueue.requeueing(request, in: queue)
+        persistQueue()
+    }
+
     // MARK: - Stand vom iPhone
 
-    /// Ein neuer Stand ersetzt den alten. Änderungen, die er schon zeigt, sind
-    /// bestätigt; für Gewohnheiten, die es nicht mehr gibt, auch.
+    /// Ein neuer Stand ersetzt den alten. Änderungen seines Tages, die er schon
+    /// zeigt, sind bestätigt; für Gewohnheiten, die es nicht mehr gibt, auch.
     func apply(state received: WatchHabitState) {
         state = received
-        queue.removeAll { pending in
-            guard let item = received.items.first(where: { $0.id == pending.request.habitID }) else { return true }
-            return item.isDone == pending.request.isDone
-        }
+        queue = WatchHabitQueue.removingConfirmed(by: received, from: queue)
         if let data = try? JSONEncoder().encode(received) {
             UserDefaults.standard.set(data, forKey: Self.stateKey)
         }

@@ -14,11 +14,6 @@ extension Color {
     var watchSymbolFill: Color {
         Color(uiColor: VitaContrast.readable(UIColor(self), on: .white, minimum: 3))
     }
-
-    /// Dunkle Gewohnheitsfarben (Marine, Braun, Oliv) als Linie auf Schwarz aufgehellt.
-    var watchReadable: Color {
-        Color(uiColor: VitaContrast.readable(UIColor(self), on: .black, minimum: 4.5))
-    }
 }
 
 extension View {

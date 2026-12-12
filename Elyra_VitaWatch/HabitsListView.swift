@@ -24,8 +24,8 @@ struct HabitsListView: View {
             }
             WatchStandLabel()
         }
-        .navigationTitle("Gewohnheiten")
-        // Groß würde das Wort auf kleinen Uhren getrennt.
+        // "Gewohnheiten" würde neben der Uhrzeit auf kleinen Uhren abgeschnitten.
+        .navigationTitle("Heute")
         .navigationBarTitleDisplayMode(.inline)
     }
 

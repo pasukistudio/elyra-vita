@@ -62,6 +62,8 @@ struct WatchHomeView: View {
             card(
                 title: "Wasser",
                 detail: goal.map { "\(number(total)) / \(number($0)) ml" } ?? "Heute \(number(total)) ml",
+                // Bei großer Schrift zwei Zeilen statt abgeschnittenem Ziel.
+                detailLines: goal.map { ["\(number(total)) ml", "von \(number($0))"] } ?? ["Heute", "\(number(total)) ml"],
                 systemImage: "drop.fill",
                 tint: VitaPalette.water
             )
@@ -113,26 +115,45 @@ struct WatchHomeView: View {
         value.formatted(.number.locale(Self.locale))
     }
 
-    private func card(title: String, detail: String, systemImage: String, tint: Color) -> some View {
+    private func card(
+        title: String,
+        detail: String,
+        detailLines: [String] = [],
+        systemImage: String,
+        tint: Color
+    ) -> some View {
         HStack(spacing: 8) {
             WatchIconTile(systemImage: systemImage, color: tint)
-            cardText(title: title, detail: detail)
+            cardText(title: title, detail: detail, detailLines: detailLines)
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
     }
 
-    private func cardText(title: String, detail: String) -> some View {
+    private func cardText(title: String, detail: String, detailLines: [String] = []) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-            Text(detail)
-                .font(.headline.monospacedDigit())
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
+            if detailLines.isEmpty {
+                detailText(detail)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    detailText(detail)
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(detailLines, id: \.self) { detailText($0) }
+                    }
+                }
+            }
         }
+    }
+
+    private func detailText(_ text: String) -> some View {
+        Text(text)
+            .font(.headline.monospacedDigit())
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
     }
 }

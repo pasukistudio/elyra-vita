@@ -165,6 +165,15 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
         }
     }
 
+    nonisolated func session(
+        _ session: WCSession,
+        didFinish userInfoTransfer: WCSessionUserInfoTransfer,
+        error: Error?
+    ) {
+        guard error != nil, let request = WatchHabitMessage.request(from: userInfoTransfer.userInfo) else { return }
+        Task { @MainActor in self.habits.transferFailed(request) }
+    }
+
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
         if let reply = WatchWeightMessage.reply(from: userInfo) {
             Task { @MainActor in self.handle(reply) }

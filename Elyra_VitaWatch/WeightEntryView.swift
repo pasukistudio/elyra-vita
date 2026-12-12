@@ -69,7 +69,10 @@ struct WeightEntryView: View {
                 store.save(kilograms: kilograms)
                 showsConfirmation = true
             } label: {
-                Text("Speichern").frame(maxWidth: .infinity)
+                // Schwarz auf Lila: Weiß wäre zu schwach.
+                Text("Speichern")
+                    .frame(maxWidth: .infinity)
+                    .foregroundStyle(.black)
             }
             .buttonStyle(.borderedProminent)
             .tint(VitaPalette.weight)
