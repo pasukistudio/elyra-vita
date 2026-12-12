@@ -20,7 +20,7 @@ struct NutritionUnitOption: Identifiable, Hashable {
 ///
 /// Alle Nährwerte beziehen sich auf 100 g beziehungsweise 100 ml. Externe
 /// Datenquellen können später dieselbe Struktur mit ihren eigenen IDs liefern.
-struct NutritionFood: Identifiable, Hashable {
+struct NutritionFood: Identifiable, Hashable, Codable {
     let id: String
     let name: String
     let brand: String

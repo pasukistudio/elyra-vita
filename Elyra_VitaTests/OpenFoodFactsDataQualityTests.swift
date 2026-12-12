@@ -28,6 +28,7 @@ private final class QualityFixtureProtocol: URLProtocol {
 
 // MARK: - OpenFoodFactsDataQualityTests
 
+@MainActor
 final class OpenFoodFactsDataQualityTests: XCTestCase {
     private func load(_ product: String) async throws -> NutritionFood? {
         QualityFixtureProtocol.body = #"{"status":"success","product":\#(product)}"#

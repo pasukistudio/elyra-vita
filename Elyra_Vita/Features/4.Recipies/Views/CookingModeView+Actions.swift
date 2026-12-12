@@ -68,12 +68,9 @@ extension CookingModeView {
         "cooking-timer"
     }
 
-    func loadProduct(barcode: String) async {
-        do {
-            guard let food = try await OpenFoodFactsService().product(for: barcode) else {
-                scanMessage = "Dieses Produkt wurde nicht gefunden."
-                return
-            }
+    func handleScan(_ outcome: FoodScanOutcome) {
+        switch outcome {
+        case let .food(food):
             let match = bestIngredientMatch(for: food)
             if let match {
                 checkedIngredientIDs.insert(match.id)
@@ -83,12 +80,12 @@ extension CookingModeView {
             scanMessage = match == nil
                 ? "\(food.name) wurde erfasst. Bitte ordne das Produkt beim Rezept zu."
                 : "\(food.name) wurde \"\(match?.name ?? "")\" zugeordnet."
-        } catch OpenFoodFactsError.missingNutritionData(let product) {
+        case .unknown:
+            scanMessage = "Dieses Produkt wurde nicht gefunden."
+        case let .incomplete(product):
             let name = product.name.isEmpty ? "Das Produkt" : product.name
             scanMessage = "\(name) hat bei Open Food Facts keine Nährwerte. "
                 + "Du kannst es unter Ernährung selbst anlegen."
-        } catch {
-            scanMessage = "Das Produkt konnte nicht geladen werden. Bitte versuche es erneut."
         }
     }
 
