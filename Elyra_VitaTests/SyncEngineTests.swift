@@ -189,13 +189,7 @@ private final class Device {
     private(set) var engine: SyncEngine
 
     init(backend: FakeSyncBackend, user: UUID, deletionLimit: Int = 20) throws {
-        let schema = Schema([
-            ShoppingList.self, ShoppingListItem.self, ShoppingListItemHistory.self,
-            TodoList.self, TodoTask.self,
-        ])
-        container = try ModelContainer(
-            for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
-        )
+        container = try TestStore.inMemory()
         context = ModelContext(container)
         stateDirectory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         server = backend

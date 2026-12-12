@@ -187,11 +187,7 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: .persistenceError)) { notification in
             persistenceErrorMessage = notification.object as? String
         }
-        .alert("Änderung konnte nicht gespeichert werden", isPresented: persistenceErrorPresented) {
-            Button("OK", role: .cancel) { persistenceErrorMessage = nil }
-        } message: {
-            Text(persistenceErrorMessage ?? "Bitte versuche es erneut.")
-        }
+        .vitaMessageAlert("Änderung konnte nicht gespeichert werden", message: $persistenceErrorMessage, fallback: "Bitte versuche es erneut.")
         .task {
             await synchronizeHabitNotifications()
         }
@@ -253,17 +249,6 @@ struct ContentView: View {
         case let .favorite(food):
             favoriteRequest = food
         }
-    }
-
-    private var persistenceErrorPresented: Binding<Bool> {
-        Binding(
-            get: { persistenceErrorMessage != nil },
-            set: {
-                if !$0 {
-                    persistenceErrorMessage = nil
-                }
-            }
-        )
     }
 
     /// Hakt zuerst Gewohnheiten mit erreichtem Health-Ziel ab, damit für sie

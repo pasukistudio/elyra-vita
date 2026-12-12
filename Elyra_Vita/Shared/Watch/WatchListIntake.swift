@@ -6,7 +6,7 @@ import SwiftData
 /// Listen für die Uhr.
 @MainActor
 enum WatchListIntake {
-    private static let logger = Logger(subsystem: "de.pasukistudio.elyra-vita", category: "WatchList")
+    private static let logger = Logger.vita("WatchList")
 
     /// Höchstzahlen, damit der Stand für die Übertragung klein bleibt.
     static let maxLists = 6

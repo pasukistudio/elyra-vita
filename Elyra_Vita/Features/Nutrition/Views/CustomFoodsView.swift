@@ -57,38 +57,12 @@ struct CustomFoodsView: View {
                 .accessibilityLabel("Eigenes Lebensmittel anlegen")
             }
         }
-        .confirmationDialog(
-            "Eigenes Lebensmittel löschen?",
-            isPresented: Binding(
-                get: { deletingFood != nil },
-                set: {
-                    if !$0 {
-                        deletingFood = nil
-                    }
-                }
-            ),
-            titleVisibility: .visible
-        ) {
-            Button("Löschen", role: .destructive) { deleteFood() }
-            Button("Abbrechen", role: .cancel) { deletingFood = nil }
-        } message: {
-            Text(deletingFood?.name ?? "")
+        .vitaDeleteConfirmation("Eigenes Lebensmittel löschen?", item: $deletingFood) { food in
+            Text(food.name)
+        } delete: { _ in
+            deleteFood()
         }
-        .alert(
-            "Lebensmittel konnte nicht gelöscht werden",
-            isPresented: Binding(
-                get: { errorMessage != nil },
-                set: {
-                    if !$0 {
-                        errorMessage = nil
-                    }
-                }
-            )
-        ) {
-            Button("OK", role: .cancel) { errorMessage = nil }
-        } message: {
-            Text(errorMessage ?? "Unbekannter Speicherfehler.")
-        }
+        .vitaMessageAlert("Lebensmittel konnte nicht gelöscht werden", message: $errorMessage, fallback: "Unbekannter Speicherfehler.")
         .sheet(isPresented: $addingFood) {
             AddCustomFoodView()
                 .presentationDetents([.large])
@@ -154,12 +128,7 @@ struct CustomFoodsView: View {
             modelContext.insert(FavoriteFood(food: nutritionFood))
         }
 
-        do {
-            try modelContext.save()
-        } catch {
-            modelContext.rollback()
-            errorMessage = error.localizedDescription
-        }
+        PersistenceErrorReporter.save(modelContext, operation: "Favorit ändern") { errorMessage = $0 }
     }
 
     private func isFavorite(_ food: CustomFood) -> Bool {
@@ -170,14 +139,8 @@ struct CustomFoodsView: View {
         guard let deletingFood else { return }
         modelContext.delete(deletingFood)
 
-        do {
-            try modelContext.save()
-            self.deletingFood = nil
-        } catch {
-            modelContext.rollback()
-            self.deletingFood = nil
-            errorMessage = error.localizedDescription
-        }
+        PersistenceErrorReporter.save(modelContext, operation: "Eigenes Lebensmittel löschen") { errorMessage = $0 }
+        self.deletingFood = nil
     }
 }
 

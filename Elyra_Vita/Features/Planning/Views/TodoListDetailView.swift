@@ -102,17 +102,11 @@ struct TodoListDetailView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
-        .alert("Aufgabe löschen?", isPresented: deletionAlertIsPresented, presenting: pendingTaskDeletion) { task in
-            Button("Löschen", role: .destructive) {
-                modelContext.delete(task)
-                PersistenceErrorReporter.save(modelContext, operation: "To-do löschen")
-                pendingTaskDeletion = nil
-            }
-            Button("Abbrechen", role: .cancel) {
-                pendingTaskDeletion = nil
-            }
-        } message: { task in
+        .vitaDeleteConfirmation("Aufgabe löschen?", item: $pendingTaskDeletion, style: .alert) { task in
             Text("\"\(task.title)\" wird dauerhaft aus dieser Liste entfernt.")
+        } delete: { task in
+            modelContext.delete(task)
+            PersistenceErrorReporter.save(modelContext, operation: "To-do löschen")
         }
     }
 
@@ -153,17 +147,6 @@ struct TodoListDetailView: View {
         task.update(isCompleted: !task.isCompleted)
         list.updatedAt = .now
         PersistenceErrorReporter.save(modelContext, operation: "To-do aktualisieren")
-    }
-
-    private var deletionAlertIsPresented: Binding<Bool> {
-        Binding(
-            get: { pendingTaskDeletion != nil },
-            set: {
-                if !$0 {
-                    pendingTaskDeletion = nil
-                }
-            }
-        )
     }
 
     private func moveOpenTasks(from source: IndexSet, to destination: Int) {

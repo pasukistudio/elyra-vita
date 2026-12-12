@@ -1,4 +1,3 @@
-import OSLog
 import PasukiUI
 import StoreKit
 import SwiftData
@@ -36,11 +35,6 @@ struct SettingsView: View {
     @State var reminderState: ReminderPermissionState = .unknown
     @State var healthState: HealthConnectionState = .unavailable
     @State var waterFavorites = WaterFavorites.load()
-
-    private let logger = Logger(
-        subsystem: "de.pasukistudio.elyra-vita",
-        category: "Settings"
-    )
 
     // MARK: - Persistierte Profile
 
@@ -103,40 +97,8 @@ struct SettingsView: View {
         .onDisappear {
             saveName()
         }
-        .alert(
-            "Einstellungen konnten nicht gespeichert werden",
-            isPresented: Binding(
-                get: { saveErrorMessage != nil },
-                set: { isPresented in
-                    if !isPresented {
-                        saveErrorMessage = nil
-                    }
-                }
-            )
-        ) {
-            Button("OK") {
-                saveErrorMessage = nil
-            }
-        } message: {
-            Text(saveErrorMessage ?? "Unbekannter Fehler")
-        }
-        .alert(
-            "Pro konnte nicht aktiviert werden",
-            isPresented: Binding(
-                get: { storeErrorMessage != nil },
-                set: { isPresented in
-                    if !isPresented {
-                        storeErrorMessage = nil
-                    }
-                }
-            )
-        ) {
-            Button("OK") {
-                storeErrorMessage = nil
-            }
-        } message: {
-            Text(storeErrorMessage ?? "Unbekannter StoreKit-Fehler")
-        }
+        .vitaMessageAlert("Einstellungen konnten nicht gespeichert werden", message: $saveErrorMessage, fallback: "Unbekannter Fehler")
+        .vitaMessageAlert("Pro konnte nicht aktiviert werden", message: $storeErrorMessage, fallback: "Unbekannter StoreKit-Fehler")
     }
 
     // MARK: - Berechtigungen
@@ -231,15 +193,8 @@ struct SettingsView: View {
             return
         }
 
-        do {
-            try modelContext.save()
-        } catch {
-            modelContext.rollback()
-            logger.error(
-                "UserSettings konnten nicht gespeichert werden: \(error.localizedDescription)"
-            )
-            saveErrorMessage =
-                "Die Einstellungen konnten nicht gespeichert werden."
+        PersistenceErrorReporter.save(modelContext, operation: "UserSettings speichern") { _ in
+            saveErrorMessage = "Die Einstellungen konnten nicht gespeichert werden."
         }
     }
 }

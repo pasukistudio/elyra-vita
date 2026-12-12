@@ -29,7 +29,7 @@ extension AddWeightView {
                         Button {
                             editingEntry = entry
                             weightText = entry.weightKilograms.formatted(
-                                .number.locale(Locale(identifier: "de_DE"))
+                                .number.locale(VitaFormat.locale)
                             )
                             weightFocused = true
                         } label: {

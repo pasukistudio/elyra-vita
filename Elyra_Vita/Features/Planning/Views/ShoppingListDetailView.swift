@@ -101,22 +101,11 @@ struct ShoppingListDetailView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
-        .alert("Artikel löschen?", isPresented: deletionAlertIsPresented, presenting: pendingItemDeletion) { item in
-            Button("Löschen", role: .destructive) {
-                delete(item)
-                pendingItemDeletion = nil
-            }
-            Button("Abbrechen", role: .cancel) { pendingItemDeletion = nil }
-        } message: { item in
+        .vitaDeleteConfirmation("Artikel löschen?", item: $pendingItemDeletion, style: .alert) { item in
             Text("\"\(item.name)\" wird dauerhaft aus dieser Liste entfernt.")
+        } delete: { item in
+            delete(item)
         }
-    }
-
-    private var deletionAlertIsPresented: Binding<Bool> {
-        Binding(
-            get: { pendingItemDeletion != nil },
-            set: { if !$0 { pendingItemDeletion = nil } }
-        )
     }
 
     @ViewBuilder
@@ -207,7 +196,7 @@ struct ShoppingListDetailView: View {
             }
 
             Spacer()
-            Text("\(item.quantity.formatted(.number.precision(.fractionLength(0 ... 2)))) \(item.unit)")
+            Text("\(VitaFormat.amount(item.quantity)) \(item.unit)")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }

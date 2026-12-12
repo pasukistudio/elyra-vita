@@ -6,7 +6,7 @@ import SwiftData
 /// und legt einen `WeightEntry` mit der ID der Uhr an.
 @MainActor
 enum WatchWeightIntake {
-    private static let logger = Logger(subsystem: "de.pasukistudio.elyra-vita", category: "WatchWeight")
+    private static let logger = Logger.vita("WatchWeight")
 
     /// Ergebnis und, bei neuem Eintrag, der gespeicherte Eintrag.
     static func book(

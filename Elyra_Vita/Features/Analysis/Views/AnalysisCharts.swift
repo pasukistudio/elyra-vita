@@ -152,7 +152,7 @@ struct AnalysisWeightChart: View {
                     ) {
                         AnalysisSelectionBubble(
                             date: selectedPoint.day,
-                            text: selectedPoint.value.formatted(.number.precision(.fractionLength(1))) + " kg"
+                            text: VitaFormat.kilograms(selectedPoint.value)
                         )
                     }
             }
@@ -172,8 +172,7 @@ struct AnalysisWeightChart: View {
 
     private var summary: String {
         guard let first = points.first, let last = points.last else { return "Keine Daten" }
-        let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(1))
-        return "\(points.count) Messungen, von \(first.value.formatted(format)) auf \(last.value.formatted(format)) Kilogramm"
+        return "\(points.count) Messungen, von \(VitaFormat.decimal(first.value)) auf \(VitaFormat.decimal(last.value)) Kilogramm"
     }
 }
 

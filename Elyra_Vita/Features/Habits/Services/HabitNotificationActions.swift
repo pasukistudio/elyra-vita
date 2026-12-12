@@ -27,10 +27,7 @@ enum HabitNotificationActionHandler {
         case ignored
     }
 
-    private static let logger = Logger(
-        subsystem: "de.pasukistudio.elyra-vita",
-        category: "HabitNotificationActions"
-    )
+    private static let logger = Logger.vita("HabitNotificationActions")
 
     /// Nutzt den gemeinsamen Container der App (auch bei einem Start im Hintergrund).
     static func handle(

@@ -85,39 +85,17 @@ struct PlanningView: View {
                 .presentationDragIndicator(.visible)
         }
         .householdShareDialog(request: $sharingRequest)
-        .confirmationDialog(
-            "Einkaufsliste löschen?",
-            isPresented: shoppingListDeletionAlertIsPresented,
-            titleVisibility: .visible,
-            presenting: pendingShoppingListDeletion
-        ) { list in
-            Button("Löschen", role: .destructive) {
-                delete(list)
-                pendingShoppingListDeletion = nil
-            }
-            Button("Abbrechen", role: .cancel) {
-                pendingShoppingListDeletion = nil
-            }
-        } message: { list in
+        .vitaDeleteConfirmation("Einkaufsliste löschen?", item: $pendingShoppingListDeletion) { list in
             Text("\"\(list.name)\" und alle enthaltenen Artikel werden dauerhaft entfernt."
                 + (SharedLists.isShared(list.id) ? " Die Liste ist geteilt: Sie verschwindet damit für alle im Haushalt." : ""))
+        } delete: { list in
+            delete(list)
         }
-        .confirmationDialog(
-            "To-do-Liste löschen?",
-            isPresented: todoListDeletionAlertIsPresented,
-            titleVisibility: .visible,
-            presenting: pendingTodoListDeletion
-        ) { list in
-            Button("Löschen", role: .destructive) {
-                delete(list)
-                pendingTodoListDeletion = nil
-            }
-            Button("Abbrechen", role: .cancel) {
-                pendingTodoListDeletion = nil
-            }
-        } message: { list in
+        .vitaDeleteConfirmation("To-do-Liste löschen?", item: $pendingTodoListDeletion) { list in
             Text("\"\(list.name)\" und alle enthaltenen Aufgaben werden dauerhaft entfernt."
                 + (SharedLists.isShared(list.id) ? " Die Liste ist geteilt: Sie verschwindet damit für alle im Haushalt." : ""))
+        } delete: { list in
+            delete(list)
         }
         .appBackground()
         .task {
@@ -142,27 +120,5 @@ struct PlanningView: View {
 
         itemsToRemove.forEach(modelContext.delete)
         PersistenceErrorReporter.save(modelContext, operation: "Erledigte Einkaufsartikel entfernen")
-    }
-
-    private var todoListDeletionAlertIsPresented: Binding<Bool> {
-        Binding(
-            get: { pendingTodoListDeletion != nil },
-            set: {
-                if !$0 {
-                    pendingTodoListDeletion = nil
-                }
-            }
-        )
-    }
-
-    private var shoppingListDeletionAlertIsPresented: Binding<Bool> {
-        Binding(
-            get: { pendingShoppingListDeletion != nil },
-            set: {
-                if !$0 {
-                    pendingShoppingListDeletion = nil
-                }
-            }
-        )
     }
 }

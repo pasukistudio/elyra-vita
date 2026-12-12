@@ -117,23 +117,12 @@ struct ShoppingListSection: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
-        .alert("Artikel löschen?", isPresented: deletionAlertIsPresented, presenting: pendingItemDeletion) { item in
-            Button("Löschen", role: .destructive) {
-                modelContext.delete(item)
-                PersistenceErrorReporter.save(modelContext, operation: "Einkaufsartikel löschen")
-                pendingItemDeletion = nil
-            }
-            Button("Abbrechen", role: .cancel) { pendingItemDeletion = nil }
-        } message: { item in
+        .vitaDeleteConfirmation("Artikel löschen?", item: $pendingItemDeletion, style: .alert) { item in
             Text("\"\(item.name)\" wird dauerhaft aus dieser Liste entfernt.")
+        } delete: { item in
+            modelContext.delete(item)
+            PersistenceErrorReporter.save(modelContext, operation: "Einkaufsartikel löschen")
         }
-    }
-
-    private var deletionAlertIsPresented: Binding<Bool> {
-        Binding(
-            get: { pendingItemDeletion != nil },
-            set: { if !$0 { pendingItemDeletion = nil } }
-        )
     }
 
     // MARK: - Gruppen
@@ -185,7 +174,7 @@ struct ShoppingListSection: View {
                 .strikethrough(item.isCompleted)
                 .foregroundStyle(item.isCompleted ? .secondary : .primary)
             Spacer()
-            Text("\(VitaFormat.decimal(item.quantity, upTo: 2)) \(item.unit)")
+            Text("\(VitaFormat.amount(item.quantity)) \(item.unit)")
                 .font(.subheadline.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .lineLimit(1)

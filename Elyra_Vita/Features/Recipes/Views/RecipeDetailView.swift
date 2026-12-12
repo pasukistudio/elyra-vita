@@ -94,11 +94,7 @@ struct RecipeDetailView: View {
         .fullScreenCover(isPresented: $cookingModePresented) {
             CookingModeView(recipe: recipe, ingredients: ingredients, steps: steps)
         }
-        .alert("Rezept", isPresented: confirmationPresented) {
-            Button("OK", role: .cancel) { confirmationMessage = nil }
-        } message: {
-            Text(confirmationMessage ?? "")
-        }
+        .vitaMessageAlert("Rezept", message: $confirmationMessage)
     }
 
     // MARK: - Bausteine
@@ -403,13 +399,5 @@ struct RecipeDetailView: View {
         if PersistenceErrorReporter.save(modelContext, operation: "Rezeptzutaten zur Einkaufsliste hinzufügen") {
             confirmationMessage = "Die Zutaten wurden zur Liste „\(list.name)“ hinzugefügt."
         }
-    }
-
-    private var confirmationPresented: Binding<Bool> {
-        Binding(get: { confirmationMessage != nil }, set: {
-            if !$0 {
-                confirmationMessage = nil
-            }
-        })
     }
 }

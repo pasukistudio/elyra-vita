@@ -193,11 +193,7 @@ struct HabitEditorView: View {
                     reminderTime = Calendar.current.date(from: newValue.defaultComponents) ?? reminderTime
                 }
             }
-            .alert("Speichern fehlgeschlagen", isPresented: saveErrorPresented) {
-                Button("OK", role: .cancel) { saveErrorMessage = nil }
-            } message: {
-                Text(saveErrorMessage ?? "Die Gewohnheit konnte nicht gespeichert werden.")
-            }
+            .vitaMessageAlert("Speichern fehlgeschlagen", message: $saveErrorMessage, fallback: "Die Gewohnheit konnte nicht gespeichert werden.")
         }
     }
 
@@ -606,23 +602,8 @@ struct HabitEditorView: View {
             newHabit.update(with: configuration)
             modelContext.insert(newHabit)
         }
-        do {
-            try modelContext.save()
+        if PersistenceErrorReporter.save(modelContext, operation: "Habit speichern", onError: { saveErrorMessage = $0 }) {
             dismiss()
-        } catch {
-            modelContext.rollback()
-            saveErrorMessage = error.localizedDescription
         }
-    }
-
-    private var saveErrorPresented: Binding<Bool> {
-        Binding(
-            get: { saveErrorMessage != nil },
-            set: {
-                if !$0 {
-                    saveErrorMessage = nil
-                }
-            }
-        )
     }
 }
