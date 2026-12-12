@@ -6,23 +6,25 @@ This repository contains the current learning and development version of the pro
 
 ## Current status
 
-Elyra Vita is a working app for everyday health tracking. Data is stored locally on the device with SwiftData (no iCloud); synchronisation through Supabase is planned.
+Elyra Vita is a working app for everyday health tracking. Data is stored locally on the device with SwiftData (no iCloud).
 
-- **Today:** calories and macros, water, habits and weight at a glance
-- **Nutrition:** meals by type, food search and barcode scanning through Open Food Facts, custom foods and favourites
-- **Planning:** habits with reminders and streaks, shopping lists sorted by supermarket department with staple items, to-do lists
-- **Recipes:** own recipes and imports from websites, recipe books, nutrition per serving, cooking mode with timers
-- **Health:** weight log and trends, read-only HealthKit values
-- Turquoise accent colour, light and dark appearance, German interface
+- **Today:** calories and macros, water, habits and weight at a glance, with customisable cards
+- **Food:** meals by type, food search and barcode scanning, custom foods and favourites; own recipes and imports from websites, recipe books, nutrition per serving, cooking mode with timers
+- **Planning:** habits with reminders, streaks and optional check-off from Apple Health, shopping lists sorted by supermarket department with staple items, to-do lists
+- **Analysis:** weekly review, trends and logbooks for water, weight, calories and activity
+- **Apple Watch:** water, weight, habits and lists, plus complications
+- Selectable accent colour (turquoise by default), light and dark appearance, German interface
+
+Synchronisation through Supabase (Sign in with Apple, households, shared shopping and to-do lists) is built but only enabled in debug builds. The server side for adding items to a shopping list from Home Assistant is described in [docs/home-assistant.md](docs/home-assistant.md).
 
 ## Technology
 
-- Swift
-- SwiftUI
-- SwiftData
-- Xcode
-- iOS 18.6+
-- Bundeslebensmittelschlüssel (BLS) 4.0 and Open Food Facts (food data), HealthKit (read-only)
+- Swift, SwiftUI, SwiftData
+- HealthKit (reads activity and body values, writes water and weight)
+- WatchConnectivity and WidgetKit on Apple Watch
+- Supabase (Postgres with row level security)
+- iOS 26.0+, watchOS 11.0+
+- Bundeslebensmittelschlüssel (BLS) 4.0 and Open Food Facts (food data)
 
 ## Data sources
 
@@ -40,22 +42,28 @@ Branded products come from [Open Food Facts](https://openfoodfacts.org) ([ODbL](
 
 ```text
 Elyra_Vita/
-├── App/
-│   ├── ContentView.swift
-│   ├── Elyra_VitaApp.swift
-│   └── Navigation/
+├── App/                  app entry, root view, navigation, SwiftData schema
 ├── Configuration/
 ├── Features/
-│   ├── 1.Overview/
-│   ├── 2.Nutrition/
-│   ├── 3.Planning/
-│   ├── 4.Recipies/
-│   ├── 5.Progress/
+│   ├── Today/
+│   ├── Nutrition/
+│   ├── Recipes/
+│   ├── Planning/
+│   ├── Habits/
+│   ├── Health/           water and weight trends and logbooks
+│   ├── Analysis/
 │   └── Settings/
 ├── Resources/
 └── Shared/
-    ├── Colors/
-    └── Components/
+    ├── Components/
+    ├── Services/         backend and sync, HealthKit
+    └── Watch/            messages between iPhone and Apple Watch
+Elyra_VitaWatch/          Apple Watch app
+Elyra_VitaWatchWidgets/   watch complications
+Packages/PasukiUI/        shared UI package
+supabase/                 database migrations and checks
+Tools/                    food catalogue import
+docs/
 ```
 
 The project is organized by feature so that each area can grow independently. Shared components and styling are kept separate from feature-specific screens.
@@ -68,7 +76,7 @@ Elyra Vita follows a simple SwiftUI architecture designed to remain approachable
 - Feature views are responsible for arranging their own screens.
 - Reusable components focus on one visual or functional responsibility.
 - SwiftData models contain persistent application data.
-- Settings and appearance values flow down into child views through properties.
+- Appearance values such as the accent colour flow down through the SwiftUI environment.
 - Shared modifiers provide consistent styling across the app.
 
 This separation keeps the UI easier to understand and makes individual components simple to preview and test.
@@ -125,17 +133,11 @@ xcodebuild \
 
 ## Roadmap
 
-Planned development areas include:
-
-- Connecting calorie values to real meal data
-- Nutrition and meal tracking
-- HealthKit integration for activity and health metrics
-- Weight tracking and progress visualizations
-- Recipe and meal-planning workflows
-- Synchronization with Supabase
-- Expanded unit and UI test coverage
+- Account and synchronisation in release builds, including account deletion and privacy information
+- Synchronisation of recipes, habits and nutrition entries
+- Sign-in with an e-mail code
 - Accessibility and localization improvements
-- Empty, loading, and error states for every major feature
+- Expanded unit and UI test coverage
 
 ## Learning project
 
