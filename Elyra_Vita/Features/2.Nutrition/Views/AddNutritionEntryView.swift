@@ -35,6 +35,9 @@ struct AddNutritionEntryView: View {
     @State var searchText = ""
     @State var selectedFood: NutritionFood?
     @State var remoteFoods: [NutritionFood] = []
+    /// Früher geladene Produkte aus dem lokalen Cache; nur für die Suche.
+    @State var cachedFoods: [NutritionFood] = []
+    let catalog: any FoodCatalog = StarterFoodCatalog()
     @State var isLoadingRemoteFoods = false
     @State var scannerPresented = false
     @State var customFoodSheetPresented = false
@@ -113,6 +116,10 @@ struct AddNutritionEntryView: View {
                     }
                 }
                 .onAppear(perform: prepareForEditing)
+                // Nach einer Auswahl kann ein neu geladenes Produkt dazugekommen sein.
+                .task(id: selectedFood?.id) {
+                    cachedFoods = await FoodProductCache.shared.allFoods()
+                }
                 .task(id: "\(searchText)|\(foodFilter.rawValue)") {
                     await searchRemoteFoods()
                 }
@@ -212,27 +219,22 @@ struct AddNutritionEntryView: View {
 extension AddNutritionEntryView {
     var filteredFoods: [NutritionFood] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let localFoods: [NutritionFood]
+        let ownFoods = customFoods.map(\.nutritionFood)
 
         switch foodFilter {
         case .all:
-            localFoods = customFoods.map(\.nutritionFood) + NutritionFood.localCatalog
+            guard !query.isEmpty else { return ownFoods + catalog.browseFoods }
+            return FoodSearchResults.merge(
+                query: query,
+                own: ownFoods,
+                cached: cachedFoods,
+                catalog: catalog,
+                remote: remoteFoods
+            )
         case .favorites:
-            localFoods = favoriteFoodsForDisplay
+            return FoodSearch.ranked(favoriteFoodsForDisplay, query: query)
         case .recent:
-            localFoods = recentlyUsedFoods
-        }
-
-        guard !query.isEmpty else { return localFoods }
-
-        let matchingLocalFoods = localFoods.filter {
-            $0.name.localizedCaseInsensitiveContains(query)
-        }
-
-        guard foodFilter == .all else { return matchingLocalFoods }
-
-        return matchingLocalFoods + remoteFoods.filter { remote in
-            !matchingLocalFoods.contains(where: { $0.id == remote.id })
+            return FoodSearch.ranked(recentlyUsedFoods, query: query)
         }
     }
 
@@ -265,8 +267,8 @@ extension AddNutritionEntryView {
             return customFood.nutritionFood
         }
 
-        if let localFood = NutritionFood.localCatalog.first(where: { $0.id == entry.externalFoodID }) {
-            return localFood
+        if let catalogFood = catalog.food(withID: entry.externalFoodID) {
+            return catalogFood
         }
 
         return NutritionFood.from(entry: entry)
@@ -411,8 +413,8 @@ extension AddNutritionEntryView {
         if let entryToEdit {
             selectedMealType = entryToEdit.mealType
             amountText = NutritionNumberParser.format(entryToEdit.amount)
-            selectedFood = NutritionFood.localCatalog.first { $0.id == entryToEdit.externalFoodID }
-                ?? NutritionFood.localCatalog.first { $0.name == entryToEdit.foodName }
+            selectedFood = catalog.food(withID: entryToEdit.externalFoodID)
+                ?? catalog.browseFoods.first { $0.name == entryToEdit.foodName }
                 ?? customFoods.map(\.nutritionFood).first { $0.id == entryToEdit.externalFoodID }
                 ?? customFoods.map(\.nutritionFood).first { $0.name == entryToEdit.foodName }
                 ?? nutritionFood(for: entryToEdit)

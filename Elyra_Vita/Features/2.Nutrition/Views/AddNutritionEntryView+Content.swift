@@ -91,7 +91,8 @@ extension AddNutritionEntryView {
                             NutritionFoodRow(
                                 food: food,
                                 accentColor: accentColor,
-                                isFavorite: isFavorite(food)
+                                isFavorite: isFavorite(food),
+                                origin: FoodOrigin(food: food, catalog: catalog)
                             )
                         }
                         .buttonStyle(.plain)

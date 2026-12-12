@@ -22,13 +22,7 @@ struct CustomFoodsView: View {
     @State private var errorMessage: String?
 
     private var filteredFoods: [CustomFood] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return customFoods }
-
-        return customFoods.filter {
-            $0.name.localizedCaseInsensitiveContains(query) ||
-                $0.brand.localizedCaseInsensitiveContains(query)
-        }
+        FoodSearch.ranked(customFoods, query: searchText, name: \.name, brand: \.brand)
     }
 
     var body: some View {
