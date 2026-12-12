@@ -52,6 +52,7 @@ final class WatchWaterStore {
            let stored = try? JSONDecoder().decode(WatchWaterState.self, from: data) {
             state = stored
         }
+        publishWidgets()
     }
 
     /// Summe von heute; ein alter Stand zählt nicht.
@@ -150,6 +151,15 @@ final class WatchWaterStore {
         state = received
         if let data = try? JSONEncoder().encode(received) {
             UserDefaults.standard.set(data, forKey: Self.stateKey)
+        }
+        publishWidgets()
+    }
+
+    /// Nur vom iPhone bestätigte Mengen, wie in der App.
+    private func publishWidgets() {
+        guard let state else { return }
+        WatchWidgetPublisher.update {
+            $0.water = .init(day: state.day, totalMilliliters: state.totalMilliliters, goalMilliliters: state.goalMilliliters)
         }
     }
 

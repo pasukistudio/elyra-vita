@@ -101,10 +101,7 @@ struct AddWaterView: View {
                 }
             } message: {
                 if let entryToDelete {
-                    Text(formattedAmount(entryToDelete.amount))
-                        + Text(" ml um ")
-                        + Text(entryToDelete.date, format: .dateTime.hour().minute())
-                        + Text(" wirklich löschen?")
+                    Text("\(formattedAmount(entryToDelete.amount)) ml um \(Text(entryToDelete.date, format: .dateTime.hour().minute())) wirklich löschen?")
                 }
             }
             .alert(

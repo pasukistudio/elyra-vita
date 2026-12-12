@@ -3,25 +3,20 @@ import SwiftUI
 /// Startseite der Uhr: Karten im Stil des iPhones, Wasser und Gewohnheiten zuerst.
 struct WatchHomeView: View {
     @Environment(WatchWeightStore.self) private var store
+    @State private var path: [WatchRoute] = []
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
-                NavigationLink {
-                    WaterEntryView()
-                } label: {
+                NavigationLink(value: WatchRoute.water) {
                     waterCard
                 }
                 .watchCard()
-                NavigationLink {
-                    HabitsListView()
-                } label: {
+                NavigationLink(value: WatchRoute.habits) {
                     habitsCard
                 }
                 .watchCard()
-                NavigationLink {
-                    ListsView(kind: .shopping)
-                } label: {
+                NavigationLink(value: WatchRoute.shopping) {
                     card(
                         title: "Einkauf",
                         detail: "\(store.lists.openCount(.shopping)) offen",
@@ -30,9 +25,7 @@ struct WatchHomeView: View {
                     )
                 }
                 .watchCard()
-                NavigationLink {
-                    ListsView(kind: .todo)
-                } label: {
+                NavigationLink(value: WatchRoute.todos) {
                     card(
                         title: "Aufgaben",
                         detail: "\(store.lists.openCount(.todo)) offen",
@@ -41,15 +34,26 @@ struct WatchHomeView: View {
                     )
                 }
                 .watchCard()
-                NavigationLink {
-                    WeightEntryView()
-                } label: {
+                NavigationLink(value: WatchRoute.weight) {
                     card(title: "Gewicht", detail: weightDetail, systemImage: "scalemass.fill", tint: VitaPalette.weight)
                 }
                 .watchCard()
                 WatchStandLabel()
             }
             .navigationTitle("Elyra Vita")
+            .navigationDestination(for: WatchRoute.self) { route in
+                switch route {
+                case .water: WaterEntryView()
+                case .habits: HabitsListView()
+                case .shopping: ListsView(kind: .shopping)
+                case .todos: ListsView(kind: .todo)
+                case .weight: WeightEntryView()
+                }
+            }
+        }
+        // Antippen einer Komplikation.
+        .onOpenURL { url in
+            if let route = WatchRoute(url: url) { path = [route] }
         }
     }
 

@@ -22,6 +22,7 @@ final class WatchHabitStore {
            let stored = try? JSONDecoder().decode(WatchHabitState.self, from: data) {
             state = stored
         }
+        publishWidgets()
     }
 
     /// Der Stand fehlt oder ist von einem früheren Tag: "nichts fällig" wäre dann falsch.
@@ -44,6 +45,7 @@ final class WatchHabitStore {
         let request = WatchHabitRequest(habitID: item.id, day: .now, isDone: !item.isDone)
         queue = WatchHabitQueue.adding(request, to: queue)
         persistQueue()
+        publishWidgets()
         WKInterfaceDevice.current().play(.click)
         flush()
     }
@@ -84,6 +86,15 @@ final class WatchHabitStore {
             UserDefaults.standard.set(data, forKey: Self.stateKey)
         }
         persistQueue()
+        publishWidgets()
+    }
+
+    private func publishWidgets() {
+        guard let state else { return }
+        WatchWidgetPublisher.update {
+            let shown = WatchHabitQueue.merged(state, with: queue)
+            $0.habits = .init(day: state.day, items: shown.map { .init(name: $0.name, isDone: $0.isDone) })
+        }
     }
 
     private func persistQueue() {
