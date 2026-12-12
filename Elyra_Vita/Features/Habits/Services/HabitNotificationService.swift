@@ -9,10 +9,7 @@ enum HabitNotificationService {
     }
 
     private static var schedulingGeneration = 0
-    private static let logger = Logger(
-        subsystem: "de.pasukistudio.elyra-vita",
-        category: "HabitNotifications"
-    )
+    private static let logger = Logger.vita("HabitNotifications")
 
     static func synchronize(habits: [Habit], completions: [HabitCompletion]) async -> ScheduleResult {
         let activeHabits = habits.filter { !$0.isArchived }

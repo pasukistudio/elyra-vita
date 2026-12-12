@@ -80,7 +80,7 @@ final class WaterHealthWriter {
     )
 
     private let store: WaterStoring?
-    private let logger = Logger(subsystem: "de.pasukistudio.elyra-vita", category: "WaterHealth")
+    private let logger = Logger.vita("WaterHealth")
 
     /// `nil` schaltet das Schreiben ab (Tests, Vorschau).
     init(store: WaterStoring?) {

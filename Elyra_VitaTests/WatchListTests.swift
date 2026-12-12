@@ -6,11 +6,7 @@ import XCTest
 @MainActor
 final class WatchListTests: XCTestCase {
     private func makeContext() throws -> ModelContext {
-        let schema = Schema([ShoppingList.self, ShoppingListItem.self, TodoList.self, TodoTask.self])
-        let container = try ModelContainer(
-            for: schema,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
-        )
+        let container = try TestStore.inMemory()
         return ModelContext(container)
     }
 

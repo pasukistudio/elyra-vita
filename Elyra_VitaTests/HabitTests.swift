@@ -93,8 +93,7 @@ final class HabitTests: XCTestCase {
     }
 
     func testHabitCompletionIsPersistedAndDeleted() throws {
-        let schema = Schema([Habit.self, HabitCompletion.self])
-        let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)])
+        let container = try TestStore.inMemory()
         let context = ModelContext(container)
         let habit = Habit(name: "Dehnen")
         context.insert(habit)
@@ -110,8 +109,7 @@ final class HabitTests: XCTestCase {
     }
 
     func testHabitCompletionStoreRemovesDuplicatesAndKeepsOldest() throws {
-        let schema = Schema([Habit.self, HabitCompletion.self])
-        let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)])
+        let container = try TestStore.inMemory()
         let context = ModelContext(container)
         let habit = Habit(name: "Lesen")
         context.insert(habit)
@@ -258,11 +256,7 @@ final class HabitTests: XCTestCase {
 @MainActor
 final class HabitNotificationActionTests: XCTestCase {
     private func makeContainer() throws -> ModelContainer {
-        let schema = Schema([Habit.self, HabitCompletion.self])
-        return try ModelContainer(
-            for: schema,
-            configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
-        )
+        return try TestStore.inMemory()
     }
 
     func testDoneCreatesCompletionForToday() async throws {

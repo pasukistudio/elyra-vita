@@ -170,7 +170,7 @@ extension NutritionView {
 
     /// „60 g“, „1 Portion(en)“ oder „2 Stück“, mit Marke dahinter.
     func entryDetail(_ entry: NutritionEntry) -> String {
-        let amount = VitaFormat.decimal(entry.amount, upTo: 2)
+        let amount = VitaFormat.amount(entry.amount)
         let unit = entry.unit == "portion" ? "Portion(en)" : displayUnit(for: entry.unit)
         let quantity = "\(amount) \(unit)"
         return entry.brand.isEmpty ? quantity : "\(quantity) · \(entry.brand)"

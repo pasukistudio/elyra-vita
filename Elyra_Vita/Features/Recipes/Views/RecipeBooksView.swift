@@ -48,15 +48,10 @@ struct RecipeBooksView: View {
             }
             .sheet(isPresented: $showingEditor) { RecipeBookEditorView() }
             .sheet(item: $editingBook) { RecipeBookEditorView(book: $0) }
-            .alert(
-                "Rezeptbuch löschen?",
-                isPresented: deletingPresented,
-                presenting: deletingBook
-            ) { book in
-                Button("Löschen", role: .destructive) { delete(book) }
-                Button("Abbrechen", role: .cancel) { deletingBook = nil }
-            } message: { book in
+            .vitaDeleteConfirmation("Rezeptbuch löschen?", item: $deletingBook, style: .alert) { book in
                 Text("\"\(book.name)\" wird gelöscht. Die Rezepte bleiben erhalten.")
+            } delete: { book in
+                delete(book)
             }
         }
     }
@@ -67,14 +62,6 @@ struct RecipeBooksView: View {
         if PersistenceErrorReporter.save(modelContext, operation: "Rezeptbuch löschen") {
             deletingBook = nil
         }
-    }
-
-    private var deletingPresented: Binding<Bool> {
-        Binding(get: { deletingBook != nil }, set: {
-            if !$0 {
-                deletingBook = nil
-            }
-        })
     }
 }
 

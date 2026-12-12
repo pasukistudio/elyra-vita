@@ -139,11 +139,7 @@ struct NutritionView: View {
                 CustomFoodsView()
             }
         }
-        .alert("Favorit konnte nicht gespeichert werden", isPresented: favoriteErrorPresented) {
-            Button("OK", role: .cancel) { favoriteErrorMessage = nil }
-        } message: {
-            Text(favoriteErrorMessage ?? "Unbekannter Fehler")
-        }
+        .vitaMessageAlert("Favorit konnte nicht gespeichert werden", message: $favoriteErrorMessage, fallback: "Unbekannter Fehler")
         .sheet(item: $editingEntry) { entry in
             AddNutritionEntryView(
                 selectedDate: selectedDate,
@@ -247,7 +243,7 @@ struct NutritionView: View {
             RecipeIngredient(
                 recipeID: UUID(),
                 name: entry.foodName,
-                amount: entry.amount.formatted(.number.precision(.fractionLength(0 ... 2))),
+                amount: VitaFormat.amount(entry.amount),
                 unit: displayUnit(for: entry.unit),
                 position: index
             )
@@ -266,17 +262,6 @@ struct NutritionView: View {
 
     // MARK: - Änderungen
 
-    private var favoriteErrorPresented: Binding<Bool> {
-        Binding(
-            get: { favoriteErrorMessage != nil },
-            set: {
-                if !$0 {
-                    favoriteErrorMessage = nil
-                }
-            }
-        )
-    }
-
     func isFavorite(_ entry: NutritionEntry) -> Bool {
         let food = nutritionFood(for: entry)
         return favoriteFoods.contains { $0.id == food.id }
@@ -291,12 +276,7 @@ struct NutritionView: View {
             modelContext.insert(FavoriteFood(food: food))
         }
 
-        do {
-            try modelContext.save()
-        } catch {
-            modelContext.rollback()
-            favoriteErrorMessage = error.localizedDescription
-        }
+        PersistenceErrorReporter.save(modelContext, operation: "Favorit ändern") { favoriteErrorMessage = $0 }
     }
 
     /// Rekonstruiert die gemeinsame Lebensmittel-Darstellung aus dem Eintrag.

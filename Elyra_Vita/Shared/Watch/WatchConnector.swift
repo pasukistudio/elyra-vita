@@ -37,7 +37,7 @@ final class WatchConnector {
     private let transport: WatchWeightTransport
     private let health: WeightHealthWriter
     private let waterHealth: WaterHealthWriter
-    private let logger = Logger(subsystem: "de.pasukistudio.elyra-vita", category: "WatchWeight")
+    private let logger = Logger.vita("WatchWeight")
 
     private var context: ModelContext?
     private var waiting: [WatchWeightRequest] = []

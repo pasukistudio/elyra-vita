@@ -25,12 +25,12 @@ struct FavoriteQuickAddView: View {
         self.food = food
         _pieceWeightText = State(
             initialValue: food.pieceWeight.map {
-                $0.formatted(.number.precision(.fractionLength(0 ... 2)))
+                VitaFormat.amount($0)
             } ?? ""
         )
         _selectedUnit = State(initialValue: food.inputUnit)
         _amountText = State(
-            initialValue: food.defaultAmount.formatted(.number.precision(.fractionLength(0)))
+            initialValue: VitaFormat.decimal(food.defaultAmount, digits: 0)
         )
     }
 
@@ -62,7 +62,7 @@ struct FavoriteQuickAddView: View {
             set: { newUnit in
                 selectedUnit = newUnit
                 amountText = newUnit == baseUnit
-                    ? food.defaultAmount.formatted(.number.precision(.fractionLength(0)))
+                    ? VitaFormat.decimal(food.defaultAmount, digits: 0)
                     : "1"
             }
         )
@@ -216,18 +216,7 @@ struct FavoriteQuickAddView: View {
                         .disabled((amount ?? 0) <= 0 || (selectedUnit == "piece" && pieceWeight == nil))
                 }
             }
-            .alert("Lebensmittel konnte nicht gespeichert werden", isPresented: Binding(
-                get: { errorMessage != nil },
-                set: {
-                    if !$0 {
-                        errorMessage = nil
-                    }
-                }
-            )) {
-                Button("OK", role: .cancel) { errorMessage = nil }
-            } message: {
-                Text(errorMessage ?? "Unbekannter Speicherfehler.")
-            }
+            .vitaMessageAlert("Lebensmittel konnte nicht gespeichert werden", message: $errorMessage, fallback: "Unbekannter Speicherfehler.")
         }
     }
 
@@ -236,7 +225,7 @@ struct FavoriteQuickAddView: View {
         unit: String,
         title: String? = nil
     ) -> some View {
-        let amount = value.formatted(.number.precision(.fractionLength(0)))
+        let amount = VitaFormat.decimal(value, digits: 0)
         return Button {
             amountText = amount
             selectedUnit = unit
@@ -251,7 +240,7 @@ struct FavoriteQuickAddView: View {
     }
 
     private func quickAmountTitle(_ value: Double, unit: String) -> String {
-        let number = value.formatted(.number.precision(.fractionLength(0)))
+        let number = VitaFormat.decimal(value, digits: 0)
         if unit == "portion" {
             return "\(number) \(value == 1 ? "Portion" : "Portionen")"
         }
@@ -316,12 +305,8 @@ struct FavoriteQuickAddView: View {
             externalFoodID: food.id
         ))
 
-        do {
-            try modelContext.save()
+        if PersistenceErrorReporter.save(modelContext, operation: "Favorit eintragen", onError: { errorMessage = $0 }) {
             dismiss()
-        } catch {
-            modelContext.rollback()
-            errorMessage = error.localizedDescription
         }
     }
 }

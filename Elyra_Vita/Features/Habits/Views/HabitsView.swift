@@ -92,36 +92,13 @@ struct HabitsView: View {
         }
         .sheet(isPresented: $showingNewHabit) { HabitEditorView().presentationDetents([.medium, .large]) }
         .sheet(item: $editingHabit) { HabitEditorView(habit: $0).presentationDetents([.medium, .large]) }
-        .confirmationDialog("Gewohnheit löschen?", isPresented: deletingAlert, titleVisibility: .visible, presenting: deletingHabit) { habit in
-            Button("Löschen", role: .destructive) {
-                do {
-                    let habitID = habit.id
-                    let descriptor = FetchDescriptor<HabitCompletion>(predicate: #Predicate { completion in
-                        completion.habitID == habitID
-                    })
-                    for completion in try modelContext.fetch(descriptor) {
-                        modelContext.delete(completion)
-                    }
-                    modelContext.delete(habit)
-                    if PersistenceErrorReporter.save(modelContext, operation: "Habit löschen") {
-                        deletingHabit = nil
-                    }
-                } catch {
-                    saveErrorMessage = error.localizedDescription
-                }
-            }
-            Button("Abbrechen", role: .cancel) { deletingHabit = nil }
-        } message: { habit in Text("\"\(habit.name)\" wird dauerhaft entfernt.") }
-        .alert("Änderung konnte nicht gespeichert werden", isPresented: saveErrorPresented) {
-            Button("OK", role: .cancel) { saveErrorMessage = nil }
-        } message: {
-            Text(saveErrorMessage ?? "Bitte versuche es erneut.")
+        .vitaDeleteConfirmation("Gewohnheit löschen?", item: $deletingHabit) { habit in
+            Text("\"\(habit.name)\" wird dauerhaft entfernt.")
+        } delete: { habit in
+            delete(habit)
         }
-        .alert("Erinnerungen", isPresented: notificationPresented) {
-            Button("OK", role: .cancel) { notificationMessage = nil }
-        } message: {
-            Text(notificationMessage ?? "")
-        }
+        .vitaMessageAlert("Änderung konnte nicht gespeichert werden", message: $saveErrorMessage, fallback: "Bitte versuche es erneut.")
+        .vitaMessageAlert("Erinnerungen", message: $notificationMessage)
         .task {
             deduplicateCompletions()
             await HabitAutoCheckService.shared.refresh(in: modelContext)
@@ -129,6 +106,25 @@ struct HabitsView: View {
         }
         .onChange(of: habits.map(\.updatedAt)) { _, _ in Task { await rescheduleNotifications() } }
         .onChange(of: completions.map(\.updatedAt)) { _, _ in Task { await rescheduleNotifications() } }
+    }
+
+    /// Löscht die Gewohnheit samt ihren Abschlüssen.
+    private func delete(_ habit: Habit) {
+        do {
+            let habitID = habit.id
+            let descriptor = FetchDescriptor<HabitCompletion>(predicate: #Predicate { completion in
+                completion.habitID == habitID
+            })
+            for completion in try modelContext.fetch(descriptor) {
+                modelContext.delete(completion)
+            }
+            modelContext.delete(habit)
+            if PersistenceErrorReporter.save(modelContext, operation: "Habit löschen") {
+                deletingHabit = nil
+            }
+        } catch {
+            saveErrorMessage = error.localizedDescription
+        }
     }
 
     private var dayProgress: HabitProgress.Day {

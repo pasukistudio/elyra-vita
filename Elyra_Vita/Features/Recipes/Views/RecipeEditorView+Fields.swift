@@ -20,14 +20,6 @@ extension RecipeEditorView {
         return missing
     }
 
-    var errorPresented: Binding<Bool> {
-        Binding(get: { errorMessage != nil }, set: {
-            if !$0 {
-                errorMessage = nil
-            }
-        })
-    }
-
     func stepRow(step: Binding<StepDraft>) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 10) {

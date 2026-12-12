@@ -6,7 +6,7 @@ import SwiftData
 /// IDs und legt ein `WaterEntry` mit der ID der Uhr an.
 @MainActor
 enum WatchWaterIntake {
-    private static let logger = Logger(subsystem: "de.pasukistudio.elyra-vita", category: "WatchWater")
+    private static let logger = Logger.vita("WatchWater")
 
     /// Ergebnis und, bei neuem Eintrag, der gespeicherte Eintrag.
     static func book(

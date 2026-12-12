@@ -174,12 +174,4 @@ extension CookingModeView {
             .map(String.init)
             .filter { $0.count > 2 && !ignored.contains($0) })
     }
-
-    var scanMessagePresented: Binding<Bool> {
-        Binding(get: { scanMessage != nil }, set: {
-            if !$0 {
-                scanMessage = nil
-            }
-        })
-    }
 }
