@@ -60,7 +60,7 @@ enum HabitNotificationActionHandler {
                 return .ignored
             }
         case HabitNotificationAction.snooze:
-            await snooze(idText: idText, title: title, body: body, now: now, center: center)
+            await snooze(idText: idText, title: title, body: body, center: center)
             return .snoozed
         default:
             return .ignored
@@ -104,7 +104,6 @@ enum HabitNotificationActionHandler {
         idText: String,
         title: String,
         body: String,
-        now: Date,
         center: UNUserNotificationCenter
     ) async {
         let request = snoozeRequest(idText: idText, title: title, body: body)

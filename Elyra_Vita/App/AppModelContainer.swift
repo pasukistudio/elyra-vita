@@ -14,10 +14,6 @@ enum AppModelContainer {
     /// Die Daten bleiben nach dem Neustart erhalten und liegen nur auf dem Gerät.
     /// `.none` muss ausdrücklich gesetzt sein, weil SwiftData sonst selbst über
     /// eine iCloud-Spiegelung entscheidet.
-    static func make() throws -> ModelContainer {
-        try make(storeURL: nil, inMemory: false)
-    }
-
     static func make(storeURL: URL?, inMemory: Bool) throws -> ModelContainer {
         let configuration: ModelConfiguration
         if let storeURL {

@@ -68,7 +68,6 @@ extension AddNutritionEntryView {
                     HStack {
                         NutritionFoodRow(
                             food: selectedFood,
-                            accentColor: accentColor,
                             isFavorite: isFavorite(selectedFood)
                         )
                         Button("Ändern") { self.selectedFood = nil }
@@ -90,7 +89,6 @@ extension AddNutritionEntryView {
                         } label: {
                             NutritionFoodRow(
                                 food: food,
-                                accentColor: accentColor,
                                 isFavorite: isFavorite(food),
                                 origin: FoodOrigin(food: food, catalog: catalog)
                             )

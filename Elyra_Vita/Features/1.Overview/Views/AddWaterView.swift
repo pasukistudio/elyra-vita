@@ -31,7 +31,6 @@ struct AddWaterView: View {
 
     /// Akzentfarbe aus den App-Einstellungen.
     let accentColor: Color
-    let entryToEdit: WaterEntry?
 
     /// Übergibt eine Menge an die spätere HealthKit-/SwiftData-Anbindung.
     let onAddWater: (Int) -> Void
@@ -49,7 +48,6 @@ struct AddWaterView: View {
     ) {
         self.selectedDate = selectedDate
         self.accentColor = accentColor
-        self.entryToEdit = entryToEdit
         self.onAddWater = onAddWater
         _editingEntry = State(initialValue: entryToEdit)
         _customAmountText = State(

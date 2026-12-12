@@ -25,7 +25,6 @@ enum PlanningArea: String, CaseIterable, Identifiable {
 /// Einstieg in die Planung. Die Listenstruktur kann später für To-dos,
 /// Gewohnheiten und geteilte Bereiche erweitert werden.
 struct PlanningView: View {
-    @Environment(\.elyraAccentColor) var accentColor
     @Environment(\.modelContext) var modelContext
     @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \ShoppingList.updatedAt, order: .reverse) var shoppingLists: [ShoppingList]

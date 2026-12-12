@@ -5,8 +5,6 @@ import UserNotifications
 @MainActor
 enum HabitNotificationService {
     struct ScheduleResult {
-        let scheduledCount: Int
-        let skippedCount: Int
         let failedCount: Int
     }
 
@@ -23,7 +21,7 @@ enum HabitNotificationService {
         }
         guard await requestPermission() else {
             _ = await schedule(for: [], completions: completions)
-            return ScheduleResult(scheduledCount: 0, skippedCount: 0, failedCount: 0)
+            return ScheduleResult(failedCount: 0)
         }
         return await schedule(for: activeHabits, completions: completions)
     }
@@ -63,7 +61,7 @@ enum HabitNotificationService {
         let center = UNUserNotificationCenter.current()
         let existingRequests = await center.pendingNotificationRequests()
         guard generation == schedulingGeneration else {
-            return ScheduleResult(scheduledCount: 0, skippedCount: 0, failedCount: 0)
+            return ScheduleResult(failedCount: 0)
         }
         let nonHabitRequestCount = removeExistingHabitRequests(
             from: existingRequests,
@@ -89,13 +87,9 @@ enum HabitNotificationService {
             generation: generation
         )
         guard generation == schedulingGeneration else {
-            return ScheduleResult(scheduledCount: 0, skippedCount: 0, failedCount: failedCount)
+            return ScheduleResult(failedCount: failedCount)
         }
-        return ScheduleResult(
-            scheduledCount: max(0, min(candidates.count, availableSlots) - failedCount),
-            skippedCount: max(0, candidates.count - availableSlots),
-            failedCount: failedCount
-        )
+        return ScheduleResult(failedCount: failedCount)
     }
 
     /// Eine "In 10 Minuten"-Erinnerung gilt nicht mehr, wenn die Gewohnheit heute schon erledigt ist.

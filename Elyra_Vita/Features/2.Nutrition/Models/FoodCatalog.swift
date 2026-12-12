@@ -7,17 +7,11 @@ protocol FoodCatalog: Sendable {
     /// Einträge, die auch ohne Suchbegriff in der Liste stehen.
     var browseFoods: [NutritionFood] { get }
 
-    /// Häufige Lebensmittel unter Alltagsnamen, zum Abgleich von Rezeptzutaten.
-    var ingredientFoods: [NutritionFood] { get }
-
     /// Liest den Katalog vorab ein, ohne die Oberfläche aufzuhalten.
     func prepare() async
 
     /// Löst die ID eines gespeicherten Eintrags oder Favoriten auf.
     func food(withID id: String) -> NutritionFood?
-
-    /// Das Lebensmittel mit genau diesem Namen.
-    func food(named name: String) -> NutritionFood?
 
     /// Passende Einträge, beste zuerst.
     func search(_ query: String, limit: Int) async -> [NutritionFood]

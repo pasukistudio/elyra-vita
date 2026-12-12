@@ -121,7 +121,6 @@ struct ContentView: View {
         .sheet(isPresented: $showingCapture, onDismiss: runPendingCapture) {
             CaptureView(
                 selectedDate: selectedDate,
-                accentColor: selectedAccentColor,
                 waterFavorites: WaterFavorites.load(),
                 waterGoal: userSettings.first?.waterGoalML ?? 2500
             ) { action in

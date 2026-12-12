@@ -15,8 +15,6 @@ struct AddCustomFoodView: View {
     let foodToEdit: CustomFood?
     /// Barcode eines nicht gefundenen Produkts, der mit dem neuen Lebensmittel gespeichert wird.
     let initialBarcode: String?
-    /// Name, Marke und Einheit eines bekannten Produkts ohne Nährwerte.
-    let prefill: IncompleteProduct?
     let onSaved: (NutritionFood) -> Void
 
     // MARK: - Zustand
@@ -41,12 +39,12 @@ struct AddCustomFoodView: View {
     init(
         foodToEdit: CustomFood? = nil,
         initialBarcode: String? = nil,
+        // Name, Marke und Einheit eines bekannten Produkts ohne Nährwerte.
         prefill: IncompleteProduct? = nil,
         onSaved: @escaping (NutritionFood) -> Void = { _ in }
     ) {
         self.foodToEdit = foodToEdit
         self.initialBarcode = initialBarcode
-        self.prefill = prefill
         self.onSaved = onSaved
         _name = State(initialValue: foodToEdit?.name ?? prefill?.name ?? "")
         _brand = State(initialValue: foodToEdit?.brand ?? prefill?.brand ?? "")
