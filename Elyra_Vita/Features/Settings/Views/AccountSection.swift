@@ -14,6 +14,8 @@ struct AccountSection: View {
     @State private var code = ""
     @State private var codeSent = false
     @State private var askAboutSignOut = false
+    @State private var confirmingDeletion = false
+    @Environment(\.authorizationController) private var authorizationController
     @Environment(\.colorScheme) private var colorScheme
 
     /// Der Code per E-Mail braucht einen eigenen Mailversand im Server. Bis er
@@ -39,6 +41,7 @@ struct AccountSection: View {
                 }
             } else if account.isSignedIn {
                 signedInSection
+                deletionSection
             } else {
                 appleSection
                 if Self.isEmailSignInEnabled {
@@ -75,12 +78,53 @@ struct AccountSection: View {
         } message: {
             Text("Der Abgleich würde \(sync.pendingDeletions ?? 0) Einträge auf dem Server löschen. Das passiert zum Beispiel, wenn der Speicher dieses Geräts zurückgesetzt wurde.")
         }
+        .alert("Konto gelöscht", isPresented: deletionHintShown) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(account.deletionHint ?? "")
+        }
         .task { await account.observeSession() }
         .task { await sync.loadLastSync() }
     }
 
     private var deletionConfirmation: Binding<Bool> {
         Binding(get: { sync.pendingDeletions != nil }, set: { if !$0 { sync.pendingDeletions = nil } })
+    }
+
+    private var deletionHintShown: Binding<Bool> {
+        Binding(get: { account.deletionHint != nil }, set: { if !$0 { account.deletionHint = nil } })
+    }
+
+    /// Ein frischer Code von Apple; nur damit lässt sich die Anmeldung beenden.
+    private func appleCode() async throws -> String {
+        let request = ASAuthorizationAppleIDProvider().createRequest()
+        let result = try await authorizationController.performRequest(request)
+        guard case let .appleID(credential) = result,
+              let data = credential.authorizationCode,
+              let code = String(data: data, encoding: .utf8)
+        else {
+            throw ASAuthorizationError(.invalidResponse)
+        }
+        return code
+    }
+
+    private var deletionSection: some View {
+        Section {
+            Button("Konto löschen", role: .destructive) {
+                confirmingDeletion = true
+            }
+            .disabled(account.isWorking)
+            .alert("Konto wirklich löschen?", isPresented: $confirmingDeletion) {
+                Button("Konto löschen", role: .destructive) {
+                    Task { await account.deleteAccount(context: modelContext, appleCode: appleCode) }
+                }
+                Button("Abbrechen", role: .cancel) {}
+            } message: {
+                Text("Dein Konto und deine Daten auf dem Server werden gelöscht. Das lässt sich nicht rückgängig machen. Mit Apple angemeldet? Dann bestätigst du das noch einmal bei Apple.")
+            }
+        } footer: {
+            Text("Geteilte Listen gehen an die anderen Mitglieder und verschwinden von diesem Gerät. Deine eigenen Listen und alle anderen Daten bleiben hier.")
+        }
     }
 
     private func signOut(keepingLocalData: Bool) async {
