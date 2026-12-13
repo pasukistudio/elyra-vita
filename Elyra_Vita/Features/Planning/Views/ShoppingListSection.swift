@@ -14,7 +14,7 @@ struct ShoppingListSection: View {
     let items: [ShoppingListItem]
     let onEdit: () -> Void
     let onDelete: () -> Void
-    /// Nur wenn Teilen verfügbar ist (derzeit Debug-Build mit Konto).
+    /// Nur wenn Teilen verfügbar ist (mit angemeldetem Konto).
     var onShare: (() -> Void)?
 
     @State private var newItem = ""

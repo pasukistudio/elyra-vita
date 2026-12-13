@@ -1,5 +1,3 @@
-// Noch nicht veröffentlicht: gibt es nur im Debug-Build.
-#if DEBUG
 import AuthenticationServices
 import CryptoKit
 import Foundation
@@ -119,4 +117,3 @@ final class AccountService {
             .joined()
     }
 }
-#endif

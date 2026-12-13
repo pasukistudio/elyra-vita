@@ -24,7 +24,8 @@ final class HabitTests: XCTestCase {
     func testWeeklyHabitUsesFrequencyWithoutFixedWeekday() throws {
         let habit = Habit(name: "Sport", recurrence: .weekly)
         habit.targetCount = 2
-        let firstDay = Calendar.current.startOfDay(for: .now)
+        // Wochenanfang, damit beide Tage auch sonntags in derselben Woche liegen.
+        let firstDay = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: .now)).start
         let secondDay = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: firstDay))
         XCTAssertTrue(habit.isDue(on: .now, completionDays: []))
         XCTAssertFalse(habit.isDue(on: .now, completionDays: [firstDay, secondDay]))
@@ -33,7 +34,8 @@ final class HabitTests: XCTestCase {
     func testWeeklyHabitCountsUniqueCompletionDays() throws {
         let habit = Habit(name: "Sport", recurrence: .weekly)
         habit.targetCount = 2
-        let firstDay = Calendar.current.startOfDay(for: .now)
+        // Wochenanfang, damit beide Tage auch sonntags in derselben Woche liegen.
+        let firstDay = try XCTUnwrap(Calendar.current.dateInterval(of: .weekOfYear, for: .now)).start
         let secondDay = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: firstDay))
 
         XCTAssertFalse(habit.isDue(on: .now, completionDays: [firstDay, firstDay, secondDay]))

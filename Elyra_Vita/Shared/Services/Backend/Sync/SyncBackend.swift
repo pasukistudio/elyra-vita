@@ -1,5 +1,3 @@
-// Noch nicht veröffentlicht: gibt es nur im Debug-Build.
-#if DEBUG
 import Foundation
 import Supabase
 
@@ -82,4 +80,3 @@ struct SupabaseSyncBackend: SyncBackend {
         }
     }
 }
-#endif

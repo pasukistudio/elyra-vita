@@ -1,5 +1,3 @@
-// Noch nicht veröffentlicht: gibt es nur im Debug-Build.
-#if DEBUG
 import AuthenticationServices
 import SwiftData
 import SwiftUI
@@ -18,6 +16,16 @@ struct AccountSection: View {
     @State private var askAboutSignOut = false
     @Environment(\.colorScheme) private var colorScheme
 
+    /// Der Code per E-Mail braucht einen eigenen Mailversand im Server. Bis er
+    /// eingerichtet ist, gibt es diese Anmeldung nur in Entwicklungsversionen.
+    private static var isEmailSignInEnabled: Bool {
+        #if DEBUG
+            true
+        #else
+            false
+        #endif
+    }
+
     private var cleanedEmail: String {
         email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
@@ -33,7 +41,9 @@ struct AccountSection: View {
                 signedInSection
             } else {
                 appleSection
-                emailSection
+                if Self.isEmailSignInEnabled {
+                    emailSection
+                }
             }
 
             if let message = account.errorMessage {
@@ -95,10 +105,13 @@ struct AccountSection: View {
             .disabled(sync.isSyncing)
             if let message = sync.errorMessage {
                 Text(message).font(.footnote).foregroundStyle(.red)
-            } else if let report = sync.lastReport {
-                Text("Hochgeladen: \(report.uploaded), empfangen: \(report.received), gelöscht: \(report.deletedOnServer + report.removedLocally)")
-                    .font(.footnote).foregroundStyle(.secondary)
             }
+            #if DEBUG
+                if sync.errorMessage == nil, let report = sync.lastReport {
+                    Text("Hochgeladen: \(report.uploaded), empfangen: \(report.received), gelöscht: \(report.deletedOnServer + report.removedLocally)")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            #endif
             if let last = sync.lastSyncAt {
                 LabeledContent("Zuletzt abgeglichen") {
                     Text(last, format: .dateTime.day().month().hour().minute())
@@ -158,4 +171,3 @@ struct AccountSection: View {
         }
     }
 }
-#endif

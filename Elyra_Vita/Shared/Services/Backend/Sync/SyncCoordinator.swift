@@ -1,5 +1,3 @@
-// Noch nicht veröffentlicht: gibt es nur im Debug-Build.
-#if DEBUG
 import Foundation
 import Observation
 import OSLog
@@ -106,20 +104,29 @@ final class SyncCoordinator {
 
     /// Löscht den lokalen Abgleichstand und, wenn gewünscht, die Listendaten dieses Geräts.
     func prepareSignOut(keepingLocalData: Bool, context: ModelContext) async {
-        guard !keepingLocalData else { return }
+        guard !keepingLocalData else {
+            // Der Abgleichstand bleibt für dieses Konto liegen; nur die Anzeige
+            // ("geteilt", "zuletzt abgeglichen") endet mit der Anmeldung.
+            forgetDisplayState()
+            return
+        }
         do {
             try SyncLocalStore.removeAll(in: context)
             if let user = try? await BackendClient.shared.auth.session.user.id {
                 SyncStateStore(user: user).remove()
             }
-            lastSyncAt = nil
-            lastReport = nil
-            sharedListIDs = []
+            forgetDisplayState()
         } catch {
             context.rollback()
             logger.error("Lokale Listen entfernen fehlgeschlagen: \(error.localizedDescription)")
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func forgetDisplayState() {
+        lastSyncAt = nil
+        lastReport = nil
+        sharedListIDs = []
     }
 
     func sync(context: ModelContext, force: Bool = false) async {
@@ -158,4 +165,3 @@ struct AutoSyncModifier: ViewModifier {
         }
     }
 }
-#endif

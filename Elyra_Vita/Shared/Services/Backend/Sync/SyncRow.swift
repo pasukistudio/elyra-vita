@@ -1,5 +1,3 @@
-// Noch nicht veröffentlicht: gibt es nur im Debug-Build.
-#if DEBUG
 import Foundation
 
 /// Ein Spaltenwert auf dem Weg zum und vom Server.
@@ -127,4 +125,3 @@ nonisolated enum SyncFormat {
             ?? (try? Date.ISO8601FormatStyle().parse(text))
     }
 }
-#endif
