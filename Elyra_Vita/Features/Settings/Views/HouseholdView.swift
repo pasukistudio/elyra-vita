@@ -1,5 +1,3 @@
-// Noch nicht veröffentlicht: gibt es nur im Debug-Build.
-#if DEBUG
 import SwiftData
 import SwiftUI
 
@@ -144,4 +142,3 @@ struct HouseholdView: View {
         }
     }
 }
-#endif

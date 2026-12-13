@@ -1,4 +1,3 @@
-#if DEBUG
 import Foundation
 import Supabase
 
@@ -16,9 +15,13 @@ enum BackendClient {
         !publishableKey.isEmpty
     }
 
+    /// Ob gerade ein Konto angemeldet ist (aus der gespeicherten Sitzung).
+    static var isSignedIn: Bool {
+        shared.auth.currentUser != nil
+    }
+
     static let shared = SupabaseClient(
         supabaseURL: projectURL,
         supabaseKey: publishableKey.isEmpty ? "not-configured" : publishableKey
     )
 }
-#endif

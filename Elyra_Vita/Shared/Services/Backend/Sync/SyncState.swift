@@ -1,5 +1,3 @@
-// Noch nicht veröffentlicht: gibt es nur im Debug-Build.
-#if DEBUG
 import CryptoKit
 import Foundation
 
@@ -94,4 +92,3 @@ struct SyncStateStore {
         try? FileManager.default.removeItem(at: ownerURL)
     }
 }
-#endif

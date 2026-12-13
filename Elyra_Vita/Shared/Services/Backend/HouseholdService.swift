@@ -1,5 +1,3 @@
-// Noch nicht veröffentlicht: gibt es nur im Debug-Build.
-#if DEBUG
 import Foundation
 import Observation
 import OSLog
@@ -200,4 +198,3 @@ final class HouseholdService {
         return text
     }
 }
-#endif

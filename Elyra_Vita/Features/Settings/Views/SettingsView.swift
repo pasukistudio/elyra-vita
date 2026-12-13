@@ -7,10 +7,7 @@ import UserNotifications
 // MARK: - SettingsView
 
 /// Profil und Einstellungen: Kopf mit Name, darunter Ziele, Darstellung,
-/// Erinnerungen, Verbindungen (Apple Health, Uhr) und Support.
-///
-/// Haushalt und Konto gibt es nur im Debug-Build: Im Release (TestFlight) ist
-/// das Konto noch nicht freigeschaltet.
+/// Erinnerungen, Konto und Haushalt, Verbindungen (Apple Health, Uhr) und Support.
 struct SettingsView: View {
     // MARK: - Abhängigkeiten und Zustand
 
@@ -54,9 +51,7 @@ struct SettingsView: View {
             remindersSection
             healthSection
             watchSection
-            #if DEBUG
                 accountSection
-            #endif
             proSection
             PasukiSupportSection(supportURL: url(configuration.supportURL))
             PasukiLegalSection(

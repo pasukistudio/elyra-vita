@@ -205,9 +205,8 @@ extension SettingsView {
         }
     }
 
-    // MARK: Haushalt und Konto (nur Debug)
+    // MARK: Haushalt und Konto
 
-    #if DEBUG
         var accountSection: some View {
             Section {
                 NavigationLink {
@@ -224,10 +223,9 @@ extension SettingsView {
             } header: {
                 Text("Konto")
             } footer: {
-                Text("Nur in Entwicklungsversionen sichtbar.")
+                Text("Ein Konto ist freiwillig. Ohne Konto läuft die App wie bisher.")
             }
         }
-    #endif
 
     // MARK: Apple Watch
 
@@ -402,7 +400,6 @@ struct ProfileHeaderRow: View {
     }
 }
 
-#if DEBUG
     // MARK: - AccountSettingsView
 
     /// Konto und Haushalt als eigene Seite, damit das Profil ruhig bleibt
@@ -417,4 +414,3 @@ struct ProfileHeaderRow: View {
             .navigationBarTitleDisplayMode(.inline)
         }
     }
-#endif

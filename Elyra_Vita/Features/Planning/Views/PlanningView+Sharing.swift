@@ -8,17 +8,13 @@ struct ListShareRequest: Identifiable, Equatable {
 }
 
 extension PlanningView {
-    /// Aktion "Im Haushalt teilen"; nil, solange Konto und Haushalt nicht veröffentlicht sind.
+    /// Aktion "Im Haushalt teilen"; nil ohne Anmeldung.
     func shareAction(id: UUID, name: String, isShopping: Bool) -> (() -> Void)? {
-        #if DEBUG
+        guard BackendClient.isSignedIn else { return nil }
         return { sharingRequest = ListShareRequest(id: id, name: name, isShopping: isShopping) }
-        #else
-        return nil
-        #endif
     }
 }
 
-#if DEBUG
 /// Fragt nach dem Haushalt und teilt die Liste.
 private struct HouseholdShareDialog: ViewModifier {
     @Binding var request: ListShareRequest?
@@ -66,15 +62,9 @@ private struct HouseholdShareDialog: ViewModifier {
             }
     }
 }
-#endif
 
 extension View {
-    @ViewBuilder
     func householdShareDialog(request: Binding<ListShareRequest?>) -> some View {
-        #if DEBUG
         modifier(HouseholdShareDialog(request: request))
-        #else
-        self
-        #endif
     }
 }
