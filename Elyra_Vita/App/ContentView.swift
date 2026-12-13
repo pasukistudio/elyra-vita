@@ -295,7 +295,7 @@ struct ContentView: View {
                     }
                 )
                 .vitaTabHeader(headerDayTitle)
-                .vitaHeaderBar {
+                .vitaRootHeader {
                     Text(overviewSubtitle)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -344,7 +344,7 @@ struct ContentView: View {
                     }
                 }
                 .vitaTabHeader("Essen")
-                .vitaHeaderBar {
+                .vitaRootHeader {
                     Picker("Bereich", selection: $selectedFoodArea) {
                         ForEach(FoodArea.allCases) { area in
                             Text(area.title).tag(area)
@@ -377,7 +377,7 @@ struct ContentView: View {
                 .environment(\.editMode, $habitsEditMode)
                 .onChange(of: selectedPlanningArea) { habitsEditMode = .inactive }
                 .vitaTabHeader("Planen")
-                .vitaHeaderBar {
+                .vitaRootHeader {
                     Picker("Planungsbereich", selection: $selectedPlanningArea) {
                         ForEach(PlanningArea.allCases) { area in
                             Text(area.title).tag(area)
@@ -423,10 +423,19 @@ struct ContentView: View {
             String(localized: AppSection.capture.title),
             systemImage: AppSection.capture.icon,
             value: AppSection.capture,
-            role: .search
+            role: captureRole
         ) {
             Color.clear
         }
+    }
+
+    /// Die Rolle, die den Tab einzeln neben die Leiste setzt. Seit iOS 27
+    /// steht der Such-Tab wieder mit in der Leiste.
+    private var captureRole: TabRole {
+        if #available(iOS 27.0, *) {
+            return .prominent
+        }
+        return .search
     }
 
     /// Tagesstreifen für Heute und das Tagebuch; beide teilen den Tag.

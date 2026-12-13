@@ -68,6 +68,9 @@ struct HabitsView: View {
     var body: some View {
         Group {
             if activeHabits.isEmpty {
+                VStack(spacing: 0) {
+                VitaRootHeader()
+                    .padding(.horizontal, VitaSpacing.page)
                 VitaEmptyState(
                     title: "Noch keine Gewohnheit",
                     systemImage: "sun.max.fill",
@@ -77,8 +80,10 @@ struct HabitsView: View {
                     Button("Gewohnheit anlegen") { showingNewHabit = true }
                         .buttonStyle(.vitaProminent)
                 }
+                }
             } else {
             List {
+                VitaRootHeaderSection()
                 Section { progressCard }
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())

@@ -137,12 +137,19 @@ struct OverviewView: View {
         let cards = TodayCardLayout(data: cardLayoutData).visibleCards
         ScrollView {
             VStack(spacing: VitaSpacing.cards) {
-                ForEach(cards) { card in
-                    cardView(card)
+                VitaRootHeader()
+                // Wischen wechselt den Tag nur auf den Karten; der Tagesstreifen
+                // darüber blättert selbst durch die Wochen.
+                VStack(spacing: VitaSpacing.cards) {
+                    ForEach(cards) { card in
+                        cardView(card)
+                    }
+                    if cards.isEmpty {
+                        allHiddenHint
+                    }
                 }
-                if cards.isEmpty {
-                    allHiddenHint
-                }
+                .contentShape(.rect)
+                .simultaneousGesture(daySwipe)
             }
             .padding(.horizontal, VitaSpacing.page)
             .padding(.top, VitaSpacing.belowHeader)
@@ -150,7 +157,6 @@ struct OverviewView: View {
             .animation(.snappy, value: cards)
         }
         .appBackground()
-        .simultaneousGesture(daySwipe)
         // StoreKit verschickt diese Mitteilung auch aus Hintergrund-Threads.
         .onReceive(
             NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)

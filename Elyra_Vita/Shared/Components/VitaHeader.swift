@@ -17,21 +17,43 @@ struct ProfileToolbarItem: ToolbarContent {
     }
 }
 
+extension EnvironmentValues {
+    /// Umschalter oder Tagesstreifen der Tab-Seite.
+    @Entry var vitaRootHeader: AnyView?
+}
+
 extension View {
-    /// Großer Titel in der Leiste, gleich auf allen Tabs (ein Untertitel würde ihn verkleinern).
+    /// Großer Titel, gleich auf allen Tabs; beim Scrollen wandert er in die Leiste.
     func vitaTabHeader(_ title: String) -> some View {
         navigationTitle(title)
-            .toolbarTitleDisplayMode(.inlineLarge)
+            .toolbarTitleDisplayMode(.large)
     }
 
-    /// Umschalter oder Tagesstreifen direkt unter dem Titel.
-    func vitaHeaderBar<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        safeAreaBar(edge: .top) {
-            VStack(spacing: 6) {
-                content()
-            }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 6)
+    /// Umschalter oder Tagesstreifen unter dem Titel. Die Seite setzt ihn mit
+    /// `VitaRootHeader` an den Anfang ihres Inhalts, damit er mitscrollt.
+    func vitaRootHeader<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        environment(\.vitaRootHeader, AnyView(VStack(spacing: 6) { content() }))
+    }
+}
+
+/// Der Seitenkopf als erstes Element eines `ScrollView`.
+struct VitaRootHeader: View {
+    @Environment(\.vitaRootHeader) private var header
+
+    var body: some View {
+        if let header { header }
+    }
+}
+
+/// Der Seitenkopf als erster Abschnitt einer `List`.
+struct VitaRootHeaderSection: View {
+    @Environment(\.vitaRootHeader) private var header
+
+    var body: some View {
+        if let header {
+            Section { header }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
         }
     }
 }

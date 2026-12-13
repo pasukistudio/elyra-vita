@@ -91,6 +91,7 @@ struct AnalysisView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: VitaSpacing.cards) {
+                        rangePicker
                         if let weeklyReview {
                             reviewCard(weeklyReview)
                         }
@@ -108,9 +109,6 @@ struct AnalysisView: View {
         }
         .appBackground()
         .vitaTabHeader("Analyse")
-        .vitaHeaderBar {
-            if !hasNoData { rangePicker }
-        }
     }
 
     // MARK: - Zeitraum
@@ -132,9 +130,6 @@ struct AnalysisView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        // Die Leiste bleibt beim Scrollen stehen: bei sehr großer Schrift nicht
-        // weiter wachsen, sonst verdeckt sie die halbe Seite (wie zuvor der Umschalter).
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .sensoryFeedback(.selection, trigger: range)
     }
 
