@@ -86,6 +86,26 @@ struct SyncStateStore {
         try JSONEncoder().encode(state).write(to: url, options: .atomic)
     }
 
+    /// Zeilen früherer Konten, die auch nach dem Löschen eines Kontos für alle
+    /// weiteren tabu bleiben.
+    private var foreignURL: URL {
+        ownerURL.deletingLastPathComponent().appendingPathComponent("SyncForeign.json")
+    }
+
+    func foreign() -> Set<String> {
+        guard let data = try? Data(contentsOf: foreignURL),
+              let keys = try? JSONDecoder().decode(Set<String>.self, from: data) else { return [] }
+        return keys
+    }
+
+    func saveForeign(_ keys: Set<String>) throws {
+        guard !keys.isEmpty else { return }
+        try FileManager.default.createDirectory(
+            at: foreignURL.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        try JSONEncoder().encode(foreign().union(keys)).write(to: foreignURL, options: .atomic)
+    }
+
     /// Vergisst den Stand dieses Kontos und wem die lokalen Daten gehörten.
     func remove() {
         try? FileManager.default.removeItem(at: url)

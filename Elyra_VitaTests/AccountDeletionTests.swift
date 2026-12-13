@@ -5,17 +5,29 @@
 
     @MainActor
     final class AccountDeletionTests: XCTestCase {
-        func testOnlyRowsOfSharedHouseholdsLeaveTheDevice() {
+        func testOnlyRowsOfSoleHouseholdsStayOnTheDevice() {
             var state = SyncState()
             state.householdOf = [
                 "\(SyncTable.shoppingLists.rawValue)/a": "with-others",
                 "\(SyncTable.shoppingItems.rawValue)/b": "with-others",
                 "\(SyncTable.todoLists.rawValue)/c": "alone",
+                "\(SyncTable.todoTasks.rawValue)/d": "left-long-ago",
             ]
 
-            let rows = AccountDeletion.sharedRows(in: state, households: ["with-others"])
+            let rows = AccountDeletion.rowsToRemove(in: state, soleHouseholds: ["alone"])
 
-            XCTAssertEqual(rows, [.shoppingLists: ["a"], .shoppingItems: ["b"]])
+            XCTAssertEqual(rows, [.shoppingLists: ["a"], .shoppingItems: ["b"], .todoTasks: ["d"]])
+        }
+
+        func testForeignRowsOutliveADeletedAccount() throws {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let store = SyncStateStore(user: UUID(), directory: directory)
+
+            try store.saveForeign(["shopping_lists/a"])
+            store.remove()
+
+            XCTAssertEqual(SyncStateStore(user: UUID(), directory: directory).foreign(), ["shopping_lists/a"])
         }
 
         func testRevocationIsSkippedWithoutAppleSignIn() async throws {

@@ -30,12 +30,14 @@ enum AppleRevocation: Equatable {
 }
 
 nonisolated enum AccountDeletion {
-    /// Die Zeilen auf diesem Gerät, die nach dem Löschen bei anderen
-    /// Mitgliedern weiterleben. Sie müssen hier weg: Ein neues Konto könnte
-    /// sie mit denselben IDs nicht mehr hochladen.
-    static func sharedRows(in state: SyncState, households: Set<String>) -> [SyncTable: [String]] {
+    /// Die Haushaltszeilen auf diesem Gerät, die nach dem Löschen beim Server
+    /// bleiben. Sie müssen hier weg: Ein neues Konto könnte sie mit denselben
+    /// IDs nicht mehr hochladen. Bleiben dürfen nur die aus Haushalten, in
+    /// denen die Person allein ist, denn die verschwinden mit dem Konto. Auch
+    /// Zeilen aus inzwischen verlassenen Haushalten zählen also dazu.
+    static func rowsToRemove(in state: SyncState, soleHouseholds: Set<String>) -> [SyncTable: [String]] {
         var result: [SyncTable: [String]] = [:]
-        for (key, household) in state.householdOf where households.contains(household) {
+        for (key, household) in state.householdOf where !soleHouseholds.contains(household) {
             let parts = key.split(separator: "/", maxSplits: 1).map(String.init)
             guard parts.count == 2, let table = SyncTable(rawValue: parts[0]) else { continue }
             result[table, default: []].append(parts[1])
