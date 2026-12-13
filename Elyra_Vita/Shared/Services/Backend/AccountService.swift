@@ -4,6 +4,7 @@ import Foundation
 import Observation
 import OSLog
 import Supabase
+import SwiftData
 
 /// Anmeldung am Server. Die App funktioniert weiter ohne Konto und ohne Netz;
 /// das Anmelden ändert an den lokalen Daten nichts.
@@ -14,6 +15,8 @@ final class AccountService {
     private(set) var isSignedIn = false
     private(set) var isWorking = false
     var errorMessage: String?
+    /// Meldung nach dem Löschen, falls Apple den Widerruf nicht angenommen hat.
+    var deletionHint: String?
 
     private var nonce: String?
     private let logger = Logger(subsystem: "de.pasukistudio.elyra-vita", category: "Account")
@@ -85,6 +88,96 @@ final class AccountService {
         }
     }
 
+    /// Löscht das Konto samt seiner Daten auf dem Server. Eigene Listen und alle
+    /// anderen Daten auf dem Gerät bleiben, geteilte Listen gehen an die
+    /// anderen Mitglieder. `appleCode` meldet noch einmal bei Apple an; nur so
+    /// lässt sich die Anmeldung widerrufen.
+    func deleteAccount(context: ModelContext, appleCode: () async throws -> String) async {
+        isWorking = true
+        errorMessage = nil
+        deletionHint = nil
+        defer { isWorking = false }
+        // Noch nicht Hochgeladenes in geteilten Listen soll die anderen erreichen.
+        await SyncCoordinator.shared.sync(context: context)
+        do {
+            try await SyncCoordinator.shared.withoutSync {
+                let user = try await client.auth.session.user
+                let sole = try await soleHouseholds(of: user.id)
+                let usesApple = user.identities?.contains { $0.provider == "apple" } ?? false
+                let revocation = try await AppleRevocation.run(usesApple: usesApple, code: appleCode) { code in
+                    try await client.functions.invoke("revoke-apple", options: FunctionInvokeOptions(
+                        body: ["code": code, "client_id": Bundle.main.bundleIdentifier ?? ""]
+                    ))
+                }
+                do {
+                    try await client.rpc("delete_account").execute()
+                } catch {
+                    // Die Antwort kann verloren gehen, obwohl gelöscht wurde.
+                    guard await isAccountGone() else { throw error }
+                }
+                forgetAccount(user.id, soleHouseholds: sole, context: context)
+                // Die Sitzung gehört zu keinem Konto mehr; nur hier entfernen.
+                try? await client.auth.signOut(scope: .local)
+                if revocation == .failed { deletionHint = AppleRevocation.manualHint }
+            }
+        } catch let error as ASAuthorizationError where error.code == .canceled {
+            // Abgebrochen: Es ist nichts gelöscht.
+        } catch {
+            report(error)
+        }
+    }
+
+    /// Haushalte, in denen nur diese Person ist. Gemerkt für den Fall, dass ein
+    /// erster Versuch das Konto schon gelöscht hat und der zweite sie nicht
+    /// mehr sieht.
+    private func soleHouseholds(of user: UUID) async throws -> Set<String> {
+        struct Member: Decodable { let household_id: UUID; let user_id: UUID }
+        let members: [Member] = try await client.from("household_members")
+            .select("household_id,user_id").execute().value
+        let shared = Set(members.filter { $0.user_id != user }.map { SyncFormat.key($0.household_id) })
+        let key = Self.soleHouseholdsKey(user)
+        let sole = Set(members.map { SyncFormat.key($0.household_id) })
+            .union(UserDefaults.standard.stringArray(forKey: key) ?? [])
+            .subtracting(shared)
+        UserDefaults.standard.set(Array(sole), forKey: key)
+        return sole
+    }
+
+    private static func soleHouseholdsKey(_ user: UUID) -> String {
+        "accountDeletion.soleHouseholds.\(SyncFormat.key(user))"
+    }
+
+    private func isAccountGone() async -> Bool {
+        do {
+            _ = try await client.auth.user()
+            return false
+        } catch let error as AuthError {
+            return [.userNotFound, .sessionNotFound].contains(error.errorCode)
+        } catch {
+            return false
+        }
+    }
+
+    private func forgetAccount(_ user: UUID, soleHouseholds: Set<String>, context: ModelContext) {
+        let store = SyncStateStore(user: user)
+        let state = store.load()
+        do {
+            for (table, ids) in AccountDeletion.rowsToRemove(in: state, soleHouseholds: soleHouseholds) {
+                try SyncLocalStore.delete(ids: ids, from: table, in: context)
+            }
+            try context.save()
+            // Was einem früheren Konto gehört, darf auch ein neues nicht bekommen.
+            try store.saveForeign(state.ignored)
+            // Ohne Besitzer gehören die übrigen Listen einem späteren neuen Konto.
+            store.remove()
+        } catch {
+            // Stand und Besitzer bleiben: So lädt kein späteres Konto etwas davon hoch.
+            context.rollback()
+            logger.error("Aufräumen nach dem Löschen fehlgeschlagen: \(error.localizedDescription)")
+        }
+        UserDefaults.standard.removeObject(forKey: Self.soleHouseholdsKey(user))
+    }
+
     @discardableResult
     private func perform(_ operation: () async throws -> some Any) async -> Bool {
         isWorking = true
@@ -100,7 +193,7 @@ final class AccountService {
     }
 
     private func report(_ error: Error) {
-        logger.error("Anmeldung fehlgeschlagen: \(error.localizedDescription)")
+        logger.error("Konto-Aktion fehlgeschlagen: \(error.localizedDescription)")
         errorMessage = error.localizedDescription
     }
 

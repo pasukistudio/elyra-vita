@@ -127,6 +127,9 @@ struct SyncEngine {
     private func claimLocalData(for user: UUID, state: inout SyncState, context: ModelContext) throws {
         let me = SyncFormat.key(user)
         let owner = store.owner()
+        for key in store.foreign() where state.fingerprints[key] == nil {
+            state.ignored.insert(key)
+        }
         if let owner, owner != me {
             for table in SyncTable.allCases {
                 for id in try SyncLocalStore.rows(of: table, in: context).keys {

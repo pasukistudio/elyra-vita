@@ -16,6 +16,7 @@ final class SyncCoordinator {
     private(set) var isSyncing = false
     private(set) var lastReport: SyncReport?
     private(set) var lastSyncAt: Date?
+    private var isPaused = false
     /// IDs der Listen, die mit einem Haushalt geteilt sind (nach dem letzten Abgleich).
     private(set) var sharedListIDs: Set<UUID> = []
     var errorMessage: String?
@@ -129,8 +130,19 @@ final class SyncCoordinator {
         sharedListIDs = []
     }
 
+    /// Führt `work` aus, ohne dass nebenher abgeglichen wird: Ein laufender
+    /// Abgleich würde sonst den Stand eines gelöschten Kontos neu schreiben.
+    func withoutSync(_ work: () async throws -> Void) async throws {
+        isPaused = true
+        defer { isPaused = false }
+        debounceTask?.cancel()
+        while isSyncing { try await Task.sleep(for: .milliseconds(100)) }
+        try await work()
+        forgetDisplayState()
+    }
+
     func sync(context: ModelContext, force: Bool = false) async {
-        guard !isSyncing else { return }
+        guard !isSyncing, !isPaused else { return }
         isSyncing = true
         errorMessage = nil
         pendingDeletions = nil
