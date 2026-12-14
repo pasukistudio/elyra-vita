@@ -146,6 +146,11 @@ struct OverviewView: View {
                     }
                     if cards.isEmpty {
                         allHiddenHint
+                    } else {
+                        Button("Karten anpassen", systemImage: "rectangle.3.group", action: onCustomizeCards)
+                            .font(.subheadline.weight(.semibold))
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("overview.customizeCards")
                     }
                 }
                 .contentShape(.rect)

@@ -4,6 +4,25 @@ import SwiftUI
 extension ContentView {
     /// Heute und Tagebuch: Kalender zum Springen an einen beliebigen Tag.
     @ToolbarContentBuilder
+    var overviewToolbar: some ToolbarContent {
+        calendarItem
+        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        profileToolbar
+    }
+
+    @ToolbarContentBuilder
+    private var calendarItem: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button { showingDatePicker = true } label: {
+                Image(systemName: "calendar")
+            }
+            .accessibilityLabel("Datum auswählen")
+            .accessibilityIdentifier("toolbar.calendar")
+        }
+    }
+
+    /// Tagebuch: dazu an anderen Tagen der Sprung zurück.
+    @ToolbarContentBuilder
     var dayToolbar: some ToolbarContent {
         if !Calendar.current.isDateInToday(selectedDate) {
             ToolbarItem(placement: .topBarTrailing) {
@@ -14,39 +33,7 @@ extension ContentView {
                 .accessibilityIdentifier("toolbar.today")
             }
         }
-        ToolbarItem(placement: .topBarTrailing) {
-            Button { showingDatePicker = true } label: {
-                Image(systemName: "calendar")
-            }
-            .accessibilityLabel("Datum auswählen")
-            .accessibilityIdentifier("toolbar.calendar")
-        }
-        ToolbarSpacer(.fixed, placement: .topBarTrailing)
-        profileToolbar
-    }
-
-    /// Heute: wie das Tagebuch, dazu „…“ mit „Karten anpassen“.
-    @ToolbarContentBuilder
-    var overviewToolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            Button { showingDatePicker = true } label: {
-                Image(systemName: "calendar")
-            }
-            .accessibilityLabel("Datum auswählen")
-            .accessibilityIdentifier("toolbar.calendar")
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            Menu {
-                Button("Karten anpassen", systemImage: "rectangle.3.group") {
-                    showingTodayCards = true
-                }
-                .accessibilityIdentifier("toolbar.overview.customizeCards")
-            } label: {
-                Image(systemName: "ellipsis")
-            }
-            .accessibilityLabel("Mehr")
-            .accessibilityIdentifier("toolbar.overview.more")
-        }
+        calendarItem
         ToolbarSpacer(.fixed, placement: .topBarTrailing)
         profileToolbar
     }
