@@ -296,13 +296,24 @@ struct ContentView: View {
                 )
                 .vitaTabHeader(headerDayTitle)
                 .vitaRootHeader {
-                    Text(overviewSubtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .accessibilityIdentifier("overview.greeting")
+                    HStack {
+                        Text(overviewSubtitle)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .accessibilityIdentifier("overview.greeting")
+                        Spacer(minLength: VitaSpacing.small)
+                        if !Calendar.current.isDateInToday(selectedDate) {
+                            Button("Zu heute") {
+                                withAnimation(.snappy) { selectedDate = .now }
+                            }
+                            .font(.subheadline.weight(.semibold))
+                            .accessibilityLabel("Zu heute springen")
+                            .accessibilityIdentifier("toolbar.today")
+                        }
+                    }
+                    .frame(minHeight: 32)
                     dayStrip
                 }
                 .toolbar { overviewToolbar }
@@ -465,7 +476,9 @@ struct ContentView: View {
             || calendar.isDateInTomorrow(selectedDate) {
             return dateTitle
         }
-        return selectedDate.formatted(.dateTime.day().month(.wide).locale(Locale(identifier: "de_DE")))
+        // Kurz („7. Dez.“), weil der Titel neben den Knöpfen steht; die Zeile
+        // darunter zeigt das Datum ausgeschrieben.
+        return selectedDate.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "de_DE")))
     }
 
     /// Zeile unter dem Titel auf Heute: Begrüßung am heutigen Tag, sonst das Datum.

@@ -23,10 +23,27 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Großer Titel, gleich auf allen Tabs; beim Scrollen wandert er in die Leiste.
+    /// Großer Titel in einer Zeile mit den Knöpfen, gleich auf allen Tabs.
+    /// Er bleibt beim Scrollen stehen und behält seine Größe. Der Systemtitel
+    /// wird nur ausgeblendet, damit VoiceOver und „Zurück“ ihn weiter kennen.
     func vitaTabHeader(_ title: String) -> some View {
         navigationTitle(title)
-            .toolbarTitleDisplayMode(.large)
+            .toolbarTitleDisplayMode(.inline)
+            // Klarer Rand: sonst scheint der Inhalt hinter dem großen Titel durch.
+            .scrollEdgeEffectStyle(.hard, for: .top)
+            .toolbar(removing: .title)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Text(title)
+                        .font(.largeTitle.bold())
+                        .lineLimit(1)
+                        .fixedSize()
+                        // Die Leiste wächst nicht mit; größere Stufen würden abgeschnitten.
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
     }
 
     /// Umschalter oder Tagesstreifen unter dem Titel. Die Seite setzt ihn mit

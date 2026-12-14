@@ -28,15 +28,6 @@ extension ContentView {
     /// Heute: wie das Tagebuch, dazu „…“ mit „Karten anpassen“.
     @ToolbarContentBuilder
     var overviewToolbar: some ToolbarContent {
-        if !Calendar.current.isDateInToday(selectedDate) {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Heute") {
-                    withAnimation(.snappy) { selectedDate = .now }
-                }
-                .accessibilityLabel("Zu heute springen")
-                .accessibilityIdentifier("toolbar.today")
-            }
-        }
         ToolbarItem(placement: .topBarTrailing) {
             Button { showingDatePicker = true } label: {
                 Image(systemName: "calendar")
