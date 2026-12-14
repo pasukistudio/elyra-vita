@@ -11,8 +11,8 @@ struct NutritionView: View {
 
     @Environment(\.modelContext) private var modelContext
 
-    @Query(sort: \NutritionEntry.date, order: .reverse)
-    private var entries: [NutritionEntry]
+    /// Nur die Einträge des gewählten Tages; die Abfrage entsteht im `init`.
+    @Query private var entries: [NutritionEntry]
 
     @Query(sort: \CustomFood.name)
     private var customFoods: [CustomFood]
@@ -57,6 +57,13 @@ struct NutritionView: View {
         onAddEntry: @escaping (NutritionMealType, Bool) -> Void = { _, _ in }
     ) {
         self.selectedDate = selectedDate
+        let start = Calendar.current.startOfDay(for: selectedDate)
+        let end = Calendar.current.date(byAdding: .day, value: 1, to: start) ?? selectedDate
+        _entries = Query(
+            filter: #Predicate<NutritionEntry> { $0.date >= start && $0.date < end },
+            sort: \.date,
+            order: .reverse
+        )
         self.calorieGoal = calorieGoal
         self.onAddEntry = onAddEntry
     }
@@ -91,7 +98,9 @@ struct NutritionView: View {
                         Text("Noch nichts eingetragen")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
-                            .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+                            .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
+                            // Ohne Fläche: eine leere Zeile darf nicht wie ein Feld oder Knopf aussehen.
+                            .listRowBackground(Color.clear)
                             .accessibilityLabel("\(meal.title): noch nichts eingetragen")
                     } else {
                         ForEach(mealEntries) { entry in
@@ -222,7 +231,8 @@ struct NutritionView: View {
 
             Button { library = .customFoods } label: {
                 VitaChip(
-                    title: "Meine Lebensmittel",
+                    // Bei großer Schrift kurz, damit der Chip nicht umbricht.
+                    title: dynamicTypeSize.isAccessibilitySize ? "Eigene" : "Meine Lebensmittel",
                     systemImage: "tray.full.fill",
                     isSelected: false
                 )

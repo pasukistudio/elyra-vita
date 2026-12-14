@@ -47,9 +47,11 @@ public struct PasukiDatePickerSheet: View {
                 guard dismissOnSelection else { return }
                 dismiss()
             }
+            .navigationTitle(title)
+#if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+#endif
             .toolbar {
-                titleToolbarItem
-
                 ToolbarItem(placement: .confirmationAction) {
                     Button(confirmationTitle) {
                         dismiss()
@@ -57,27 +59,5 @@ public struct PasukiDatePickerSheet: View {
                 }
             }
         }
-    }
-
-    // MARK: - Toolbar
-
-    @ToolbarContentBuilder
-    private var titleToolbarItem: some ToolbarContent {
-        ToolbarItem(placement: pasukiLeadingToolbarPlacement) {
-            Text(title)
-                .font(.headline)
-                .fixedSize(horizontal: true, vertical: false)
-                .allowsHitTesting(false)
-        }
-    }
-
-    // MARK: - Plattformlayout
-
-    private var pasukiLeadingToolbarPlacement: ToolbarItemPlacement {
-#if os(iOS)
-        .topBarLeading
-#else
-        .navigation
-#endif
     }
 }

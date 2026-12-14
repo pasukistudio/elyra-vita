@@ -102,7 +102,7 @@ struct ContentView: View {
         .environment(\.elyraAccentColor, selectedAccentColor)
         .preferredColorScheme(preferredColorScheme)
         // Das Einklappen beim Scrollen kam laut Test nicht zuverlässig zurück; die Leiste bleibt stehen.
-        .tabBarMinimizeBehavior(.automatic)
+        .tabBarMinimizeBehavior(.never)
         .onReceive(NotificationCenter.default.publisher(for: HabitNotificationAction.openHabitsNotification)) { _ in
             selectedSection = .planning
             selectedPlanningArea = .habits

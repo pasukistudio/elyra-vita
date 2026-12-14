@@ -224,6 +224,17 @@ final class HabitAutoCheckService {
         values = fetched
         valuesDay = calendar.startOfDay(for: now)
 
+        // Fremde offene Änderungen zuerst sichern: ein `rollback` unten soll nur
+        // die eigenen Haken verwerfen.
+        if context.hasChanges {
+            do {
+                try context.save()
+            } catch {
+                logger.error("Offene Änderungen nicht gespeichert: \(error.localizedDescription, privacy: .public)")
+                return 0
+            }
+        }
+
         do {
             // Nach dem Warten neu lesen: Der Nutzer kann inzwischen abgehakt haben.
             let checked = try HabitAutoCheck.apply(values: fetched, in: context, now: now, calendar: calendar)

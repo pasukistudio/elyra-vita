@@ -9,6 +9,7 @@ struct ShoppingListEditorView: View {
 
     let list: ShoppingList?
     @State private var name: String
+    @FocusState private var nameFocused: Bool
 
     init(list: ShoppingList? = nil) {
         self.list = list
@@ -18,12 +19,14 @@ struct ShoppingListEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Liste") {
+                Section {
                     TextField("Name der Einkaufsliste", text: $name)
+                        .focused($nameFocused)
                 }
             }
-            .navigationTitle("Liste")
+            .navigationTitle(list == nil ? "Neue Einkaufsliste" : "Einkaufsliste")
             .navigationBarTitleDisplayMode(.inline)
+            .onAppear { nameFocused = list == nil }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Abbrechen") { dismiss() }
