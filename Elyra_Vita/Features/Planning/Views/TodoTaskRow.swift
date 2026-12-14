@@ -133,9 +133,10 @@ struct TodoTaskRow: View {
                 .lineLimit(2)
         }
         if let last = chore.last, let name = chore.lastName {
+            // Im Satz: „von dir“ und „Zuletzt du“ statt „Du“.
             Text(chore.isDoneForCurrentDue
-                ? "Erledigt von \(name) · +\(last.points)"
-                : "Zuletzt \(name), \(ChoreFormat.moment(last.createdAt)) · +\(last.points)")
+                ? "Erledigt von \(name == "Du" ? "dir" : name) · +\(last.points)"
+                : "Zuletzt \(name == "Du" ? "du" : name), \(ChoreFormat.moment(last.createdAt)) · +\(last.points)")
                 .font(.caption)
                 .foregroundStyle(chore.isDoneForCurrentDue ? accentColor : Color.secondary)
                 .lineLimit(2)
