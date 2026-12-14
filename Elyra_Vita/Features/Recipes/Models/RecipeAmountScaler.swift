@@ -16,10 +16,11 @@ enum RecipeAmountScaler {
     /// Was keine reine Zahl ist, wird wie bisher gelesen und nicht skaliert.
     static func quantity(_ amount: String, from baseServings: Int, to servings: Int) -> Double {
         let trimmed = amount.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard baseServings > 0, servings > 0, let value = number(in: trimmed) else {
-            return NutritionNumberParser.parseQuantity(amount) ?? 1
-        }
-        return (value * Double(servings) / Double(baseServings) * 100).rounded() / 100
+        let parsed = NutritionNumberParser.parseQuantity(amount)
+        guard baseServings > 0, servings > 0, servings != baseServings,
+              let number = number(in: trimmed) else { return parsed ?? 1 }
+        // `parseQuantity` kennt den Tausenderpunkt („1.000“), `number(in:)` nicht.
+        return (parsed ?? number) * Double(servings) / Double(baseServings)
     }
 
     /// Liest „200“, „1,5“, „1.5“, „1/2“, „1 1/2“ und „½“; alles andere ergibt `nil`.
