@@ -1,3 +1,4 @@
+import Combine
 import PasukiUI
 import SwiftData
 import SwiftUI
@@ -18,6 +19,9 @@ struct ContentView: View {
 
     /// Das Datum der gemeinsamen Datumsnavigation.
     @State var selectedDate = Date()
+
+    /// Tag, an dem die App zuletzt aktiv war; für den Wechsel über Mitternacht.
+    @State private var lastActiveDate = Date()
 
     /// Steuert die Präsentation der Datumsauswahl.
     @State var showingDatePicker = false
@@ -198,8 +202,12 @@ struct ContentView: View {
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
+                followDayChange()
                 Task { await synchronizeHabitNotifications() }
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+            followDayChange()
         }
     }
 
@@ -231,6 +239,12 @@ struct ContentView: View {
                 }
             }
         )
+    }
+
+    private func followDayChange() {
+        let now = Date()
+        selectedDate = DayRollover.selectedDate(selectedDate, lastActive: lastActiveDate, now: now)
+        lastActiveDate = now
     }
 
     /// Führt die im Blatt „Erfassen“ gewählte Aktion aus.
@@ -300,14 +314,25 @@ struct ContentView: View {
                     }
                 )
                 .vitaTabHeader(headerDayTitle)
-                .vitaHeaderBar {
-                    Text(overviewSubtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .accessibilityIdentifier("overview.greeting")
+                .vitaRootHeader {
+                    HStack {
+                        Text(overviewSubtitle)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .accessibilityIdentifier("overview.greeting")
+                        Spacer(minLength: VitaSpacing.small)
+                        if !Calendar.current.isDateInToday(selectedDate) {
+                            Button("Zu heute") {
+                                withAnimation(.snappy) { selectedDate = .now }
+                            }
+                            .font(.subheadline.weight(.semibold))
+                            .accessibilityLabel("Zu heute springen")
+                            .accessibilityIdentifier("toolbar.today")
+                        }
+                    }
+                    .frame(minHeight: 32)
                     dayStrip
                 }
                 .toolbar { overviewToolbar }
@@ -349,7 +374,7 @@ struct ContentView: View {
                     }
                 }
                 .vitaTabHeader("Essen")
-                .vitaHeaderBar {
+                .vitaRootHeader {
                     Picker("Bereich", selection: $selectedFoodArea) {
                         ForEach(FoodArea.allCases) { area in
                             Text(area.title).tag(area)
@@ -382,7 +407,7 @@ struct ContentView: View {
                 .environment(\.editMode, $habitsEditMode)
                 .onChange(of: selectedPlanningArea) { habitsEditMode = .inactive }
                 .vitaTabHeader("Planen")
-                .vitaHeaderBar {
+                .vitaRootHeader {
                     Picker("Planungsbereich", selection: $selectedPlanningArea) {
                         ForEach(PlanningArea.allCases) { area in
                             Text(area.title).tag(area)
@@ -428,10 +453,19 @@ struct ContentView: View {
             String(localized: AppSection.capture.title),
             systemImage: AppSection.capture.icon,
             value: AppSection.capture,
-            role: .search
+            role: captureRole
         ) {
             Color.clear
         }
+    }
+
+    /// Die Rolle, die den Tab einzeln neben die Leiste setzt. Seit iOS 27
+    /// steht der Such-Tab wieder mit in der Leiste.
+    private var captureRole: TabRole {
+        if #available(iOS 27.0, *) {
+            return .prominent
+        }
+        return .search
     }
 
     /// Tagesstreifen für Heute und das Tagebuch; beide teilen den Tag.
@@ -461,7 +495,9 @@ struct ContentView: View {
             || calendar.isDateInTomorrow(selectedDate) {
             return dateTitle
         }
-        return selectedDate.formatted(.dateTime.day().month(.wide).locale(Locale(identifier: "de_DE")))
+        // Kurz („7. Dez.“), weil der Titel neben den Knöpfen steht; die Zeile
+        // darunter zeigt das Datum ausgeschrieben.
+        return selectedDate.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "de_DE")))
     }
 
     /// Zeile unter dem Titel auf Heute: Begrüßung am heutigen Tag, sonst das Datum.

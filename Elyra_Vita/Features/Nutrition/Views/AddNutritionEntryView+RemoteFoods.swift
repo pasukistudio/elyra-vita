@@ -30,24 +30,31 @@ extension AddNutritionEntryView {
     /// Wählt ein Lebensmittel aus der Liste. Treffer der Onlinesuche laden ihre
     /// Nährwerte erst jetzt, damit die Suche selbst schnell und sparsam bleibt.
     func choose(_ food: NutritionFood) async {
+        if let loaded = await withDetails(food) {
+            selectFood(loaded)
+        }
+    }
+
+    /// Liefert das Lebensmittel mit Nährwerten; `nil`, wenn sie nicht zu bekommen sind.
+    func withDetails(_ food: NutritionFood) async -> NutritionFood? {
         guard food.needsDetails, let barcode = food.barcode else {
-            selectFood(food)
-            return
+            return food
         }
         isLoadingRemoteFoods = true
         defer { isLoadingRemoteFoods = false }
         do {
             if let loaded = try await FoodProductLookup().product(for: barcode) {
-                selectFood(loaded)
-            } else {
-                errorMessage = "Dieses Produkt wurde nicht gefunden."
+                return loaded
             }
+            errorMessage = "Dieses Produkt wurde nicht gefunden."
         } catch OpenFoodFactsError.missingNutritionData(let product) {
             incompleteProduct = product
         } catch {
-            if OpenFoodFactsService.isCancellation(error) { return }
-            errorMessage = error.localizedDescription
+            if !OpenFoodFactsService.isCancellation(error) {
+                errorMessage = error.localizedDescription
+            }
         }
+        return nil
     }
 
     /// Übernimmt das Ergebnis des Scanners: Produkt auswählen oder, wenn es

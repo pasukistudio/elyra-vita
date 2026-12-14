@@ -73,6 +73,8 @@ struct NutritionView: View {
     var body: some View {
         let day = diaryDay
         List {
+            VitaRootHeaderSection()
+
             Section {
                 calorieSummary(day)
             }

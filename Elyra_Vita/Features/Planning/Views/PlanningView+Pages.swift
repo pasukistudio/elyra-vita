@@ -4,6 +4,8 @@ extension PlanningView {
     @ViewBuilder
     var shoppingPage: some View {
         if shoppingLists.isEmpty {
+            VitaRootHeader()
+                .padding(.horizontal, VitaSpacing.page)
             VitaEmptyState(
                 title: "Noch keine Einkaufsliste",
                 systemImage: "cart.fill",
@@ -15,6 +17,7 @@ extension PlanningView {
             }
         } else {
             List {
+                VitaRootHeaderSection()
                 ForEach(shoppingLists) { list in
                     ShoppingListSection(
                         list: list,
@@ -32,6 +35,8 @@ extension PlanningView {
     @ViewBuilder
     var todoPage: some View {
         if todoLists.isEmpty {
+            VitaRootHeader()
+                .padding(.horizontal, VitaSpacing.page)
             VitaEmptyState(
                 title: "Noch keine To-do-Liste",
                 systemImage: "checklist",
@@ -43,6 +48,7 @@ extension PlanningView {
             }
         } else {
             List {
+                VitaRootHeaderSection()
                 ForEach(todoLists) { list in
                     TodoListSection(
                         list: list,
