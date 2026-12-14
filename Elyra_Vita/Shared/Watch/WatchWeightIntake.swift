@@ -24,12 +24,27 @@ enum WatchWeightIntake {
         )) ?? 0
         if existing > 0 { return (reply(.duplicate), nil) }
 
-        let entry = WeightEntry(
-            id: request.id,
-            date: request.createdAt,
-            weightKilograms: request.kilograms
+        // Eine Messung pro Tag, wie auf dem iPhone: die neuere ersetzt die ältere.
+        let start = Calendar.current.startOfDay(for: request.createdAt)
+        let end = Calendar.current.date(byAdding: .day, value: 1, to: start) ?? request.createdAt
+        var sameDay = FetchDescriptor<WeightEntry>(
+            predicate: #Predicate { $0.date >= start && $0.date < end },
+            sortBy: [SortDescriptor(\.date, order: .reverse)]
         )
-        context.insert(entry)
+        sameDay.fetchLimit = 1
+        let entry: WeightEntry
+        if let current = (try? context.fetch(sameDay))?.first {
+            guard request.createdAt > current.date else { return (reply(.duplicate), nil) }
+            current.update(date: request.createdAt, weightKilograms: request.kilograms)
+            entry = current
+        } else {
+            entry = WeightEntry(
+                id: request.id,
+                date: request.createdAt,
+                weightKilograms: request.kilograms
+            )
+            context.insert(entry)
+        }
         do {
             try context.save()
             return (reply(.booked), entry)

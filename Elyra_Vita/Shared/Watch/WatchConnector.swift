@@ -193,7 +193,8 @@ final class WatchConnector {
     private func addPending(_ id: UUID, key: String) {
         var ids = pendingIDs(key: key)
         if !ids.contains(id.uuidString) { ids.append(id.uuidString) }
-        pendingDefaults.set(ids, forKey: key)
+        // Ohne Health-Zugriff sollen die offenen Kennungen nicht endlos wachsen.
+        pendingDefaults.set(Array(ids.suffix(200)), forKey: key)
     }
 
     private func removePending(_ idText: String, key: String) {

@@ -98,9 +98,9 @@ struct NutritionFood: Identifiable, Hashable, Codable {
         let isPieceEntry = entry.unit == "piece" && entry.pieceWeight > 0
         let amountFactor: Double
         if isPieceEntry {
-            amountFactor = max(entry.amount, 1) * entry.pieceWeight / 100
+            amountFactor = max(entry.amount, 0.01) * entry.pieceWeight / 100
         } else if entry.unit == "g" || entry.unit == "ml" {
-            amountFactor = max(entry.amount, 1) / 100
+            amountFactor = max(entry.amount, 0.01) / 100
         } else if entry.unit == "portion" {
             // „Pro 100“ heißt hier: pro 100 Portionen. So rechnet jede Menge
             // anteilig aus dem gespeicherten Wert.

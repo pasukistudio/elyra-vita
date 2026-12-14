@@ -20,14 +20,13 @@ struct OverviewView: View {
     /// Das Datum, für das die Übersicht den Wasserverbrauch zeigt.
     let selectedDate: Date
 
-    @Query(sort: \WaterEntry.date, order: .forward)
-    private var waterEntries: [WaterEntry]
+    /// Wasser und Essen nur vom gewählten Tag, Gewicht bis zu diesem Tag;
+    /// die Abfragen entstehen im `init`.
+    @Query private var waterEntries: [WaterEntry]
 
-    @Query(sort: \NutritionEntry.date, order: .forward)
-    private var nutritionEntries: [NutritionEntry]
+    @Query private var nutritionEntries: [NutritionEntry]
 
-    @Query(sort: \WeightEntry.date, order: .reverse)
-    var weightEntries: [WeightEntry]
+    @Query var weightEntries: [WeightEntry]
 
     @Query(sort: \TodoList.createdAt) var todoLists: [TodoList]
     @Query var todoTasks: [TodoTask]
@@ -80,6 +79,17 @@ struct OverviewView: View {
         onOpenHealthMetric: @escaping (HealthTrendMetric) -> Void = { _ in }
     ) {
         self.selectedDate = selectedDate
+        let start = Calendar.current.startOfDay(for: selectedDate)
+        let end = Calendar.current.date(byAdding: .day, value: 1, to: start) ?? selectedDate
+        _waterEntries = Query(filter: #Predicate<WaterEntry> { $0.date >= start && $0.date < end })
+        _nutritionEntries = Query(filter: #Predicate<NutritionEntry> { $0.date >= start && $0.date < end })
+        var weights = FetchDescriptor<WeightEntry>(
+            predicate: #Predicate { $0.date < end },
+            sortBy: [SortDescriptor(\.date, order: .reverse)]
+        )
+        // Die Karte zeigt höchstens die letzten 14 Messungen.
+        weights.fetchLimit = 14
+        _weightEntries = Query(weights)
         self.onAddMeal = onAddMeal
         self.onQuickWater = onQuickWater
         self.onOtherWater = onOtherWater
@@ -276,10 +286,11 @@ struct OverviewView: View {
 
     @MainActor
     private func loadHealthMetrics() async {
-        healthMetrics = nil
+        // Die alten Werte bleiben stehen, bis die neuen da sind; sonst flackert die Kachel.
         healthErrorMessage = nil
 
         guard healthIntroShown, !HealthKitService.isDisabledForCurrentProcess else {
+            healthMetrics = nil
             return
         }
 
@@ -288,6 +299,9 @@ struct OverviewView: View {
             try await service.requestAuthorization()
             healthMetrics = try await service.metrics(for: selectedDate)
         } catch {
+            // Ein abgebrochener Lauf (schneller Tageswechsel) lässt den Stand in Ruhe.
+            guard !Task.isCancelled else { return }
+            healthMetrics = nil
             healthErrorMessage = error.localizedDescription
         }
     }

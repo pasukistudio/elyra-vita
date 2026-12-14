@@ -167,7 +167,8 @@ struct RecipeImportService {
         result.note = string(dictionary["description"])
         result.category = string(dictionary["recipeCategory"])
         result.imageURL = imageString(dictionary["image"])
-        result.servings = firstInteger(in: string(dictionary["recipeYield"])) ?? 2
+        // Seiten liefern auch 0 oder „500 Gramm“; mehr als 50 Portionen lässt die App nicht zu.
+        result.servings = min(max(firstInteger(in: string(dictionary["recipeYield"])) ?? 2, 1), 50)
         result.prepMinutes = parseMinutes(string(dictionary["totalTime"]))
             ?? parseMinutes(string(dictionary["prepTime"]))
             ?? 0

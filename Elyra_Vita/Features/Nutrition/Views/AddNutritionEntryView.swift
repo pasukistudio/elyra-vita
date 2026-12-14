@@ -64,7 +64,8 @@ struct AddNutritionEntryView: View {
     @State var saltText = ""
     @State var foodFilter: FoodFilter = .all
     @State var savedFoodCount = 0
-    @State private var didAutoStartScanner = false
+    /// `onAppear` kommt nach dem Scanner erneut; dann bleibt die Wahl des Nutzers stehen.
+    @State private var didPrepare = false
     /// Stand beim Öffnen eines Eintrags. Solange er gleich bleibt, behalten die
     /// gespeicherten Nährwerte ihren Wert, statt neu berechnet zu werden.
     @State var editBaseline: EditBaseline?
@@ -412,6 +413,8 @@ extension AddNutritionEntryView {
     }
 
     private func prepareForEditing() {
+        guard !didPrepare else { return }
+        didPrepare = true
         if let entryToEdit {
             selectedMealType = entryToEdit.mealType
             amountText = NutritionNumberParser.format(entryToEdit.amount)
@@ -430,8 +433,7 @@ extension AddNutritionEntryView {
             editBaseline = EditBaseline(amount: amountText, unit: selectedUnit, pieceWeight: pieceWeightText)
         } else {
             selectedMealType = initialMealType
-            if startWithScanner, !didAutoStartScanner {
-                didAutoStartScanner = true
+            if startWithScanner {
                 // Erst wenn der Dialog fertig eingeblendet ist; direkt beim
                 // Öffnen würde iOS den Scanner nicht zeigen.
                 Task { @MainActor in

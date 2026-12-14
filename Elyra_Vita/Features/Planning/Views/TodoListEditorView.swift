@@ -7,6 +7,7 @@ struct TodoListEditorView: View {
 
     private let list: TodoList?
     @State private var name: String
+    @FocusState private var nameFocused: Bool
 
     init(list: TodoList? = nil) {
         self.list = list
@@ -17,8 +18,11 @@ struct TodoListEditorView: View {
         NavigationStack {
             Form {
                 TextField("Name der To-do-Liste", text: $name)
+                .focused($nameFocused)
             }
-            .navigationTitle("Liste")
+            .navigationTitle(list == nil ? "Neue To-do-Liste" : "To-do-Liste")
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear { nameFocused = list == nil }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Abbrechen") { dismiss() }
