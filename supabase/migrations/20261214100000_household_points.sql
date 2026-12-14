@@ -70,15 +70,21 @@ $$;
 create trigger stamp_change before insert or update on public.task_completions
 for each row execute function private.stamp_completion();
 
--- Die App lädt Aufgaben als ganze Zeilen hoch. Ein Gerät mit altem Stand soll
--- die Fälligkeit nicht auf einen schon erledigten Tag zurückdrehen.
+-- Die Fälligkeit führt der Server. Die App lädt Aufgaben als ganze Zeilen hoch,
+-- und ein Gerät mit altem Stand (oder jemand, der schummeln will) soll das
+-- Datum nicht zurückdrehen. Ändern lässt es sich nur über complete_task(),
+-- undo_completion() oder zusammen mit dem Wiederholungsplan.
 create function private.keep_next_due() returns trigger
-language plpgsql security definer set search_path = '' as $$
+language plpgsql set search_path = '' as $$
 begin
-    if new.next_due is distinct from old.next_due and exists (
-        select 1 from public.task_completions
-        where task_id = new.id and due_on = new.next_due and deleted_at is null
-    ) then
+    if new.next_due is distinct from old.next_due
+       and old.recurrence <> 'none'
+       and new.recurrence = old.recurrence
+       and new.interval_days = old.interval_days
+       and new.weekday is not distinct from old.weekday
+       -- Gilt nur innerhalb der Funktionen unten; Clients können das nicht setzen.
+       and coalesce(current_setting('private.set_next_due', true), '') <> 'on'
+    then
         new.next_due := old.next_due;
     end if;
     return new;
@@ -98,7 +104,7 @@ for select to authenticated using (private.is_member(household_id));
 create function public.complete_task(
     completion_id uuid, task uuid, expected_due date, done_on date)
 returns public.task_completions
-language plpgsql security definer set search_path = '' as $$
+language plpgsql security definer set search_path = '' set timezone = 'UTC' as $$
 declare
     t public.todo_tasks;
     result public.task_completions;
@@ -114,19 +120,24 @@ begin
 
     -- Die Zeile sperren: Von zwei gleichzeitigen Haken gewinnt der erste.
     select * into t from public.todo_tasks
-    where id = task and household_id is not null and deleted_at is null
+    where id = task and household_id is not null
     for update;
-    if not found or not private.is_member(t.household_id) then
-        raise exception 'task not found';
-    end if;
 
     -- Derselbe Aufruf noch einmal (Antwort ging verloren).
     select * into result from public.task_completions c where c.id = completion_id;
     if found then
-        if result.task_id <> task or result.user_id is distinct from auth.uid() then
+        if result.task_id <> task or result.user_id is distinct from auth.uid()
+           or not private.is_member(result.household_id) then
             raise exception 'completion id already used';
         end if;
+        if result.deleted_at is not null then
+            raise exception 'completion was undone';
+        end if;
         return result;
+    end if;
+
+    if t.id is null or t.deleted_at is not null or not private.is_member(t.household_id) then
+        raise exception 'task not found';
     end if;
 
     if t.recurrence = 'none' or not exists (
@@ -140,12 +151,15 @@ begin
     if done_on < current_date - 2 or done_on > current_date + 1 then
         raise exception 'date out of range';
     end if;
-    if t.next_due <> expected_due or exists (
+    if exists (
         select 1 from public.task_completions c
         where c.task_id = task and c.deleted_at is null
           and (c.due_on = expected_due or c.done_on = complete_task.done_on)
     ) then
         raise exception 'already done';
+    end if;
+    if t.next_due <> expected_due then
+        raise exception 'schedule changed';
     end if;
     -- Einen Tag früher geht, außer bei Aufgaben im Abstand von ein, zwei Tagen.
     early := case when t.recurrence = 'interval' and t.interval_days < 3 then 0 else 1 end;
@@ -167,7 +181,9 @@ begin
          expected_due, done_on, following)
     returning * into result;
 
+    perform set_config('private.set_next_due', 'on', true);
     update public.todo_tasks set next_due = following where id = t.id;
+    perform set_config('private.set_next_due', 'off', true);
     return result;
 end;
 $$;
@@ -196,8 +212,10 @@ begin
 
     update public.task_completions set deleted_at = now() where id = c.id;
     -- Nur zurücksetzen, wenn seither nichts anderes die Fälligkeit geändert hat.
+    perform set_config('private.set_next_due', 'on', true);
     update public.todo_tasks set next_due = c.due_on
     where id = c.task_id and next_due = c.next_due_set;
+    perform set_config('private.set_next_due', 'off', true);
 end;
 $$;
 

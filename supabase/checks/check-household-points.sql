@@ -125,9 +125,13 @@ begin
         format('select public.complete_task(%L, %L, %L, %L)', gen_random_uuid(), once_task, today, today), 'task does not count points');
 
     -- Altes Geraet schreibt die alte Faelligkeit zurueck.
-    update public.todo_tasks set next_due = today, note = 'alt' where id = towels;
+    update public.todo_tasks set next_due = today - 1, note = 'alt' where id = towels;
     select next_due into d from public.todo_tasks where id = towels;
-    r := r || ' | 15 Faelligkeit dreht nicht auf Erledigtes zurueck=' || (d = today + 2);
+    r := r || ' | 15 Faelligkeit laesst sich nicht zurueckdrehen=' || (d = today + 2);
+    update public.todo_tasks set interval_days = 4, next_due = today + 4 where id = towels;
+    select next_due into d from public.todo_tasks where id = towels;
+    r := r || ' | 15b mit neuem Plan aenderbar=' || (d = today + 4);
+    update public.todo_tasks set interval_days = 2, next_due = today + 2 where id = towels;
 
     -- Direktes Schreiben in die Erledigungen ist nicht erlaubt.
     r := r || ' | 16 kein direktes Einfuegen=' || pg_temp.expect_error(
@@ -147,6 +151,10 @@ begin
     select next_due into d from public.todo_tasks where id = towels;
     select count(*) into n from public.task_completions where id = c1 and deleted_at is not null;
     r := r || ' | 20 Zuruecknehmen stellt Faelligkeit wieder her=' || (d = today and n = 1);
+    r := r || ' | 20b zurueckgenommene ID nicht erneut=' || pg_temp.expect_error(
+        format('select public.complete_task(%L, %L, %L, %L)', c1, towels, today, today), 'completion was undone');
+    r := r || ' | 20c veralteter Plan=' || pg_temp.expect_error(
+        format('select public.complete_task(%L, %L, %L, %L)', gen_random_uuid(), towels, today + 9, today), 'schedule changed');
     done := public.complete_task(gen_random_uuid(), towels, today, today);
     r := r || ' | 21 danach wieder abhakbar=' || (done.points = 2);
     select count(*) into n from public.task_completions where change_seq > 0;
