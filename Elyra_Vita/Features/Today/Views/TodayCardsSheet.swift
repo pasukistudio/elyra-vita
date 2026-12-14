@@ -54,6 +54,7 @@ struct TodayCardsSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .vitaSheetBackground()
         .presentationDragIndicator(.visible)
     }
 

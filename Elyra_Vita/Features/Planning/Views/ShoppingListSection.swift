@@ -116,6 +116,7 @@ struct ShoppingListSection: View {
         .sheet(item: $editingItem) { item in
             ShoppingListItemEditorView(listID: list.id, item: item)
                 .presentationDetents([.medium, .large])
+                .vitaSheetBackground()
                 .presentationDragIndicator(.visible)
         }
         .vitaDeleteConfirmation("Artikel löschen?", item: $pendingItemDeletion, style: .alert) { item in

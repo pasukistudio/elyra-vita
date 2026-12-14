@@ -65,6 +65,8 @@ extension OverviewView {
             }
         }
         PersistenceErrorReporter.save(modelContext, operation: "Habit-Abschluss ändern")
+        // Sonst käme die Erinnerung für eine schon abgehakte Gewohnheit trotzdem.
+        Task { await HabitAutoCheckService.shared.reschedule(modelContext) }
     }
 
     // MARK: Aufgaben heute

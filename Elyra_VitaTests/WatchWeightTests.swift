@@ -82,7 +82,7 @@ final class WatchWeightTests: XCTestCase {
         let context = try makeContext()
         for value in [0.0, 10, 29.9, 251, -5] {
             let result = WatchWeightIntake.book(WatchWeightRequest(kilograms: value), in: context)
-            XCTAssertEqual(result.reply.outcome, .rejected)
+            XCTAssertEqual(result.reply?.outcome, .rejected)
             XCTAssertNil(result.entry)
         }
         XCTAssertTrue(try entries(context).isEmpty)
@@ -105,10 +105,10 @@ final class WatchWeightTests: XCTestCase {
     func testSameIDTwiceCreatesOneEntry() throws {
         let context = try makeContext()
         let request = WatchWeightRequest(kilograms: 80.0)
-        XCTAssertEqual(WatchWeightIntake.book(request, in: context).reply.outcome, .booked)
+        XCTAssertEqual(WatchWeightIntake.book(request, in: context).reply?.outcome, .booked)
         let second = WatchWeightIntake.book(request, in: context)
-        XCTAssertEqual(second.reply.outcome, .duplicate)
-        XCTAssertTrue(second.reply.isAccepted)
+        XCTAssertEqual(second.reply?.outcome, .duplicate)
+        XCTAssertTrue(second.reply?.isAccepted == true)
         XCTAssertNil(second.entry)
         XCTAssertEqual(try entries(context).count, 1)
     }

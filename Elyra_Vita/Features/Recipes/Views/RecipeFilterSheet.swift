@@ -84,6 +84,7 @@ struct RecipeFilterSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .vitaSheetBackground()
     }
 
     private var resultTitle: String {

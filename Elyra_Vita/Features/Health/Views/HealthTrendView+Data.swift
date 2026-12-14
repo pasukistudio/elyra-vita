@@ -69,7 +69,7 @@ extension HealthTrendView {
         }
     }
 
-    private func localPoints() -> [HealthTrendPoint] {
+    func localPoints() -> [HealthTrendPoint] {
         let calendar = Calendar.current
 
         switch metric {

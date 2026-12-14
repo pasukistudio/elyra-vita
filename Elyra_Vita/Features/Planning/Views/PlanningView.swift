@@ -67,21 +67,25 @@ struct PlanningView: View {
         .sheet(isPresented: $showingNewList) {
             ShoppingListEditorView()
                 .presentationDetents([.medium])
+                .vitaSheetBackground()
                 .presentationDragIndicator(.visible)
         }
         .sheet(item: $editingList) { list in
             ShoppingListEditorView(list: list)
                 .presentationDetents([.medium])
+                .vitaSheetBackground()
                 .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showingNewTodoList) {
             TodoListEditorView()
                 .presentationDetents([.medium])
+                .vitaSheetBackground()
                 .presentationDragIndicator(.visible)
         }
         .sheet(item: $editingTodoList) { list in
             TodoListEditorView(list: list)
                 .presentationDetents([.medium])
+                .vitaSheetBackground()
                 .presentationDragIndicator(.visible)
         }
         .householdShareDialog(request: $sharingRequest)

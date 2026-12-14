@@ -102,6 +102,7 @@ struct TodoListSection: View {
         .sheet(item: $editingTask) { task in
             TodoTaskEditorView(list: list, task: task)
                 .presentationDetents([.medium, .large])
+                .vitaSheetBackground()
                 .presentationDragIndicator(.visible)
         }
         .vitaDeleteConfirmation("Aufgabe löschen?", item: $pendingTaskDeletion, style: .alert) { task in

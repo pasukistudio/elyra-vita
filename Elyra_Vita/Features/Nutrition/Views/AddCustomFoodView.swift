@@ -238,6 +238,12 @@ struct AddCustomFoodView: View {
         }
 
         do {
+            let food = customFood.nutritionFood
+            let foodID = food.id
+            let favorites = try modelContext.fetch(
+                FetchDescriptor<FavoriteFood>(predicate: #Predicate { $0.id == foodID })
+            )
+            favorites.forEach { $0.update(from: food) }
             try modelContext.save()
             onSaved(customFood.nutritionFood)
             dismiss()

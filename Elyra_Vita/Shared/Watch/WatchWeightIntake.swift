@@ -12,7 +12,7 @@ enum WatchWeightIntake {
     static func book(
         _ request: WatchWeightRequest,
         in context: ModelContext
-    ) -> (reply: WatchWeightReply, entry: WeightEntry?) {
+    ) -> (reply: WatchWeightReply?, entry: WeightEntry?) {
         func reply(_ outcome: WatchWeightReply.Outcome) -> WatchWeightReply {
             WatchWeightReply(id: request.id, outcome: outcome)
         }
@@ -34,9 +34,11 @@ enum WatchWeightIntake {
             try context.save()
             return (reply(.booked), entry)
         } catch {
+            // Ohne Antwort schickt die Uhr den Eintrag später noch einmal;
+            // „abgelehnt“ würde ihn dort für immer verwerfen.
             context.rollback()
             logger.error("Gewicht von der Uhr nicht gespeichert: \(error.localizedDescription)")
-            return (reply(.rejected), nil)
+            return (nil, nil)
         }
     }
 

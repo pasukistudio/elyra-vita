@@ -390,7 +390,7 @@ struct RecipeDetailView: View {
             let name = ingredient.name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty else { continue }
             let unit = ingredient.unit.isEmpty ? "Stück" : ingredient.unit
-            let amount = NutritionNumberParser.parseQuantity(ingredient.amount) ?? 1
+            let amount = RecipeAmountScaler.quantity(ingredient.amount, from: recipe.servings, to: servings)
             ShoppingListEditing.add(name: name, quantity: amount, unit: unit, to: list.id, in: modelContext)
         }
         list.updatedAt = .now

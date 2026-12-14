@@ -137,6 +137,8 @@ struct CustomFoodsView: View {
 
     private func deleteFood() {
         guard let deletingFood else { return }
+        let foodID = deletingFood.nutritionFood.id
+        favoriteFoods.filter { $0.id == foodID }.forEach(modelContext.delete)
         modelContext.delete(deletingFood)
 
         PersistenceErrorReporter.save(modelContext, operation: "Eigenes Lebensmittel löschen") { errorMessage = $0 }
