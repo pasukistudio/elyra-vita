@@ -36,37 +36,19 @@ extension View {
     }
 }
 
-/// Das System lässt den kleinen Titel bei `.inlineLarge` links stehen, deshalb
-/// wechselt die Leiste hier selbst zwischen beiden Darstellungen.
+/// Systemtitel `.inlineLarge`: oben groß links in der Zeile der Knöpfe, beim
+/// Scrollen blendet das System ihn weich in den kleinen Titel in der Mitte über.
+/// Ein selbst gebauter Titel als `ToolbarItem` lässt sich dagegen nur hart
+/// umschalten, weil Änderungen am Inhalt der Leiste nicht animiert werden.
 private struct VitaTabHeader: ViewModifier {
     let title: String
-    @State private var isScrolled = false
 
     func body(content: Content) -> some View {
         content
             .navigationTitle(title)
-            .toolbarTitleDisplayMode(.inline)
-            // Gescrollt zeigt das System seinen Titel selbst klein in der Mitte.
-            .toolbar(removing: isScrolled ? nil : .title)
-            .toolbar {
-                if !isScrolled {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Text(title)
-                            .font(.largeTitle.bold())
-                            .lineLimit(1)
-                            .fixedSize()
-                            // Die Leiste wächst nicht mit; größere Stufen würden abgeschnitten.
-                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                            .accessibilityAddTraits(.isHeader)
-                    }
-                    .sharedBackgroundVisibility(.hidden)
-                }
-            }
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.contentOffset.y + geometry.contentInsets.top > 8
-            } action: { _, scrolled in
-                isScrolled = scrolled
-            }
+            .toolbarTitleDisplayMode(.inlineLarge)
+            // Weicher Verlauf statt fester Leiste mit Trennlinie.
+            .scrollEdgeEffectStyle(.soft, for: .top)
     }
 }
 
