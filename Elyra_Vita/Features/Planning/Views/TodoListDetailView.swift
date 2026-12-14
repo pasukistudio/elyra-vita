@@ -4,6 +4,10 @@ import SwiftUI
 struct TodoListDetailView: View {
     @Environment(\.modelContext) private var modelContext
     @Query private var allTasks: [TodoTask]
+    @Query(sort: \TaskCompletion.createdAt, order: .reverse) private var completions: [TaskCompletion]
+    @State private var chores = ChoreActions()
+    @State private var historyTask: ChoreHistoryRequest?
+    @State private var pendingUndo: TaskCompletion?
     @State private var showingNewTask = false
     @State private var editingTask: TodoTask?
     @State private var inlineTitle = ""
@@ -21,15 +25,16 @@ struct TodoListDetailView: View {
         allTasks.filter { $0.listID == list.id }
     }
 
+    /// Aufgaben mit Punkten bleiben immer offen; ihr Haken gilt nur der aktuellen Runde.
     private var openTasks: [TodoTask] {
         tasks
-            .filter { !$0.isCompleted }
+            .filter { !$0.isCompleted || $0.isChore(in: list) }
             .sorted(by: TodoTask.isInOpenOrder)
     }
 
     private var completedTasks: [TodoTask] {
         tasks
-            .filter(\.isCompleted)
+            .filter { $0.isCompleted && !$0.isChore(in: list) }
             .sorted { ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast) }
     }
 
@@ -48,7 +53,7 @@ struct TodoListDetailView: View {
                     ForEach(openTasks) { task in
                         taskRow(task)
                             // Aufgaben mit Datum sortieren sich nach dem Datum und springen beim Ziehen zurück.
-                            .moveDisabled(task.dueDate != nil)
+                            .moveDisabled(task.sortDate != nil)
                     }
                     .onMove(perform: moveOpenTasks)
                 }
@@ -83,6 +88,15 @@ struct TodoListDetailView: View {
             ToolbarItem(placement: .topBarLeading) {
                 EditButton()
             }
+            if list.countsPoints {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        historyTask = ChoreHistoryRequest(task: nil)
+                    } label: {
+                        Label("Verlauf", systemImage: "clock.arrow.circlepath")
+                    }
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     showingNewTask = true
@@ -102,6 +116,16 @@ struct TodoListDetailView: View {
                 .presentationDetents([.medium, .large])
                 .vitaSheetBackground()
                 .presentationDragIndicator(.visible)
+        }
+        .sheet(item: $historyTask) { request in
+            ChoreHistoryView(list: list, task: request.task)
+                .presentationDetents([.medium, .large])
+                .vitaSheetBackground()
+                .presentationDragIndicator(.visible)
+        }
+        .choreAlerts(actions: chores, pendingUndo: $pendingUndo)
+        .task(id: list.countsPoints) {
+            if list.countsPoints, HouseholdService.shared.households.isEmpty { await HouseholdService.shared.load() }
         }
         .vitaDeleteConfirmation("Aufgabe löschen?", item: $pendingTaskDeletion, style: .alert) { task in
             Text("\"\(task.title)\" wird dauerhaft aus dieser Liste entfernt.")
@@ -145,16 +169,26 @@ struct TodoListDetailView: View {
     }
 
     private func taskRow(_ task: TodoTask) -> some View {
-        TodoTaskRow(
+        let chore = task.isChore(in: list)
+            ? ChoreRowState.make(for: task, completions: completions, me: ChoreNames.me, isWorking: chores.working.contains(task.id))
+            : nil
+        return TodoTaskRow(
             task: task,
             showsDetails: true,
-            onToggle: { toggleCompletion(for: task) },
+            chore: chore,
+            onToggle: { toggleCompletion(for: task, chore: chore) },
             onEdit: { editingTask = task },
-            onDelete: { pendingTaskDeletion = task }
+            onDelete: { pendingTaskDeletion = task },
+            onUndo: { pendingUndo = chore?.last },
+            onHistory: chore == nil ? nil : { historyTask = ChoreHistoryRequest(task: task) }
         )
     }
 
-    private func toggleCompletion(for task: TodoTask) {
+    private func toggleCompletion(for task: TodoTask, chore: ChoreRowState?) {
+        if let chore {
+            ChoreToggle.run(task: task, state: chore, actions: chores, context: modelContext) { pendingUndo = $0 }
+            return
+        }
         task.update(isCompleted: !task.isCompleted)
         list.updatedAt = .now
         PersistenceErrorReporter.save(modelContext, operation: "To-do aktualisieren")

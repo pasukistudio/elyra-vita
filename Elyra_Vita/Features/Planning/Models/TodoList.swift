@@ -12,6 +12,9 @@ final class TodoList {
     var isArchived: Bool = false
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
+    /// Haushaltspunkte: Wiederkehrende Aufgaben bringen der Person Punkte, die
+    /// sie erledigt. Nur in geteilten Listen einstellbar.
+    var countsPoints: Bool = false
 
     init(name: String) {
         let timestamp = Date()
@@ -44,6 +47,21 @@ final class TodoTask {
     var completedAt: Date?
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
+    // Haushaltspunkte (siehe `TodoRecurrence`). Gelten nur in Listen, die Punkte
+    // zählen; sonst ist die Aufgabe eine gewöhnliche.
+    /// "none", "weekly" oder "interval".
+    var recurrenceRawValue: String = "none"
+    /// Abstand in Tagen bei "interval" (1…365).
+    var intervalDays: Int = 1
+    /// Wochentag bei "weekly": 1 = Montag … 7 = Sonntag.
+    var weekday: Int?
+    /// Punkte für eine Erledigung (1…5).
+    var points: Int = 1
+    /// Nächste Fälligkeit als reines Datum ("2026-12-19"). Führt der Server:
+    /// Die App setzt sie nur, wenn sich der Wiederholungsplan ändert.
+    var nextDue: String?
+    /// Uhrzeit der Erinnerung in Minuten nach Mitternacht; nil = keine.
+    var reminderMinutes: Int?
 
     init(
         listID: UUID,
@@ -98,10 +116,15 @@ final class TodoTask {
 // MARK: - Sortierung
 
 extension TodoTask {
+    /// Datum für die Reihenfolge: bei wiederkehrenden Aufgaben die nächste Fälligkeit.
+    var sortDate: Date? {
+        dueDate ?? (isRecurring ? nextDueDate : nil)
+    }
+
     /// Reihenfolge offener Aufgaben, gemeinsam für Planungsseite und Detailansicht:
     /// Aufgaben mit Datum zuerst (frühestes oben), dann `sortOrder`, dann Anlagedatum.
     static func isInOpenOrder(_ first: TodoTask, _ second: TodoTask) -> Bool {
-        switch (first.dueDate, second.dueDate) {
+        switch (first.sortDate, second.sortDate) {
         case let (firstDate?, secondDate?) where firstDate != secondDate:
             return firstDate < secondDate
         case (_?, nil):

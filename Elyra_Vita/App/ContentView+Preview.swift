@@ -23,6 +23,7 @@ import SwiftUI
                 ShoppingListItemHistory.self,
                 TodoList.self,
                 TodoTask.self,
+                TaskCompletion.self,
                 Habit.self,
                 HabitCompletion.self,
             ],

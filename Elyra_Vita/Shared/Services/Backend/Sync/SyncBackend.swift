@@ -12,6 +12,13 @@ protocol SyncBackend {
     func markDeleted(_ ids: [String], in table: SyncTable) async throws
     /// Haushalte, in denen die angemeldete Person Mitglied ist.
     func households() async throws -> [UUID]
+    /// Ob der Server die Haushaltspunkte kennt (neue Spalten und Erledigungen).
+    /// Ohne Netz wirft die Abfrage; "nein" heißt: die Tabelle fehlt dort noch.
+    func supportsHouseholdPoints() async throws -> Bool
+    /// Erledigungen eines Haushalts mit `after < change_seq <= upTo`, auch
+    /// zurückgenommene. Sie haben keinen `owner_id` und brauchen deshalb eine
+    /// eigene Abfrage.
+    func completions(household: UUID, after: Int, upTo: Int) async throws -> [SyncRow]
 }
 
 extension SyncBackend {
@@ -33,13 +40,39 @@ struct SupabaseSyncBackend: SyncBackend {
     }
 
     func rows(_ table: SyncTable, scope: UUID, after: Int, upTo: Int) async throws -> [SyncRow] {
+        // Ein Bereich ist das Konto (persönliche Zeilen) oder ein Haushalt.
+        try await pages(
+            of: table.rawValue,
+            filter: "and(household_id.is.null,owner_id.eq.\(SyncFormat.key(scope))),household_id.eq.\(SyncFormat.key(scope))",
+            after: after, upTo: upTo
+        )
+    }
+
+    func completions(household: UUID, after: Int, upTo: Int) async throws -> [SyncRow] {
+        try await pages(of: "task_completions", filter: "household_id.eq.\(SyncFormat.key(household))", after: after, upTo: upTo)
+    }
+
+    func supportsHouseholdPoints() async throws -> Bool {
+        do {
+            _ = try await client.from("task_completions").select("id").limit(1).execute()
+            return true
+        } catch {
+            // PostgREST meldet eine fehlende Tabelle mit ihrem Namen ("Could not
+            // find the table 'public.task_completions' …"). Alles andere, etwa
+            // fehlendes Netz, bricht den Abgleich wie bisher ab.
+            if error.localizedDescription.contains("task_completions") { return false }
+            throw error
+        }
+    }
+
+    /// Lädt seitenweise alle Zeilen, die `filter` (PostgREST "or") erfüllen.
+    private func pages(of table: String, filter: String, after: Int, upTo: Int) async throws -> [SyncRow] {
         var result: [SyncRow] = []
         var cursor = after
         while true {
-            let page: [SyncRow] = try await client.from(table.rawValue)
+            let page: [SyncRow] = try await client.from(table)
                 .select()
-                // Ein Bereich ist das Konto (persönliche Zeilen) oder ein Haushalt.
-                .or("and(household_id.is.null,owner_id.eq.\(SyncFormat.key(scope))),household_id.eq.\(SyncFormat.key(scope))")
+                .or(filter)
                 .gt("change_seq", value: cursor)
                 .lte("change_seq", value: upTo)
                 .order("change_seq")

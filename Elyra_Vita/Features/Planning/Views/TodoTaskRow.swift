@@ -10,14 +10,30 @@ struct TodoTaskRow: View {
     let task: TodoTask
     /// Notiz und Priorität; nur in der Liste selbst, nicht auf der Planungsseite.
     var showsDetails = false
+    /// Gesetzt bei Aufgaben mit Punkten: Abhaken läuft über den Server.
+    var chore: ChoreRowState?
     let onToggle: () -> Void
     let onEdit: () -> Void
     let onDelete: () -> Void
+    /// Eigenen Haken zurücknehmen (nur bei Aufgaben mit Punkten).
+    var onUndo: (() -> Void)?
+    /// Verlauf der Aufgabe (nur bei Aufgaben mit Punkten).
+    var onHistory: (() -> Void)?
+
+    private var isDone: Bool {
+        chore?.isDoneForCurrentDue ?? task.isCompleted
+    }
+
+    /// Liegen gebliebene Aufgaben mit Punkten stehen rot da, bis jemand sie erledigt.
+    private var titleStyle: AnyShapeStyle {
+        if isDone { return AnyShapeStyle(.secondary) }
+        if chore?.isOverdue == true { return AnyShapeStyle(Color.red.vitaReadable) }
+        return AnyShapeStyle(.primary)
+    }
 
     var body: some View {
         HStack(spacing: VitaSpacing.medium) {
-            VitaCheckButton(isOn: task.isCompleted, label: task.title, action: onToggle)
-                .font(.title3)
+            checkButton
 
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline) {
@@ -32,7 +48,7 @@ struct TodoTaskRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            if showsDetails {
+            if showsDetails, chore == nil {
                 priorityIndicator
             }
         }
@@ -44,24 +60,61 @@ struct TodoTaskRow: View {
             Button("Bearbeiten", systemImage: "pencil", action: onEdit)
                 .tint(.blue)
         }
+        .swipeActions(edge: .leading) {
+            if let onHistory {
+                Button("Verlauf", systemImage: "clock.arrow.circlepath", action: onHistory)
+                    .tint(.indigo)
+            }
+        }
         .contextMenu {
             Button("Bearbeiten", systemImage: "pencil", action: onEdit)
-            Button(
-                task.isCompleted ? "Als offen markieren" : "Als erledigt markieren",
-                systemImage: task.isCompleted ? "arrow.uturn.backward" : "checkmark",
+            if let chore {
+                if !chore.isDoneForCurrentDue {
+                    Button("Erledigt", systemImage: "checkmark", action: onToggle)
+                }
+                if chore.canUndoLast, let onUndo {
+                    Button("Haken zurücknehmen", systemImage: "arrow.uturn.backward", action: onUndo)
+                }
+                if let onHistory {
+                    Button("Verlauf", systemImage: "clock.arrow.circlepath", action: onHistory)
+                }
+            } else {
+                Button(
+                    task.isCompleted ? "Als offen markieren" : "Als erledigt markieren",
+                    systemImage: task.isCompleted ? "arrow.uturn.backward" : "checkmark",
+                    action: onToggle
+                )
+            }
+            Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
+        }
+    }
+
+    @ViewBuilder
+    private var checkButton: some View {
+        if chore?.isWorking == true {
+            ProgressView()
+                .frame(minWidth: 32, minHeight: 32)
+                .accessibilityLabel("\(task.title) wird abgehakt")
+        } else {
+            VitaCheckButton(
+                isOn: isDone,
+                label: task.title,
+                value: chore.map { $0.isDoneForCurrentDue ? "erledigt" : "offen, \(ChoreFormat.points(task.points))" },
                 action: onToggle
             )
-            Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
+            .font(.title3)
         }
     }
 
     private var title: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(task.title)
-                .strikethrough(task.isCompleted)
-                .foregroundStyle(task.isCompleted ? .secondary : .primary)
+                .strikethrough(chore == nil && task.isCompleted)
+                .foregroundStyle(titleStyle)
                 .fixedSize(horizontal: false, vertical: true)
-            if showsDetails, !task.note.isEmpty {
+            if let chore {
+                choreDetails(chore)
+            } else if showsDetails, !task.note.isEmpty {
                 Text(task.note)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -70,19 +123,45 @@ struct TodoTaskRow: View {
         }
     }
 
+    /// Plan und Punkte, darunter wer zuletzt abgehakt hat.
+    @ViewBuilder
+    private func choreDetails(_ chore: ChoreRowState) -> some View {
+        if showsDetails || chore.last == nil {
+            Text("\(Image(systemName: "arrow.trianglehead.2.clockwise")) \(ChoreFormat.schedule(recurrence: task.recurrence, weekday: task.weekday, intervalDays: task.intervalDays)) · \(ChoreFormat.points(task.points))")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+        }
+        if let last = chore.last, let name = chore.lastName {
+            Text(chore.isDoneForCurrentDue
+                ? "Erledigt von \(name) · +\(last.points)"
+                : "Zuletzt \(name), \(ChoreFormat.moment(last.createdAt)) · +\(last.points)")
+                .font(.caption)
+                .foregroundStyle(chore.isDoneForCurrentDue ? accentColor : Color.secondary)
+                .lineLimit(2)
+        }
+    }
+
     @ViewBuilder
     private var dueText: some View {
-        if let due = task.dueDate, !task.isCompleted {
-            let label = TodoDue.label(for: due)
-            Text(label.text)
-                .font(.caption.weight(label.urgency == .upcoming ? .regular : .semibold))
-                .foregroundStyle(
-                    label.urgency == .overdue ? Color.red.vitaReadable
-                        : label.urgency == .today ? accentColor : Color.secondary
-                )
-                .lineLimit(1)
-                .accessibilityLabel(label.accessibilityText)
+        if let chore {
+            if !chore.isDoneForCurrentDue, let due = task.nextDueDate {
+                dueLabel(TodoDue.label(for: due))
+            }
+        } else if let due = task.dueDate, !task.isCompleted {
+            dueLabel(TodoDue.label(for: due))
         }
+    }
+
+    private func dueLabel(_ label: TodoDue.Label) -> some View {
+        Text(label.text)
+            .font(.caption.weight(label.urgency == .upcoming ? .regular : .semibold))
+            .foregroundStyle(
+                label.urgency == .overdue ? Color.red.vitaReadable
+                    : label.urgency == .today ? accentColor : Color.secondary
+            )
+            .lineLimit(1)
+            .accessibilityLabel(label.accessibilityText)
     }
 
     @ViewBuilder

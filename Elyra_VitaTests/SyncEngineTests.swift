@@ -13,9 +13,20 @@ final class FakeSyncBackend {
     struct Offline: Error {}
     struct Forbidden: Error {}
 
-    fileprivate var counters: [UUID: Int] = [:]
-    fileprivate var tables: [SyncTable: [String: SyncRow]] = [:]
-    fileprivate var owners: [String: UUID] = [:]
+    var counters: [UUID: Int] = [:]
+    var tables: [SyncTable: [String: SyncRow]] = [:]
+    var owners: [String: UUID] = [:]
+    /// Kennt der Server die Haushaltspunkte (Migration eingespielt)?
+    var supportsPoints = true
+    /// `task_completions` nach ID.
+    var completionRows: [String: SyncRow] = [:]
+    struct UnknownColumn: Error {}
+    /// Standardwerte der neuen Spalten, wie die Datenbank sie füllt.
+    static let pointsDefaults: [SyncTable: SyncRow] = [
+        .todoLists: ["counts_points": .bool(false)],
+        .todoTasks: ["recurrence": .string("none"), "interval_days": .int(1), "weekday": .null, "points": .int(1),
+                     "next_due": .null, "reminder_minutes": .null],
+    ]
     var failAfterUpserts: Int?
     /// Das Herunterladen dieser Tabelle bricht einmal ab.
     var failRowsOnce: SyncTable?
@@ -96,12 +107,35 @@ final class FakeSyncBackend {
         }.keys)
     }
 
+    func isMember(_ user: UUID, of household: UUID) -> Bool {
+        members[household]?.contains(user) == true
+    }
+
+    /// Zählt im Bereich weiter und liefert die neue Nummer.
+    func nextSeq(_ scope: UUID) -> Int {
+        counters[scope, default: 0] += 1
+        return counters[scope, default: 0]
+    }
+
     fileprivate struct Access: SyncBackend {
         let server: FakeSyncBackend
         let user: UUID
 
         func households() async throws -> [UUID] {
             server.members.filter { $0.value.contains(user) }.map(\.key)
+        }
+
+        func supportsHouseholdPoints() async throws -> Bool {
+            server.supportsPoints
+        }
+
+        func completions(household: UUID, after: Int, upTo: Int) async throws -> [SyncRow] {
+            guard server.supportsPoints else { throw UnknownColumn() }
+            guard server.canSee(household, user: user) else { return [] }
+            return server.completionRows.values
+                .filter { $0.uuid("household_id") == household }
+                .filter { ($0.int("change_seq") ?? 0) > after && ($0.int("change_seq") ?? 0) <= upTo }
+                .sorted { ($0.int("change_seq") ?? 0) < ($1.int("change_seq") ?? 0) }
         }
 
         func sequence(of scope: UUID) async throws -> Int {
@@ -122,6 +156,12 @@ final class FakeSyncBackend {
             .values
             .filter { ($0.int("change_seq") ?? 0) > after && ($0.int("change_seq") ?? 0) <= upTo }
             .sorted { ($0.int("change_seq") ?? 0) < ($1.int("change_seq") ?? 0) }
+            .map { row in
+                // Ohne Migration gibt es die Spalten nicht, mit ihr haben sie Standardwerte.
+                guard let defaults = FakeSyncBackend.pointsDefaults[table] else { return row }
+                if server.supportsPoints { return row.merging(defaults) { stored, _ in stored } }
+                return row.filter { defaults[$0.key] == nil }
+            }
         }
 
         func upsert(_ rows: [SyncRow], into table: SyncTable) async throws {
@@ -145,9 +185,21 @@ final class FakeSyncBackend {
                           server.scope(of: parentRow, owner: parentOwner) == scope || parentRow.isEmpty
                     else { throw Forbidden() }
                 }
+                if !server.supportsPoints, let defaults = FakeSyncBackend.pointsDefaults[table],
+                   row.keys.contains(where: { defaults[$0] != nil }) {
+                    // PostgREST: "Could not find the 'recurrence' column".
+                    throw UnknownColumn()
+                }
                 var stored = server.tables[table]?[id] ?? [:]
+                let before = stored
                 for (field, value) in row {
                     stored[field] = value
+                }
+                // Wie der Trigger `keep_next_due`: ohne Planänderung bleibt die Fälligkeit.
+                if table == .todoTasks, let old = before.string("recurrence"), old != "none",
+                   stored["recurrence"] == before["recurrence"], stored["interval_days"] == before["interval_days"],
+                   stored["weekday"] == before["weekday"] {
+                    stored["next_due"] = before["next_due"]
                 }
                 // Gelöscht bleibt gelöscht.
                 if case .string = stored["deleted_at"] {} else { stored["deleted_at"] = .null }
@@ -179,7 +231,7 @@ final class FakeSyncBackend {
 // MARK: - Gerät
 
 @MainActor
-private final class Device {
+final class Device {
     let container: ModelContainer
     let context: ModelContext
     let server: FakeSyncBackend

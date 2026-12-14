@@ -20,6 +20,19 @@ struct SyncState: Codable, Equatable {
     /// "Tabelle/ID" zur ID des Haushalts, zu dem die Zeile gehört. Fehlt eine
     /// Zeile hier, ist sie persönlich.
     var householdOf: [String: String] = [:]
+    /// Stand der Fingerabdrücke: 0 = ohne die Spalten der Haushaltspunkte (frühere
+    /// Versionen, oder der Server kennt sie noch nicht), 1 = mit ihnen.
+    var format = 0
+    /// Stand des Änderungszählers für die Erledigungen je Haushalt. Eigener
+    /// Zähler, weil sie später dazukamen und einmal ab 0 geladen werden.
+    var completionCursors: [String: Int] = [:]
+    /// Zeilen, die beim Umstieg auf Format 1 hier geändert und noch nicht
+    /// hochgeladen waren: Sie bekommen die Punkte-Spalten vom Server, bevor sie
+    /// hochgehen, damit sie dort keine Wiederholung überschreiben.
+    var pendingPointsMerge: Set<String> = []
+
+    /// Aktueller Stand der Fingerabdrücke.
+    static let currentFormat = 1
 
     init() {}
 
@@ -32,7 +45,13 @@ struct SyncState: Codable, Equatable {
         ignored = try container.decodeIfPresent(Set<String>.self, forKey: .ignored) ?? []
         householdCursors = try container.decodeIfPresent([String: Int].self, forKey: .householdCursors) ?? [:]
         householdOf = try container.decodeIfPresent([String: String].self, forKey: .householdOf) ?? [:]
+        format = try container.decodeIfPresent(Int.self, forKey: .format) ?? 0
+        completionCursors = try container.decodeIfPresent([String: Int].self, forKey: .completionCursors) ?? [:]
+        pendingPointsMerge = try container.decodeIfPresent(Set<String>.self, forKey: .pendingPointsMerge) ?? []
     }
+
+    /// Ob die Fingerabdrücke die Spalten der Haushaltspunkte enthalten.
+    var includesPoints: Bool { format >= 1 }
 
     static func key(_ table: SyncTable, _ id: String) -> String {
         "\(table.rawValue)/\(id)"

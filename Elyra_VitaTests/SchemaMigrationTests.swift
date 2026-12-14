@@ -157,9 +157,10 @@ final class SchemaMigrationTests: XCTestCase {
             Schema.Version(2, 0, 0),
             Schema.Version(3, 0, 0),
             Schema.Version(4, 0, 0),
+            Schema.Version(5, 0, 0),
         ])
-        XCTAssertEqual(AppMigrationPlan.stages.count, 3)
-        XCTAssertTrue(AppSchemaCurrent.self == AppSchemaV4.self)
+        XCTAssertEqual(AppMigrationPlan.stages.count, 4)
+        XCTAssertTrue(AppSchemaCurrent.self == AppSchemaV5.self)
     }
 
     // MARK: - V2 nach V3
