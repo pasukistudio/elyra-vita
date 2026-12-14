@@ -1,3 +1,4 @@
+import Combine
 import PasukiUI
 import SwiftData
 import SwiftUI
@@ -18,6 +19,9 @@ struct ContentView: View {
 
     /// Das Datum der gemeinsamen Datumsnavigation.
     @State var selectedDate = Date()
+
+    /// Tag, an dem die App zuletzt aktiv war; für den Wechsel über Mitternacht.
+    @State private var lastActiveDate = Date()
 
     /// Steuert die Präsentation der Datumsauswahl.
     @State var showingDatePicker = false
@@ -193,8 +197,12 @@ struct ContentView: View {
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
+                followDayChange()
                 Task { await synchronizeHabitNotifications() }
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+            followDayChange()
         }
     }
 
@@ -226,6 +234,12 @@ struct ContentView: View {
                 }
             }
         )
+    }
+
+    private func followDayChange() {
+        let now = Date()
+        selectedDate = DayRollover.selectedDate(selectedDate, lastActive: lastActiveDate, now: now)
+        lastActiveDate = now
     }
 
     /// Führt die im Blatt „Erfassen“ gewählte Aktion aus.
