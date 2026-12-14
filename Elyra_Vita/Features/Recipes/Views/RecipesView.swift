@@ -65,6 +65,8 @@ struct RecipesView: View {
         let visible = filteredRecipes
         ScrollView {
             VStack(alignment: .leading, spacing: VitaSpacing.medium) {
+                VitaRootHeader()
+                    .padding(.horizontal, VitaSpacing.page)
                 if !recipes.isEmpty {
                     searchField
                     collectionChips
