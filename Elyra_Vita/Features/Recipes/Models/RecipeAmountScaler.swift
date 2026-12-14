@@ -12,6 +12,16 @@ enum RecipeAmountScaler {
         return VitaFormat.decimal(scaled, upTo: scaled < 10 ? 2 : 0)
     }
 
+    /// Menge für die Einkaufsliste, auf die gewählte Portionenzahl umgerechnet.
+    /// Was keine reine Zahl ist, wird wie bisher gelesen und nicht skaliert.
+    static func quantity(_ amount: String, from baseServings: Int, to servings: Int) -> Double {
+        let trimmed = amount.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard baseServings > 0, servings > 0, let value = number(in: trimmed) else {
+            return NutritionNumberParser.parseQuantity(amount) ?? 1
+        }
+        return (value * Double(servings) / Double(baseServings) * 100).rounded() / 100
+    }
+
     /// Liest „200“, „1,5“, „1.5“, „1/2“, „1 1/2“ und „½“; alles andere ergibt `nil`.
     static func number(in text: String) -> Double? {
         var cleaned = text

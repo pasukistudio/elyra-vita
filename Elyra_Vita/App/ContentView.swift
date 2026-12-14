@@ -128,6 +128,7 @@ struct ContentView: View {
                 showingCapture = false
             }
             .presentationDetents([.medium, .large])
+            .vitaSheetBackground()
             .presentationDragIndicator(.visible)
             .tint(selectedAccentTint)
             .environment(\.elyraAccentColor, selectedAccentColor)
@@ -139,7 +140,11 @@ struct ContentView: View {
                 title: "Datum auswählen",
                 confirmationTitle: "Fertig"
             )
+            .tint(selectedAccentTint)
+            .environment(\.elyraAccentColor, selectedAccentColor)
+            .preferredColorScheme(preferredColorScheme)
             .presentationDetents([.medium])
+            .vitaSheetBackground()
             .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showingAddWater) {
@@ -150,8 +155,8 @@ struct ContentView: View {
                 }
             )
             .presentationDetents([.medium, .large])
+            .vitaSheetBackground()
             .presentationDragIndicator(.visible)
-            .presentationBackground(.regularMaterial)
             .environment(\.elyraAccentColor, selectedAccentColor)
         }
         .sheet(isPresented: $showingAddWeight) {
@@ -159,8 +164,8 @@ struct ContentView: View {
                 selectedDate: selectedDate
             )
             .presentationDetents([.medium, .large])
+            .vitaSheetBackground()
             .presentationDragIndicator(.visible)
-            .presentationBackground(.regularMaterial)
             .environment(\.elyraAccentColor, selectedAccentColor)
         }
         .sheet(item: $nutritionRequest) { request in
@@ -170,8 +175,8 @@ struct ContentView: View {
                 startWithScanner: request.scan
             )
             .presentationDetents([.medium, .large])
+            .vitaSheetBackground()
             .presentationDragIndicator(.visible)
-            .presentationBackground(Color(.systemBackground))
             .environment(\.elyraAccentColor, selectedAccentColor)
         }
         .sheet(item: $favoriteRequest) { food in
@@ -180,8 +185,8 @@ struct ContentView: View {
                 food: food
             )
             .presentationDetents([.large])
+            .vitaSheetBackground()
             .presentationDragIndicator(.visible)
-            .presentationBackground(Color(.systemBackground))
             .environment(\.elyraAccentColor, selectedAccentColor)
         }
         .onReceive(NotificationCenter.default.publisher(for: .persistenceError)) { notification in

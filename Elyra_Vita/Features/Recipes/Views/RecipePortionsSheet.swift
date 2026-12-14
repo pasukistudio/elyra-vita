@@ -64,6 +64,7 @@ struct RecipePortionsSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .vitaSheetBackground()
     }
 
     private static func format(_ value: Double) -> String {

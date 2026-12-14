@@ -100,6 +100,10 @@ struct HealthTrendView: View {
         .task(id: selectedRange) {
             await loadPoints()
         }
+        // Eigene Einträge: nach Hinzufügen, Ändern und Löschen sofort nachziehen.
+        .onChange(of: localPoints().flatMap { [$0.date.timeIntervalSinceReferenceDate, $0.value] }) {
+            if !metric.usesHealthKit { points = localPoints() }
+        }
         .onChange(of: scenePhase) { _, newPhase in
             guard newPhase == .active else { return }
             Task { await loadPoints() }
@@ -118,11 +122,13 @@ struct HealthTrendView: View {
         .sheet(item: $editingWaterEntry) { entry in
             AddWaterView(selectedDate: entry.date, entryToEdit: entry)
                 .presentationDetents([.medium, .large])
+                .vitaSheetBackground()
                 .presentationDragIndicator(.visible)
         }
         .sheet(item: $editingWeightEntry) { entry in
             AddWeightView(selectedDate: entry.date, entryToEdit: entry)
                 .presentationDetents([.medium, .large])
+                .vitaSheetBackground()
                 .presentationDragIndicator(.visible)
         }
     }

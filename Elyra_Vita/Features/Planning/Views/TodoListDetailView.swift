@@ -94,11 +94,13 @@ struct TodoListDetailView: View {
         .sheet(isPresented: $showingNewTask) {
             TodoTaskEditorView(list: list)
                 .presentationDetents([.medium, .large])
+                .vitaSheetBackground()
                 .presentationDragIndicator(.visible)
         }
         .sheet(item: $editingTask) { task in
             TodoTaskEditorView(list: list, task: task)
                 .presentationDetents([.medium, .large])
+                .vitaSheetBackground()
                 .presentationDragIndicator(.visible)
         }
         .vitaDeleteConfirmation("Aufgabe löschen?", item: $pendingTaskDeletion, style: .alert) { task in

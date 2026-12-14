@@ -49,8 +49,8 @@ struct FavoritesView: View {
                 food: food
             )
             .presentationDetents([.large])
+            .vitaSheetBackground()
             .presentationDragIndicator(.visible)
-            .presentationBackground(Color(.systemBackground))
         }
         .vitaMessageAlert("Favorit konnte nicht entfernt werden", message: $errorMessage, fallback: "Unbekannter Speicherfehler.")
     }

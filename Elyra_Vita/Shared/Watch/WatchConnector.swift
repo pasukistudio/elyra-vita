@@ -135,7 +135,7 @@ final class WatchConnector {
         let result = WatchWaterIntake.book(request, in: context, defaults: pendingDefaults)
         // Erst der Uhr antworten: Health kann im Hintergrund oder bei
         // gesperrtem iPhone lange brauchen oder scheitern.
-        if let info = try? WatchWaterMessage.userInfo(for: result.reply) {
+        if let answer = result.reply, let info = try? WatchWaterMessage.userInfo(for: answer) {
             transport.send(reply: info)
         }
         pushState(force: false)
@@ -152,7 +152,7 @@ final class WatchConnector {
             return
         }
         let result = WatchWeightIntake.book(request, in: context)
-        if let info = try? WatchWeightMessage.userInfo(for: result.reply) {
+        if let answer = result.reply, let info = try? WatchWeightMessage.userInfo(for: answer) {
             transport.send(reply: info)
         }
         pushState(force: false)

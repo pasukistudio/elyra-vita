@@ -13,7 +13,7 @@ enum WatchWaterIntake {
         _ request: WatchWaterRequest,
         in context: ModelContext,
         defaults: UserDefaults = .standard
-    ) -> (reply: WatchWaterReply, entry: WaterEntry?) {
+    ) -> (reply: WatchWaterReply?, entry: WaterEntry?) {
         func reply(_ outcome: WatchWaterReply.Outcome) -> WatchWaterReply {
             WatchWaterReply(id: request.id, outcome: outcome)
         }
@@ -33,9 +33,11 @@ enum WatchWaterIntake {
             try context.save()
             return (reply(.booked), entry)
         } catch {
+            // Ohne Antwort schickt die Uhr den Eintrag später noch einmal;
+            // „abgelehnt“ würde ihn dort für immer verwerfen.
             context.rollback()
             logger.error("Wasser von der Uhr nicht gespeichert: \(error.localizedDescription)")
-            return (reply(.rejected), nil)
+            return (nil, nil)
         }
     }
 

@@ -60,7 +60,7 @@ final class WatchWaterTests: XCTestCase {
         let context = try makeContext()
         for value in [0, 20, 275, 1100, -50] {
             let result = WatchWaterIntake.book(WatchWaterRequest(milliliters: value), in: context)
-            XCTAssertEqual(result.reply.outcome, .rejected)
+            XCTAssertEqual(result.reply?.outcome, .rejected)
             XCTAssertNil(result.entry)
         }
         XCTAssertTrue(try entries(context).isEmpty)
@@ -83,10 +83,10 @@ final class WatchWaterTests: XCTestCase {
     func testSameIDTwiceCreatesOneEntry() throws {
         let context = try makeContext()
         let request = WatchWaterRequest(milliliters: 250)
-        XCTAssertEqual(WatchWaterIntake.book(request, in: context).reply.outcome, .booked)
+        XCTAssertEqual(WatchWaterIntake.book(request, in: context).reply?.outcome, .booked)
         let second = WatchWaterIntake.book(request, in: context)
-        XCTAssertEqual(second.reply.outcome, .duplicate)
-        XCTAssertTrue(second.reply.isAccepted)
+        XCTAssertEqual(second.reply?.outcome, .duplicate)
+        XCTAssertTrue(second.reply?.isAccepted == true)
         XCTAssertNil(second.entry)
         XCTAssertEqual(try entries(context).count, 1)
     }
@@ -246,7 +246,7 @@ final class WatchWaterTests: XCTestCase {
         XCTAssertFalse(WatchWaterIntake.undo(WatchWaterUndo(id: request.id), in: context, defaults: defaults))
 
         let result = WatchWaterIntake.book(request, in: context, defaults: defaults)
-        XCTAssertEqual(result.reply.outcome, .undone)
+        XCTAssertEqual(result.reply?.outcome, .undone)
         XCTAssertNil(result.entry)
         XCTAssertTrue(try entries(context).isEmpty)
     }

@@ -196,7 +196,7 @@ struct AddNutritionEntryView: View {
                         customFoodSheetPresented = false
                     }
                     .presentationDetents([.large])
-                    .presentationBackground(Color(.systemBackground))
+                    .vitaSheetBackground()
                     .presentationDragIndicator(.visible)
                 }
                 .alert("Keine Nährwerte hinterlegt", isPresented: $incompleteProduct.isPresent, presenting: incompleteProduct) { product in

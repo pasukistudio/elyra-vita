@@ -146,8 +146,8 @@ struct NutritionView: View {
                 entryToEdit: entry
             )
             .presentationDetents([.medium, .large])
+            .vitaSheetBackground()
             .presentationDragIndicator(.visible)
-            .presentationBackground(Color(.systemBackground))
         }
         .sheet(
             isPresented: $showingRecipeEditor,

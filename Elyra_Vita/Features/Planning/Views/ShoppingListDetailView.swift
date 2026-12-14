@@ -93,11 +93,13 @@ struct ShoppingListDetailView: View {
         .sheet(isPresented: $showingAddItem) {
             ShoppingListItemEditorView(listID: list.id)
                 .presentationDetents([.medium, .large])
+                .vitaSheetBackground()
                 .presentationDragIndicator(.visible)
         }
         .sheet(item: $editingItem) { item in
             ShoppingListItemEditorView(listID: list.id, item: item)
                 .presentationDetents([.medium, .large])
+                .vitaSheetBackground()
                 .presentationDragIndicator(.visible)
         }
         .vitaDeleteConfirmation("Artikel löschen?", item: $pendingItemDeletion, style: .alert) { item in

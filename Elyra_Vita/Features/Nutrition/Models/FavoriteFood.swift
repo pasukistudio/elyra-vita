@@ -48,6 +48,24 @@ final class FavoriteFood {
         updatedAt = timestamp
     }
 
+    /// Zieht die Werte nach, wenn das zugrunde liegende Lebensmittel geändert wurde.
+    func update(from food: NutritionFood) {
+        name = food.name
+        brand = food.brand
+        unit = food.unit
+        pieceWeight = food.pieceWeight ?? 0
+        caloriesPer100 = food.caloriesPer100
+        proteinPer100 = food.proteinPer100
+        carbohydratesPer100 = food.carbohydratesPer100
+        fatPer100 = food.fatPer100
+        sugarPer100 = food.sugarPer100
+        fiberPer100 = food.fiberPer100
+        saturatedFatPer100 = food.saturatedFatPer100
+        saltPer100 = food.saltPer100
+        barcode = food.barcode
+        updatedAt = .now
+    }
+
     var nutritionFood: NutritionFood {
         NutritionFood(
             id: id,
