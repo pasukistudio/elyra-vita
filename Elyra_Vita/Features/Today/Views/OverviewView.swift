@@ -297,7 +297,10 @@ struct OverviewView: View {
         do {
             let service = HealthKitService.shared
             try await service.requestAuthorization()
-            healthMetrics = try await service.metrics(for: selectedDate)
+            let metrics = try await service.metrics(for: selectedDate)
+            // Ein überholter Lauf darf keine Werte eines anderen Tages setzen.
+            guard !Task.isCancelled else { return }
+            healthMetrics = metrics
         } catch {
             // Ein abgebrochener Lauf (schneller Tageswechsel) lässt den Stand in Ruhe.
             guard !Task.isCancelled else { return }

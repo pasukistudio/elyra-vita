@@ -12,6 +12,8 @@ final class ReviewFixesTests: XCTestCase {
         XCTAssertEqual(RecipeAmountScaler.quantity("200", from: 2, to: 6), 600)
         XCTAssertEqual(RecipeAmountScaler.quantity("1/2", from: 2, to: 4), 1)
         XCTAssertEqual(RecipeAmountScaler.quantity("etwas", from: 2, to: 6), 1)
+        XCTAssertEqual(RecipeAmountScaler.quantity("1.000", from: 2, to: 2), 1000)
+        XCTAssertEqual(RecipeAmountScaler.quantity("1.000", from: 2, to: 4), 2000)
     }
 
     func testFavoriteTakesOverEditedValues() {
