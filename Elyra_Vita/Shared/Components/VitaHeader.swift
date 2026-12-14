@@ -62,10 +62,8 @@ private struct VitaTabHeader: ViewModifier {
                     .sharedBackgroundVisibility(.hidden)
                 }
             }
-            // Klarer Rand: sonst scheint der Inhalt hinter dem Titel durch.
-            .scrollEdgeEffectStyle(.hard, for: .top)
             .onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.contentOffset.y + geometry.contentInsets.top > 24
+                geometry.contentOffset.y + geometry.contentInsets.top > 8
             } action: { _, scrolled in
                 isScrolled = scrolled
             }
