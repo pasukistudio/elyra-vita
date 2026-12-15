@@ -210,7 +210,7 @@ enum AppSchemaV4: VersionedSchema {
             ShoppingListItemHistory.self,
             AppSchemaV4.TodoList.self,
             AppSchemaV4.TodoTask.self,
-            Habit.self,
+            AppSchemaV5.Habit.self,
             HabitCompletion.self,
             Recipe.self,
             RecipeIngredient.self,
@@ -284,6 +284,70 @@ enum AppSchemaV5: VersionedSchema {
             TodoList.self,
             TodoTask.self,
             TaskCompletion.self,
+            AppSchemaV5.Habit.self,
+            HabitCompletion.self,
+            Recipe.self,
+            RecipeIngredient.self,
+            RecipeStep.self,
+            RecipeBook.self,
+            RecipeBookMembership.self,
+        ]
+    }
+}
+
+extension AppSchemaV5 {
+    /// Eingefrorener Stand von `Habit` mit Health-Automatik, vor den Pausen.
+    /// Nicht mehr ändern (siehe `AppSchemaV1.Habit`). Gilt unverändert für V4 und V5.
+    @Model
+    final class Habit {
+        var id: UUID = UUID()
+        var name: String = ""
+        var note: String = ""
+        var recurrenceRawValue: String = "daily"
+        var selectedWeekdaysMask: Int = 0
+        var targetCount: Int = 1
+        var anchorDate: Date = Date()
+        var timePresetRawValue: String = "morning"
+        var reminderHour: Int = 8
+        var reminderMinute: Int = 0
+        var isArchived: Bool = false
+        var sortOrder: Int = 0
+        var createdAt: Date = Date()
+        var updatedAt: Date = Date()
+        var symbolName: String = ""
+        var colorName: String = ""
+        var weekdayTimesRaw: String = ""
+        var monthDay: Int = 0
+        var autoMetricRaw: String = ""
+        var autoTarget: Double = 0
+        var autoCheckedDay: Date?
+        var autoPausedDay: Date?
+
+        init(name: String) {
+            self.name = name
+        }
+    }
+}
+
+/// Gewohnheiten pausieren: `Habit` bekommt `pausesRaw` (Pausenzeiträume als
+/// Text, leer = nie pausiert). Ohne Pause verhält sich jede Gewohnheit wie vorher.
+enum AppSchemaV6: VersionedSchema {
+    nonisolated static let versionIdentifier = Schema.Version(6, 0, 0)
+
+    nonisolated static var models: [any PersistentModel.Type] {
+        [
+            UserSettings.self,
+            WaterEntry.self,
+            WeightEntry.self,
+            NutritionEntry.self,
+            CustomFood.self,
+            FavoriteFood.self,
+            ShoppingList.self,
+            ShoppingListItem.self,
+            ShoppingListItemHistory.self,
+            TodoList.self,
+            TodoTask.self,
+            TaskCompletion.self,
             Habit.self,
             HabitCompletion.self,
             Recipe.self,
@@ -296,16 +360,16 @@ enum AppSchemaV5: VersionedSchema {
 }
 
 /// Aktuelle Version der App.
-typealias AppSchemaCurrent = AppSchemaV5
+typealias AppSchemaCurrent = AppSchemaV6
 
 /// Alle Versionen in Reihenfolge und die Schritte dazwischen.
 enum AppMigrationPlan: SchemaMigrationPlan {
     nonisolated static var schemas: [any VersionedSchema.Type] {
-        [AppSchemaV1.self, AppSchemaV2.self, AppSchemaV3.self, AppSchemaV4.self, AppSchemaV5.self]
+        [AppSchemaV1.self, AppSchemaV2.self, AppSchemaV3.self, AppSchemaV4.self, AppSchemaV5.self, AppSchemaV6.self]
     }
 
     nonisolated static var stages: [MigrationStage] {
-        [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5]
+        [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6]
     }
 
     /// Neue Felder mit Standardwert: Bestehende Gewohnheiten behalten Symbol
@@ -335,5 +399,12 @@ enum AppMigrationPlan: SchemaMigrationPlan {
     nonisolated static let migrateV4toV5 = MigrationStage.lightweight(
         fromVersion: AppSchemaV4.self,
         toVersion: AppSchemaV5.self
+    )
+
+    /// Neues Feld mit Standardwert: Leere Pausen heißen „nie pausiert“.
+    /// Serien, Fälligkeit und Erinnerungen bleiben unverändert.
+    nonisolated static let migrateV5toV6 = MigrationStage.lightweight(
+        fromVersion: AppSchemaV5.self,
+        toVersion: AppSchemaV6.self
     )
 }
