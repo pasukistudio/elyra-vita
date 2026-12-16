@@ -42,6 +42,27 @@ nonisolated struct WatchChoreItem: Codable, Equatable, Identifiable, Sendable {
     var points: Int
     /// Für die aktuelle Fälligkeit schon abgehakt (bis der Abgleich die nächste bringt).
     var isDone: Bool
+    /// Nur bei „x-mal pro Woche/Monat“: „1 von 2 diese Woche“. Eine ältere Uhr
+    /// kennt das Feld nicht und zeigt `nextDue` (dann der Tag, ab dem es knapp
+    /// wird). Fehlt bei einem älteren iPhone und bei anderen Aufgaben (nil).
+    var progress: String?
+    /// Nur bei einer Anzahl: "week" oder "month", für die Trennung „Diese
+    /// Woche“ und „Diesen Monat“.
+    var period: String?
+
+    init(
+        id: UUID, title: String, nextDue: String, earliest: String, points: Int, isDone: Bool,
+        progress: String? = nil, period: String? = nil
+    ) {
+        self.id = id
+        self.title = title
+        self.nextDue = nextDue
+        self.earliest = earliest
+        self.points = points
+        self.isDone = isDone
+        self.progress = progress
+        self.period = period
+    }
 }
 
 /// Einkaufslisten und To-do-Listen vom iPhone.

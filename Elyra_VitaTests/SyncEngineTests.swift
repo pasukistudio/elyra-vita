@@ -30,6 +30,10 @@ final class FakeSyncBackend {
             }
         }
     }
+    /// Kennt der Server „x-mal pro Woche/Monat“ (Spalte `times_per_period`)?
+    /// Nur zusammen mit mehreren Wochentagen, wie die Migrationen der Reihe nach.
+    var supportsTimes = true
+    var timesAvailable: Bool { supportsPoints && supportsWeekdays && supportsTimes }
     /// `task_completions` nach ID.
     var completionRows: [String: SyncRow] = [:]
     struct UnknownColumn: Error {}
@@ -145,6 +149,10 @@ final class FakeSyncBackend {
             server.supportsPoints && server.supportsWeekdays
         }
 
+        func supportsTimesPerPeriod() async throws -> Bool {
+            server.timesAvailable
+        }
+
         func completions(household: UUID, after: Int, upTo: Int) async throws -> [SyncRow] {
             guard server.supportsPoints else { throw UnknownColumn() }
             guard server.canSee(household, user: user) else { return [] }
@@ -175,11 +183,18 @@ final class FakeSyncBackend {
             .map { row in
                 // Ohne Migration gibt es die Spalten nicht, mit ihr haben sie Standardwerte.
                 guard let defaults = FakeSyncBackend.pointsDefaults[table] else { return row }
-                guard server.supportsPoints else { return row.filter { defaults[$0.key] == nil && $0.key != "weekdays" } }
-                let merged = row.merging(defaults) { stored, _ in stored }
+                guard server.supportsPoints else {
+                    return row.filter { defaults[$0.key] == nil && $0.key != "weekdays" && $0.key != "times_per_period" }
+                }
+                var merged = row.merging(defaults) { stored, _ in stored }
                 guard table == .todoTasks else { return merged }
-                if server.supportsWeekdays { return merged.merging(["weekdays": .null]) { stored, _ in stored } }
-                return merged.filter { $0.key != "weekdays" }
+                if server.supportsWeekdays {
+                    merged = merged.merging(["weekdays": .null]) { stored, _ in stored }
+                } else {
+                    merged = merged.filter { $0.key != "weekdays" }
+                }
+                if server.timesAvailable { return merged.merging(["times_per_period": .null]) { stored, _ in stored } }
+                return merged.filter { $0.key != "times_per_period" }
             }
         }
 
@@ -213,6 +228,10 @@ final class FakeSyncBackend {
                     // PostgREST: "Could not find the 'weekdays' column".
                     throw UnknownColumn()
                 }
+                if table == .todoTasks, row["times_per_period"] != nil, !server.timesAvailable {
+                    // PostgREST: "Could not find the 'times_per_period' column".
+                    throw UnknownColumn()
+                }
                 var stored = server.tables[table]?[id] ?? [:]
                 let before = stored
                 for (field, value) in row {
@@ -229,10 +248,22 @@ final class FakeSyncBackend {
                         stored["weekdays"] = weekdayBit
                     }
                 }
+                // Wie der Trigger `keep_count_plan`: Eine App, die die Anzahl nicht
+                // kennt, ändert den Plan einer solchen Aufgabe nicht.
+                let countKinds = ["per_week", "per_month"]
+                if table == .todoTasks, let old = before.string("recurrence"), countKinds.contains(old),
+                   !countKinds.contains(stored.string("recurrence") ?? ""),
+                   stored["times_per_period"] == before["times_per_period"] {
+                    for field in ["recurrence", "interval_days", "weekday", "weekdays", "next_due", "reminder_minutes",
+                                  "due_date", "is_completed", "completed_at"] {
+                        stored[field] = before[field]
+                    }
+                }
                 // Wie der Trigger `keep_next_due`: ohne Planänderung bleibt die Fälligkeit.
                 if table == .todoTasks, let old = before.string("recurrence"), old != "none",
                    stored["recurrence"] == before["recurrence"], stored["interval_days"] == before["interval_days"],
-                   stored["weekday"] == before["weekday"], stored["weekdays"] == before["weekdays"] {
+                   stored["weekday"] == before["weekday"], stored["weekdays"] == before["weekdays"],
+                   stored["times_per_period"] == before["times_per_period"] {
                     stored["next_due"] = before["next_due"]
                 }
                 // Gelöscht bleibt gelöscht.

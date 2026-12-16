@@ -123,6 +123,16 @@ enum ChoreToggle {
         task: TodoTask, state: ChoreRowState, actions: ChoreActions, context: ModelContext,
         askUndo: (TaskCompletion) -> Void
     ) {
+        // x-mal pro Woche/Monat, heute schon abgehakt: Der eigene Haken von
+        // heute lässt sich zurücknehmen, ein zweiter geht erst morgen.
+        if let count = state.count, !count.isComplete, count.doneToday {
+            if state.canUndoLast, let last = state.last, last.doneOn == count.today {
+                askUndo(last)
+            } else {
+                actions.errorMessage = "Heute ist schon abgehakt. Das nächste Mal geht ab morgen."
+            }
+            return
+        }
         if state.isDoneForCurrentDue {
             if state.canUndoLast, let last = state.last {
                 askUndo(last)

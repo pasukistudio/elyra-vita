@@ -25,11 +25,11 @@ enum ChoreDemo {
         list.countsPoints = true
         context.insert(list)
 
-        func chore(_ title: String, _ recurrence: TodoRecurrence, weekdays: [Int] = [], interval: Int = 1,
+        func chore(_ title: String, _ recurrence: TodoRecurrence, weekdays: [Int] = [], interval: Int = 1, times: Int = 1,
                    points: Int, due: String?, reminder: Int? = nil, order: Int) -> TodoTask {
             let task = TodoTask(listID: list.id, title: title, sortOrder: order)
             task.updateSchedule(recurrence: recurrence, weekdays: WeekdayMask.of(weekdays), intervalDays: interval,
-                                points: points, reminderMinutes: reminder, today: today)
+                                times: times, points: points, reminderMinutes: reminder, today: today)
             if let due { task.nextDue = due }
             context.insert(task)
             return task
@@ -39,7 +39,13 @@ enum ChoreDemo {
         let bath = chore("Bad putzen", .weekly, weekdays: PlainDay.isoWeekday(of: today).map { [$0] } ?? [], points: 4, due: today, reminder: 18 * 60, order: 2)
         let trash = chore("Müll rausbringen", .interval, interval: 3, points: 2, due: today, order: 3)
         let dishes = chore("Spülmaschine ausräumen", .interval, interval: 1, points: 1, due: today, order: 4)
-        context.insert(TodoTask(listID: list.id, title: "Glühbirne im Flur kaufen", sortOrder: 5))
+        // x-mal pro Woche oder Monat: Pflanzen gießen wird knapp (so viele Tage
+        // wie offene Haken), Saugen ist halb geschafft, der Kühlschrank offen.
+        let daysLeft = 8 - (PlainDay.isoWeekday(of: today) ?? 1)
+        let vacuum = chore("Staubsaugen", .perWeek, times: 2, points: 2, due: nil, order: 5)
+        _ = chore("Pflanzen gießen", .perWeek, times: daysLeft, points: 1, due: nil, reminder: 19 * 60, order: 6)
+        _ = chore("Kühlschrank auswischen", .perMonth, times: 1, points: 3, due: nil, order: 7)
+        context.insert(TodoTask(listID: list.id, title: "Glühbirne im Flur kaufen", sortOrder: 8))
 
         func done(_ task: TodoTask, by user: UUID, dueOn: String, hoursAgo: Double) {
             let completion = TaskCompletion(householdID: household, listID: list.id, taskID: task.id)
@@ -58,6 +64,7 @@ enum ChoreDemo {
         done(bath, by: anna, dueOn: day(-7), hoursAgo: 7 * 24)
         done(laundry, by: me, dueOn: day(-5), hoursAgo: 5 * 24 + 3)
         done(dishes, by: me, dueOn: day(-2), hoursAgo: 44)
+        if daysLeft < 7 { done(vacuum, by: anna, dueOn: day(-1), hoursAgo: 22) }
 
         // Frühere Monate für den Rückblick: ein Sieg von Anna, ein Gleichstand.
         func earlier(_ monthsAgo: Int, day: Int, by user: UUID, _ task: TodoTask) {

@@ -104,13 +104,15 @@ final class WatchListStore {
         let shown = (group.chores ?? []).map { item in
             let done = item.isDone || confirmedChores[item.id] == item.nextDue
             let pending = !done && choreQueue.contains { $0.request.taskID == item.id && $0.request.expectedDue == item.nextDue }
-            return ShownChore(
-                item: item,
-                isDone: done,
-                isPending: pending,
-                label: WatchChoreDay.label(nextDue: item.nextDue, today: today),
-                countsAsOpen: !done && WatchChoreDay.isDue(item.nextDue, today: today)
-            )
+            let open = !done && WatchChoreDay.isDue(item.nextDue, today: today)
+            // x-mal pro Woche/Monat: statt der Fälligkeit der Stand im Zeitraum.
+            let label = item.progress.map { progress in
+                WatchChoreDay.Label(
+                    text: progress, urgency: open ? .today : .upcoming,
+                    accessibilityText: open ? "\(progress), wird knapp" : progress
+                )
+            } ?? WatchChoreDay.label(nextDue: item.nextDue, today: today)
+            return ShownChore(item: item, isDone: done, isPending: pending, label: label, countsAsOpen: open)
         }
         func rank(_ chore: ShownChore) -> Int {
             if chore.isDone { return 2 }

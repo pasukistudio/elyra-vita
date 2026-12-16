@@ -26,6 +26,9 @@ final class SyncCoordinator {
     /// Ob der Server mehrere Wochentage je Aufgabe kennt. Vorher bietet der
     /// Editor wie bisher nur einen Tag an.
     private(set) var multipleWeekdaysAvailable = false
+    /// Ob der Server Aufgaben „x-mal pro Woche/Monat“ kennt. Vorher bietet der
+    /// Editor sie nicht an.
+    private(set) var timesPerPeriodAvailable = false
     var errorMessage: String?
     /// Gesetzt, wenn der Abgleich wegen vieler Löschungen angehalten hat und
     /// eine Bestätigung braucht.
@@ -108,6 +111,7 @@ final class SyncCoordinator {
         apply(listHouseholds: Self.sharedLists(in: state))
         pointsAvailable = state.includesPoints
         multipleWeekdaysAvailable = state.includesWeekdays
+        timesPerPeriodAvailable = state.includesTimes
     }
 
     /// Gleicht jetzt ab; läuft schon einer, gleich danach noch einmal. Für
@@ -186,6 +190,7 @@ final class SyncCoordinator {
         self.sharedListIDs = sharedListIDs
         pointsAvailable = true
         multipleWeekdaysAvailable = true
+        timesPerPeriodAvailable = true
     }
     #endif
 
@@ -196,6 +201,7 @@ final class SyncCoordinator {
         listHouseholds = [:]
         pointsAvailable = false
         multipleWeekdaysAvailable = false
+        timesPerPeriodAvailable = false
         // Preise gehören zum Konto; ohne Anmeldung bleibt keiner auf dem Gerät.
         ChorePrizes.shared.clear()
     }
@@ -233,6 +239,7 @@ final class SyncCoordinator {
             apply(listHouseholds: Self.sharedLists(in: state))
             pointsAvailable = state.includesPoints
             multipleWeekdaysAvailable = state.includesWeekdays
+            timesPerPeriodAvailable = state.includesTimes
             ChorePrizes.shared.keep(lists: sharedListIDs)
             await ChoreReminders.refresh(in: context)
             let forceHouseholds = reloadHouseholdsNow

@@ -42,6 +42,10 @@ enum ChoreReminders {
         )
         let today = PlainDay.string(from: now, calendar: calendar)
         let planned = tasks.flatMap { task -> [Planned] in
+            if task.recurrence.isCount {
+                guard let list = pointLists[task.listID], task.isChore(in: list) else { return [] }
+                return countReminders(task, list: list, completions: completions, today: today, now: now, calendar: calendar)
+            }
             guard let list = pointLists[task.listID], task.isChore(in: list),
                   let minutes = task.reminderMinutes, let due = task.nextDue,
                   let through = PlainDay.adding(horizonDays, to: max(due, today)) else { return [] }
@@ -63,6 +67,36 @@ enum ChoreReminders {
             }
         }
         return Array(planned.sorted { $0.date < $1.date }.prefix(limit))
+    }
+
+    /// x-mal pro Woche/Monat: nur an Tagen, an denen es knapp ist (es bleiben
+    /// nicht mehr Tage als offene Haken), angenommen, bis dahin hakt niemand
+    /// mehr ab. Nach jedem Abgleich wird neu geplant. Auch der Beginn des
+    /// nächsten Zeitraums zählt, wenn er im Blick liegt.
+    static func countReminders(
+        _ task: TodoTask, list: TodoList, completions: [TaskCompletion], today: String, now: Date, calendar: Calendar
+    ) -> [Planned] {
+        guard let minutes = task.reminderMinutes else { return [] }
+        let mine = completions.filter { $0.taskID == task.id }
+        return (0 ... horizonDays).compactMap { offset -> Planned? in
+            guard let day = PlainDay.adding(offset, to: today),
+                  let count = ChoreCount(
+                      recurrence: task.recurrence, times: task.times, planStart: task.nextDue,
+                      doneOn: mine.map(\.doneOn), dueOn: mine.map(\.dueOn), today: day
+                  ),
+                  count.isTight, day >= count.planStart,
+                  let start = PlainDay.date(from: day, calendar: calendar),
+                  let date = calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: start),
+                  date > now else { return nil }
+            let open = count.remaining == 1 ? "noch einmal" : "noch \(count.remaining)-mal"
+            return Planned(
+                taskID: task.id,
+                day: day,
+                title: list.name,
+                body: "\(task.title): \(open) \(count.recurrence.currentPeriod) (\(ChoreFormat.points(task.points)))",
+                date: date
+            )
+        }
     }
 
     static func refresh(in context: ModelContext) async {

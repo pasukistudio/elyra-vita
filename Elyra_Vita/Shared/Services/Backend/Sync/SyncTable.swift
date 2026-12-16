@@ -34,13 +34,20 @@ enum SyncLocalStore {
         .todoTasks: ["weekdays"],
     ]
 
+    /// Spalte der Anzahl je Woche oder Monat. Ein Server ohne sie bekommt sie
+    /// nicht, und die Fingerabdrücke enthalten sie dann auch nicht.
+    nonisolated static let timesColumns: [SyncTable: Set<String>] = [
+        .todoTasks: ["times_per_period"],
+    ]
+
     /// Die Zeile mit genau den Spalten, die zu einem Stand der Fingerabdrücke
     /// gehören (`SyncState.format`): 0 ohne Haushaltspunkte, 1 mit ihnen, 2
-    /// dazu mit den mehreren Wochentagen.
+    /// dazu mit den mehreren Wochentagen, 3 dazu mit der Anzahl je Zeitraum.
     nonisolated static func row(_ row: SyncRow, in table: SyncTable, format: Int) -> SyncRow {
         var hidden = Set<String>()
         if format < 1 { hidden.formUnion(pointsColumns[table] ?? []) }
         if format < 2 { hidden.formUnion(weekdaysColumns[table] ?? []) }
+        if format < 3 { hidden.formUnion(timesColumns[table] ?? []) }
         return hidden.isEmpty ? row : row.filter { !hidden.contains($0.key) }
     }
 
@@ -121,6 +128,7 @@ enum SyncLocalStore {
                     "interval_days": SyncFormat.value(model.intervalDays),
                     "weekday": model.weekday.map(SyncFormat.value) ?? .null,
                     "weekdays": model.weekdays == 0 ? .null : SyncFormat.value(model.weekdays),
+                    "times_per_period": model.times == 0 ? .null : SyncFormat.value(model.times),
                     "points": SyncFormat.value(model.points),
                     "next_due": model.nextDue.map(SyncFormat.value) ?? .null,
                     "reminder_minutes": model.reminderMinutes.map(SyncFormat.value) ?? .null,
@@ -227,6 +235,7 @@ enum SyncLocalStore {
             // Server ohne mehrere Wochentage: Es gilt nur der eine Tag.
             model.weekdaysMask = 0
         }
+        if row["times_per_period"] != nil { model.timesPerPeriod = row.int("times_per_period") ?? 0 }
         if row["points"] != nil { model.points = row.int("points") ?? 1 }
         if row["next_due"] != nil { model.nextDue = row.string("next_due") }
         if row["reminder_minutes"] != nil { model.reminderMinutes = row.int("reminder_minutes") }
@@ -250,6 +259,29 @@ enum SyncLocalStore {
         } else {
             model.weekdaysMask = 0
         }
+    }
+
+    /// Für Zeilen, die beim Umstieg auf die Anzahl je Zeitraum hier geändert
+    /// und noch nicht hochgeladen waren: Hat die Aufgabe auf dem Server eine
+    /// Anzahl, gilt ihr Plan wie auf dem Server (`keep_count_plan`): Die App
+    /// kannte die Art bis eben nicht und hat hier etwas anderes geändert. Titel,
+    /// Notiz und Punkte von hier bleiben.
+    static func applyTimes(_ row: SyncRow, to table: SyncTable, in context: ModelContext) throws {
+        guard table == .todoTasks, let times = row.int("times_per_period"),
+              let recurrence = row.string("recurrence").flatMap(TodoRecurrence.init(rawValue:)), recurrence.isCount,
+              let id = row.uuid("id"),
+              let model = try context.fetch(FetchDescriptor<TodoTask>(predicate: #Predicate { $0.id == id })).first
+        else { return }
+        model.recurrence = recurrence
+        model.timesPerPeriod = times
+        model.weekday = nil
+        model.weekdaysMask = 0
+        if row["interval_days"] != nil { model.intervalDays = row.int("interval_days") ?? 1 }
+        if row["next_due"] != nil { model.nextDue = row.string("next_due") }
+        if row["reminder_minutes"] != nil { model.reminderMinutes = row.int("reminder_minutes") }
+        model.dueDate = nil
+        model.isCompleted = false
+        model.completedAt = nil
     }
 
     // MARK: Erledigungen

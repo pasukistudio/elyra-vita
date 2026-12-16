@@ -99,7 +99,10 @@ struct TodoTaskRow: View {
             VitaCheckButton(
                 isOn: isDone,
                 label: task.title,
-                value: chore.map { $0.isDoneForCurrentDue ? "erledigt" : "offen, \(ChoreFormat.points(task.points))" },
+                value: chore.map { chore in
+                    let state = chore.isDoneForCurrentDue ? "erledigt" : "offen, \(ChoreFormat.points(task.points))"
+                    return chore.count.map { "\(state), \($0.text)" } ?? state
+                },
                 action: onToggle
             )
             .font(.title3)
@@ -146,13 +149,25 @@ struct TodoTaskRow: View {
 
     @ViewBuilder
     private var dueText: some View {
-        if let chore {
+        if let count = chore?.count {
+            countLabel(count)
+        } else if let chore {
             if !chore.isDoneForCurrentDue, let due = task.nextDueDate {
                 dueLabel(TodoDue.label(for: due))
             }
         } else if let due = task.dueDate, !task.isCompleted {
             dueLabel(TodoDue.label(for: due))
         }
+    }
+
+    /// „1 von 2 diese Woche“: hervorgehoben, wenn es knapp wird.
+    private func countLabel(_ count: ChoreCount) -> some View {
+        Text(count.text)
+            .font(.caption.weight(count.isTight ? .semibold : .regular))
+            .foregroundStyle(count.isTight ? accentColor : Color.secondary)
+            .monospacedDigit()
+            .lineLimit(1)
+            .accessibilityLabel(count.isTight ? "\(count.text), wird knapp" : count.text)
     }
 
     private func dueLabel(_ label: TodoDue.Label) -> some View {

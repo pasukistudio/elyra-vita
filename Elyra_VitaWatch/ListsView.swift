@@ -102,19 +102,29 @@ private struct ItemRows: View {
         let current = store.lists.groups(kind).first(where: { $0.id == group.id }) ?? group
         let chores = store.lists.chores(in: current)
         let dueChores = chores.filter { !$0.isDone && $0.countsAsOpen }
-        let laterChores = chores.filter { !$0.isDone && !$0.countsAsOpen }
-        let doneChores = chores.filter(\.isDone)
+        let weekChores = Self.period("week", in: chores)
+        let monthChores = Self.period("month", in: chores)
+        let laterChores = chores.filter { !$0.isDone && !$0.countsAsOpen && $0.item.period == nil }
+        let doneChores = chores.filter { $0.isDone && $0.item.period == nil }
         if current.items.isEmpty, chores.isEmpty {
             Text("Die Liste ist leer.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
-        // Fällige Aufgaben mit Punkten zuerst, dann die übrigen offenen, dann
-        // kommende Runden, Erledigtes zuletzt.
+        // Fällige Aufgaben mit Punkten zuerst, dann die mit Anzahl je Woche und
+        // Monat, dann kommende Runden, Erledigtes zuletzt.
         if !chores.isEmpty {
             DayDivider(title: dueChores.isEmpty ? "Heute nichts" : "Heute dran", highlighted: !dueChores.isEmpty)
         }
         ForEach(dueChores) { ChoreRow(chore: $0) }
+        if !weekChores.isEmpty {
+            DayDivider(title: "Diese Woche")
+        }
+        ForEach(weekChores) { ChoreRow(chore: $0) }
+        if !monthChores.isEmpty {
+            DayDivider(title: "Diesen Monat")
+        }
+        ForEach(monthChores) { ChoreRow(chore: $0) }
         if !laterChores.isEmpty || !doneChores.isEmpty {
             DayDivider(title: "Später")
         }
@@ -125,6 +135,12 @@ private struct ItemRows: View {
         }
         ForEach(current.items.filter { !$0.isDone }) { itemRow($0) }
         ForEach(current.items.filter(\.isDone)) { itemRow($0) }
+    }
+
+    /// x-mal pro Woche/Monat, noch nicht knapp: eigene Trennung, erreichte zuletzt.
+    private static func period(_ name: String, in chores: [ShownChore]) -> [ShownChore] {
+        let mine = chores.filter { $0.item.period == name && !($0.countsAsOpen && !$0.isDone) }
+        return mine.filter { !$0.isDone } + mine.filter(\.isDone)
     }
 
     private func itemRow(_ item: WatchListItem) -> some View {

@@ -17,6 +17,8 @@ struct TodoTaskEditorView: View {
     /// Gewählte Wochentage als Bitmaske (siehe `WeekdayMask`), mindestens einer.
     @State private var weekdays: Int
     @State private var intervalDays: Int
+    /// Anzahl bei „x-mal pro Woche/Monat“.
+    @State private var times: Int
     @State private var points: Int
     @State private var hasReminder: Bool
     @State private var reminderTime: Date
@@ -26,6 +28,49 @@ struct TodoTaskEditorView: View {
     @ScaledMetric(relativeTo: .subheadline) private var weekdaySize: CGFloat = 40
     /// Kennt der Server mehrere Wochentage? Vorher gibt es wie bisher nur einen.
     private let offersSeveralWeekdays: Bool
+    /// Kennt der Server „x-mal pro Woche/Monat“? Vorher gibt es die Art nicht.
+    private let offersTimes: Bool
+
+    /// Die Arten im Auswahlfeld; „Anzahl“ steht für pro Woche und pro Monat.
+    private enum Kind: Hashable {
+        case none, weekly, interval, count
+
+        var title: String {
+            switch self {
+            case .none: TodoRecurrence.none.title
+            case .weekly: TodoRecurrence.weekly.title
+            case .interval: TodoRecurrence.interval.title
+            case .count: "Anzahl"
+            }
+        }
+    }
+
+    private var kinds: [Kind] {
+        // Eine Aufgabe, die schon eine Anzahl hat, behält die Wahl immer.
+        offersTimes || recurrence.isCount ? [.none, .weekly, .interval, .count] : [.none, .weekly, .interval]
+    }
+
+    private var kind: Binding<Kind> {
+        Binding(
+            get: {
+                switch recurrence {
+                case .none: .none
+                case .weekly: .weekly
+                case .interval: .interval
+                case .perWeek, .perMonth: .count
+                }
+            },
+            set: { newKind in
+                switch newKind {
+                case .none: recurrence = .none
+                case .weekly: recurrence = .weekly
+                case .interval: recurrence = .interval
+                case .count: if !recurrence.isCount { recurrence = .perWeek }
+                }
+                times = min(times, recurrence.maxTimes)
+            }
+        )
+    }
 
     /// Schnellwahl für die Fälligkeit; „Datum“ öffnet den Kalender.
     private enum DueChoice: String, CaseIterable, Identifiable {
@@ -71,10 +116,11 @@ struct TodoTaskEditorView: View {
         }
     }
 
-    init(list: TodoList, task: TodoTask? = nil, offersSeveralWeekdays: Bool? = nil) {
+    init(list: TodoList, task: TodoTask? = nil, offersSeveralWeekdays: Bool? = nil, offersTimes: Bool? = nil) {
         self.list = list
         self.task = task
         self.offersSeveralWeekdays = offersSeveralWeekdays ?? SyncCoordinator.shared.multipleWeekdaysAvailable
+        self.offersTimes = offersTimes ?? SyncCoordinator.shared.timesPerPeriodAvailable
         _title = State(initialValue: task?.title ?? "")
         _note = State(initialValue: task?.note ?? "")
         _hasDueDate = State(initialValue: task?.dueDate != nil)
@@ -85,6 +131,7 @@ struct TodoTaskEditorView: View {
         let ownDays = task?.weekdays ?? 0
         _weekdays = State(initialValue: ownDays != 0 ? ownDays : WeekdayMask.bit(PlainDay.isoWeekday(of: today) ?? 6))
         _intervalDays = State(initialValue: task?.recurrence == .interval ? task?.intervalDays ?? 2 : 2)
+        _times = State(initialValue: (task?.recurrence.isCount ?? false) ? task?.times ?? 2 : 2)
         _points = State(initialValue: task?.points ?? 1)
         _hasReminder = State(initialValue: task?.reminderMinutes != nil)
         let minutes = task?.reminderMinutes ?? 9 * 60
@@ -110,7 +157,7 @@ struct TodoTaskEditorView: View {
 
     /// Wann die Aufgabe als Nächstes fällig ist, nach dem Speichern.
     private var dueHint: String? {
-        guard isRecurring else { return nil }
+        guard isRecurring, !recurrence.isCount else { return nil }
         let today = PlainDay.string(from: .now)
         let unchanged = task.map { task in
             task.recurrence == recurrence && task.nextDue != nil
@@ -200,8 +247,8 @@ struct TodoTaskEditorView: View {
 
     private var recurrenceSection: some View {
         Section {
-            Picker("Wiederholung", selection: $recurrence.animation(.snappy)) {
-                ForEach(TodoRecurrence.allCases) { option in
+            Picker("Wiederholung", selection: kind.animation(.snappy)) {
+                ForEach(kinds, id: \.self) { option in
                     Text(option.title).tag(option)
                 }
             }
@@ -228,6 +275,8 @@ struct TodoTaskEditorView: View {
                     Text(ChoreFormat.schedule(recurrence: .interval, weekday: nil, intervalDays: intervalDays))
                         .monospacedDigit()
                 }
+            case .perWeek, .perMonth:
+                countChooser
             case .none:
                 EmptyView()
             }
@@ -238,8 +287,35 @@ struct TodoTaskEditorView: View {
             case .none: Text("Einmalige Aufgaben bringen keine Punkte.")
             case .weekly: Text(weeklyFooter)
             case .interval: Text(["Gezählt ab dem letzten Erledigen.", dueHint].compactMap(\.self).joined(separator: " "))
+            case .perWeek, .perMonth: Text(countFooter)
             }
         }
+    }
+
+    /// Woche oder Monat und wie oft darin.
+    @ViewBuilder
+    private var countChooser: some View {
+        Picker("Zeitraum", selection: $recurrence.animation(.snappy)) {
+            Text("Pro Woche").tag(TodoRecurrence.perWeek)
+            Text("Pro Monat").tag(TodoRecurrence.perMonth)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .onChange(of: recurrence) { times = min(times, recurrence.maxTimes) }
+        Stepper(value: $times, in: 1 ... recurrence.maxTimes) {
+            Text(ChoreFormat.schedule(recurrence: recurrence, weekdays: 0, intervalDays: 1, times: times))
+                .monospacedDigit()
+        }
+        .accessibilityValue(ChoreFormat.schedule(recurrence: recurrence, weekdays: 0, intervalDays: 1, times: times, wide: true))
+    }
+
+    private var countFooter: String {
+        let end = recurrence == .perMonth ? "bis zum Monatsende" : "bis Sonntag"
+        let text = "An beliebigen Tagen, höchstens einmal am Tag. Jeder Haken bringt die Punkte. "
+            + "Was \(end) nicht geschafft ist, verfällt ohne Minuspunkte."
+        // Bei einer Änderung zählt, was im Zeitraum schon abgehakt ist.
+        guard let task, task.recurrence.isCount, task.recurrence != recurrence || task.times != times else { return text }
+        return text + " Haken, die \(recurrence.currentPeriod) schon gemacht sind, zählen mit."
     }
 
     /// Ein Tag wie bisher (Server ohne mehrere Wochentage): der erste gewählte.
@@ -333,7 +409,9 @@ struct TodoTaskEditorView: View {
         } header: {
             Text("Erinnerung")
         } footer: {
-            if hasReminder {
+            if hasReminder, recurrence.isCount {
+                Text("Jedes iPhone im Haushalt erinnert erst, wenn es knapp wird: wenn nur noch so viele Tage bleiben, wie Haken fehlen. Hat jemand anderes schon abgehakt und du hast die App seitdem nicht geöffnet, kommt die Erinnerung trotzdem.")
+            } else if hasReminder {
                 Text("Jedes iPhone im Haushalt erinnert am Fälligkeitstag. Hat jemand anderes schon abgehakt und du hast die App seitdem nicht geöffnet, kommt die Erinnerung trotzdem.")
             }
         }
@@ -352,7 +430,7 @@ struct TodoTaskEditorView: View {
             )
             if offersPoints {
                 task.updateSchedule(
-                    recurrence: recurrence, weekdays: weekdays, intervalDays: intervalDays, points: points,
+                    recurrence: recurrence, weekdays: weekdays, intervalDays: intervalDays, times: times, points: points,
                     reminderMinutes: isRecurring ? reminderMinutes : nil, today: today
                 )
             }
@@ -371,7 +449,7 @@ struct TodoTaskEditorView: View {
             )
             if offersPoints {
                 created.updateSchedule(
-                    recurrence: recurrence, weekdays: weekdays, intervalDays: intervalDays, points: points,
+                    recurrence: recurrence, weekdays: weekdays, intervalDays: intervalDays, times: times, points: points,
                     reminderMinutes: isRecurring ? reminderMinutes : nil, today: today
                 )
             }

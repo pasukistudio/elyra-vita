@@ -41,6 +41,26 @@ nonisolated enum PlainDay {
         return (weekday + 5) % 7 + 1
     }
 
+    /// Montag der Woche des Tages (Wochen laufen Montag bis Sonntag).
+    static func startOfWeek(_ string: String) -> String? {
+        guard let weekday = isoWeekday(of: string) else { return nil }
+        return adding(1 - weekday, to: string)
+    }
+
+    /// Erster Tag des Kalendermonats.
+    static func startOfMonth(_ string: String) -> String? {
+        guard isValid(string) else { return nil }
+        return String(string.prefix(8)) + "01"
+    }
+
+    /// Letzter Tag des Kalendermonats.
+    static func endOfMonth(_ string: String) -> String? {
+        guard let start = startOfMonth(string).flatMap({ date(from: $0, calendar: utc) }),
+              let next = utc.date(byAdding: .month, value: 1, to: start),
+              let last = utc.date(byAdding: .day, value: -1, to: next) else { return nil }
+        return self.string(from: last, calendar: utc)
+    }
+
     /// Rechnen ohne Sommerzeit-Sprünge.
     private static let utc: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
@@ -108,6 +128,10 @@ nonisolated enum TodoRecurrence: String, CaseIterable, Identifiable {
     case weekly
     /// Alle N Tage, gezählt ab dem letzten Erledigen.
     case interval
+    /// x-mal pro Woche (Montag bis Sonntag), egal an welchem Tag.
+    case perWeek = "per_week"
+    /// x-mal pro Kalendermonat, egal an welchem Tag.
+    case perMonth = "per_month"
 
     var id: String { rawValue }
 
@@ -116,7 +140,112 @@ nonisolated enum TodoRecurrence: String, CaseIterable, Identifiable {
         case .none: "Einmalig"
         case .weekly: "Wochentag"
         case .interval: "Alle N Tage"
+        case .perWeek: "Pro Woche"
+        case .perMonth: "Pro Monat"
         }
+    }
+
+    /// Eine Anzahl je Zeitraum statt fester Tage.
+    var isCount: Bool {
+        self == .perWeek || self == .perMonth
+    }
+
+    /// Höchste Anzahl, wie die Datenbank sie erlaubt: einmal am Tag, im Monat
+    /// höchstens 28-mal, damit es auch im Februar zu schaffen ist.
+    var maxTimes: Int {
+        switch self {
+        case .perWeek: 7
+        case .perMonth: 28
+        default: 1
+        }
+    }
+
+    /// „diese Woche“ oder „diesen Monat“.
+    var currentPeriod: String {
+        self == .perMonth ? "diesen Monat" : "diese Woche"
+    }
+}
+
+// MARK: - Zeitraum
+
+/// Der Zeitraum einer Aufgabe mit Anzahl, wie `private.count_period` in der
+/// Datenbank: Woche Montag bis Sonntag oder Kalendermonat.
+nonisolated enum ChorePeriod {
+    static func start(of day: String, recurrence: TodoRecurrence) -> String? {
+        switch recurrence {
+        case .perWeek: PlainDay.startOfWeek(day)
+        case .perMonth: PlainDay.startOfMonth(day)
+        default: nil
+        }
+    }
+
+    static func end(of day: String, recurrence: TodoRecurrence) -> String? {
+        switch recurrence {
+        case .perWeek: PlainDay.startOfWeek(day).flatMap { PlainDay.adding(6, to: $0) }
+        case .perMonth: PlainDay.endOfMonth(day)
+        default: nil
+        }
+    }
+}
+
+/// Stand einer Aufgabe „x-mal pro Woche/Monat“ an einem Tag.
+nonisolated struct ChoreCount: Equatable {
+    let recurrence: TodoRecurrence
+    let times: Int
+    /// Haken im laufenden Zeitraum (auch von vor einer Änderung des Plans).
+    let done: Int
+    /// Heute gibt es schon einen Haken: erst morgen wieder.
+    let doneToday: Bool
+    let today: String
+    let periodStart: String
+    let periodEnd: String
+    /// Beginn des Plans (`nextDue`); davor zählt kein Haken.
+    let planStart: String
+
+    /// `days` sind die Tage der Erledigungen dieser Aufgabe (`doneOn` und
+    /// `dueOn`; bei Wochentagen kann eine Runde früher erledigt sein).
+    init?(recurrence: TodoRecurrence, times: Int, planStart: String?, doneOn: [String], dueOn: [String], today: String) {
+        guard recurrence.isCount,
+              let start = ChorePeriod.start(of: today, recurrence: recurrence),
+              let end = ChorePeriod.end(of: today, recurrence: recurrence) else { return nil }
+        self.recurrence = recurrence
+        self.times = min(max(times, 1), recurrence.maxTimes)
+        done = doneOn.filter { $0 >= start && $0 <= end }.count
+        doneToday = doneOn.contains(today) || dueOn.contains(today)
+        self.today = today
+        periodStart = start
+        periodEnd = end
+        self.planStart = planStart ?? start
+    }
+
+    var remaining: Int { max(times - done, 0) }
+
+    /// Die Anzahl ist erreicht: erledigt bis zum nächsten Zeitraum.
+    var isComplete: Bool { done >= times }
+
+    /// Tage bis zum Ende des Zeitraums, heute eingeschlossen.
+    var daysLeft: Int {
+        (PlainDay.days(from: today, to: periodEnd) ?? 0) + 1
+    }
+
+    /// Knapp: Es bleiben nicht mehr Tage als offene Haken. Dann gehört die
+    /// Aufgabe zu „Heute dran“ (außer heute ist schon abgehakt).
+    var isTight: Bool {
+        !isComplete && !doneToday && daysLeft <= remaining
+    }
+
+    /// Ab diesem Tag ist es knapp, wenn bis dahin nichts mehr abgehakt wird.
+    var tightFrom: String {
+        PlainDay.adding(1 - remaining, to: periodEnd) ?? periodEnd
+    }
+
+    var canCompleteToday: Bool {
+        !isComplete && !doneToday && today >= planStart
+    }
+
+    /// „1 von 2 diese Woche“, „0 von 1 diesen Monat“.
+    var text: String {
+        "\(min(done, times)) von \(times) \(recurrence.currentPeriod)"
     }
 }
 
@@ -127,6 +256,22 @@ extension TodoTask {
     }
 
     var isRecurring: Bool { recurrence != .none }
+
+    /// Wie oft im Zeitraum bei „x-mal pro Woche/Monat“ (mindestens 1), sonst 0.
+    var times: Int {
+        guard recurrence.isCount else { return 0 }
+        return min(max(timesPerPeriod, 1), recurrence.maxTimes)
+    }
+
+    /// Stand im laufenden Zeitraum bei „x-mal pro Woche/Monat“, sonst nil.
+    func count(completions: [TaskCompletion], today: String) -> ChoreCount? {
+        guard recurrence.isCount else { return nil }
+        let mine = completions.filter { $0.taskID == id }
+        return ChoreCount(
+            recurrence: recurrence, times: times, planStart: nextDue,
+            doneOn: mine.map(\.doneOn), dueOn: mine.map(\.dueOn), today: today
+        )
+    }
 
     /// Die gewählten Wochentage bei "weekly" als Bitmaske; ohne eigene Auswahl
     /// (Stand vor den mehreren Tagen) der eine `weekday`. Sonst 0.
@@ -160,10 +305,12 @@ extension TodoTask {
 
     /// Setzt den Wiederholungsplan. Ändert er sich, beginnt die Fälligkeit neu
     /// ab `today`; sonst bleibt sie, wie der Server sie führt. `weekdays` ist die
-    /// Bitmaske der Tage bei "weekly" (mindestens einer; leer heißt Montag).
+    /// Bitmaske der Tage bei "weekly" (mindestens einer; leer heißt Montag),
+    /// `times` die Anzahl bei „x-mal pro Woche/Monat“. Eine andere Anzahl ist
+    /// kein neuer Plan: Was im Zeitraum abgehakt ist, zählt weiter.
     func updateSchedule(
-        recurrence: TodoRecurrence, weekdays: Int, intervalDays: Int, points: Int, reminderMinutes: Int?,
-        today: String
+        recurrence: TodoRecurrence, weekdays: Int, intervalDays: Int, times: Int = 1, points: Int,
+        reminderMinutes: Int?, today: String
     ) {
         let mask = recurrence == .weekly ? (WeekdayMask.isValid(weekdays) ? weekdays : WeekdayMask.bit(1)) : 0
         let interval = min(max(intervalDays, 1), 365)
@@ -175,6 +322,7 @@ extension TodoTask {
         // Der erste gewählte Tag, wie ihn die Datenbank für ältere App-Stände führt.
         weekday = recurrence == .weekly ? WeekdayMask.first(mask) : nil
         weekdaysMask = mask
+        timesPerPeriod = recurrence.isCount ? min(max(times, 1), recurrence.maxTimes) : 0
         // Bei "weekly" bleibt der Abstand stehen; die Datenbank verlangt nur 1…365.
         if recurrence == .interval { self.intervalDays = interval }
         self.points = min(max(points, 1), 5)
@@ -203,12 +351,14 @@ nonisolated enum TodoRecurrenceRules {
     static let undoWindow: TimeInterval = 48 * 60 * 60
 
     /// Erste Fälligkeit eines neuen Plans: der nächste gewählte Wochentag (auch
-    /// heute) oder bei „alle N Tage“ heute.
+    /// heute), bei „alle N Tage“ heute, bei einer Anzahl der Beginn des
+    /// laufenden Zeitraums (so zählt die ganze Woche oder der ganze Monat).
     static func firstDue(recurrence: TodoRecurrence, weekdays: Int, today: String) -> String? {
         switch recurrence {
         case .none: return nil
         case .interval: return today
         case .weekly: return WeekdayMask.next(onOrAfter: today, in: weekdays)
+        case .perWeek, .perMonth: return ChorePeriod.start(of: today, recurrence: recurrence)
         }
     }
 
@@ -228,7 +378,7 @@ nonisolated enum TodoRecurrenceRules {
         let early = switch recurrence {
         case .interval: intervalDays < 3 ? 0 : 1
         case .weekly: WeekdayMask.contains(weekdays, day: dayBefore) ? 0 : 1
-        case .none: 0
+        case .none, .perWeek, .perMonth: 0
         }
         guard let earliest = PlainDay.adding(-early, to: nextDue) else { return nil }
         guard let lastDoneOn, let dayAfter = PlainDay.adding(1, to: lastDoneOn) else { return earliest }
@@ -260,6 +410,8 @@ nonisolated enum TodoRecurrenceRules {
     static func following(recurrence: TodoRecurrence, intervalDays: Int, weekdays: Int, nextDue: String, doneOn: String) -> String? {
         switch recurrence {
         case .none: return nil
+        // Abhaken ändert den Plan nicht.
+        case .perWeek, .perMonth: return nextDue
         case .interval: return PlainDay.adding(intervalDays, to: doneOn)
         case .weekly:
             guard let dayAfter = PlainDay.adding(1, to: max(doneOn, nextDue)) else { return nil }
@@ -296,6 +448,14 @@ nonisolated enum TodoRecurrenceRules {
         guard let points = row.int("points"), (1 ... 5).contains(points) else { return false }
         let weekday = row.int("weekday")
         if row["weekday"] != .null, !(1 ... 7).contains(weekday ?? 0) { return false }
+        // Anzahl je Zeitraum: Nur ein Server, der sie kennt, bekommt die Spalte
+        // und die beiden Arten. Dort gibt es keinen Wochentag.
+        if recurrence.isCount {
+            guard let times = row.int("times_per_period"), (1 ... recurrence.maxTimes).contains(times),
+                  row["weekday"] == .null, row["weekdays"] == nil || row["weekdays"] == .null else { return false }
+        } else if let entry = row["times_per_period"], entry != .null {
+            return false
+        }
         // Nur mit Server, der mehrere Tage kennt: weekday ist der erste gewählte Tag.
         if let entry = row["weekdays"], entry != .null {
             guard let mask = row.int("weekdays"), WeekdayMask.isValid(mask), WeekdayMask.first(mask) == weekday else {
@@ -362,16 +522,27 @@ nonisolated enum ChoreMessages {
 // MARK: - Heute und später
 
 /// Offene Aufgaben einer Punkte-Liste, getrennt nach dem, was heute dran ist.
+/// Reihenfolge der Trennungen: Heute dran, Diese Woche, Diesen Monat, Später,
+/// Ohne Punkte. Aufgaben mit Anzahl lassen sich an jedem Tag abhaken und
+/// stehen deshalb vor den kommenden Runden.
 struct ChoreDayGroups {
-    /// Fällige und überfällige Aufgaben mit Punkten.
+    /// Fällige und überfällige Aufgaben mit Punkten, dazu Aufgaben mit Anzahl,
+    /// bei denen es knapp wird.
     var due: [TodoTask] = []
+    /// x-mal pro Woche, noch nicht knapp; erreichte zuletzt.
+    var thisWeek: [TodoTask] = []
+    /// x-mal pro Monat, noch nicht knapp; erreichte zuletzt.
+    var thisMonth: [TodoTask] = []
     /// Kommende Runden und für heute schon abgehakte.
     var later: [TodoTask] = []
     /// Gewöhnliche Aufgaben ohne Punkte.
     var other: [TodoTask] = []
 
     /// Nur mit Aufgaben mit Punkten lohnt sich die Trennung.
-    var isSplit: Bool { !due.isEmpty || !later.isEmpty }
+    var isSplit: Bool { !due.isEmpty || !thisWeek.isEmpty || !thisMonth.isEmpty || !later.isEmpty }
+
+    /// Was bei „x offen“ zählt: Heute dran und alles ohne Punkte.
+    var openCount: Int { due.count + other.count }
 
     /// `tasks` sind die offenen Aufgaben in ihrer Reihenfolge.
     @MainActor
@@ -379,9 +550,21 @@ struct ChoreDayGroups {
         _ tasks: [TodoTask], in list: TodoList, completions: [TaskCompletion],
         today: String = PlainDay.string(from: .now)
     ) {
+        var completeWeek: [TodoTask] = []
+        var completeMonth: [TodoTask] = []
         for task in tasks {
             guard task.isChore(in: list) else {
                 other.append(task)
+                continue
+            }
+            if let count = task.count(completions: completions, today: today) {
+                if count.isTight {
+                    due.append(task)
+                } else if task.recurrence == .perWeek {
+                    if count.isComplete { completeWeek.append(task) } else { thisWeek.append(task) }
+                } else {
+                    if count.isComplete { completeMonth.append(task) } else { thisMonth.append(task) }
+                }
                 continue
             }
             let isDue = task.nextDue.map { next in
@@ -389,5 +572,7 @@ struct ChoreDayGroups {
             } ?? false
             if isDue { due.append(task) } else { later.append(task) }
         }
+        thisWeek += completeWeek
+        thisMonth += completeMonth
     }
 }
