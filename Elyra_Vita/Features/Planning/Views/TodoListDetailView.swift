@@ -231,7 +231,10 @@ struct TodoListDetailView: View {
 
     private func taskRow(_ task: TodoTask) -> some View {
         let chore = task.isChore(in: list)
-            ? ChoreRowState.make(for: task, completions: completions, me: ChoreNames.me, isWorking: chores.working.contains(task.id))
+            ? ChoreRowState.make(
+                for: task, completions: completions, me: ChoreNames.me, isWorking: chores.working.contains(task.id),
+                skipping: SyncCoordinator.shared.skippingAvailable
+            )
             : nil
         return TodoTaskRow(
             task: task,
@@ -241,7 +244,8 @@ struct TodoListDetailView: View {
             onEdit: { editingTask = task },
             onDelete: { pendingTaskDeletion = task },
             onUndo: { pendingUndo = chore?.last },
-            onHistory: chore == nil ? nil : { historyTask = ChoreHistoryRequest(task: task) }
+            onHistory: chore == nil ? nil : { historyTask = ChoreHistoryRequest(task: task) },
+            onSkip: chore?.canSkip == true ? { Task { await chores.skip(task, in: modelContext) } } : nil
         )
     }
 

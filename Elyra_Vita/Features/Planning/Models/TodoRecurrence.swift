@@ -266,7 +266,7 @@ extension TodoTask {
     /// Stand im laufenden Zeitraum bei „x-mal pro Woche/Monat“, sonst nil.
     func count(completions: [TaskCompletion], today: String) -> ChoreCount? {
         guard recurrence.isCount else { return nil }
-        let mine = completions.filter { $0.taskID == id }
+        let mine = completions.filter { $0.taskID == id && !$0.isSkipped }
         return ChoreCount(
             recurrence: recurrence, times: times, planStart: nextDue,
             doneOn: mine.map(\.doneOn), dueOn: mine.map(\.dueOn), today: today
@@ -419,6 +419,36 @@ nonisolated enum TodoRecurrenceRules {
         }
     }
 
+    /// Ob sich die Runde `nextDue` auslassen lässt, wie `skip_task` prüft: nur
+    /// bei Wochentagen und „alle N Tage“, nur wenn sie heute fällig oder
+    /// überfällig ist.
+    static func canSkip(recurrence: TodoRecurrence, nextDue: String?, today: String) -> Bool {
+        guard recurrence == .weekly || recurrence == .interval, let nextDue else { return false }
+        return nextDue <= today
+    }
+
+    /// Die nächste Fälligkeit nach dem Auslassen, wie `skip_task` sie setzt:
+    /// der nächste Plantag nach der ausgelassenen Runde, aber nicht vor heute.
+    /// Gestern ausgelassen und heute ist ein Plantag: heute. Heute ausgelassen:
+    /// der nächste Plantag danach. Plantage bei „alle N Tage“ sind die
+    /// Fälligkeit plus ein Vielfaches von N.
+    static func afterSkip(
+        recurrence: TodoRecurrence, intervalDays: Int, weekdays: Int, nextDue: String, today: String
+    ) -> String? {
+        switch recurrence {
+        case .interval:
+            let interval = max(intervalDays, 1)
+            guard let late = PlainDay.days(from: nextDue, to: today) else { return nil }
+            let steps = max(1, (late + interval - 1) / interval)
+            return PlainDay.adding(steps * interval, to: nextDue)
+        case .weekly:
+            guard let dayAfter = PlainDay.adding(1, to: nextDue) else { return nil }
+            return WeekdayMask.next(onOrAfter: max(dayAfter, today), in: weekdays)
+        case .none, .perWeek, .perMonth:
+            return nil
+        }
+    }
+
     /// Die nächsten Runden ab `nextDue` bis einschließlich `through`: bei
     /// Wochentagen jeder gewählte Tag, sonst nur die Fälligkeit selbst.
     static func upcomingDays(recurrence: TodoRecurrence, weekdays: Int, nextDue: String, through: String) -> [String] {
@@ -492,6 +522,7 @@ nonisolated enum ChoreMessages {
             ("date out of range", "Das Datum passt nicht. Stimmen Datum und Uhrzeit auf deinem iPhone?"),
             ("task does not count points", "Diese Aufgabe zählt keine Punkte."),
             ("task not found", "Die Aufgabe gibt es nicht mehr."),
+            ("task cannot be skipped", "Diese Aufgabe lässt sich nicht auslassen."),
             ("too late to undo", "Nach 48 Stunden lässt sich ein Haken nicht mehr zurücknehmen."),
             ("completion not found", "Diesen Haken kannst du nicht zurücknehmen."),
             ("completion was undone", "Dieser Haken wurde schon zurückgenommen."),
@@ -511,7 +542,7 @@ nonisolated enum ChoreMessages {
     static func needsRefresh(_ error: Error) -> Bool {
         let message = error.localizedDescription
         return ["already done", "schedule changed", "task not found", "task does not count points",
-                "completion was undone", "not due yet"].contains { message.contains($0) }
+                "completion was undone", "not due yet", "task cannot be skipped"].contains { message.contains($0) }
     }
 
     static func isOffline(_ error: Error) -> Bool {
@@ -562,7 +593,8 @@ struct ChoreDayGroups {
                 other.append(task)
                 continue
             }
-            if completions.contains(where: { $0.taskID == task.id && $0.doneOn == today }) {
+            // Ausgelassen ist nicht erledigt: Die Runde von heute steht weiter dran.
+            if completions.contains(where: { $0.taskID == task.id && $0.doneOn == today && !$0.isSkipped }) {
                 doneToday.append(task)
                 continue
             }
@@ -576,6 +608,8 @@ struct ChoreDayGroups {
                 }
                 continue
             }
+            // Abgehakt oder ausgelassen: Bis der Abgleich die nächste Fälligkeit
+            // bringt, gilt die Runde als erledigt.
             let isDue = task.nextDue.map { next in
                 next <= today && !completions.contains { $0.taskID == task.id && $0.dueOn == next }
             } ?? false

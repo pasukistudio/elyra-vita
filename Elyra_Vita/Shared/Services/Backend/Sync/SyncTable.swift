@@ -307,7 +307,8 @@ enum SyncLocalStore {
         model.taskID = task
         model.userID = row.uuid("user_id")
         model.title = row.string("title") ?? ""
-        model.points = row.int("points") ?? 0
+        // Ausgelassen heißt immer 0 Punkte, auch wenn eine Zeile anderes behauptet.
+        model.points = row.bool("skipped") == true ? 0 : row.int("points") ?? 0
         model.dueOn = row.string("due_on") ?? ""
         model.doneOn = row.string("done_on") ?? ""
         model.nextDueSet = row.string("next_due_set") ?? ""

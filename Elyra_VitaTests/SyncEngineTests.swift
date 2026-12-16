@@ -34,6 +34,8 @@ final class FakeSyncBackend {
     /// Nur zusammen mit mehreren Wochentagen, wie die Migrationen der Reihe nach.
     var supportsTimes = true
     var timesAvailable: Bool { supportsPoints && supportsWeekdays && supportsTimes }
+    /// Kennt der Server das Auslassen (`skip_task`, Spalte `skipped`)? Nur nach der Anzahl.
+    var supportsSkip = true
     /// `task_completions` nach ID.
     var completionRows: [String: SyncRow] = [:]
     struct UnknownColumn: Error {}
@@ -151,6 +153,10 @@ final class FakeSyncBackend {
 
         func supportsTimesPerPeriod() async throws -> Bool {
             server.timesAvailable
+        }
+
+        func supportsSkipping() async throws -> Bool {
+            server.timesAvailable && server.supportsSkip
         }
 
         func completions(household: UUID, after: Int, upTo: Int) async throws -> [SyncRow] {

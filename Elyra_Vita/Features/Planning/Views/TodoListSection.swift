@@ -168,7 +168,11 @@ struct TodoListSection: View {
 
     private func taskRow(_ task: TodoTask) -> some View {
         let chore = task.isChore(in: list)
-            ? ChoreRowState.make(for: task, completions: completions, me: ChoreNames.me, isWorking: presenter.chores.working.contains(task.id))
+            ? ChoreRowState.make(
+                for: task, completions: completions, me: ChoreNames.me,
+                isWorking: presenter.chores.working.contains(task.id),
+                skipping: SyncCoordinator.shared.skippingAvailable
+            )
             : nil
         return TodoTaskRow(
             task: task,
@@ -177,7 +181,8 @@ struct TodoListSection: View {
             onEdit: { presenter.sheet = .editTask(list, task) },
             onDelete: { presenter.pendingTaskDeletion = task },
             onUndo: { presenter.pendingUndo = chore?.last },
-            onHistory: chore == nil ? nil : { presenter.sheet = .history(list, ChoreHistoryRequest(task: task)) }
+            onHistory: chore == nil ? nil : { presenter.sheet = .history(list, ChoreHistoryRequest(task: task)) },
+            onSkip: chore?.canSkip == true ? { Task { await presenter.chores.skip(task, in: modelContext) } } : nil
         )
     }
 

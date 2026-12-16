@@ -54,7 +54,8 @@ struct ChoreSectionHeader: View {
 
 // MARK: - Hinweis nach dem Abhaken
 
-/// Der zuletzt eigene Haken, für den kurzen Hinweis „Erledigt +3 · Rückgängig“.
+/// Der zuletzt eigene Haken (oder das Auslassen), für den kurzen Hinweis
+/// „Erledigt +3 · Rückgängig“ bzw. „Ausgelassen · Rückgängig“.
 @MainActor
 @Observable
 final class ChoreUndoToast {
@@ -101,13 +102,18 @@ private struct ChoreUndoToastModifier: ViewModifier {
     private func capsule(_ completion: TaskCompletion) -> some View {
         HStack(spacing: VitaSpacing.medium) {
             Label {
-                Text("Erledigt \(Text("+\(completion.points)").foregroundStyle(.tint).monospacedDigit())")
+                if completion.isSkipped {
+                    Text("Ausgelassen")
+                } else {
+                    Text("Erledigt \(Text("+\(completion.points)").foregroundStyle(.tint).monospacedDigit())")
+                }
             } icon: {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint)
+                Image(systemName: completion.isSkipped ? "forward.end.circle.fill" : "checkmark.circle.fill")
+                    .foregroundStyle(completion.isSkipped ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint))
             }
             .font(.subheadline.weight(.semibold))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("„\(completion.title)“ erledigt, plus \(ChoreFormat.points(completion.points))")
+            .accessibilityLabel(announcement(for: completion))
 
             Button("Rückgängig") {
                 let target = completion
@@ -122,13 +128,20 @@ private struct ChoreUndoToastModifier: ViewModifier {
         .frame(minHeight: 44)
         .glassEffect(.regular.interactive(), in: .capsule)
         .onAppear {
-            AccessibilityNotification.Announcement("„\(completion.title)“ erledigt, plus \(ChoreFormat.points(completion.points))").post()
+            AccessibilityNotification.Announcement(announcement(for: completion)).post()
         }
+    }
+
+    private func announcement(for completion: TaskCompletion) -> String {
+        completion.isSkipped
+            ? "„\(completion.title)“ ausgelassen"
+            : "„\(completion.title)“ erledigt, plus \(ChoreFormat.points(completion.points))"
     }
 }
 
 extension View {
-    /// Zeigt nach dem eigenen Abhaken kurz „Erledigt +3 · Rückgängig“.
+    /// Zeigt nach dem eigenen Abhaken kurz „Erledigt +3 · Rückgängig“, nach
+    /// dem Auslassen „Ausgelassen · Rückgängig“.
     func choreUndoToast() -> some View {
         modifier(ChoreUndoToastModifier())
     }

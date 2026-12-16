@@ -3,7 +3,8 @@ import Foundation
 // MARK: - ChoreScoreboard
 
 /// Monatswertung der Haushaltspunkte, rein gerechnet aus den Erledigungen, die
-/// schon auf dem Gerät liegen. Zurückgenommene Haken sind dort bereits entfernt.
+/// schon auf dem Gerät liegen. Zurückgenommene Haken sind dort bereits entfernt;
+/// ausgelassene Runden zählen weder als Erledigung noch mit Punkten.
 /// Der Monat ergibt sich aus dem Tag des Abhakens (`doneOn`, Gerätekalender).
 nonisolated enum ChoreScoreboard {
     /// Eine Zeile der Rangliste. `userID` nil steht für alle, deren Konto
@@ -51,7 +52,7 @@ nonisolated enum ChoreScoreboard {
     static func month(_ key: String, completions: [TaskCompletion], members: [UUID]) -> Month {
         var points: [UUID?: Int] = [:]
         var counts: [UUID?: Int] = [:]
-        for completion in completions where monthKey(ofDay: completion.doneOn) == key {
+        for completion in completions where !completion.isSkipped && monthKey(ofDay: completion.doneOn) == key {
             points[completion.userID, default: 0] += completion.points
             counts[completion.userID, default: 0] += 1
         }
@@ -81,7 +82,7 @@ nonisolated enum ChoreScoreboard {
 
     /// Monate mit mindestens einer Erledigung, neueste zuerst.
     static func monthKeys(of completions: [TaskCompletion]) -> [String] {
-        Array(Set(completions.compactMap { monthKey(ofDay: $0.doneOn) })).sorted(by: >)
+        Array(Set(completions.filter { !$0.isSkipped }.compactMap { monthKey(ofDay: $0.doneOn) })).sorted(by: >)
     }
 
     /// Der laufende Monat (auch ohne Erledigungen) und danach frühere Monate mit Erledigungen.

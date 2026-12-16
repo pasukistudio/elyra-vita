@@ -22,6 +22,10 @@ protocol SyncBackend {
     /// `times_per_period`). Ohne Netz wirft die Abfrage; "nein" heißt: die
     /// Spalte fehlt dort noch.
     func supportsTimesPerPeriod() async throws -> Bool
+    /// Ob der Server das Auslassen einer Runde kennt (Spalte
+    /// `task_completions.skipped`). Ohne Netz wirft die Abfrage; "nein" heißt:
+    /// die Spalte fehlt dort noch.
+    func supportsSkipping() async throws -> Bool
     /// Erledigungen eines Haushalts mit `after < change_seq <= upTo`, auch
     /// zurückgenommene. Sie haben keinen `owner_id` und brauchen deshalb eine
     /// eigene Abfrage.
@@ -91,6 +95,17 @@ struct SupabaseSyncBackend: SyncBackend {
         } catch {
             // Wie bei `weekdays`: PostgREST nennt die fehlende Spalte beim Namen.
             if error.localizedDescription.contains("times_per_period") { return false }
+            throw error
+        }
+    }
+
+    func supportsSkipping() async throws -> Bool {
+        do {
+            _ = try await client.from("task_completions").select("skipped").limit(1).execute()
+            return true
+        } catch {
+            // Wie bei `weekdays`: PostgREST nennt die fehlende Spalte beim Namen.
+            if error.localizedDescription.contains("skipped") { return false }
             throw error
         }
     }
