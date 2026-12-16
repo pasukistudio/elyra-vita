@@ -90,12 +90,13 @@ enum TodayAgenda {
     ) -> [Chore] {
         var open: [Chore] = []
         var done: [Chore] = []
+        let index = TaskCompletionIndex(completions)
         for list in lists where !list.isArchived && list.countsPoints {
             let chores = tasks
                 .filter { $0.listID == list.id && $0.isChore(in: list) }
                 .sorted(by: TodoTask.isInOpenOrder)
             guard !chores.isEmpty else { continue }
-            let groups = ChoreDayGroups(chores, in: list, completions: completions, today: today)
+            let groups = ChoreDayGroups(chores, in: list, index: index, today: today)
             open += groups.due.map { Chore(task: $0, list: list, isDone: false) }
             done += groups.doneToday
                 .filter { $0.recurrence != .onDemand }

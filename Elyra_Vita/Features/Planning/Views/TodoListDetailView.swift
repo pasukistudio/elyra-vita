@@ -41,6 +41,9 @@ struct TodoListDetailView: View {
     }
 
     var body: some View {
+        // Einmal je Darstellung: Erledigungen nach Aufgabe und die Einteilung.
+        let index = TaskCompletionIndex(completions)
+        let pointGroups = ChoreDayGroups(openTasks, in: list, index: index)
         List {
             if list.countsPoints {
                 Section {
@@ -53,7 +56,7 @@ struct TodoListDetailView: View {
                 Section {
                     inlineTaskEntry
                 }
-                choreSections(pointGroups)
+                choreSections(pointGroups, index: index)
             } else {
                 Section("Offen (\(openTasks.count))") {
                     inlineTaskEntry
@@ -65,7 +68,7 @@ struct TodoListDetailView: View {
                             description: Text("Lege deine erste Aufgabe direkt oben an.")
                         )
                     } else {
-                        movableRows(openTasks)
+                        movableRows(openTasks, index: index)
                     }
                 }
             }
@@ -74,7 +77,7 @@ struct TodoListDetailView: View {
                 Section {
                     if completedTasksExpanded {
                         ForEach(completedTasks) { task in
-                            taskRow(task)
+                            taskRow(task, index: index)
                         }
                     }
                 } header: {
@@ -153,13 +156,9 @@ struct TodoListDetailView: View {
         }
     }
 
-    private var pointGroups: ChoreDayGroups {
-        ChoreDayGroups(openTasks, in: list, completions: completions)
-    }
-
     /// Heute dran, Diese Woche, Diesen Monat, Später, Erledigt heute, Ohne Punkte.
     @ViewBuilder
-    private func choreSections(_ groups: ChoreDayGroups) -> some View {
+    private func choreSections(_ groups: ChoreDayGroups, index: TaskCompletionIndex) -> some View {
         ForEach(ChoreSection.allCases) { section in
             let rows = section.tasks(in: groups)
             if section == .due || !rows.isEmpty {
@@ -169,13 +168,13 @@ struct TodoListDetailView: View {
                             .foregroundStyle(.secondary)
                     }
                     if section == .doneToday {
-                        ForEach(groups.ticks(completions: completions, me: ChoreNames.me)) {
-                            taskRow($0.task, section: section, tick: $0.completion)
+                        ForEach(groups.ticks(index: index, me: ChoreNames.me)) {
+                            taskRow($0.task, index: index, section: section, tick: $0.completion)
                         }
                     } else if section == .other {
-                        movableRows(rows)
+                        movableRows(rows, index: index)
                     } else {
-                        ForEach(rows) { taskRow($0, section: section) }
+                        ForEach(rows) { taskRow($0, index: index, section: section) }
                     }
                 } header: {
                     ChoreSectionHeader(section: section, count: rows.count)
@@ -184,9 +183,9 @@ struct TodoListDetailView: View {
         }
     }
 
-    private func movableRows(_ rows: [TodoTask]) -> some View {
+    private func movableRows(_ rows: [TodoTask], index: TaskCompletionIndex) -> some View {
         ForEach(rows) { task in
-            taskRow(task)
+            taskRow(task, index: index)
                 // Aufgaben mit Datum sortieren sich nach dem Datum und springen beim Ziehen zurück.
                 .moveDisabled(task.sortDate != nil)
         }
@@ -237,10 +236,12 @@ struct TodoListDetailView: View {
         inlineTitleFocused = true
     }
 
-    private func taskRow(_ task: TodoTask, section: ChoreSection? = nil, tick: TaskCompletion? = nil) -> some View {
+    private func taskRow(
+        _ task: TodoTask, index: TaskCompletionIndex, section: ChoreSection? = nil, tick: TaskCompletion? = nil
+    ) -> some View {
         let chore = task.isChore(in: list)
             ? ChoreRowState.make(
-                for: task, completions: completions, me: ChoreNames.me, isWorking: chores.working.contains(task.id),
+                for: task, completions: index[task.id], me: ChoreNames.me, isWorking: chores.working.contains(task.id),
                 skipping: SyncCoordinator.shared.skippingAvailable, section: section, tick: tick
             )
             : nil
