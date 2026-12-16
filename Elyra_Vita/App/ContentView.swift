@@ -79,6 +79,13 @@ struct ContentView: View {
 
     /// Favorit, der aus „Erfassen“ mit Mengenabfrage gebucht wird.
     @State private var favoriteRequest: NutritionFood?
+
+    /// Blatt „Gewohnheiten“ aus „Erfassen“: abhaken, ohne die Seite zu wechseln.
+    @State private var showingHabitCheck = false
+
+    /// Aus dem Gewohnheiten-Blatt gewünscht: Planen › Gewohnheiten öffnen
+    /// (`true`: dort gleich eine neue anlegen). Läuft nach dem Schließen.
+    @State private var pendingHabitsPage: Bool?
     @State private var persistenceErrorMessage: String?
     @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \Habit.updatedAt, order: .reverse) var habits: [Habit]
@@ -187,6 +194,18 @@ struct ContentView: View {
             .presentationDragIndicator(.visible)
             .environment(\.elyraAccentColor, selectedAccentColor)
         }
+        .sheet(isPresented: $showingHabitCheck, onDismiss: runPendingHabitsPage) {
+            HabitCheckSheet(selectedDate: selectedDate) { createNew in
+                pendingHabitsPage = createNew
+                showingHabitCheck = false
+            }
+            .presentationDetents([.medium, .large])
+            .vitaSheetBackground()
+            .presentationDragIndicator(.visible)
+            .tint(selectedAccentTint)
+            .environment(\.elyraAccentColor, selectedAccentColor)
+            .preferredColorScheme(preferredColorScheme)
+        }
         .sheet(item: $favoriteRequest) { food in
             FavoriteQuickAddView(
                 selectedDate: selectedDate,
@@ -267,10 +286,18 @@ struct ContentView: View {
         case .weight:
             showingAddWeight = true
         case .habits:
-            openPlanning(.habits)
+            showingHabitCheck = true
         case let .favorite(food):
             favoriteRequest = food
         }
+    }
+
+    /// Öffnet nach dem Gewohnheiten-Blatt die Seite, auf Wunsch mit neuer Gewohnheit.
+    private func runPendingHabitsPage() {
+        guard let createNew = pendingHabitsPage else { return }
+        pendingHabitsPage = nil
+        openPlanning(.habits)
+        if createNew { showingNewHabit = true }
     }
 
     /// Zeigt einen Bereich in Planen. Eine dort offene Liste wird geschlossen,

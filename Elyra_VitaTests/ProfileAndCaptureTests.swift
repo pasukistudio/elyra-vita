@@ -50,6 +50,16 @@ final class CaptureSummaryTests: XCTestCase {
         XCTAssertEqual(summary.habitsDetail, "Nichts fällig")
     }
 
+    func testWithoutAnyHabitInvitesToCreate() {
+        let archived = Habit(name: "Alt", recurrence: .daily, anchorDate: date(1))
+        archived.isArchived = true
+        let summary = CaptureSummary.make(
+            water: [], weights: [], habits: [archived], completions: [],
+            on: date(11), waterGoal: 2500, calendar: calendar
+        )
+        XCTAssertEqual(summary.habitsDetail, "Noch keine angelegt")
+    }
+
     func testHabitsCountDoneOfDue() {
         let reading = Habit(name: "Lesen", recurrence: .daily, anchorDate: date(1))
         let walking = Habit(name: "Gehen", recurrence: .daily, anchorDate: date(1))

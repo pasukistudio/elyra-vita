@@ -97,11 +97,11 @@ struct HabitsView: View {
             // „Reihenfolge ändern“ steht im Plus-Menü der Kopfzeile (ContentView).
             }
         }
-        .sheet(isPresented: $showingNewHabit) { HabitEditorView().presentationDetents([.medium, .large]).vitaSheetBackground() }
+        .sheet(isPresented: $showingNewHabit) { HabitEditorView().presentationDetents([.large]).vitaSheetBackground() }
         .sheet(isPresented: $showingPauseAll) {
             HabitPauseAllView(habits: activeHabits).presentationDetents([.medium, .large]).vitaSheetBackground()
         }
-        .sheet(item: $editingHabit) { HabitEditorView(habit: $0).presentationDetents([.medium, .large]).vitaSheetBackground() }
+        .sheet(item: $editingHabit) { HabitEditorView(habit: $0).presentationDetents([.large]).vitaSheetBackground() }
         .vitaDeleteConfirmation("Gewohnheit löschen?", item: $deletingHabit) { habit in
             Text("\"\(habit.name)\" wird dauerhaft entfernt.")
         } delete: { habit in

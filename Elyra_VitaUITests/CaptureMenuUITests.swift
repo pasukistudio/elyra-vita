@@ -15,8 +15,9 @@ final class CaptureMenuUITests: XCTestCase {
 
     // MARK: - Tests
 
-    /// Fehler: War in Planen eine Liste geöffnet, blieb sie nach „Gewohnheit“
-    /// stehen; es sah aus, als passiere nichts.
+    /// „Gewohnheit“ öffnet ein eigenes Blatt. Ohne Gewohnheit führt es zum
+    /// Anlegen; der Weg landet von jedem Startpunkt in Planen › Gewohnheiten,
+    /// auch wenn dort gerade eine Liste offen war.
     @MainActor
     func testHabitsTileOpensHabitsFromEveryStart() {
         let app = launch()
@@ -25,6 +26,12 @@ final class CaptureMenuUITests: XCTestCase {
                 go(to: start, in: app)
                 openCapture(app, from: start)
                 app.buttons["capture.habits"].tap()
+                let create = app.buttons["habitCheck.create"]
+                XCTAssertTrue(create.waitForExistence(timeout: 4), "Gewohnheiten-Blatt nicht offen (Start: \(start))")
+                create.tap()
+                let editor = app.navigationBars["Neue Gewohnheit"]
+                XCTAssertTrue(editor.waitForExistence(timeout: 4), "Editor nicht offen (Start: \(start))")
+                closeSheet(app, bar: editor)
                 assertHabitsVisible(app, from: "\(start) #\(round)")
             }
         }

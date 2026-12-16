@@ -198,8 +198,10 @@ struct HabitEditorView: View {
                     pauseSection
                 }
             })
-            .navigationTitle("Gewohnheit")
+            .navigationTitle(habit == nil ? "Neue Gewohnheit" : "Gewohnheit")
             .navigationBarTitleDisplayMode(.inline)
+            // Neu: gleich tippen können, wie bei den Listen.
+            .onAppear { if habit == nil, name.isEmpty { focusedField = .name } }
             .vitaGuardsUnsavedChanges(tracking: inputs) { dismiss() }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

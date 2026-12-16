@@ -11,6 +11,8 @@ struct CaptureSummary: Equatable {
     var lastWeight: Double?
     var habitsDone: Int
     var habitsDue: Int
+    /// Gibt es überhaupt eine aktive Gewohnheit? Sonst lädt die Kachel zum Anlegen ein.
+    var hasHabits = true
 
     static func make(
         water: [WaterEntry],
@@ -45,7 +47,8 @@ struct CaptureSummary: Equatable {
             waterGoal: waterGoal,
             lastWeight: lastWeight,
             habitsDone: done,
-            habitsDue: due.count
+            habitsDue: due.count,
+            hasHabits: habits.contains { !$0.isArchived }
         )
     }
 
@@ -59,6 +62,7 @@ struct CaptureSummary: Equatable {
     }
 
     var habitsDetail: String {
+        guard hasHabits else { return "Noch keine angelegt" }
         guard habitsDue > 0 else { return "Nichts fällig" }
         return "\(habitsDone) von \(habitsDue) erledigt"
     }
