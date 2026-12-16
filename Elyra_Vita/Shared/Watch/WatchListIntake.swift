@@ -141,12 +141,28 @@ enum WatchListIntake {
         choreItems(tasks, completions: completions, today: today, me: ChoreNames.me, now: .now)
     }
 
-    /// `me`: das eigene Konto, für Namen und Zurücknehmen bei „bei Bedarf“.
+    /// `me`: das eigene Konto, für Namen und Zurücknehmen auf der Uhr.
     static func choreItems(
         _ tasks: [TodoTask], completions: [TaskCompletion], today: String, me: UUID?, now: Date
     ) -> [WatchChoreItem] {
         // Ausgelassene Runden kennt die Uhr nicht; sie zählen dort nicht als erledigt.
         let completions = completions.filter { !$0.isSkipped }
+        // Die Haken von heute, der neueste zuerst: unter „Erledigt heute“ auf der
+        // Uhr, den eigenen kann sie zurücknehmen.
+        func todayTicks(_ task: TodoTask) -> [WatchChoreTick] {
+            completions
+                .filter { $0.taskID == task.id && $0.doneOn == today }
+                .sorted { $0.createdAt > $1.createdAt }
+                .map { completion in
+                    WatchChoreTick(
+                        id: completion.id, at: completion.createdAt,
+                        name: ChoreNames.name(for: completion.userID, me: me), points: completion.points,
+                        canUndo: TodoRecurrenceRules.canUndo(
+                            userID: completion.userID, createdAt: completion.createdAt, me: me, now: now
+                        )
+                    )
+                }
+        }
         let items: [WatchChoreItem] = tasks.compactMap { task in
             // Wie in der App: Wer heute schon abgehakt hat, kann erst morgen wieder.
             let lastDoneOn = completions.filter { $0.taskID == task.id }.map(\.doneOn).max()
@@ -157,22 +173,13 @@ enum WatchListIntake {
                     id: task.id, title: task.title, nextDue: WatchChoreItem.onDemandDue, earliest: today,
                     points: task.points, isDone: false, lastDoneOn: shownDoneOn, onDemand: true,
                     lastDoneAt: completions.filter { $0.taskID == task.id }.map(\.createdAt).max(),
-                    todayTicks: completions
-                        .filter { $0.taskID == task.id && $0.doneOn == today }
-                        .sorted { $0.createdAt > $1.createdAt }
-                        .map { completion in
-                            WatchChoreTick(
-                                id: completion.id, at: completion.createdAt,
-                                name: ChoreNames.name(for: completion.userID, me: me), points: completion.points,
-                                canUndo: TodoRecurrenceRules.canUndo(
-                                    userID: completion.userID, createdAt: completion.createdAt, me: me, now: now
-                                )
-                            )
-                        }
+                    todayTicks: todayTicks(task)
                 )
             }
             if let count = task.count(completions: completions, today: today) {
-                return countItem(task, count: count, lastDoneOn: shownDoneOn)
+                var item = countItem(task, count: count, lastDoneOn: shownDoneOn)
+                item.todayTicks = todayTicks(task)
+                return item
             }
             guard let due = task.nextDue,
                   let earliest = TodoRecurrenceRules.earliestDay(
@@ -182,7 +189,7 @@ enum WatchListIntake {
             let done = completions.contains { $0.taskID == task.id && $0.dueOn == due }
             return WatchChoreItem(
                 id: task.id, title: task.title, nextDue: due, earliest: earliest, points: task.points, isDone: done,
-                lastDoneOn: shownDoneOn
+                lastDoneOn: shownDoneOn, todayTicks: todayTicks(task)
             )
         }
         // Doppelte IDs (zum Beispiel nach einem Abgleich) dürfen hier nicht abstürzen.

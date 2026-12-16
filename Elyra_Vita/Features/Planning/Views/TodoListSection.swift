@@ -46,9 +46,7 @@ struct TodoListSection: View {
 
     var body: some View {
         Section {
-            NavigationLink {
-                TodoListDetailView(list: list)
-            } label: {
+            NavigationLink(value: PlanningRoute.todoList(list)) {
                 VitaListHeader(
                     title: list.name,
                     systemImage: "checklist",
@@ -103,9 +101,7 @@ struct TodoListSection: View {
                     taskRow(task)
                 }
                 if showsCompleted, completedCount > TodoCompletedPreview.limit {
-                    NavigationLink {
-                        TodoListDetailView(list: list)
-                    } label: {
+                    NavigationLink(value: PlanningRoute.todoList(list)) {
                         Text("Alle \(completedCount) erledigten in der Liste")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
@@ -136,7 +132,7 @@ struct TodoListSection: View {
                             .foregroundStyle(.secondary)
                     }
                     if section == .doneToday {
-                        ForEach(groups.ticks(completions: completions)) {
+                        ForEach(groups.ticks(completions: completions, me: ChoreNames.me)) {
                             taskRow($0.task, section: section, tick: $0.completion)
                         }
                     } else {

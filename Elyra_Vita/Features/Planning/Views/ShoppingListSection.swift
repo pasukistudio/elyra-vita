@@ -32,9 +32,7 @@ struct ShoppingListSection: View {
 
     var body: some View {
         Section {
-            NavigationLink {
-                ShoppingListDetailView(list: list)
-            } label: {
+            NavigationLink(value: PlanningRoute.shoppingList(list)) {
                 VitaListHeader(
                     title: list.name,
                     systemImage: "cart.fill",

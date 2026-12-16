@@ -149,18 +149,17 @@ private struct ItemRows: View {
         }
     }
 
-    /// „Erledigt heute“: Aufgaben „bei Bedarf“ mit einer Zeile je Haken.
+    /// „Erledigt heute“: eine Zeile je Haken, sobald das iPhone die Haken schickt.
     @ViewBuilder
     private func doneTodaySection(_ rows: [ShownChore]) -> some View {
         if !rows.isEmpty {
             Section {
-                ForEach(rows) { chore in
-                    if chore.isOnDemand, !chore.ticks.isEmpty {
-                        ForEach(chore.ticks) { TickRow(chore: chore, tick: $0) }
-                    } else {
-                        ChoreRow(chore: chore, inDoneToday: true)
-                    }
-                }
+                // Erst die eigenen Haken, dann die der anderen je Person beisammen.
+                let entries = rows
+                    .flatMap { chore in chore.ticks.map { (chore: chore, tick: $0) } }
+                    .sorted { WatchChoreTick.precedes($0.tick, $1.tick) }
+                ForEach(entries, id: \.tick.id) { TickRow(chore: $0.chore, tick: $0.tick) }
+                ForEach(rows.filter(\.ticks.isEmpty)) { ChoreRow(chore: $0, inDoneToday: true) }
             } header: {
                 SectionTitle(text: "Erledigt heute")
             }

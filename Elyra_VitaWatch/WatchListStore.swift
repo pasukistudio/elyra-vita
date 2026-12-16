@@ -11,24 +11,6 @@ struct PendingListToggle: Codable, Equatable, Identifiable, WatchPending {
     var id: UUID { request.id }
 }
 
-/// Ein Haken mit Punkten, auf dessen Antwort die Uhr noch wartet.
-struct PendingChore: Codable, Equatable, Identifiable, WatchPending {
-    var request: WatchChoreRequest
-    var title: String
-    var sentAt: Date?
-
-    var id: UUID { request.id }
-}
-
-/// Ein Zurücknehmen, auf dessen Antwort die Uhr noch wartet.
-struct PendingChoreUndo: Codable, Equatable, Identifiable, WatchPending {
-    var undo: WatchChoreUndo
-    var title: String
-    var sentAt: Date?
-
-    var id: UUID { undo.id }
-}
-
 /// Die Frage vor dem Zurücknehmen eines Hakens.
 struct ChoreUndoQuestion: Identifiable, Equatable {
     var tick: WatchChoreTick
@@ -52,7 +34,8 @@ struct ShownChore: Identifiable, Equatable {
     var isDoneToday = false
     /// Noch nicht abhakbar: „ab So“. Nil, wenn es heute geht.
     var availableFrom: String?
-    /// Bei Bedarf: die Haken von heute, je eine Zeile unter „Erledigt heute“.
+    /// Die Haken von heute, je eine Zeile unter „Erledigt heute“ (bei anderen
+    /// Arten nur, wenn das iPhone sie schickt).
     var ticks: [WatchChoreTick] = []
     var id: UUID { item.id }
     var isOnDemand: Bool { item.isOnDemand }
@@ -70,23 +53,42 @@ final class WatchListStore {
     private static let onDemandTicksKey = "watch.onDemandConfirmedTicks"
     private static let choreUndoQueueKey = "watch.choreUndoQueue"
     private static let choreUndoneKey = "watch.choreUndone"
+    private static let choreAnsweredKey = "watch.choreAnswered"
 
     private(set) var queue: [PendingListToggle] = []
     private(set) var state: WatchListState?
+    /// Wartende Haken und Zurücknehmen samt Bestätigtem (gemeinsam mit dem
+    /// iPhone geprüft, siehe `WatchChoreWaiting`).
+    private(set) var waiting = WatchChoreWaiting()
     /// Haken mit Punkten ohne Antwort des iPhones. Sie zählen erst, wenn es sie bestätigt.
-    private(set) var choreQueue: [PendingChore] = []
+    private(set) var choreQueue: [PendingChore] {
+        get { waiting.chores }
+        set { waiting.chores = newValue }
+    }
     /// Bestätigte Haken je Aufgabe (Fälligkeit), bis der Stand des iPhones sie zeigt.
-    private(set) var confirmedChores: [UUID: String] = [:]
+    private(set) var confirmedChores: [UUID: String] {
+        get { waiting.confirmedChores }
+        set { waiting.confirmedChores = newValue }
+    }
     /// "Aufgabe/Fälligkeit" zur ID nach einem Verbindungsfehler: Ein neuer
     /// Versuch derselben Runde nimmt dieselbe ID, damit nichts doppelt zählt.
     private var retryIDs: [String: UUID] = [:]
     /// Bei Bedarf: bestätigte Haken dieser Uhr je Aufgabe, bis der Stand des
     /// iPhones sie kennt (für „Erledigt heute“).
-    private(set) var confirmedTicks: [UUID: [WatchChoreTick]] = [:]
+    private(set) var confirmedTicks: [UUID: [WatchChoreTick]] {
+        get { waiting.confirmedTicks }
+        set { waiting.confirmedTicks = newValue }
+    }
     /// Zurücknehmen ohne Antwort des iPhones.
-    private(set) var undoQueue: [PendingChoreUndo] = []
+    private(set) var undoQueue: [PendingChoreUndo] {
+        get { waiting.undos }
+        set { waiting.undos = newValue }
+    }
     /// Zurückgenommene Haken, bis der Stand des iPhones sie nicht mehr zeigt.
-    private(set) var undoneTicks: Set<UUID> = []
+    private(set) var undoneTicks: Set<UUID> {
+        get { waiting.undoneTicks }
+        set { waiting.undoneTicks = newValue }
+    }
     /// Gefragt wird, bevor ein Haken zurückgenommen wird.
     var askingUndo: ChoreUndoQuestion?
     /// Meldung für die Ansicht, nur bei echten Fehlern (nicht gespeichert …).
@@ -107,6 +109,9 @@ final class WatchListStore {
         confirmedTicks = WatchDefaults.load([UUID: [WatchChoreTick]].self, key: Self.onDemandTicksKey) ?? [:]
         undoQueue = WatchDefaults.load([PendingChoreUndo].self, key: Self.choreUndoQueueKey) ?? []
         undoneTicks = WatchDefaults.load(Set<UUID>.self, key: Self.choreUndoneKey) ?? []
+        waiting.answered = WatchDefaults.load([UUID].self, key: Self.choreAnsweredKey) ?? []
+        // Zeilen älterer Versionen ohne erstes Senden: ab jetzt gezählt.
+        waiting.fillFirstSent(now: .now)
         #if DEBUG
         if WatchChoreDemo.isRequested {
             state = WatchChoreDemo.state()
@@ -149,10 +154,13 @@ final class WatchListStore {
         let today = WatchChoreDay.string(from: now)
         let shown = (group.chores ?? []).map { item in
             if item.isOnDemand { return onDemandChore(item, today: today) }
-            let done = item.isDone || confirmedChores[item.id] == item.nextDue
+            // Der Haken von heute wurde von hier zurückgenommen: bis der neue
+            // Stand kommt, gilt die Runde als offen.
+            let undone = (item.todayTicks ?? []).contains { undoneTicks.contains($0.id) }
+            let done = !undone && (item.isDone || confirmedChores[item.id] == item.nextDue)
             let pending = !done && choreQueue.contains { $0.request.taskID == item.id && $0.request.expectedDue == item.nextDue }
             let open = !done && WatchChoreDay.isDue(item.nextDue, today: today)
-            let doneToday = item.lastDoneOn == today || confirmedChores[item.id] == item.nextDue
+            let doneToday = !undone && (item.lastDoneOn == today || confirmedChores[item.id] == item.nextDue)
             let locked = !done && !pending && today < item.earliest
             // x-mal pro Woche/Monat: statt der Fälligkeit der Stand im Zeitraum.
             let label = item.progress.map { progress in
@@ -164,7 +172,9 @@ final class WatchListStore {
             return ShownChore(
                 item: item, isDone: done, isPending: pending, label: label, countsAsOpen: open,
                 isDoneToday: doneToday && !pending,
-                availableFrom: locked ? WatchChoreDay.shortPhrase(item.earliest, today: today) : nil
+                availableFrom: locked ? WatchChoreDay.shortPhrase(item.earliest, today: today) : nil,
+                // Heute abgehakt: eine Zeile je Haken, der eigene lässt sich zurücknehmen.
+                ticks: doneToday && !pending ? ticks(for: item, today: today) : []
             )
         }
         func rank(_ chore: ShownChore) -> Int {
@@ -215,7 +225,8 @@ final class WatchListStore {
     func undo(_ question: ChoreUndoQuestion) {
         guard question.tick.canUndo, !isUndoing(question.tick) else { return }
         undoQueue.append(PendingChoreUndo(
-            undo: WatchChoreUndo(id: question.tick.id, taskID: question.taskID), title: question.title, sentAt: nil
+            undo: WatchChoreUndo(id: question.tick.id, taskID: question.taskID), title: question.title, sentAt: nil,
+            firstSentAt: .now
         ))
         persistChores()
         WKInterfaceDevice.current().play(.click)
@@ -232,6 +243,8 @@ final class WatchListStore {
             for (task, ticks) in confirmedTicks {
                 confirmedTicks[task] = ticks.filter { $0.id != reply.id }
             }
+            // Andere Arten: Der bestätigte Haken der Runde gilt nicht mehr.
+            if let task = pending?.undo.taskID { confirmedChores[task] = nil }
             if pending != nil { WKInterfaceDevice.current().play(.success) }
         case .failed:
             guard let pending else { break }
@@ -258,7 +271,7 @@ final class WatchListStore {
             let id = retryIDs[key] ?? UUID()
             retryIDs[key] = id
             let request = WatchChoreRequest(id: id, taskID: item.id, expectedDue: item.nextDue, doneOn: today)
-            choreQueue.append(PendingChore(request: request, title: item.title, sentAt: nil))
+            choreQueue.append(PendingChore(request: request, title: item.title, sentAt: nil, firstSentAt: now))
             persistChores()
             WKInterfaceDevice.current().play(.click)
             flush()
@@ -273,7 +286,7 @@ final class WatchListStore {
         retryIDs[key] = id
         let request = WatchChoreRequest(id: id, taskID: item.id, expectedDue: item.nextDue, doneOn: today)
         choreQueue.removeAll { $0.request.taskID == item.id }
-        choreQueue.append(PendingChore(request: request, title: item.title, sentAt: nil))
+        choreQueue.append(PendingChore(request: request, title: item.title, sentAt: nil, firstSentAt: now))
         persistChores()
         WKInterfaceDevice.current().play(.click)
         flush()
@@ -288,6 +301,10 @@ final class WatchListStore {
     /// offen und die Uhr sagt, warum.
     func handle(_ reply: WatchChoreReply) {
         let pending = choreQueue.first { $0.id == reply.id }
+        // Doppelt zugestellt (Nachricht und User Info) oder schon durch den
+        // Stand bestätigt: nichts mehr zu tun, keine Meldung.
+        if pending == nil, waiting.answered.contains(reply.id) { return }
+        waiting.markAnswered(reply.id)
         choreQueue.removeAll { $0.id == reply.id }
         let key = "\(reply.taskID.uuidString)/\(reply.expectedDue)"
         switch reply.outcome {
@@ -351,6 +368,17 @@ final class WatchListStore {
         persistChores()
     }
 
+    /// Keine Antwort und kein Stand, der es zeigt: Die Zeile wartet nicht
+    /// ewig. Die ID für einen neuen Versuch bleibt, damit nichts doppelt zählt;
+    /// kommt die Antwort doch noch, sagt die Uhr es.
+    private func giveUpWaiting(now: Date) {
+        let late = waiting.giveUp(now: now)
+        guard !late.isEmpty else { return }
+        let titles = late.map { "„\($0)“" }.joined(separator: ", ")
+        notice = "\(titles): Keine Antwort vom iPhone. Ob es gezählt hat, siehst du in der App auf dem iPhone."
+        persistChores()
+    }
+
     private func persistChores() {
         WatchDefaults.save(choreQueue, key: Self.choreQueueKey)
         WatchDefaults.save(confirmedChores, key: Self.choreConfirmedKey)
@@ -358,6 +386,7 @@ final class WatchListStore {
         WatchDefaults.save(confirmedTicks, key: Self.onDemandTicksKey)
         WatchDefaults.save(undoQueue, key: Self.choreUndoQueueKey)
         WatchDefaults.save(undoneTicks, key: Self.choreUndoneKey)
+        WatchDefaults.save(waiting.answered, key: Self.choreAnsweredKey)
     }
 
     // MARK: - Abhaken
@@ -374,6 +403,7 @@ final class WatchListStore {
     func flush() {
         let now = Date()
         expireChores(now: now)
+        giveUpWaiting(now: now)
         guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
         WatchOutbox.send(&queue, now: now, userInfo: {
             try WatchListMessage.userInfo(for: $0.request)
@@ -401,29 +431,9 @@ final class WatchListStore {
         }
         WatchDefaults.save(received, key: Self.stateKey)
         persistQueue()
-        // Bestätigte Haken braucht es nicht mehr, sobald der Stand sie zeigt
-        // oder die Fälligkeit weiter ist.
-        let chores = received.todos.flatMap { $0.chores ?? [] }
-        confirmedChores = confirmedChores.filter { task, due in
-            guard let item = chores.first(where: { $0.id == task }) else { return false }
-            return item.nextDue == due && !item.isDone
-        }
-        // Bei Bedarf: eigene Haken nur für heute, solange die Aufgabe noch da
-        // ist und der Stand sie noch nicht kennt (ein älteres iPhone kennt sie
-        // nie einzeln: dann bis morgen).
-        let today = WatchChoreDay.string(from: .now)
-        var kept: [UUID: [WatchChoreTick]] = [:]
-        for (task, ticks) in confirmedTicks {
-            guard let item = chores.first(where: { $0.id == task && $0.isOnDemand }) else { continue }
-            let left = ticks.filter { tick in
-                WatchChoreDay.string(from: tick.at) == today && !(item.todayTicks ?? []).contains { $0.id == tick.id }
-            }
-            if !left.isEmpty { kept[task] = left }
-        }
-        confirmedTicks = kept
-        // Zurückgenommen: merken, bis der Stand den Haken nicht mehr zeigt.
-        let shownTicks = Set(chores.flatMap { $0.todayTicks ?? [] }.map(\.id))
-        undoneTicks = undoneTicks.intersection(shownTicks)
+        var waiting = self.waiting
+        waiting.apply(chores: received.todos.flatMap { $0.chores ?? [] }, today: WatchChoreDay.string(from: .now))
+        self.waiting = waiting
         persistChores()
     }
 

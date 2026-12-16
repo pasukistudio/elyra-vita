@@ -169,7 +169,7 @@ struct TodoListDetailView: View {
                             .foregroundStyle(.secondary)
                     }
                     if section == .doneToday {
-                        ForEach(groups.ticks(completions: completions)) {
+                        ForEach(groups.ticks(completions: completions, me: ChoreNames.me)) {
                             taskRow($0.task, section: section, tick: $0.completion)
                         }
                     } else if section == .other {

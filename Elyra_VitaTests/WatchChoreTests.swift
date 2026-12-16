@@ -293,4 +293,122 @@ final class OwnNameUploadTests: XCTestCase {
         XCTAssertEqual(result.first?.members.map(\.name), ["Du", "Anna", "Mitglied"])
     }
 }
+/// Wartezeilen der Uhr: Sie enden durch Antwort, neuen Stand oder Meldung,
+/// nie gar nicht. Die Antwort des iPhones kommt per `transferUserInfo` und kann
+/// ausbleiben (im Simulator kommt sie nie an); der Stand kommt zuverlässig.
+final class WatchChoreWaitingTests: XCTestCase {
+    private let today = "2026-12-16"
+    private let task = UUID()
+
+    private func onDemand(ticks: [WatchChoreTick]?) -> WatchChoreItem {
+        WatchChoreItem(id: task, title: "Spülmaschine", nextDue: WatchChoreItem.onDemandDue, earliest: today, points: 1,
+                       isDone: false, onDemand: true, todayTicks: ticks)
+    }
+
+    private func tick(_ id: UUID, mine: Bool = true) -> WatchChoreTick {
+        WatchChoreTick(id: id, at: Date(timeIntervalSince1970: 1_797_400_000), name: mine ? "Du" : "Anna",
+                       points: 1, canUndo: mine)
+    }
+
+    private func waitingTick() -> (WatchChoreWaiting, UUID) {
+        let request = WatchChoreRequest(taskID: task, expectedDue: WatchChoreItem.onDemandDue, doneOn: today)
+        var waiting = WatchChoreWaiting()
+        waiting.chores = [PendingChore(request: request, title: "Spülmaschine", sentAt: .now)]
+        return (waiting, request.id)
+    }
+
+    /// Die Ursache: Bei Bedarf ändert sich die Fälligkeit nie, also beendete
+    /// nur die Antwort das Warten. Zeigt der Stand den Haken (seine ID ist die
+    /// ID der Erledigung), ist er gespeichert, auch ohne Antwort.
+    func testOnDemandTickShownByTheStateEndsTheWaiting() {
+        var (waiting, id) = waitingTick()
+        waiting.apply(chores: [onDemand(ticks: [tick(id)])], today: today)
+        XCTAssertTrue(waiting.chores.isEmpty, "der Stand zeigt den Haken: nicht mehr warten")
+        XCTAssertNil(waiting.confirmedTicks[task], "zählt einmal, über den Stand")
+    }
+
+    func testOnDemandKeepsWaitingWhileTheStateDoesNotShowTheTick() {
+        var (waiting, _) = waitingTick()
+        waiting.apply(chores: [onDemand(ticks: [tick(UUID(), mine: false)])], today: today)
+        XCTAssertEqual(waiting.chores.count, 1, "älterer Stand: weiter warten (und neu senden)")
+        waiting.apply(chores: [onDemand(ticks: nil)], today: today)
+        XCTAssertEqual(waiting.chores.count, 1, "ein älteres iPhone schickt keine Haken: weiter warten")
+    }
+
+    func testUndoEndsWhenTheStateNoLongerShowsTheTick() {
+        let id = UUID()
+        var waiting = WatchChoreWaiting()
+        waiting.undos = [PendingChoreUndo(undo: WatchChoreUndo(id: id, taskID: task), title: "Spülmaschine", sentAt: .now)]
+        waiting.apply(chores: [onDemand(ticks: [tick(id)])], today: today)
+        XCTAssertEqual(waiting.undos.count, 1, "der Stand zeigt den Haken noch: weiter warten")
+        waiting.apply(chores: [onDemand(ticks: [])], today: today)
+        XCTAssertTrue(waiting.undos.isEmpty, "der Haken ist weg: zurückgenommen")
+    }
+
+    /// Eine Antwort, die nach der Bestätigung durch den Stand noch kommt (oder
+    /// doppelt als Nachricht und User Info), gilt als schon beantwortet.
+    func testConfirmationByTheStateMakesALateReplyADuplicate() {
+        var (waiting, id) = waitingTick()
+        waiting.apply(chores: [onDemand(ticks: [tick(id)])], today: today)
+        XCTAssertTrue(waiting.answered.contains(id))
+    }
+
+    /// Ohne Antwort und ohne Stand endet die Zeile mit einer Meldung, auch eine,
+    /// die schon vor dem Update hing (ohne erstes Senden: ab dem Start gezählt).
+    func testWaitingEndsWithANoticeInsteadOfForever() {
+        var (waiting, _) = waitingTick()
+        waiting.chores[0].firstSentAt = nil
+        let start = Date(timeIntervalSince1970: 1_797_400_000)
+        waiting.fillFirstSent(now: start)
+        XCTAssertEqual(waiting.giveUp(now: start.addingTimeInterval(60)), [])
+        XCTAssertEqual(waiting.chores.count, 1)
+        XCTAssertEqual(waiting.giveUp(now: start.addingTimeInterval(WatchChoreWaiting.answerTimeout)), ["Spülmaschine"])
+        XCTAssertTrue(waiting.chores.isEmpty)
+    }
+
+    /// Andere Arten: Ist der Stand bei einer anderen Runde, wartet nichts mehr.
+    func testOtherKindsEndWhenTheStateMovedOn() {
+        let request = WatchChoreRequest(taskID: task, expectedDue: today, doneOn: today)
+        var waiting = WatchChoreWaiting()
+        waiting.chores = [PendingChore(request: request, title: "Bad", sentAt: .now, firstSentAt: .now)]
+        let open = WatchChoreItem(id: task, title: "Bad", nextDue: today, earliest: today, points: 4, isDone: false)
+        waiting.apply(chores: [open], today: today)
+        XCTAssertEqual(waiting.chores.count, 1)
+        let moved = WatchChoreItem(id: task, title: "Bad", nextDue: "2026-12-23", earliest: "2026-12-23", points: 4, isDone: false)
+        waiting.apply(chores: [moved], today: today)
+        XCTAssertTrue(waiting.chores.isEmpty)
+    }
+}
+
+/// Zurücknehmen auf der Uhr auch bei Aufgaben, die nicht „bei Bedarf“ sind:
+/// Das iPhone schickt dafür die Haken von heute mit.
+@MainActor
+final class WatchChoreUndoTicksTests: XCTestCase {
+    func testRegularChoresCarryTodaysTicksWithOwnUndo() throws {
+        let container = try TestStore.inMemory()
+        let context = ModelContext(container)
+        let list = TodoList(name: "Haushalt")
+        list.countsPoints = true
+        context.insert(list)
+        let today = PlainDay.string(from: .now)
+        let bath = TodoTask(listID: list.id, title: "Bad putzen", sortOrder: 0)
+        bath.updateSchedule(recurrence: .interval, weekdays: 0, intervalDays: 7, points: 4, reminderMinutes: nil, today: today)
+        bath.nextDue = PlainDay.adding(7, to: today)
+        context.insert(bath)
+        let me = UUID()
+        let mine = TaskCompletion(householdID: UUID(), listID: list.id, taskID: bath.id)
+        mine.userID = me
+        mine.points = 4
+        mine.dueOn = today
+        mine.doneOn = today
+        mine.createdAt = .now
+        context.insert(mine)
+        let items = WatchListIntake.choreItems([bath], completions: [mine], today: today, me: me, now: .now)
+        let item = try XCTUnwrap(items.first)
+        XCTAssertEqual(item.todayTicks?.map(\.id), [mine.id])
+        XCTAssertEqual(item.todayTicks?.first?.canUndo, true)
+        XCTAssertEqual(item.todayTicks?.first?.name, "Du")
+    }
+}
+
 #endif

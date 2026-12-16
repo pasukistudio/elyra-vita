@@ -61,6 +61,9 @@ struct ContentView: View {
     @State var showingNewHabit = false
     @State var selectedPlanningArea: PlanningArea = .habits
 
+    /// Verlauf im Tab Planen; wird geleert, wenn ein Bereich von außen geöffnet wird.
+    @State private var planningPath: [PlanningRoute] = []
+
     /// Bearbeitungsmodus der Gewohnheiten-Liste (Reihenfolge ändern).
     @State var habitsEditMode: EditMode = .inactive
 
@@ -104,12 +107,10 @@ struct ContentView: View {
         // Das Einklappen beim Scrollen kam laut Test nicht zuverlässig zurück; die Leiste bleibt stehen.
         .tabBarMinimizeBehavior(.never)
         .onReceive(NotificationCenter.default.publisher(for: HabitNotificationAction.openHabitsNotification)) { _ in
-            selectedSection = .planning
-            selectedPlanningArea = .habits
+            openPlanning(.habits)
         }
         .onReceive(NotificationCenter.default.publisher(for: HabitNotificationAction.openTasksNotification)) { _ in
-            selectedSection = .planning
-            selectedPlanningArea = .todos
+            openPlanning(.todos)
         }
         .sensoryFeedback(.selection, trigger: selectedDate)
         .sensoryFeedback(.increase, trigger: waterAddedCount)
@@ -267,11 +268,18 @@ struct ContentView: View {
         case .weight:
             showingAddWeight = true
         case .habits:
-            selectedSection = .planning
-            selectedPlanningArea = .habits
+            openPlanning(.habits)
         case let .favorite(food):
             favoriteRequest = food
         }
+    }
+
+    /// Zeigt einen Bereich in Planen. Eine dort offene Liste wird geschlossen,
+    /// sonst bliebe sie vorn und der Bereich wäre nicht zu sehen.
+    private func openPlanning(_ area: PlanningArea) {
+        selectedSection = .planning
+        selectedPlanningArea = area
+        planningPath.removeAll()
     }
 
     /// Hakt zuerst Gewohnheiten mit erreichtem Health-Ziel ab, damit für sie
@@ -403,7 +411,7 @@ struct ContentView: View {
             systemImage: AppSection.planning.icon,
             value: AppSection.planning
         ) {
-            NavigationStack {
+            NavigationStack(path: $planningPath) {
                 PlanningView(
                     selectedArea: $selectedPlanningArea,
                     showingNewList: $showingNewShoppingList,

@@ -20,6 +20,16 @@ enum PlanningArea: String, CaseIterable, Identifiable {
     }
 }
 
+// MARK: - PlanningRoute
+
+/// Seiten, die Planen auf seinen Verlauf legt. Über Werte statt fester Ziele,
+/// damit ContentView den Verlauf leeren kann, wenn es einen Bereich öffnet;
+/// sonst blieb eine offene Liste stehen und es sah aus, als passiere nichts.
+enum PlanningRoute: Hashable {
+    case todoList(TodoList)
+    case shoppingList(ShoppingList)
+}
+
 // MARK: - PlanningView
 
 /// Einstieg in die Planung: Gewohnheiten, Aufgaben und Einkaufslisten.
@@ -93,6 +103,14 @@ struct PlanningView: View {
                 .presentationDetents([.medium])
                 .vitaSheetBackground()
                 .presentationDragIndicator(.visible)
+        }
+        .navigationDestination(for: PlanningRoute.self) { route in
+            switch route {
+            case let .todoList(list):
+                TodoListDetailView(list: list)
+            case let .shoppingList(list):
+                ShoppingListDetailView(list: list)
+            }
         }
         .householdShareDialog(request: $sharingRequest)
         .planningPresentations(presenter)
