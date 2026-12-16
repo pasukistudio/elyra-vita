@@ -140,13 +140,6 @@ struct PlanningView: View {
     /// Zurückkehren in die App, auch wenn die Detailansicht nicht neu geladen
     /// wurde.
     private func removeCompletedShoppingItems() {
-        let itemsToRemove = shoppingItems.filter {
-            $0.shouldBeRemoved(on: .now)
-        }
-
-        guard !itemsToRemove.isEmpty else { return }
-
-        itemsToRemove.forEach(modelContext.delete)
-        PersistenceErrorReporter.save(modelContext, operation: "Erledigte Einkaufsartikel entfernen")
+        ShoppingListEditing.removeCompletedFromPreviousDays(shoppingItems, in: modelContext)
     }
 }

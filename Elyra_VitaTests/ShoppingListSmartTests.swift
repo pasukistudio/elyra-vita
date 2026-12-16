@@ -36,6 +36,41 @@ final class ShoppingListSmartTests: XCTestCase {
         }
     }
 
+    // MARK: Abschnitt und Listenansicht
+
+    func testGroupsSortOpenByDepartmentAndKeepCompletedApart() {
+        let listID = UUID()
+        let milk = ShoppingListItem(listID: listID, name: "Milch", sortOrder: 2)
+        let apples = ShoppingListItem(listID: listID, name: "Äpfel", sortOrder: 1)
+        let tomatoes = ShoppingListItem(listID: listID, name: "Tomaten", sortOrder: 0)
+        let bread = ShoppingListItem(listID: listID, name: "Brötchen", sortOrder: 3)
+        bread.update(isCompleted: true)
+
+        let groups = ShoppingListGroups(items: [milk, apples, bread, tomatoes], history: [])
+
+        XCTAssertEqual(groups.open.map(\.category), [.produce, .dairy])
+        XCTAssertEqual(groups.open.first?.items.map(\.name), ["Tomaten", "Äpfel"])
+        XCTAssertEqual(groups.completed.map(\.name), ["Brötchen"])
+    }
+
+    func testToggleMarksListChangedAndCleanupRemovesOnlyOlderDays() throws {
+        let context = ModelContext(try TestStore.inMemory())
+        let list = ShoppingList(name: "Wocheneinkauf")
+        list.updatedAt = .distantPast
+        let item = ShoppingListItem(listID: list.id, name: "Milch")
+        context.insert(list)
+        context.insert(item)
+
+        ShoppingListEditing.toggle(item, in: list, context: context)
+        XCTAssertTrue(item.isCompleted)
+        XCTAssertGreaterThan(list.updatedAt, .distantPast)
+
+        XCTAssertFalse(ShoppingListEditing.removeCompletedFromPreviousDays([item], in: context))
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now
+        XCTAssertTrue(ShoppingListEditing.removeCompletedFromPreviousDays([item], in: context, now: tomorrow))
+        XCTAssertTrue(try context.fetch(FetchDescriptor<ShoppingListItem>()).isEmpty)
+    }
+
     func testDepartmentsFollowTheSupermarketRoute() {
         XCTAssertEqual(ShoppingCategory.allCases.first, .produce)
         XCTAssertEqual(ShoppingCategory.allCases.last, .other)
