@@ -107,6 +107,10 @@ struct ContentView: View {
             selectedSection = .planning
             selectedPlanningArea = .habits
         }
+        .onReceive(NotificationCenter.default.publisher(for: HabitNotificationAction.openTasksNotification)) { _ in
+            selectedSection = .planning
+            selectedPlanningArea = .todos
+        }
         .sensoryFeedback(.selection, trigger: selectedDate)
         .sensoryFeedback(.increase, trigger: waterAddedCount)
         .sheet(isPresented: $showingSettings) {

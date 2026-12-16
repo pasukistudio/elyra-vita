@@ -116,6 +116,8 @@ final class AccountService {
                     guard await isAccountGone() else { throw error }
                 }
                 forgetAccount(user.id, soleHouseholds: sole, context: context)
+                // Die Geräte-Kennungen hat der Server mit dem Konto gelöscht.
+                PushRegistration.shared.accountDeleted()
                 // Die Sitzung gehört zu keinem Konto mehr; nur hier entfernen.
                 try? await client.auth.signOut(scope: .local)
                 if revocation == .failed { deletionHint = AppleRevocation.manualHint }

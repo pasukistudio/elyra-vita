@@ -44,7 +44,8 @@ for migration in "$root"/supabase/migrations/*.sql; do
     if [ -f "$here/migrationen/$name.vorher.sql" ]; then
         run -f "$here/migrationen/$name.vorher.sql" >/dev/null
     fi
-    grep -v -i "create extension if not exists pg_cron" "$migration" | run >/dev/null
+    grep -v -i -e "create extension if not exists pg_cron" -e "create extension if not exists pg_net" \
+        "$migration" | run >/dev/null
     if [ -f "$here/migrationen/$name.nachher.sql" ]; then
         run -f "$here/migrationen/$name.nachher.sql"
         echo "  $name.nachher.sql: bestanden"
