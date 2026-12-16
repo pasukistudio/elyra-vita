@@ -6,7 +6,7 @@ import SwiftUI
 /// Die Abschnitte einer Punkte-Liste in fester Reihenfolge, für die
 /// Planungsseite und die Listenansicht gleich.
 enum ChoreSection: CaseIterable, Identifiable {
-    case due, thisWeek, thisMonth, later, doneToday, other
+    case due, thisWeek, thisMonth, onDemand, later, doneToday, other
 
     var id: Self { self }
 
@@ -15,6 +15,7 @@ enum ChoreSection: CaseIterable, Identifiable {
         case .due: "Heute dran"
         case .thisWeek: "Diese Woche"
         case .thisMonth: "Diesen Monat"
+        case .onDemand: "Bei Bedarf"
         case .later: "Später"
         case .doneToday: "Erledigt heute"
         case .other: "Ohne Punkte"
@@ -31,6 +32,7 @@ enum ChoreSection: CaseIterable, Identifiable {
         case .due: groups.due
         case .thisWeek: groups.thisWeek
         case .thisMonth: groups.thisMonth
+        case .onDemand: groups.onDemand
         case .later: groups.later
         case .doneToday: groups.doneToday
         case .other: groups.other

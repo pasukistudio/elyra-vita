@@ -109,7 +109,8 @@ private struct ItemRows: View {
             }
             choreSection("Diese Woche", sections.week)
             choreSection("Diesen Monat", sections.month)
-            choreSection("Erledigt heute", sections.doneToday)
+            choreSection("Bei Bedarf", sections.onDemand)
+            choreSection("Erledigt heute", sections.doneToday, doneToday: true)
             choreSection("Später", sections.later)
             if !items.isEmpty {
                 Section {
@@ -122,10 +123,10 @@ private struct ItemRows: View {
     }
 
     @ViewBuilder
-    private func choreSection(_ title: String, _ rows: [ShownChore]) -> some View {
+    private func choreSection(_ title: String, _ rows: [ShownChore], doneToday: Bool = false) -> some View {
         if !rows.isEmpty {
             Section {
-                ForEach(rows) { ChoreRow(chore: $0) }
+                ForEach(rows) { ChoreRow(chore: $0, inDoneToday: doneToday) }
             } header: {
                 SectionTitle(text: title)
             }
@@ -170,20 +171,41 @@ private struct SectionTitle: View {
 /// Eine Aufgabe mit Punkten: Fälligkeit (überfällig rot) und Punkte. Noch nicht
 /// Abhakbares steht gedimmt mit „ab So“ da; solange das iPhone nicht
 /// geantwortet hat, zeigt die Zeile „Wartet aufs iPhone“ statt eines Hakens.
+/// Bei Bedarf: unter „Bei Bedarf“ immer offen (gerade erst abgehakt: „wieder
+/// ab 14:35“ statt eines Hakens), unter „Erledigt heute“ abgehakt.
 private struct ChoreRow: View {
     @Environment(WatchWeightStore.self) private var store
     let chore: ShownChore
+    /// Die Zeile steht unter „Erledigt heute“.
+    var inDoneToday = false
+    /// Uhr für „wieder ab“: springt um, wenn der Abstand vorbei ist.
+    @State private var clock = Date.now
 
     private var points: String {
         chore.item.points == 1 ? "1 Punkt" : "\(chore.item.points) Punkte"
     }
 
-    private var isDimmed: Bool { chore.availableFrom != nil || (chore.isDone && !chore.isDoneToday) }
-    private var showsCheck: Bool { chore.isDone || chore.isDoneToday }
-    private var celebrates: Bool { store.lists.justConfirmed == chore.id }
+    /// Heute erledigt, wie diese Zeile es zeigt.
+    private var doneToday: Bool { chore.isOnDemand ? inDoneToday : chore.isDoneToday }
+    /// Bei Bedarf, gerade erst abgehakt (nicht unter „Erledigt heute“).
+    private var waitsUntil: Date? {
+        guard chore.isOnDemand, !inDoneToday, let again = chore.againAt, again > clock else { return nil }
+        return again
+    }
+    private var isDimmed: Bool {
+        chore.availableFrom != nil || waitsUntil != nil || (chore.isDone && !doneToday)
+    }
+    private var showsCheck: Bool { chore.isDone || doneToday }
+    private var celebrates: Bool { store.lists.justConfirmed == chore.id && !(chore.isOnDemand && !inDoneToday) }
 
     var body: some View {
-        Button { store.lists.complete(chore) } label: {
+        Button {
+            if chore.isOnDemand, inDoneToday {
+                store.lists.refuse()
+            } else {
+                store.lists.complete(chore)
+            }
+        } label: {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(chore.item.title)
@@ -199,6 +221,10 @@ private struct ChoreRow: View {
                         .font(.body)
                         .foregroundStyle(.secondary)
                         .symbolEffect(.pulse)
+                } else if waitsUntil != nil {
+                    Image(systemName: "clock")
+                        .font(.body)
+                        .foregroundStyle(.secondary)
                 } else {
                     WatchCheckmark(isDone: showsCheck)
                         .symbolEffect(.bounce, value: showsCheck)
@@ -216,6 +242,12 @@ private struct ChoreRow: View {
             }
         }
         .watchCard()
+        .task(id: chore.againAt) {
+            clock = .now
+            guard let again = chore.againAt, again > clock else { return }
+            try? await Task.sleep(for: .seconds(again.timeIntervalSinceNow + 1))
+            clock = .now
+        }
         .animation(.snappy, value: celebrates)
         .task(id: celebrates) {
             guard celebrates else { return }
@@ -230,8 +262,12 @@ private struct ChoreRow: View {
     private var detail: some View {
         if chore.isPending {
             Text("Wartet aufs iPhone").foregroundStyle(.secondary)
-        } else if chore.isDoneToday {
+        } else if doneToday {
             Text("Erledigt · +\(chore.item.points)").foregroundStyle(Color.accentColor)
+        } else if let until = waitsUntil {
+            Text("wieder ab \(until.formatted(date: .omitted, time: .shortened))").foregroundStyle(.secondary)
+        } else if chore.isOnDemand {
+            Text(points).foregroundStyle(.secondary)
         } else if chore.isDone {
             // x-mal pro Woche/Monat erreicht oder für diese Runde erledigt.
             Text(chore.item.progress ?? "Erledigt").foregroundStyle(.secondary)
@@ -253,7 +289,11 @@ private struct ChoreRow: View {
 
     private var accessibilityValue: String {
         if chore.isPending { return "wartet aufs iPhone" }
-        if chore.isDoneToday { return "heute erledigt, \(points)" }
+        if doneToday { return "heute erledigt, \(points)" }
+        if let until = waitsUntil {
+            return "gerade erst abgehakt, wieder ab \(until.formatted(date: .omitted, time: .shortened))"
+        }
+        if chore.isOnDemand { return "bei Bedarf, \(points)" }
         if chore.isDone { return "erledigt" }
         if let from = chore.availableFrom { return "abhaken geht \(from), \(points)" }
         return "\(chore.label.accessibilityText), \(points)"

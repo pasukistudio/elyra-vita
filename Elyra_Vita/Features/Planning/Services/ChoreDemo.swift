@@ -38,7 +38,9 @@ enum ChoreDemo {
         let towels = chore("Handtücher wechseln", .interval, interval: 2, points: 1, due: day(-1), order: 1)
         let bath = chore("Bad putzen", .weekly, weekdays: PlainDay.isoWeekday(of: today).map { [$0] } ?? [], points: 4, due: today, reminder: 18 * 60, order: 2)
         let trash = chore("Müll rausbringen", .interval, interval: 3, points: 2, due: today, order: 3)
-        let dishes = chore("Spülmaschine ausräumen", .interval, interval: 1, points: 1, due: today, order: 4)
+        // Bei Bedarf: die Spülmaschine ist frei, die Waschmaschine wurde gerade ausgeräumt.
+        let dishes = chore("Spülmaschine ausräumen", .onDemand, points: 1, due: nil, order: 4)
+        let washer = chore("Waschmaschine ausräumen", .onDemand, points: 2, due: nil, order: 9)
         // x-mal pro Woche oder Monat: Pflanzen gießen wird knapp (so viele Tage
         // wie offene Haken), Saugen ist halb geschafft, der Kühlschrank offen.
         let daysLeft = 8 - (PlainDay.isoWeekday(of: today) ?? 1)
@@ -60,6 +62,7 @@ enum ChoreDemo {
         }
         done(trash, by: me, dueOn: today, hoursAgo: 0.5)
         done(dishes, by: anna, dueOn: day(-1), hoursAgo: 20)
+        done(washer, by: anna, dueOn: today, hoursAgo: 0.2)
         done(towels, by: ben, dueOn: day(-3), hoursAgo: 72)
         done(bath, by: anna, dueOn: day(-7), hoursAgo: 7 * 24)
         done(laundry, by: me, dueOn: day(-5), hoursAgo: 5 * 24 + 3)

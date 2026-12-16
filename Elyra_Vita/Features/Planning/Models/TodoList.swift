@@ -49,7 +49,7 @@ final class TodoTask {
     var updatedAt: Date = Date()
     // Haushaltspunkte (siehe `TodoRecurrence`). Gelten nur in Listen, die Punkte
     // zählen; sonst ist die Aufgabe eine gewöhnliche.
-    /// "none", "weekly", "interval", "per_week" oder "per_month".
+    /// "none", "weekly", "interval", "per_week", "per_month" oder "on_demand".
     var recurrenceRawValue: String = "none"
     /// Abstand in Tagen bei "interval" (1…365).
     var intervalDays: Int = 1
@@ -122,9 +122,10 @@ final class TodoTask {
 // MARK: - Sortierung
 
 extension TodoTask {
-    /// Datum für die Reihenfolge: bei wiederkehrenden Aufgaben die nächste Fälligkeit.
+    /// Datum für die Reihenfolge: bei wiederkehrenden Aufgaben die nächste
+    /// Fälligkeit. „Bei Bedarf“ hat keine und bleibt in ihrer Reihenfolge.
     var sortDate: Date? {
-        dueDate ?? (isRecurring ? nextDueDate : nil)
+        dueDate ?? (isRecurring && recurrence != .onDemand ? nextDueDate : nil)
     }
 
     /// Reihenfolge offener Aufgaben, gemeinsam für Planungsseite und Detailansicht:

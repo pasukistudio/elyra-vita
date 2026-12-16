@@ -23,7 +23,8 @@ struct SyncState: Codable, Equatable {
     /// Stand der Fingerabdrücke: 0 = ohne die Spalten der Haushaltspunkte (frühere
     /// Versionen, oder der Server kennt sie noch nicht), 1 = mit ihnen, 2 = dazu
     /// mit den mehreren Wochentagen (`weekdays`), 3 = dazu mit der Anzahl je
-    /// Woche oder Monat (`times_per_period`).
+    /// Woche oder Monat (`times_per_period`), 4 = dazu mit dem Abstand bei
+    /// „bei Bedarf“ (`cooldown_minutes`).
     var format = 0
     /// Stand des Änderungszählers für die Erledigungen je Haushalt. Eigener
     /// Zähler, weil sie später dazukamen und einmal ab 0 geladen werden.
@@ -38,13 +39,16 @@ struct SyncState: Codable, Equatable {
     /// Dasselbe beim Umstieg auf Format 3: Diese Zeilen bekommen die Anzahl
     /// vom Server, bevor sie hochgehen.
     var pendingTimesMerge: Set<String> = []
+    /// Dasselbe beim Umstieg auf Format 4: Diese Zeilen bekommen den Plan
+    /// „bei Bedarf“ vom Server, bevor sie hochgehen.
+    var pendingOnDemandMerge: Set<String> = []
     /// Ob der Server das Auslassen einer Runde kennt (`skip_task`, Spalte
     /// `task_completions.skipped`). Ändert keine Fingerabdrücke: Ausgelassene
     /// Runden kommen als Erledigungen mit 0 Punkten.
     var skippingAvailable = false
 
     /// Aktueller Stand der Fingerabdrücke.
-    static let currentFormat = 3
+    static let currentFormat = 4
 
     init() {}
 
@@ -63,6 +67,7 @@ struct SyncState: Codable, Equatable {
         pendingWeekdaysMerge = try container.decodeIfPresent(Set<String>.self, forKey: .pendingWeekdaysMerge) ?? []
         pendingTimesMerge = try container.decodeIfPresent(Set<String>.self, forKey: .pendingTimesMerge) ?? []
         skippingAvailable = try container.decodeIfPresent(Bool.self, forKey: .skippingAvailable) ?? false
+        pendingOnDemandMerge = try container.decodeIfPresent(Set<String>.self, forKey: .pendingOnDemandMerge) ?? []
     }
 
     /// Ob die Fingerabdrücke die Spalten der Haushaltspunkte enthalten.
@@ -73,6 +78,9 @@ struct SyncState: Codable, Equatable {
 
     /// Ob der Server die Anzahl je Woche oder Monat kennt und die Fingerabdrücke sie enthalten.
     var includesTimes: Bool { format >= 3 }
+
+    /// Ob der Server „bei Bedarf“ kennt und die Fingerabdrücke den Abstand enthalten.
+    var includesOnDemand: Bool { format >= 4 }
 
     static func key(_ table: SyncTable, _ id: String) -> String {
         "\(table.rawValue)/\(id)"

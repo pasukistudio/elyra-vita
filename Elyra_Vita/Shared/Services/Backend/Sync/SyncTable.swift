@@ -40,14 +40,22 @@ enum SyncLocalStore {
         .todoTasks: ["times_per_period"],
     ]
 
+    /// Spalte des Abstands bei „bei Bedarf“. Ein Server ohne sie bekommt sie
+    /// nicht, und die Fingerabdrücke enthalten sie dann auch nicht.
+    nonisolated static let onDemandColumns: [SyncTable: Set<String>] = [
+        .todoTasks: ["cooldown_minutes"],
+    ]
+
     /// Die Zeile mit genau den Spalten, die zu einem Stand der Fingerabdrücke
     /// gehören (`SyncState.format`): 0 ohne Haushaltspunkte, 1 mit ihnen, 2
-    /// dazu mit den mehreren Wochentagen, 3 dazu mit der Anzahl je Zeitraum.
+    /// dazu mit den mehreren Wochentagen, 3 dazu mit der Anzahl je Zeitraum,
+    /// 4 dazu mit dem Abstand bei „bei Bedarf“.
     nonisolated static func row(_ row: SyncRow, in table: SyncTable, format: Int) -> SyncRow {
         var hidden = Set<String>()
         if format < 1 { hidden.formUnion(pointsColumns[table] ?? []) }
         if format < 2 { hidden.formUnion(weekdaysColumns[table] ?? []) }
         if format < 3 { hidden.formUnion(timesColumns[table] ?? []) }
+        if format < 4 { hidden.formUnion(onDemandColumns[table] ?? []) }
         return hidden.isEmpty ? row : row.filter { !hidden.contains($0.key) }
     }
 
@@ -129,6 +137,10 @@ enum SyncLocalStore {
                     "weekday": model.weekday.map(SyncFormat.value) ?? .null,
                     "weekdays": model.weekdays == 0 ? .null : SyncFormat.value(model.weekdays),
                     "times_per_period": model.times == 0 ? .null : SyncFormat.value(model.times),
+                    // Fest, solange die Art „bei Bedarf“ ist; sonst leer. Die
+                    // App hat dafür kein eigenes Feld.
+                    "cooldown_minutes": model.recurrence == .onDemand
+                        ? SyncFormat.value(TodoRecurrence.cooldownMinutes) : .null,
                     "points": SyncFormat.value(model.points),
                     "next_due": model.nextDue.map(SyncFormat.value) ?? .null,
                     "reminder_minutes": model.reminderMinutes.map(SyncFormat.value) ?? .null,
@@ -279,6 +291,28 @@ enum SyncLocalStore {
         if row["interval_days"] != nil { model.intervalDays = row.int("interval_days") ?? 1 }
         if row["next_due"] != nil { model.nextDue = row.string("next_due") }
         if row["reminder_minutes"] != nil { model.reminderMinutes = row.int("reminder_minutes") }
+        model.dueDate = nil
+        model.isCompleted = false
+        model.completedAt = nil
+    }
+
+    /// Für Zeilen, die beim Umstieg auf „bei Bedarf“ hier geändert und noch
+    /// nicht hochgeladen waren: Ist die Aufgabe auf dem Server „bei Bedarf“,
+    /// gilt ihr Plan wie auf dem Server (`keep_on_demand_plan`): Die App bot die
+    /// Art bis eben nicht an und hat hier etwas anderes geändert. Titel, Notiz
+    /// und Punkte von hier bleiben.
+    static func applyOnDemand(_ row: SyncRow, to table: SyncTable, in context: ModelContext) throws {
+        guard table == .todoTasks, row.string("recurrence") == TodoRecurrence.onDemand.rawValue,
+              let id = row.uuid("id"),
+              let model = try context.fetch(FetchDescriptor<TodoTask>(predicate: #Predicate { $0.id == id })).first
+        else { return }
+        model.recurrence = .onDemand
+        model.timesPerPeriod = 0
+        model.weekday = nil
+        model.weekdaysMask = 0
+        if row["interval_days"] != nil { model.intervalDays = row.int("interval_days") ?? 1 }
+        if row["next_due"] != nil { model.nextDue = row.string("next_due") }
+        model.reminderMinutes = nil
         model.dueDate = nil
         model.isCompleted = false
         model.completedAt = nil
