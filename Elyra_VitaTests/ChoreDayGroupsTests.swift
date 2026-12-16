@@ -30,6 +30,24 @@ final class ChoreDayGroupsTests: XCTestCase {
         XCTAssertTrue(groups.isSplit)
     }
 
+    /// Abschnitt und Listenansicht teilen sich diese Einteilung.
+    func testListContentTrenntOffenErledigtUndZeigtAbschnitte() {
+        let list = TodoList(name: "Haushalt")
+        list.countsPoints = true
+        let later = chore(list, "später", due: "2099-01-01")
+        let open = TodoTask(listID: list.id, title: "offen")
+        let done = TodoTask(listID: list.id, title: "fertig")
+        done.update(isCompleted: true)
+
+        let content = TodoListContent(list: list, tasks: [later, open, done], completions: [])
+
+        XCTAssertEqual(Set(content.open.map(\.title)), ["später", "offen"])
+        XCTAssertEqual(content.completed.map(\.title), ["fertig"])
+        XCTAssertEqual(content.visibleSections, [.due, .later, .other])
+        XCTAssertNotNil(content.chore(for: later, working: []))
+        XCTAssertNil(content.chore(for: open, working: []))
+    }
+
     func testOhnePunkteKeineTrennung() {
         let list = TodoList(name: "Privat")
         let groups = ChoreDayGroups([TodoTask(listID: list.id, title: "a")], in: list, completions: [])
