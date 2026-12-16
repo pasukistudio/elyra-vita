@@ -29,7 +29,7 @@ final class CaptureMenuUITests: XCTestCase {
                 let create = app.buttons["habitCheck.create"]
                 XCTAssertTrue(create.waitForExistence(timeout: 4), "Gewohnheiten-Blatt nicht offen (Start: \(start))")
                 create.tap()
-                let editor = app.navigationBars["Neue Gewohnheit"]
+                let editor = app.navigationBars["Gewohnheit"]
                 XCTAssertTrue(editor.waitForExistence(timeout: 4), "Editor nicht offen (Start: \(start))")
                 closeSheet(app, bar: editor)
                 assertHabitsVisible(app, from: "\(start) #\(round)")

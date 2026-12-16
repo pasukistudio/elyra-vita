@@ -17,7 +17,6 @@ struct AddWeightView: View {
     @State var weightText = ""
     @State var editingEntry: WeightEntry?
     @State var entryToDelete: WeightEntry?
-    @State private var pendingReplacementWeight: Double?
     @State private var errorMessage: String?
     @FocusState var weightFocused: Bool
 
@@ -72,20 +71,6 @@ struct AddWeightView: View {
                 Text("Diese Messung wird aus deinem Logbuch und aus der Synchronisierung entfernt.")
             } delete: { _ in
                 deleteSelectedEntry()
-            }
-            .confirmationDialog(
-                "Gewicht ersetzen?",
-                isPresented: $pendingReplacementWeight.isPresent,
-                titleVisibility: .visible
-            ) {
-                Button("Gewicht ersetzen") {
-                    replaceExistingWeight()
-                }
-                Button("Abbrechen", role: .cancel) {
-                    pendingReplacementWeight = nil
-                }
-            } message: {
-                Text("Für diesen Tag gibt es bereits eine Messung. Soll sie durch den neuen Wert ersetzt werden?")
             }
             .vitaMessageAlert("Gewicht konnte nicht gespeichert werden", message: $errorMessage, fallback: "Unbekannter Fehler")
         }
@@ -239,8 +224,7 @@ struct AddWeightView: View {
     }
 
     /// Speichert den eingegebenen Wert und schließt das Blatt wie beim Wasser;
-    /// unten erscheint „… · Rückgängig“. Bei Rückfrage (Tageswert ersetzen) oder
-    /// Fehler bleibt es offen.
+    /// unten erscheint „… · Rückgängig“. Bei einem Fehler bleibt es offen.
     private func saveWeight() {
         guard let parsedWeight else { return }
 
@@ -261,8 +245,10 @@ struct AddWeightView: View {
         // Bestehende Daten bleiben erhalten, aber neue Eingaben für denselben
         // Tag aktualisieren den Tageswert statt einen zweiten Datensatz zu
         // erzeugen. Der ursprüngliche Messzeitpunkt bleibt dabei erhalten.
-        if !entriesForSelectedDay.isEmpty {
-            pendingReplacementWeight = parsedWeight
+        // Der Knopf heißt dann „Tageswert ersetzen“; statt einer Rückfrage
+        // holt „Rückgängig“ den alten Wert zurück.
+        if let existingEntry = entriesForSelectedDay.first {
+            replace(existingEntry, with: parsedWeight)
             return
         }
 
@@ -292,22 +278,14 @@ struct AddWeightView: View {
         dismiss()
     }
 
-    private func replaceExistingWeight() {
-        // MARK: - Ersetzung bestätigen
-
-        guard let pendingReplacementWeight,
-              let existingEntry = entriesForSelectedDay.first
-        else { return }
-
+    private func replace(_ existingEntry: WeightEntry, with weight: Double) {
         let previous = existingEntry.weightKilograms
-        existingEntry.update(weightKilograms: pendingReplacementWeight)
+        existingEntry.update(weightKilograms: weight)
 
         guard PersistenceErrorReporter.save(modelContext, operation: "Gewicht ersetzen", onError: { _ in
-            self.pendingReplacementWeight = nil
             errorMessage = "Die Gewichtsmessung konnte nicht gespeichert werden."
         }) else { return }
         WeightHealthWriter.shared.scheduleWrite(existingEntry)
-        self.pendingReplacementWeight = nil
         WeightUndo.offerRestore(existingEntry, to: previous, in: modelContext)
         close()
     }

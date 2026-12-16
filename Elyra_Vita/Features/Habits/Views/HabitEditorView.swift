@@ -198,10 +198,15 @@ struct HabitEditorView: View {
                     pauseSection
                 }
             })
-            .navigationTitle(habit == nil ? "Neue Gewohnheit" : "Gewohnheit")
+            .navigationTitle("Gewohnheit")
             .navigationBarTitleDisplayMode(.inline)
-            // Neu: gleich tippen können, wie bei den Listen.
-            .onAppear { if habit == nil, name.isEmpty { focusedField = .name } }
+            // Neu: gleich tippen können, wie bei den Listen. Erst wenn das Blatt
+            // steht, sonst greift der Fokus nicht.
+            .task {
+                guard habit == nil, name.isEmpty else { return }
+                try? await Task.sleep(for: .milliseconds(450))
+                focusedField = .name
+            }
             .vitaGuardsUnsavedChanges(tracking: inputs) { dismiss() }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
