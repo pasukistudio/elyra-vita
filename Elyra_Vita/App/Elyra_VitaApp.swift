@@ -34,6 +34,9 @@ struct Elyra_VitaApp: App {
             WatchSync.shared.start(container: container)
             SyncCoordinator.shared.start(container: container)
         }
+        #if DEBUG
+        ChoreDemo.seedIfRequested(containerResult)
+        #endif
     }
 
     // MARK: - Gemeinsamer ModelContainer

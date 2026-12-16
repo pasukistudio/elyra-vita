@@ -39,6 +39,7 @@ struct SyncEngine {
         var state = store.load()
         var report = SyncReport()
         try claimLocalData(for: scope, state: &state, context: context)
+        try await upgradeFormatIfPossible(state: &state, context: context)
 
         // Erst das Persönliche, dann jeder Haushalt, in dem die Person Mitglied ist.
         let households = try await backend.households()
@@ -49,6 +50,8 @@ struct SyncEngine {
                           context: context, report: &report, force: force)
         }
 
+        // Alles ist einmal neu geladen; was noch hier wartet, hat der Server nicht mehr.
+        state.pendingPointsMerge = []
         state.lastSyncAt = .now
         try store.save(state)
         return report
@@ -78,9 +81,61 @@ struct SyncEngine {
             if let household { state.householdCursors[household] = upTo } else { state.cursor = upTo }
             try store.save(state)
         }
+        if let household {
+            try await receiveCompletions(household: scope, key: household, upTo: upTo, state: &state, context: context)
+        }
 
         try await upload(household: household, state: &state, context: context, report: &report,
                          deletedRemotely: deletedRemotely, force: force)
+        try store.save(state)
+    }
+
+    // MARK: - Haushaltspunkte
+
+    /// Kennt der Server die Haushaltspunkte, wechseln die Fingerabdrücke auf die
+    /// neuen Spalten. Zeilen, die sich hier seit dem letzten Abgleich nicht
+    /// geändert haben, bekommen den neuen Fingerabdruck und gelten nicht als
+    /// geändert; sonst würden sie die Wiederholungen der anderen mit leeren
+    /// Werten überschreiben. Danach wird alles einmal neu geladen, weil die
+    /// Zeilen bisher ohne die neuen Spalten ankamen.
+    @MainActor
+    private func upgradeFormatIfPossible(state: inout SyncState, context: ModelContext) async throws {
+        guard state.format < SyncState.currentFormat else { return }
+        guard try await backend.supportsHouseholdPoints() else { return }
+        for table in SyncLocalStore.pointsColumns.keys {
+            let local = try SyncLocalStore.rows(of: table, in: context, withPoints: true)
+            let prefix = "\(table.rawValue)/"
+            for (key, stored) in state.fingerprints where key.hasPrefix(prefix) {
+                // Hier gelöscht: Das Löschen geht wie bisher hoch.
+                guard let row = local[String(key.dropFirst(prefix.count))] else { continue }
+                if SyncFingerprint.of(SyncLocalStore.withoutPoints(row, in: table)) == stored {
+                    state.fingerprints[key] = SyncFingerprint.of(row)
+                } else {
+                    state.pendingPointsMerge.insert(key)
+                }
+            }
+        }
+        state.cursor = 0
+        for household in state.householdCursors.keys { state.householdCursors[household] = 0 }
+        state.format = SyncState.currentFormat
+        try store.save(state)
+    }
+
+    /// Erledigungen eines Haushalts. Nur lesen: Geschrieben werden sie über
+    /// `complete_task` und `undo_completion`. Eigener Zählerstand, beim ersten Mal ab 0.
+    @MainActor
+    private func receiveCompletions(
+        household: UUID, key: String, upTo: Int, state: inout SyncState, context: ModelContext
+    ) async throws {
+        guard state.includesPoints else { return }
+        let after = state.completionCursors[key] ?? 0
+        guard upTo > after else { return }
+        let rows = try await backend.completions(household: household, after: after, upTo: upTo)
+        for row in rows {
+            try SyncLocalStore.applyCompletion(row, in: context)
+        }
+        try context.save()
+        state.completionCursors[key] = upTo
         try store.save(state)
     }
 
@@ -90,7 +145,11 @@ struct SyncEngine {
     private func removeLeftHouseholds(
         current: Set<String>, state: inout SyncState, context: ModelContext, report: inout SyncReport
     ) throws {
-        let left = Set(state.householdOf.values).union(state.householdCursors.keys).subtracting(current)
+        // Erledigungen aus Haushalten, in denen die Person nicht (mehr) ist.
+        let removedCompletions = try SyncLocalStore.removeCompletions(keeping: current, in: context)
+        if removedCompletions > 0 { try context.save() }
+        let left = Set(state.householdOf.values).union(state.householdCursors.keys)
+            .union(state.completionCursors.keys).subtracting(current)
         guard !left.isEmpty else { return }
         // Einträge vor Listen löschen ist nicht nötig: `delete` nimmt Einträge mit der Liste mit.
         for table in SyncTable.allCases {
@@ -106,7 +165,10 @@ struct SyncEngine {
                 state.parents[key] = nil
             }
         }
-        for household in left { state.householdCursors[household] = nil }
+        for household in left {
+            state.householdCursors[household] = nil
+            state.completionCursors[household] = nil
+        }
         try context.save()
         try store.save(state)
     }
@@ -152,7 +214,7 @@ struct SyncEngine {
         report: inout SyncReport, deletedRemotely: inout Set<String>
     ) throws {
         guard !rows.isEmpty else { return }
-        var local = try SyncLocalStore.rows(of: table, in: context)
+        var local = try SyncLocalStore.rows(of: table, in: context, withPoints: state.includesPoints)
         var toRemove: [String] = []
         // ID zum Fingerabdruck davor (leer, wenn die Zeile neu ist).
         var applied: [String: String] = [:]
@@ -174,7 +236,13 @@ struct SyncEngine {
             let known = state.fingerprints[key]
             if let current = local[id] {
                 // Hier geändert, noch nicht hochgeladen: der lokale Stand gewinnt.
-                if let known, SyncFingerprint.of(current) != known { continue }
+                if let known, SyncFingerprint.of(current) != known {
+                    // Vor dem Umstieg geändert: Die Punkte-Spalten kennt nur der Server.
+                    if state.pendingPointsMerge.remove(key) != nil {
+                        try SyncLocalStore.applyPoints(row, to: table, in: context)
+                    }
+                    continue
+                }
             } else if known != nil {
                 // Hier gelöscht, noch nicht gemeldet: das Löschen gewinnt.
                 continue
@@ -188,7 +256,7 @@ struct SyncEngine {
         try context.save()
 
         // Fingerabdruck des Stands, wie er jetzt lokal liegt.
-        local = try SyncLocalStore.rows(of: table, in: context)
+        local = try SyncLocalStore.rows(of: table, in: context, withPoints: state.includesPoints)
         for (id, before) in applied {
             guard let row = local[id] else { continue }
             let after = SyncFingerprint.of(row)
@@ -213,7 +281,7 @@ struct SyncEngine {
         // ist, hängt nicht vom Bereich ab. Hochgeladen wird nur der eigene Bereich.
         var localByTable: [SyncTable: [String: SyncRow]] = [:]
         for table in SyncTable.allCases {
-            localByTable[table] = try SyncLocalStore.rows(of: table, in: context)
+            localByTable[table] = try SyncLocalStore.rows(of: table, in: context, withPoints: state.includesPoints)
         }
         func inScope(_ table: SyncTable, _ id: String, _ row: SyncRow) -> Bool {
             self.household(of: table, id: id, row: row, state: state) == household
@@ -262,6 +330,8 @@ struct SyncEngine {
                 if let parentIDs, let parent = row.uuid("list_id"), !parentIDs.contains(SyncFormat.key(parent)) { continue }
                 if let parentTable = table.parent, let parent = row.uuid("list_id"),
                    state.ignored.contains(SyncState.key(parentTable, SyncFormat.key(parent))) { continue }
+                // Was die Datenbank ablehnen würde, hielte den ganzen Abgleich an; es bleibt hier.
+                if table == .todoTasks, !TodoRecurrenceRules.isValidTaskRow(row) { continue }
                 let fingerprint = SyncFingerprint.of(row)
                 if state.fingerprints[key] != fingerprint { changed.append((id, row, fingerprint)) }
             }

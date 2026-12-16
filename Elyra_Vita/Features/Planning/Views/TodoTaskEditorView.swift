@@ -12,6 +12,13 @@ struct TodoTaskEditorView: View {
     @State private var hasDueDate: Bool
     @State private var dueDate: Date
     @State private var priority: Int
+    // Haushaltspunkte, nur in Listen, die Punkte zählen.
+    @State private var recurrence: TodoRecurrence
+    @State private var weekday: Int
+    @State private var intervalDays: Int
+    @State private var points: Int
+    @State private var hasReminder: Bool
+    @State private var reminderTime: Date
     @FocusState private var titleFocused: Bool
     @Environment(\.elyraAccentColor) private var accentColor
 
@@ -67,6 +74,48 @@ struct TodoTaskEditorView: View {
         _hasDueDate = State(initialValue: task?.dueDate != nil)
         _dueDate = State(initialValue: task?.dueDate ?? .now)
         _priority = State(initialValue: task?.priority ?? 1)
+        let today = PlainDay.string(from: .now)
+        _recurrence = State(initialValue: task?.recurrence ?? (list.countsPoints ? .weekly : .none))
+        _weekday = State(initialValue: task?.weekday ?? PlainDay.isoWeekday(of: today) ?? 6)
+        _intervalDays = State(initialValue: task?.recurrence == .interval ? task?.intervalDays ?? 2 : 2)
+        _points = State(initialValue: task?.points ?? 1)
+        _hasReminder = State(initialValue: task?.reminderMinutes != nil)
+        let minutes = task?.reminderMinutes ?? 9 * 60
+        _reminderTime = State(initialValue: Calendar.current.date(
+            bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: .now
+        ) ?? .now)
+    }
+
+    /// Wiederholung und Punkte gibt es nur in Listen, die Punkte zählen.
+    private var offersPoints: Bool {
+        list.countsPoints
+    }
+
+    private var isRecurring: Bool {
+        offersPoints && recurrence != .none
+    }
+
+    private var reminderMinutes: Int? {
+        guard hasReminder else { return nil }
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: reminderTime)
+        return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+    }
+
+    /// Wann die Aufgabe als Nächstes fällig ist, nach dem Speichern.
+    private var dueHint: String? {
+        guard isRecurring else { return nil }
+        let today = PlainDay.string(from: .now)
+        let unchanged = task.map { task in
+            task.recurrence == recurrence && task.nextDue != nil
+                && (recurrence != .weekly || task.weekday == weekday)
+                && (recurrence != .interval || task.intervalDays == intervalDays)
+        } ?? false
+        let due = unchanged ? task?.nextDue
+            : TodoRecurrenceRules.firstDue(recurrence: recurrence, weekday: weekday, today: today)
+        guard let due, let date = PlainDay.date(from: due) else { return nil }
+        let text = ChoreFormat.day(date)
+        let sentence = text.hasSuffix(".") ? text : text + "."
+        return unchanged ? "Als Nächstes fällig: \(sentence)" : "Zuerst fällig: \(sentence)"
     }
 
     var body: some View {
@@ -86,6 +135,16 @@ struct TodoTaskEditorView: View {
                     Text("In „\(list.name)“")
                 }
 
+                if offersPoints {
+                    recurrenceSection
+                }
+
+                if isRecurring {
+                    pointsSection
+                    reminderSection
+                }
+
+                if !isRecurring {
                 Section("Fällig") {
                     VitaFlowLayout {
                         ForEach(DueChoice.allCases) { choice in
@@ -102,6 +161,7 @@ struct TodoTaskEditorView: View {
                     if hasDueDate {
                         DatePicker("Datum", selection: $dueDate, displayedComponents: .date)
                     }
+                }
                 }
 
                 Section("Priorität") {
@@ -129,34 +189,132 @@ struct TodoTaskEditorView: View {
         }
     }
 
+    // MARK: - Haushaltspunkte
+
+    private var recurrenceSection: some View {
+        Section {
+            Picker("Wiederholung", selection: $recurrence.animation(.snappy)) {
+                ForEach(TodoRecurrence.allCases) { option in
+                    Text(option.title).tag(option)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+
+            switch recurrence {
+            case .weekly:
+                Picker("Wochentag", selection: $weekday.animation(.snappy)) {
+                    ForEach(1 ... 7, id: \.self) { day in
+                        Text(ChoreFormat.weekdayShort[day - 1])
+                            .accessibilityLabel(ChoreFormat.schedule(recurrence: .weekly, weekday: day, intervalDays: 1))
+                            .tag(day)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            case .interval:
+                Stepper(value: $intervalDays, in: 1 ... 365) {
+                    Text(ChoreFormat.schedule(recurrence: .interval, weekday: nil, intervalDays: intervalDays))
+                        .monospacedDigit()
+                }
+            case .none:
+                EmptyView()
+            }
+        } header: {
+            Text("Wiederholung")
+        } footer: {
+            switch recurrence {
+            case .none: Text("Einmalige Aufgaben bringen keine Punkte.")
+            case .weekly: Text(["Jede Woche am selben Tag.", dueHint].compactMap(\.self).joined(separator: " "))
+            case .interval: Text(["Gezählt ab dem letzten Erledigen.", dueHint].compactMap(\.self).joined(separator: " "))
+            }
+        }
+    }
+
+    private var pointsSection: some View {
+        Section {
+            HStack(spacing: VitaSpacing.small) {
+                ForEach(1 ... 5, id: \.self) { value in
+                    Button {
+                        withAnimation(.snappy) { points = value }
+                    } label: {
+                        VitaChip(title: "\(value)", isSelected: points == value, tint: accentColor)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(ChoreFormat.points(value))
+                    .accessibilityAddTraits(points == value ? .isSelected : [])
+                }
+            }
+            .padding(.vertical, VitaSpacing.xxSmall)
+        } header: {
+            Text("Punkte")
+        } footer: {
+            Text("Wer zuerst abhakt, bekommt sie. Geänderte Punkte gelten erst für künftige Erledigungen.")
+        }
+    }
+
+    private var reminderSection: some View {
+        Section {
+            Toggle("Erinnern", systemImage: "bell", isOn: $hasReminder.animation(.snappy))
+            if hasReminder {
+                DatePicker("Uhrzeit", selection: $reminderTime, displayedComponents: .hourAndMinute)
+            }
+        } header: {
+            Text("Erinnerung")
+        } footer: {
+            if hasReminder {
+                Text("Jedes iPhone im Haushalt erinnert am Fälligkeitstag. Hat jemand anderes schon abgehakt und du hast die App seitdem nicht geöffnet, kommt die Erinnerung trotzdem.")
+            }
+        }
+    }
+
     private func save() {
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedTitle.isEmpty else { return }
+        let today = PlainDay.string(from: .now)
         if let task {
             task.update(
                 title: trimmedTitle,
                 note: note,
-                dueDate: hasDueDate ? dueDate : nil,
+                dueDate: hasDueDate && !isRecurring ? dueDate : nil,
                 priority: priority
             )
+            if offersPoints {
+                task.updateSchedule(
+                    recurrence: recurrence, weekday: weekday, intervalDays: intervalDays, points: points,
+                    reminderMinutes: isRecurring ? reminderMinutes : nil, today: today
+                )
+            }
         } else {
             // Wie auf der Planungsseite: neue Aufgaben kommen ans Ende der Liste.
             let listID = list.id
             let existing = (try? modelContext.fetch(FetchDescriptor<TodoTask>(predicate: #Predicate { $0.listID == listID }))) ?? []
             let next = (existing.map(\.sortOrder).max() ?? -1) + 1
-            modelContext.insert(
-                TodoTask(
-                    listID: list.id,
-                    title: trimmedTitle,
-                    note: note,
-                    dueDate: hasDueDate ? dueDate : nil,
-                    priority: priority,
-                    sortOrder: next
-                )
+            let created = TodoTask(
+                listID: list.id,
+                title: trimmedTitle,
+                note: note,
+                dueDate: hasDueDate && !isRecurring ? dueDate : nil,
+                priority: priority,
+                sortOrder: next
             )
+            if offersPoints {
+                created.updateSchedule(
+                    recurrence: recurrence, weekday: weekday, intervalDays: intervalDays, points: points,
+                    reminderMinutes: isRecurring ? reminderMinutes : nil, today: today
+                )
+            }
+            modelContext.insert(created)
             list.updatedAt = .now
         }
         if PersistenceErrorReporter.save(modelContext, operation: "To-do speichern") {
+            let wantsReminder = isRecurring && hasReminder
+            let context = modelContext
+            Task {
+                if wantsReminder { _ = await HabitNotificationService.requestPermission() }
+                await ChoreReminders.refresh(in: context)
+            }
             dismiss()
         }
     }

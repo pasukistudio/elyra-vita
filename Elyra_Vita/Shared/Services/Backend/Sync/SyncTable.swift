@@ -21,6 +21,26 @@ enum SyncTable: String, CaseIterable, Codable {
 
 /// Liest und schreibt die Modelle in SwiftData als Zeilen.
 enum SyncLocalStore {
+    /// Spalten der Haushaltspunkte (#185). Ein Server ohne diese Spalten bekommt
+    /// sie nicht, und die Fingerabdrücke enthalten sie dann auch nicht.
+    nonisolated static let pointsColumns: [SyncTable: Set<String>] = [
+        .todoLists: ["counts_points"],
+        .todoTasks: ["recurrence", "interval_days", "weekday", "points", "next_due", "reminder_minutes"],
+    ]
+
+    /// Die Zeile ohne die Spalten der Haushaltspunkte, so wie frühere Versionen sie kannten.
+    nonisolated static func withoutPoints(_ row: SyncRow, in table: SyncTable) -> SyncRow {
+        guard let columns = pointsColumns[table] else { return row }
+        return row.filter { !columns.contains($0.key) }
+    }
+
+    /// Alle lokalen Zeilen einer Tabelle nach ID (kleingeschrieben). Ohne
+    /// `withPoints` fehlen die Spalten der Haushaltspunkte.
+    static func rows(of table: SyncTable, in context: ModelContext, withPoints: Bool) throws -> [String: SyncRow] {
+        let rows = try rows(of: table, in: context)
+        return withPoints ? rows : rows.mapValues { withoutPoints($0, in: table) }
+    }
+
     /// Alle lokalen Zeilen einer Tabelle nach ID (kleingeschrieben).
     static func rows(of table: SyncTable, in context: ModelContext) throws -> [String: SyncRow] {
         var result: [String: SyncRow] = [:]
@@ -71,6 +91,7 @@ enum SyncLocalStore {
                     "name": SyncFormat.value(model.name),
                     "is_archived": SyncFormat.value(model.isArchived),
                     "created_at": SyncFormat.timestamp(model.createdAt),
+                    "counts_points": SyncFormat.value(model.countsPoints),
                 ]
             }
         case .todoTasks:
@@ -86,6 +107,12 @@ enum SyncLocalStore {
                     "is_completed": SyncFormat.value(model.isCompleted),
                     "completed_at": SyncFormat.value(model.completedAt),
                     "created_at": SyncFormat.timestamp(model.createdAt),
+                    "recurrence": SyncFormat.value(model.recurrenceRawValue),
+                    "interval_days": SyncFormat.value(model.intervalDays),
+                    "weekday": model.weekday.map(SyncFormat.value) ?? .null,
+                    "points": SyncFormat.value(model.points),
+                    "next_due": model.nextDue.map(SyncFormat.value) ?? .null,
+                    "reminder_minutes": model.reminderMinutes.map(SyncFormat.value) ?? .null,
                 ]
             }
         }
@@ -140,6 +167,7 @@ enum SyncLocalStore {
             model.isArchived = row.bool("is_archived") ?? false
             model.createdAt = created
             model.updatedAt = updated
+            applyPoints(row, to: model)
         case .todoTasks:
             let model = try context.fetch(FetchDescriptor<TodoTask>(predicate: #Predicate { $0.id == id })).first
                 ?? insert(TodoTask(listID: UUID(), title: ""), id: id, into: context) { $0.id = id }
@@ -153,7 +181,77 @@ enum SyncLocalStore {
             model.completedAt = completedAt
             model.createdAt = created
             model.updatedAt = updated
+            applyPoints(row, to: model)
         }
+    }
+
+    /// Übernimmt nur die Spalten der Haushaltspunkte, und nur die, die in der
+    /// Zeile stehen: Ein Server ohne diese Spalten ändert lokal nichts daran.
+    static func applyPoints(_ row: SyncRow, to table: SyncTable, in context: ModelContext) throws {
+        guard let id = row.uuid("id") else { return }
+        switch table {
+        case .todoLists:
+            if let model = try context.fetch(FetchDescriptor<TodoList>(predicate: #Predicate { $0.id == id })).first {
+                applyPoints(row, to: model)
+            }
+        case .todoTasks:
+            if let model = try context.fetch(FetchDescriptor<TodoTask>(predicate: #Predicate { $0.id == id })).first {
+                applyPoints(row, to: model)
+            }
+        default: break
+        }
+    }
+
+    private static func applyPoints(_ row: SyncRow, to model: TodoList) {
+        if row["counts_points"] != nil { model.countsPoints = row.bool("counts_points") ?? false }
+    }
+
+    private static func applyPoints(_ row: SyncRow, to model: TodoTask) {
+        if row["recurrence"] != nil { model.recurrenceRawValue = row.string("recurrence") ?? "none" }
+        if row["interval_days"] != nil { model.intervalDays = row.int("interval_days") ?? 1 }
+        if row["weekday"] != nil { model.weekday = row.int("weekday") }
+        if row["points"] != nil { model.points = row.int("points") ?? 1 }
+        if row["next_due"] != nil { model.nextDue = row.string("next_due") }
+        if row["reminder_minutes"] != nil { model.reminderMinutes = row.int("reminder_minutes") }
+    }
+
+    // MARK: Erledigungen
+
+    /// Legt eine Erledigung vom Server an, ändert sie oder entfernt sie, wenn sie
+    /// zurückgenommen wurde.
+    static func applyCompletion(_ row: SyncRow, in context: ModelContext) throws {
+        guard let id = row.uuid("id") else { return }
+        let existing = try context.fetch(FetchDescriptor<TaskCompletion>(predicate: #Predicate { $0.id == id })).first
+        if row.isDeleted {
+            if let existing { context.delete(existing) }
+            return
+        }
+        guard let household = row.uuid("household_id"), let list = row.uuid("list_id"),
+              let task = row.uuid("task_id") else { return }
+        let model = existing ?? {
+            let created = TaskCompletion(id: id, householdID: household, listID: list, taskID: task)
+            context.insert(created)
+            return created
+        }()
+        model.householdID = household
+        model.listID = list
+        model.taskID = task
+        model.userID = row.uuid("user_id")
+        model.title = row.string("title") ?? ""
+        model.points = row.int("points") ?? 0
+        model.dueOn = row.string("due_on") ?? ""
+        model.doneOn = row.string("done_on") ?? ""
+        model.nextDueSet = row.string("next_due_set") ?? ""
+        model.createdAt = SyncFormat.date(fromTimestamp: row.string("created_at")) ?? .now
+    }
+
+    /// Entfernt die Erledigungen aller Haushalte außer `keeping` (nil: alle).
+    @discardableResult
+    static func removeCompletions(keeping households: Set<String>?, in context: ModelContext) throws -> Int {
+        let all = try context.fetch(FetchDescriptor<TaskCompletion>())
+        let gone = all.filter { households?.contains(SyncFormat.key($0.householdID)) != true }
+        gone.forEach(context.delete)
+        return gone.count
     }
 
     private static func insert<Model: PersistentModel>(
@@ -171,6 +269,7 @@ enum SyncLocalStore {
         try context.fetch(FetchDescriptor<ShoppingList>()).forEach(context.delete)
         try context.fetch(FetchDescriptor<TodoTask>()).forEach(context.delete)
         try context.fetch(FetchDescriptor<TodoList>()).forEach(context.delete)
+        try context.fetch(FetchDescriptor<TaskCompletion>()).forEach(context.delete)
         try context.save()
     }
 

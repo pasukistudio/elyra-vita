@@ -25,6 +25,10 @@ enum WatchListIntake {
         case .todo:
             let tasks = (try? context.fetch(FetchDescriptor<TodoTask>(predicate: #Predicate { $0.id == itemID }))) ?? []
             guard let task = tasks.first else { return false }
+            // Aufgaben mit Punkten hakt nur der Server ab; die Uhr zeigt sie nicht.
+            let listID = task.listID
+            let list = try? context.fetch(FetchDescriptor<TodoList>(predicate: #Predicate { $0.id == listID })).first
+            guard !task.isChore(in: list) else { return false }
             if task.isCompleted != request.isDone { task.update(isCompleted: request.isDone) }
         }
         do {
@@ -78,7 +82,7 @@ enum WatchListIntake {
         ))) ?? []
         let tasks = (try? context.fetch(FetchDescriptor<TodoTask>())) ?? []
         return lists.filter { !$0.isArchived }.prefix(maxLists).map { list in
-            let mine = tasks.filter { $0.listID == list.id }
+            let mine = tasks.filter { $0.listID == list.id && !$0.isChore(in: list) }
             let open = mine.filter { !$0.isCompleted }.sorted {
                 $0.sortOrder != $1.sortOrder ? $0.sortOrder < $1.sortOrder : $0.createdAt < $1.createdAt
             }

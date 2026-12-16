@@ -1,0 +1,247 @@
+import Foundation
+import Observation
+import OSLog
+import SwiftData
+import Supabase
+
+// MARK: - Server
+
+/// Abhaken und Zurücknehmen mit Punkten. Beides entscheidet der Server: Je
+/// Aufgabe und Fälligkeit zählt nur ein Haken, und die nächste Fälligkeit setzt
+/// er selbst.
+protocol ChoreBackend {
+    /// Liefert die Erledigung als Zeile von `task_completions`.
+    func complete(id: UUID, task: UUID, expectedDue: String, doneOn: String) async throws -> SyncRow
+    func undo(id: UUID) async throws
+}
+
+struct SupabaseChoreBackend: ChoreBackend {
+    func complete(id: UUID, task: UUID, expectedDue: String, doneOn: String) async throws -> SyncRow {
+        try await BackendClient.shared.rpc("complete_task", params: [
+            "completion_id": SyncFormat.key(id),
+            "task": SyncFormat.key(task),
+            "expected_due": expectedDue,
+            "done_on": doneOn,
+        ]).execute().value
+    }
+
+    func undo(id: UUID) async throws {
+        try await BackendClient.shared.rpc("undo_completion", params: ["completion_id": SyncFormat.key(id)]).execute()
+    }
+}
+
+// MARK: - ChoreActions
+
+/// Abhaken einer Aufgabe mit Punkten aus einer Ansicht heraus.
+///
+/// Ohne Netz geht es nicht: Wer zuerst abhakt, bekommt die Punkte, und das
+/// weiß nur der Server. Die App merkt sich deshalb keinen Haken für später,
+/// sondern sagt es gleich. Ein erneuter Versuch derselben Runde nutzt dieselbe
+/// ID, damit eine verlorene Antwort nichts doppelt zählt.
+@MainActor
+@Observable
+final class ChoreActions {
+    var errorMessage: String?
+    private(set) var working: Set<UUID> = []
+
+    @ObservationIgnored private let backend: ChoreBackend
+    @ObservationIgnored private let refresh: () async -> Void
+    /// Ohne angemeldetes Konto geht keine Anfrage an den Server.
+    @ObservationIgnored private let isSignedIn: () -> Bool
+    /// "Aufgabe/Fälligkeit" zur ID des laufenden Versuchs.
+    @ObservationIgnored private var pendingIDs: [String: UUID] = [:]
+    @ObservationIgnored private let logger = Logger.vita("Chores")
+
+    init(
+        backend: ChoreBackend = SupabaseChoreBackend(),
+        isSignedIn: @escaping () -> Bool = { BackendClient.isConfigured && BackendClient.isSignedIn },
+        refresh: @escaping () async -> Void = { await SyncCoordinator.shared.syncSoon() }
+    ) {
+        self.backend = backend
+        self.isSignedIn = isSignedIn
+        self.refresh = refresh
+    }
+
+    private static let accountRequired = "Dafür brauchst du ein Konto im Haushalt. Melde dich unter Einstellungen > Konto an."
+
+    /// Hakt die aktuelle Runde ab. Die Fälligkeit rückt nicht hier vor, sondern
+    /// mit dem nächsten Abgleich so, wie der Server sie gesetzt hat.
+    @discardableResult
+    func complete(_ task: TodoTask, in context: ModelContext, now: Date = .now, calendar: Calendar = .current) async -> Bool {
+        guard !working.contains(task.id) else { return false }
+        guard isSignedIn() else {
+            errorMessage = Self.accountRequired
+            return false
+        }
+        let today = PlainDay.string(from: now, calendar: calendar)
+        guard let due = task.nextDue else {
+            errorMessage = "Für diese Aufgabe fehlt die Fälligkeit. Öffne sie und speichere sie noch einmal."
+            return false
+        }
+        guard TodoRecurrenceRules.canComplete(
+            recurrence: task.recurrence, intervalDays: task.intervalDays, nextDue: due, today: today
+        ) else {
+            let earliest = TodoRecurrenceRules.earliestDay(
+                recurrence: task.recurrence, intervalDays: task.intervalDays, nextDue: due
+            ).flatMap { PlainDay.date(from: $0, calendar: calendar) }
+            errorMessage = earliest.map { "Noch nicht fällig. Abhaken geht ab \(ChoreFormat.day($0, now: now, calendar: calendar))" }
+                ?? "Das ist noch nicht fällig."
+            return false
+        }
+
+        let key = "\(SyncFormat.key(task.id))/\(due)"
+        let id = pendingIDs[key] ?? UUID()
+        pendingIDs[key] = id
+        working.insert(task.id)
+        defer { working.remove(task.id) }
+        do {
+            let row = try await backend.complete(id: id, task: task.id, expectedDue: due, doneOn: today)
+            pendingIDs[key] = nil
+            try SyncLocalStore.applyCompletion(row, in: context)
+            try context.save()
+            await refresh()
+            return true
+        } catch {
+            // Nur ohne Netz kann der Server den Haken trotzdem haben: dann dieselbe ID nochmal.
+            if !ChoreMessages.isOffline(error) { pendingIDs[key] = nil }
+            logger.error("Abhaken fehlgeschlagen: \(error.localizedDescription)")
+            errorMessage = ChoreMessages.text(for: error)
+            if ChoreMessages.needsRefresh(error) { await refresh() }
+            return false
+        }
+    }
+
+    /// Nimmt einen eigenen Haken zurück (bis 48 Stunden danach).
+    @discardableResult
+    func undo(_ completion: TaskCompletion, in context: ModelContext) async -> Bool {
+        let taskID = completion.taskID
+        guard !working.contains(taskID) else { return false }
+        guard isSignedIn() else {
+            errorMessage = Self.accountRequired
+            return false
+        }
+        working.insert(taskID)
+        defer { working.remove(taskID) }
+        do {
+            try await backend.undo(id: completion.id)
+            context.delete(completion)
+            try context.save()
+            await refresh()
+            return true
+        } catch {
+            logger.error("Zurücknehmen fehlgeschlagen: \(error.localizedDescription)")
+            errorMessage = ChoreMessages.text(for: error)
+            return false
+        }
+    }
+}
+
+// MARK: - Zustand einer Zeile
+
+/// Was eine Aufgabe mit Punkten in ihrer Zeile zeigt.
+struct ChoreRowState {
+    /// Für die aktuelle Fälligkeit schon abgehakt (bis der Abgleich die nächste bringt).
+    var isDoneForCurrentDue: Bool
+    var last: TaskCompletion?
+    var lastName: String?
+    var canUndoLast: Bool
+    var isWorking: Bool
+    var isOverdue: Bool
+
+    @MainActor
+    static func make(
+        for task: TodoTask, completions: [TaskCompletion], me: UUID?, isWorking: Bool,
+        now: Date = .now, calendar: Calendar = .current
+    ) -> ChoreRowState {
+        let mine = completions.filter { $0.taskID == task.id }
+        let last = mine.max { $0.createdAt < $1.createdAt }
+        let done = task.nextDue.map { due in mine.contains { $0.dueOn == due } } ?? false
+        let today = PlainDay.string(from: now, calendar: calendar)
+        return ChoreRowState(
+            isDoneForCurrentDue: done,
+            last: last,
+            lastName: last.map { ChoreNames.name(for: $0.userID, me: me) },
+            canUndoLast: last.map { TodoRecurrenceRules.canUndo(userID: $0.userID, createdAt: $0.createdAt, me: me, now: now) } ?? false,
+            isWorking: isWorking,
+            isOverdue: !done && TodoRecurrenceRules.isOverdue(nextDue: task.nextDue, today: today)
+        )
+    }
+}
+
+// MARK: - Namen
+
+/// Namen der Haushaltsmitglieder für Verlauf und Zeilen.
+@MainActor
+enum ChoreNames {
+    #if DEBUG
+    /// Für Bildschirmfotos ohne Konto (siehe `ChoreDemo`).
+    static var demoNames: [UUID: String] = [:]
+    static var demoMe: UUID?
+    #endif
+
+    static var me: UUID? {
+        #if DEBUG
+        if let demoMe { return demoMe }
+        #endif
+        return BackendClient.isConfigured ? BackendClient.shared.auth.currentUser?.id : nil
+    }
+
+    static func name(for user: UUID?, me: UUID?) -> String {
+        guard let user else { return "Ehemaliges Mitglied" }
+        if user == me { return "Du" }
+        #if DEBUG
+        if let name = demoNames[user] { return name }
+        #endif
+        let members = HouseholdService.shared.households.flatMap(\.members)
+        return members.first { $0.id == user }?.name ?? "Mitglied"
+    }
+}
+
+// MARK: - Texte
+
+enum ChoreFormat {
+    private static let weekdayNames = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+    static let weekdayShort = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+
+    /// „Jeden Samstag“, „Jeden Tag“, „Alle 3 Tage“.
+    static func schedule(recurrence: TodoRecurrence, weekday: Int?, intervalDays: Int) -> String {
+        switch recurrence {
+        case .none: return "Einmalig"
+        case .weekly:
+            guard let weekday, (1 ... 7).contains(weekday) else { return "Wöchentlich" }
+            return "Jeden \(weekdayNames[weekday - 1])"
+        case .interval:
+            return intervalDays == 1 ? "Jeden Tag" : "Alle \(intervalDays) Tage"
+        }
+    }
+
+    static func points(_ points: Int) -> String {
+        points == 1 ? "1 Punkt" : "\(points) Punkte"
+    }
+
+    /// „heute“, „gestern“, „morgen“ oder „Sa, 19. Dez.“.
+    static func day(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
+        let offset = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day ?? 0
+        switch offset {
+        case 0: return "heute"
+        case -1: return "gestern"
+        case 1: return "morgen"
+        default:
+            var style = Date.FormatStyle.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(VitaFormat.locale)
+            style.calendar = calendar
+            style.timeZone = calendar.timeZone
+            return date.formatted(style)
+        }
+    }
+
+    /// „heute 10:12“, „gestern 18:30“, „Mo, 14. Dez.“.
+    static func moment(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
+        let text = day(date, now: now, calendar: calendar)
+        let offset = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day ?? 0
+        guard (-1 ... 0).contains(offset) else { return text }
+        var time = Date.FormatStyle.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(VitaFormat.locale)
+        time.calendar = calendar
+        time.timeZone = calendar.timeZone
+        return "\(text) \(date.formatted(time))"
+    }
+}

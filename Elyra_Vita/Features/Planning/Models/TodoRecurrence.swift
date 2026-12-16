@@ -1,0 +1,250 @@
+import Foundation
+
+// MARK: - PlainDay
+
+/// Ein Kalendertag ohne Uhrzeit und Zeitzone, wie die Datenbank ihn als `date`
+/// speichert ("2026-12-19"). Umgerechnet wird immer im Kalender des Geräts.
+nonisolated enum PlainDay {
+    static func string(from date: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    /// Beginn des Tages im Kalender des Geräts.
+    static func date(from string: String, calendar: Calendar = .current) -> Date? {
+        let parts = string.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    }
+
+    static func isValid(_ string: String) -> Bool {
+        guard string.count == 10, let date = date(from: string, calendar: utc) else { return false }
+        return self.string(from: date, calendar: utc) == string
+    }
+
+    static func adding(_ days: Int, to string: String) -> String? {
+        guard let date = date(from: string, calendar: utc),
+              let moved = utc.date(byAdding: .day, value: days, to: date) else { return nil }
+        return self.string(from: moved, calendar: utc)
+    }
+
+    /// Tage von `from` bis `to` (negativ, wenn `to` früher liegt).
+    static func days(from: String, to: String) -> Int? {
+        guard let start = date(from: from, calendar: utc), let end = date(from: to, calendar: utc) else { return nil }
+        return utc.dateComponents([.day], from: start, to: end).day
+    }
+
+    /// Wochentag nach ISO: 1 = Montag … 7 = Sonntag.
+    static func isoWeekday(of string: String) -> Int? {
+        guard let date = date(from: string, calendar: utc) else { return nil }
+        let weekday = utc.component(.weekday, from: date) // 1 = Sonntag
+        return (weekday + 5) % 7 + 1
+    }
+
+    /// Rechnen ohne Sommerzeit-Sprünge.
+    private static let utc: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+        return calendar
+    }()
+}
+
+// MARK: - TodoRecurrence
+
+/// Wie sich eine Aufgabe im Haushalt wiederholt.
+nonisolated enum TodoRecurrence: String, CaseIterable, Identifiable {
+    /// Einmalig: eine gewöhnliche Aufgabe ohne Punkte.
+    case none
+    /// An einem festen Wochentag („jeden Samstag Wäsche“).
+    case weekly
+    /// Alle N Tage, gezählt ab dem letzten Erledigen.
+    case interval
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .none: "Einmalig"
+        case .weekly: "Wochentag"
+        case .interval: "Alle N Tage"
+        }
+    }
+}
+
+extension TodoTask {
+    var recurrence: TodoRecurrence {
+        get { TodoRecurrence(rawValue: recurrenceRawValue) ?? .none }
+        set { recurrenceRawValue = newValue.rawValue }
+    }
+
+    var isRecurring: Bool { recurrence != .none }
+
+    /// Eine Aufgabe mit Punkten: wiederkehrend in einer Liste, die Punkte zählt.
+    /// Sie wird über den Server abgehakt und bleibt immer offen.
+    func isChore(in list: TodoList?) -> Bool {
+        isRecurring && list?.countsPoints == true
+    }
+
+    /// Fälligkeit als Datum (Beginn des Tages auf diesem Gerät).
+    var nextDueDate: Date? {
+        nextDue.flatMap { PlainDay.date(from: $0) }
+    }
+
+    /// Setzt den Wiederholungsplan. Ändert er sich, beginnt die Fälligkeit neu
+    /// ab `today`; sonst bleibt sie, wie der Server sie führt.
+    func updateSchedule(
+        recurrence: TodoRecurrence, weekday: Int?, intervalDays: Int, points: Int, reminderMinutes: Int?,
+        today: String
+    ) {
+        let weekday = recurrence == .weekly ? weekday.map { min(max($0, 1), 7) } ?? 1 : nil
+        let interval = min(max(intervalDays, 1), 365)
+        let changed = recurrence != self.recurrence
+            || (recurrence == .weekly && weekday != self.weekday)
+            || (recurrence == .interval && interval != self.intervalDays)
+            || (recurrence != .none && nextDue == nil)
+        self.recurrence = recurrence
+        self.weekday = weekday
+        // Bei "weekly" bleibt der Abstand stehen; die Datenbank verlangt nur 1…365.
+        if recurrence == .interval { self.intervalDays = interval }
+        self.points = min(max(points, 1), 5)
+        self.reminderMinutes = reminderMinutes.map { min(max($0, 0), 1439) }
+        if recurrence == .none {
+            nextDue = nil
+        } else {
+            if changed {
+                nextDue = TodoRecurrenceRules.firstDue(recurrence: recurrence, weekday: weekday, today: today)
+            }
+            // Wiederkehrende Aufgaben sind nie „erledigt“ und haben kein eigenes Datum.
+            isCompleted = false
+            completedAt = nil
+            dueDate = nil
+        }
+        updatedAt = .now
+    }
+}
+
+// MARK: - Regeln
+
+/// Die Regeln der Datenbank für wiederkehrende Aufgaben, hier nachgebaut: Was
+/// die App vorab prüft, lehnt der Server sonst ab.
+nonisolated enum TodoRecurrenceRules {
+    /// Wie lange ein eigener Haken zurückgenommen werden kann.
+    static let undoWindow: TimeInterval = 48 * 60 * 60
+
+    /// Erste Fälligkeit eines neuen Plans: der nächste passende Wochentag (auch
+    /// heute) oder bei „alle N Tage“ heute.
+    static func firstDue(recurrence: TodoRecurrence, weekday: Int?, today: String) -> String? {
+        switch recurrence {
+        case .none: return nil
+        case .interval: return today
+        case .weekly:
+            guard let weekday, let current = PlainDay.isoWeekday(of: today) else { return nil }
+            return PlainDay.adding((weekday - current + 7) % 7, to: today)
+        }
+    }
+
+    /// Ab diesem Tag lässt der Server das Abhaken zu: einen Tag früher, außer
+    /// bei Aufgaben im Abstand von ein oder zwei Tagen.
+    static func earliestDay(recurrence: TodoRecurrence, intervalDays: Int, nextDue: String) -> String? {
+        let early = recurrence == .interval && intervalDays < 3 ? 0 : 1
+        return PlainDay.adding(-early, to: nextDue)
+    }
+
+    static func canComplete(recurrence: TodoRecurrence, intervalDays: Int, nextDue: String?, today: String) -> Bool {
+        guard recurrence != .none, let nextDue,
+              let earliest = earliestDay(recurrence: recurrence, intervalDays: intervalDays, nextDue: nextDue) else {
+            return false
+        }
+        return today >= earliest
+    }
+
+    static func isOverdue(nextDue: String?, today: String) -> Bool {
+        guard let nextDue else { return false }
+        return nextDue < today
+    }
+
+    /// Die nächste Fälligkeit nach einer Erledigung, wie `complete_task` sie setzt.
+    static func following(recurrence: TodoRecurrence, intervalDays: Int, weekday: Int?, nextDue: String, doneOn: String) -> String? {
+        switch recurrence {
+        case .none: return nil
+        case .interval: return PlainDay.adding(intervalDays, to: doneOn)
+        case .weekly:
+            guard let weekday else { return nil }
+            let base = max(doneOn, nextDue)
+            guard let dayAfter = PlainDay.adding(1, to: base), let current = PlainDay.isoWeekday(of: dayAfter) else { return nil }
+            return PlainDay.adding((weekday - current + 7) % 7, to: dayAfter)
+        }
+    }
+
+    /// Eigene Haken gehen 48 Stunden lang zurückzunehmen.
+    static func canUndo(userID: UUID?, createdAt: Date, me: UUID?, now: Date = .now) -> Bool {
+        guard let me, userID == me else { return false }
+        return now.timeIntervalSince(createdAt) < undoWindow
+    }
+
+    /// Wie die Prüfungen in der Datenbank. Eine Zeile, die sie verletzt, würde
+    /// den ganzen Abgleich anhalten; sie bleibt deshalb auf dem Gerät.
+    static func isValidTaskRow(_ row: SyncRow) -> Bool {
+        // Ein Server ohne Haushaltspunkte bekommt die Spalten gar nicht.
+        guard row["recurrence"] != nil else { return true }
+        guard let recurrence = row.string("recurrence").flatMap(TodoRecurrence.init(rawValue:)) else { return false }
+        guard let interval = row.int("interval_days"), (1 ... 365).contains(interval) else { return false }
+        guard let points = row.int("points"), (1 ... 5).contains(points) else { return false }
+        let weekday = row.int("weekday")
+        if row["weekday"] != .null, !(1 ... 7).contains(weekday ?? 0) { return false }
+        if row["reminder_minutes"] != .null, !(0 ... 1439).contains(row.int("reminder_minutes") ?? -1) { return false }
+        let nextDue = row.string("next_due")
+        if row["next_due"] != .null, !(nextDue.map(PlainDay.isValid) ?? false) { return false }
+        if recurrence != .none {
+            guard nextDue != nil else { return false }
+            if recurrence == .weekly, weekday == nil { return false }
+        }
+        return true
+    }
+}
+
+// MARK: - Meldungen
+
+/// Meldungen der Datenbank auf Deutsch.
+nonisolated enum ChoreMessages {
+    static func text(for error: Error) -> String {
+        if error is URLError {
+            return "Keine Verbindung. Zum Abhaken mit Punkten brauchst du Internet."
+        }
+        return text(forServerMessage: error.localizedDescription)
+    }
+
+    static func text(forServerMessage message: String) -> String {
+        let known: [(String, String)] = [
+            ("already done", "Das ist für diese Runde schon erledigt."),
+            ("schedule changed", "Die Aufgabe wurde inzwischen geändert. Schau bitte noch einmal drauf."),
+            ("not due yet", "Das ist noch nicht fällig."),
+            ("date out of range", "Das Datum passt nicht. Stimmen Datum und Uhrzeit auf deinem iPhone?"),
+            ("task does not count points", "Diese Aufgabe zählt keine Punkte."),
+            ("task not found", "Die Aufgabe gibt es nicht mehr."),
+            ("too late to undo", "Nach 48 Stunden lässt sich ein Haken nicht mehr zurücknehmen."),
+            ("completion not found", "Diesen Haken kannst du nicht zurücknehmen."),
+            ("completion was undone", "Dieser Haken wurde schon zurückgenommen."),
+            ("completion id already used", "Das hat nicht geklappt. Versuch es bitte noch einmal."),
+            ("account required", "Dafür brauchst du ein Konto."),
+            ("permission denied", "Dafür brauchst du ein Konto im Haushalt."),
+            ("missing argument", "Das hat nicht geklappt. Versuch es bitte noch einmal."),
+        ]
+        if let match = known.first(where: { message.contains($0.0) }) { return match.1 }
+        if message.localizedCaseInsensitiveContains("offline") || message.localizedCaseInsensitiveContains("network") {
+            return "Keine Verbindung. Zum Abhaken mit Punkten brauchst du Internet."
+        }
+        return "Das hat nicht geklappt: \(message)"
+    }
+
+    /// Fehler, nach denen der lokale Stand veraltet ist und neu geladen werden sollte.
+    static func needsRefresh(_ error: Error) -> Bool {
+        let message = error.localizedDescription
+        return ["already done", "schedule changed", "task not found", "task does not count points",
+                "completion was undone", "not due yet"].contains { message.contains($0) }
+    }
+
+    static func isOffline(_ error: Error) -> Bool {
+        error is URLError
+    }
+}

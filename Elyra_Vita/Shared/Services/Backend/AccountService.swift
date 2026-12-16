@@ -165,6 +165,8 @@ final class AccountService {
             for (table, ids) in AccountDeletion.rowsToRemove(in: state, soleHouseholds: soleHouseholds) {
                 try SyncLocalStore.delete(ids: ids, from: table, in: context)
             }
+            // Erledigungen kommen nur über ein Konto im Haushalt; ohne Konto bleibt keine.
+            try SyncLocalStore.removeCompletions(keeping: nil, in: context)
             try context.save()
             // Was einem früheren Konto gehört, darf auch ein neues nicht bekommen.
             try store.saveForeign(state.ignored)

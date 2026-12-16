@@ -34,8 +34,8 @@ enum AppSchemaV1: VersionedSchema {
             ShoppingList.self,
             ShoppingListItem.self,
             ShoppingListItemHistory.self,
-            TodoList.self,
-            TodoTask.self,
+            AppSchemaV4.TodoList.self,
+            AppSchemaV4.TodoTask.self,
             AppSchemaV1.Habit.self,
             HabitCompletion.self,
             Recipe.self,
@@ -89,8 +89,8 @@ enum AppSchemaV2: VersionedSchema {
             ShoppingList.self,
             ShoppingListItem.self,
             ShoppingListItemHistory.self,
-            TodoList.self,
-            TodoTask.self,
+            AppSchemaV4.TodoList.self,
+            AppSchemaV4.TodoTask.self,
             AppSchemaV2.Habit.self,
             HabitCompletion.self,
             Recipe.self,
@@ -147,8 +147,8 @@ enum AppSchemaV3: VersionedSchema {
             ShoppingList.self,
             ShoppingListItem.self,
             ShoppingListItemHistory.self,
-            TodoList.self,
-            TodoTask.self,
+            AppSchemaV4.TodoList.self,
+            AppSchemaV4.TodoTask.self,
             AppSchemaV3.Habit.self,
             HabitCompletion.self,
             Recipe.self,
@@ -208,8 +208,82 @@ enum AppSchemaV4: VersionedSchema {
             ShoppingList.self,
             ShoppingListItem.self,
             ShoppingListItemHistory.self,
+            AppSchemaV4.TodoList.self,
+            AppSchemaV4.TodoTask.self,
+            Habit.self,
+            HabitCompletion.self,
+            Recipe.self,
+            RecipeIngredient.self,
+            RecipeStep.self,
+            RecipeBook.self,
+            RecipeBookMembership.self,
+        ]
+    }
+}
+
+
+extension AppSchemaV4 {
+    /// Eingefrorener Stand von `TodoList` vor den Haushaltspunkten. Nicht mehr
+    /// ändern (siehe `AppSchemaV1.Habit`). Gilt unverändert für V1 bis V4.
+    @Model
+    final class TodoList {
+        var id: UUID = UUID()
+        var name: String = ""
+        var ownerIdentifier: String = ""
+        var shareIdentifier: String = ""
+        var isArchived: Bool = false
+        var createdAt: Date = Date()
+        var updatedAt: Date = Date()
+
+        init(name: String) {
+            self.name = name
+        }
+    }
+
+    /// Eingefrorener Stand von `TodoTask` vor den Haushaltspunkten. Nicht mehr
+    /// ändern (siehe `AppSchemaV1.Habit`). Gilt unverändert für V1 bis V4.
+    @Model
+    final class TodoTask {
+        var id: UUID = UUID()
+        var listID: UUID = UUID()
+        var title: String = ""
+        var note: String = ""
+        var dueDate: Date?
+        var priority: Int = 1
+        var sortOrder: Int = 0
+        var isCompleted: Bool = false
+        var completedAt: Date?
+        var createdAt: Date = Date()
+        var updatedAt: Date = Date()
+
+        init(listID: UUID, title: String) {
+            self.listID = listID
+            self.title = title
+        }
+    }
+}
+
+/// Haushaltspunkte (#185): `TodoList` bekommt `countsPoints`, `TodoTask` die
+/// Wiederholung (`recurrenceRawValue`, `intervalDays`, `weekday`), `points`,
+/// `nextDue` (reines Datum) und `reminderMinutes`. Neu ist `TaskCompletion`
+/// (Erledigungen, nur vom Server). Ohne Wiederholung bleibt jede Aufgabe, wie sie war.
+enum AppSchemaV5: VersionedSchema {
+    nonisolated static let versionIdentifier = Schema.Version(5, 0, 0)
+
+    nonisolated static var models: [any PersistentModel.Type] {
+        [
+            UserSettings.self,
+            WaterEntry.self,
+            WeightEntry.self,
+            NutritionEntry.self,
+            CustomFood.self,
+            FavoriteFood.self,
+            ShoppingList.self,
+            ShoppingListItem.self,
+            ShoppingListItemHistory.self,
             TodoList.self,
             TodoTask.self,
+            TaskCompletion.self,
             Habit.self,
             HabitCompletion.self,
             Recipe.self,
@@ -222,16 +296,16 @@ enum AppSchemaV4: VersionedSchema {
 }
 
 /// Aktuelle Version der App.
-typealias AppSchemaCurrent = AppSchemaV4
+typealias AppSchemaCurrent = AppSchemaV5
 
 /// Alle Versionen in Reihenfolge und die Schritte dazwischen.
 enum AppMigrationPlan: SchemaMigrationPlan {
     nonisolated static var schemas: [any VersionedSchema.Type] {
-        [AppSchemaV1.self, AppSchemaV2.self, AppSchemaV3.self, AppSchemaV4.self]
+        [AppSchemaV1.self, AppSchemaV2.self, AppSchemaV3.self, AppSchemaV4.self, AppSchemaV5.self]
     }
 
     nonisolated static var stages: [MigrationStage] {
-        [migrateV1toV2, migrateV2toV3, migrateV3toV4]
+        [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5]
     }
 
     /// Neue Felder mit Standardwert: Bestehende Gewohnheiten behalten Symbol
@@ -254,5 +328,12 @@ enum AppMigrationPlan: SchemaMigrationPlan {
     nonisolated static let migrateV3toV4 = MigrationStage.lightweight(
         fromVersion: AppSchemaV3.self,
         toVersion: AppSchemaV4.self
+    )
+
+    /// Neue Felder mit Standardwert und eine neue, leere Tabelle: Alle Aufgaben
+    /// bleiben einmalig ohne Punkte, alle Listen zählen keine Punkte.
+    nonisolated static let migrateV4toV5 = MigrationStage.lightweight(
+        fromVersion: AppSchemaV4.self,
+        toVersion: AppSchemaV5.self
     )
 }

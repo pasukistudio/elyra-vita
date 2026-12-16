@@ -19,6 +19,8 @@ final class SyncCoordinator {
     private var isPaused = false
     /// IDs der Listen, die mit einem Haushalt geteilt sind (nach dem letzten Abgleich).
     private(set) var sharedListIDs: Set<UUID> = []
+    /// Ob der Server die Haushaltspunkte kennt. Vorher bleiben sie in der App verborgen.
+    private(set) var pointsAvailable = false
     var errorMessage: String?
     /// Gesetzt, wenn der Abgleich wegen vieler Löschungen angehalten hat und
     /// eine Bestätigung braucht.
@@ -29,6 +31,8 @@ final class SyncCoordinator {
     @ObservationIgnored private var debounceTask: Task<Void, Never>?
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored private var context: ModelContext?
+    /// Während eines Abgleichs angefordert: danach gleich noch einmal.
+    @ObservationIgnored private var needsAnotherRun = false
 
     /// So lange nach der letzten Änderung wird gewartet, bevor hochgeladen wird.
     private nonisolated static let debounce: Duration = .seconds(3)
@@ -93,6 +97,17 @@ final class SyncCoordinator {
         let state = SyncStateStore(user: user).load()
         lastSyncAt = state.lastSyncAt
         sharedListIDs = Self.sharedLists(in: state)
+        pointsAvailable = state.includesPoints
+    }
+
+    /// Gleicht jetzt ab; läuft schon einer, gleich danach noch einmal. Für
+    /// Änderungen, die der Server gemacht hat (Abhaken mit Punkten).
+    func syncSoon() async {
+        if isSyncing {
+            needsAnotherRun = true
+            return
+        }
+        await syncIfSignedIn()
     }
 
     private static func sharedLists(in state: SyncState) -> Set<UUID> {
@@ -105,9 +120,25 @@ final class SyncCoordinator {
 
     /// Löscht den lokalen Abgleichstand und, wenn gewünscht, die Listendaten dieses Geräts.
     func prepareSignOut(keepingLocalData: Bool, context: ModelContext) async {
+        await ChoreReminders.removeAll()
         guard !keepingLocalData else {
             // Der Abgleichstand bleibt für dieses Konto liegen; nur die Anzeige
             // ("geteilt", "zuletzt abgeglichen") endet mit der Anmeldung.
+            // Erledigungen gehen trotzdem: Ihr Zählerstand beginnt beim nächsten
+            // Anmelden wieder bei 0, dann kommen sie vollständig zurück.
+            if let user = try? await BackendClient.shared.auth.session.user.id {
+                let store = SyncStateStore(user: user)
+                var state = store.load()
+                state.completionCursors = [:]
+                try? store.save(state)
+            }
+            do {
+                try SyncLocalStore.removeCompletions(keeping: nil, in: context)
+                try context.save()
+            } catch {
+                context.rollback()
+                logger.error("Erledigungen entfernen fehlgeschlagen: \(error.localizedDescription)")
+            }
             forgetDisplayState()
             return
         }
@@ -124,10 +155,19 @@ final class SyncCoordinator {
         }
     }
 
+    #if DEBUG
+    /// Für Bildschirmfotos ohne Konto (siehe `ChoreDemo`).
+    func useDemoState(sharedListIDs: Set<UUID>) {
+        self.sharedListIDs = sharedListIDs
+        pointsAvailable = true
+    }
+    #endif
+
     private func forgetDisplayState() {
         lastSyncAt = nil
         lastReport = nil
         sharedListIDs = []
+        pointsAvailable = false
     }
 
     /// Führt `work` aus, ohne dass nebenher abgeglichen wird: Ein laufender
@@ -146,14 +186,23 @@ final class SyncCoordinator {
         isSyncing = true
         errorMessage = nil
         pendingDeletions = nil
-        defer { isSyncing = false }
+        defer {
+            isSyncing = false
+            if needsAnotherRun {
+                needsAnotherRun = false
+                Task { await self.syncIfSignedIn() }
+            }
+        }
         do {
             let user = try await BackendClient.shared.auth.session.user.id
             let store = SyncStateStore(user: user)
             let engine = SyncEngine(backend: SupabaseSyncBackend(), store: store)
             lastReport = try await engine.run(scope: user, context: context, force: force)
             lastSyncAt = .now
-            sharedListIDs = Self.sharedLists(in: store.load())
+            let state = store.load()
+            sharedListIDs = Self.sharedLists(in: state)
+            pointsAvailable = state.includesPoints
+            await ChoreReminders.refresh(in: context)
         } catch let SyncError.tooManyDeletions(count) {
             pendingDeletions = count
         } catch {
