@@ -146,12 +146,13 @@ enum WatchListIntake {
         _ tasks: [TodoTask], completions: [TaskCompletion], today: String, me: UUID?, now: Date
     ) -> [WatchChoreItem] {
         // Ausgelassene Runden kennt die Uhr nicht; sie zählen dort nicht als erledigt.
-        let completions = completions.filter { !$0.isSkipped }
+        // Einmal nach Aufgabe gruppiert, statt je Aufgabe mehrmals über alle.
+        let index = TaskCompletionIndex(completions.filter { !$0.isSkipped })
         // Die Haken von heute, der neueste zuerst: unter „Erledigt heute“ auf der
         // Uhr, den eigenen kann sie zurücknehmen.
         func todayTicks(_ task: TodoTask) -> [WatchChoreTick] {
-            completions
-                .filter { $0.taskID == task.id && $0.doneOn == today }
+            index[task.id]
+                .filter { $0.doneOn == today }
                 .sorted { $0.createdAt > $1.createdAt }
                 .map { completion in
                     WatchChoreTick(
@@ -164,15 +165,16 @@ enum WatchListIntake {
                 }
         }
         let items: [WatchChoreItem] = tasks.compactMap { task in
+            let completions = index[task.id]
             // Wie in der App: Wer heute schon abgehakt hat, kann erst morgen wieder.
-            let lastDoneOn = completions.filter { $0.taskID == task.id }.map(\.doneOn).max()
+            let lastDoneOn = completions.map(\.doneOn).max()
             let shownDoneOn = lastDoneOn.flatMap { $0.isEmpty ? nil : $0 }
             if task.recurrence == .onDemand {
                 // Bei Bedarf: jederzeit abhakbar.
                 return WatchChoreItem(
                     id: task.id, title: task.title, nextDue: WatchChoreItem.onDemandDue, earliest: today,
                     points: task.points, isDone: false, lastDoneOn: shownDoneOn, onDemand: true,
-                    lastDoneAt: completions.filter { $0.taskID == task.id }.map(\.createdAt).max(),
+                    lastDoneAt: completions.map(\.createdAt).max(),
                     todayTicks: todayTicks(task)
                 )
             }
@@ -186,7 +188,7 @@ enum WatchListIntake {
                       recurrence: task.recurrence, intervalDays: task.intervalDays, weekdays: task.weekdays,
                       nextDue: due, lastDoneOn: lastDoneOn
                   ) else { return nil }
-            let done = completions.contains { $0.taskID == task.id && $0.dueOn == due }
+            let done = completions.contains { $0.dueOn == due }
             return WatchChoreItem(
                 id: task.id, title: task.title, nextDue: due, earliest: earliest, points: task.points, isDone: done,
                 lastDoneOn: shownDoneOn, todayTicks: todayTicks(task)
