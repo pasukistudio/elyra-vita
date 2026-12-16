@@ -56,7 +56,10 @@ struct AddWeightView: View {
                 if editingEntry == nil, weightText.isEmpty, let last = entries.first {
                     weightText = VitaFormat.decimal(last.weightKilograms, upTo: 1)
                 }
-                weightFocused = true
+                // Mit vorbelegtem Wert reichen meist die Knöpfe ±0,1 kg. Die Tastatur
+                // käme sonst beim Öffnen hoch, das Blatt springt, und ein schneller
+                // Tipp auf „+“ landet auf einer Zifferntaste.
+                if weightText.isEmpty { weightFocused = true }
             }
             .navigationTitle(BookingDayTitle.title("Gewicht", for: selectedDate))
             .navigationBarTitleDisplayMode(.inline)
@@ -104,7 +107,7 @@ struct AddWeightView: View {
             HStack(spacing: VitaSpacing.medium) {
                 stepButton(-0.1, systemImage: "minus", label: "100 Gramm weniger")
                 HStack(alignment: .firstTextBaseline, spacing: VitaSpacing.xSmall) {
-                    TextField("72,5", text: $weightText)
+                    TextField(placeholder, text: $weightText)
                         .keyboardType(.decimalPad)
                         .focused($weightFocused)
                         .font(.vitaHero)
@@ -172,11 +175,15 @@ struct AddWeightView: View {
         .accessibilityLabel(label)
     }
 
-    /// „Zuletzt 80,6 kg · 9. Dez.“
+    /// „Zuletzt 80,6 kg · gestern“ bzw. „· 9. Dez.“
     private var lastMeasurementText: String? {
         guard let last = entries.first(where: { $0.id != editingEntry?.id }) else { return nil }
-        let day = last.date.formatted(.dateTime.day().month(.abbreviated).locale(VitaFormat.locale))
-        return "Zuletzt \(VitaFormat.kilograms(last.weightKilograms)) · \(day)"
+        return "Zuletzt \(VitaFormat.kilograms(last.weightKilograms)) · \(VitaFormat.relativeDay(last.date))"
+    }
+
+    /// Platzhalter im leeren Feld: die letzte Messung, sonst ein Beispiel.
+    private var placeholder: String {
+        entries.first.map { VitaFormat.decimal($0.weightKilograms, upTo: 1) } ?? "72,5"
     }
 
     private var saveTitle: String {
@@ -228,25 +235,25 @@ struct AddWeightView: View {
             dismiss()
             return
         }
-        if saveWeight() { dismiss() }
+        saveWeight()
     }
 
-    /// Speichert den eingegebenen Wert. Gibt true zurück, wenn gespeichert wurde; bei
-    /// Rückfrage (Tageswert ersetzen) oder Fehler false.
-    @discardableResult
-    private func saveWeight() -> Bool {
-        guard let parsedWeight else { return false }
+    /// Speichert den eingegebenen Wert und schließt das Blatt wie beim Wasser;
+    /// unten erscheint „… · Rückgängig“. Bei Rückfrage (Tageswert ersetzen) oder
+    /// Fehler bleibt es offen.
+    private func saveWeight() {
+        guard let parsedWeight else { return }
 
         if let editingEntry {
+            let previous = editingEntry.weightKilograms
             editingEntry.update(weightKilograms: parsedWeight)
             guard PersistenceErrorReporter.save(modelContext, operation: "Gewicht aktualisieren", onError: { _ in
                 errorMessage = "Die Gewichtsmessung konnte nicht aktualisiert werden."
-            }) else { return false }
+            }) else { return }
             WeightHealthWriter.shared.scheduleWrite(editingEntry)
-            self.editingEntry = nil
-            weightText = ""
-            weightFocused = false
-            return true
+            WeightUndo.offerRestore(editingEntry, to: previous, in: modelContext)
+            close()
+            return
         }
 
         // MARK: - Eine Messung pro Kalendertag
@@ -256,7 +263,7 @@ struct AddWeightView: View {
         // erzeugen. Der ursprüngliche Messzeitpunkt bleibt dabei erhalten.
         if !entriesForSelectedDay.isEmpty {
             pendingReplacementWeight = parsedWeight
-            return false
+            return
         }
 
         let now = Date()
@@ -273,11 +280,16 @@ struct AddWeightView: View {
 
         guard PersistenceErrorReporter.save(modelContext, operation: "Gewicht speichern", onError: { _ in
             errorMessage = "Die Gewichtsmessung konnte nicht gespeichert werden."
-        }) else { return false }
+        }) else { return }
         WeightHealthWriter.shared.scheduleWrite(newEntry)
+        WeightUndo.offerRemove(newEntry, in: modelContext)
+        close()
+    }
+
+    private func close() {
         weightText = ""
         weightFocused = false
-        return true
+        dismiss()
     }
 
     private func replaceExistingWeight() {
@@ -287,6 +299,7 @@ struct AddWeightView: View {
               let existingEntry = entriesForSelectedDay.first
         else { return }
 
+        let previous = existingEntry.weightKilograms
         existingEntry.update(weightKilograms: pendingReplacementWeight)
 
         guard PersistenceErrorReporter.save(modelContext, operation: "Gewicht ersetzen", onError: { _ in
@@ -295,8 +308,8 @@ struct AddWeightView: View {
         }) else { return }
         WeightHealthWriter.shared.scheduleWrite(existingEntry)
         self.pendingReplacementWeight = nil
-        weightText = ""
-        weightFocused = false
+        WeightUndo.offerRestore(existingEntry, to: previous, in: modelContext)
+        close()
     }
 
     // MARK: - Löschen
@@ -320,4 +333,41 @@ struct AddWeightView: View {
         .modelContainer(for: [WeightEntry.self], inMemory: true)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+}
+
+// MARK: - WeightUndo
+
+/// „Rückgängig“ nach dem Speichern: eine neue Messung wird wieder entfernt,
+/// eine ersetzte bekommt ihren alten Wert zurück, auch in Apple Health.
+@MainActor
+enum WeightUndo {
+    static func offerRemove(_ entry: WeightEntry, in context: ModelContext) {
+        VitaUndoToast.shared.show(
+            "\(VitaFormat.kilograms(entry.weightKilograms)) gespeichert",
+            systemImage: "scalemass.fill",
+            color: VitaPalette.weight,
+            announcement: "\(VitaFormat.kilograms(entry.weightKilograms)) gespeichert"
+        ) {
+            guard entry.modelContext != nil, !entry.isDeleted else { return }
+            let id = entry.id
+            context.delete(entry)
+            guard PersistenceErrorReporter.save(context, operation: "Gewicht zurücknehmen") else { return }
+            WeightHealthWriter.shared.scheduleRemove(id: id)
+        }
+    }
+
+    static func offerRestore(_ entry: WeightEntry, to previous: Double, in context: ModelContext) {
+        guard abs(previous - entry.weightKilograms) > 0.0001 else { return }
+        VitaUndoToast.shared.show(
+            "\(VitaFormat.kilograms(entry.weightKilograms)) statt \(VitaFormat.kilograms(previous))",
+            systemImage: "scalemass.fill",
+            color: VitaPalette.weight,
+            announcement: "Gewicht auf \(VitaFormat.kilograms(entry.weightKilograms)) geändert"
+        ) {
+            guard entry.modelContext != nil, !entry.isDeleted else { return }
+            entry.update(weightKilograms: previous)
+            guard PersistenceErrorReporter.save(context, operation: "Gewicht zurücknehmen") else { return }
+            WeightHealthWriter.shared.scheduleWrite(entry)
+        }
+    }
 }

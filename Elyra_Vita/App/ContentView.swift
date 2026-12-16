@@ -389,6 +389,7 @@ struct ContentView: View {
                         .navigationTransition(.zoom(sourceID: metric, in: overviewZoom))
                 }
             }
+            .vitaUndoToast()
         }
     }
 
@@ -429,6 +430,7 @@ struct ContentView: View {
                     }
                 }
             }
+            .vitaUndoToast()
             // „Gegessen“ aus einem Rezept bucht auf den im Tagebuch gewählten Tag.
             .environment(\.bookingDay, selectedDate)
         }
@@ -462,6 +464,7 @@ struct ContentView: View {
                 }
                 .toolbar { planningToolbar }
             }
+            .vitaUndoToast()
         }
     }
 
@@ -488,6 +491,7 @@ struct ContentView: View {
                         .navigationTransition(.zoom(sourceID: metric, in: analysisZoom))
                 }
             }
+            .vitaUndoToast()
         }
     }
 
@@ -620,6 +624,30 @@ struct ContentView: View {
         guard PersistenceErrorReporter.save(modelContext, operation: "Wassereintrag speichern") else { return }
         WaterHealthWriter.shared.scheduleWrite(entry)
         waterAddedCount += 1
+        let context = modelContext
+        VitaUndoToast.shared.show(
+            "\(VitaFormat.water(amount)) hinzugefügt",
+            systemImage: "drop.fill",
+            color: VitaPalette.water,
+            announcement: "\(amount) Milliliter Wasser hinzugefügt"
+        ) {
+            WaterUndo.remove(entry, in: context)
+        }
+    }
+}
+
+// MARK: - WaterUndo
+
+/// Nimmt eine eben gebuchte Wassermenge zurück, auch in Apple Health.
+@MainActor
+enum WaterUndo {
+    static func remove(_ entry: WaterEntry, in context: ModelContext) {
+        // Inzwischen anderswo gelöscht: nichts zu tun.
+        guard entry.modelContext != nil, !entry.isDeleted else { return }
+        let id = entry.id
+        context.delete(entry)
+        guard PersistenceErrorReporter.save(context, operation: "Wassereintrag zurücknehmen") else { return }
+        WaterHealthWriter.shared.scheduleRemove(id: id)
     }
 }
 

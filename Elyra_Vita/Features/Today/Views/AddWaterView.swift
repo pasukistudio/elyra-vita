@@ -28,8 +28,8 @@ struct AddWaterView: View {
     /// Übergibt eine neue Menge an den Aufrufer, der sie speichert.
     let onAddWater: (Int) -> Void
 
-    /// Häufige Portionsgrößen, die ohne Tastatureingabe hinzugefügt werden.
-    private let quickAmounts = [250, 330, 500, 750]
+    /// Die eigenen Favoriten wie auf Heute, in Erfassen und auf der Uhr.
+    private let quickAmounts = WaterFavorites.load()
 
     // MARK: - Initialisierung
 
@@ -52,7 +52,7 @@ struct AddWaterView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    if editingEntry == nil {
+                    if editingEntry == nil, !quickAmounts.isEmpty {
                         quickAddCard
                     }
                     customAmountCard
@@ -83,7 +83,7 @@ struct AddWaterView: View {
 
     private var quickAddCard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            VitaSectionHeader(title: "Schnell hinzufügen", systemImage: "bolt.fill", color: VitaPalette.water)
+            VitaSectionHeader(title: "Favoriten", systemImage: "bolt.fill", color: VitaPalette.water)
 
             LazyVGrid(
                 columns: [

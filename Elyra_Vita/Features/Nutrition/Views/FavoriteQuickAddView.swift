@@ -285,7 +285,7 @@ struct FavoriteQuickAddView: View {
             favorite.pieceWeight = pieceWeight
             favorite.updatedAt = .now
         }
-        modelContext.insert(NutritionEntry(
+        let entry = NutritionEntry(
             foodName: food.name,
             brand: food.brand,
             mealType: selectedMealType,
@@ -303,9 +303,20 @@ struct FavoriteQuickAddView: View {
             date: selectedDate,
             source: food.source,
             externalFoodID: food.id
-        ))
+        )
+        modelContext.insert(entry)
 
         if PersistenceErrorReporter.save(modelContext, operation: "Favorit eintragen", onError: { errorMessage = $0 }) {
+            let context = modelContext
+            VitaUndoToast.shared.show(
+                "\(food.name) eingetragen",
+                systemImage: "fork.knife",
+                color: VitaPalette.calories
+            ) {
+                guard entry.modelContext != nil, !entry.isDeleted else { return }
+                context.delete(entry)
+                PersistenceErrorReporter.save(context, operation: "Favorit zurücknehmen")
+            }
             dismiss()
         }
     }

@@ -109,35 +109,20 @@ private struct ChoreUndoToastModifier: ViewModifier {
     }
 
     private func capsule(_ completion: TaskCompletion) -> some View {
-        HStack(spacing: VitaSpacing.medium) {
-            Label {
-                if completion.isSkipped {
-                    Text("Ausgelassen")
-                } else {
-                    Text("Erledigt \(Text("+\(completion.points)").foregroundStyle(.tint).monospacedDigit())")
-                }
-            } icon: {
-                Image(systemName: completion.isSkipped ? "forward.end.circle.fill" : "checkmark.circle.fill")
-                    .foregroundStyle(completion.isSkipped ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint))
+        VitaUndoCapsule(
+            systemImage: completion.isSkipped ? "forward.end.circle.fill" : "checkmark.circle.fill",
+            color: completion.isSkipped ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint),
+            announcement: announcement(for: completion)
+        ) {
+            if completion.isSkipped {
+                Text("Ausgelassen")
+            } else {
+                Text("Erledigt \(Text("+\(completion.points)").foregroundStyle(.tint).monospacedDigit())")
             }
-            .font(.subheadline.weight(.semibold))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(announcement(for: completion))
-
-            Button("Rückgängig") {
-                let target = completion
-                withAnimation(.snappy) { toast.hide(target.id) }
-                Task { await actions.undo(target, in: modelContext) }
-            }
-            .font(.subheadline.weight(.semibold))
-            .buttonStyle(.borderless)
-        }
-        .padding(.horizontal, VitaSpacing.large)
-        .padding(.vertical, VitaSpacing.small)
-        .frame(minHeight: 44)
-        .glassEffect(.regular.interactive(), in: .capsule)
-        .onAppear {
-            AccessibilityNotification.Announcement(announcement(for: completion)).post()
+        } onUndo: {
+            let target = completion
+            withAnimation(.snappy) { toast.hide(target.id) }
+            Task { await actions.undo(target, in: modelContext) }
         }
     }
 
