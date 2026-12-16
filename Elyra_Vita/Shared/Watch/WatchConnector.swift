@@ -24,6 +24,7 @@ protocol WatchWeightTransport: AnyObject {
     var onWaterUndo: ((WatchWaterUndo) -> Void)? { get set }
     var onHabitRequest: ((WatchHabitRequest) -> Void)? { get set }
     var onListRequest: ((WatchListToggle) -> Void)? { get set }
+    var onChoreRequest: ((WatchChoreRequest) -> Void)? { get set }
     /// Setzt den Delegaten und aktiviert die Sitzung.
     func start()
 }
@@ -42,6 +43,8 @@ final class WatchConnector {
     private var context: ModelContext?
     private var waiting: [WatchWeightRequest] = []
     private var waitingWater: [WatchWaterRequest] = []
+    private var waitingChores: [WatchChoreRequest] = []
+    private let chores: WatchChoreIntake
     private var lastSentState: WatchWeightState?
     private var lastSentWaterState: WatchWaterState?
     private var lastSentHabitState: WatchHabitState?
@@ -55,11 +58,13 @@ final class WatchConnector {
         transport: WatchWeightTransport,
         health: WeightHealthWriter? = nil,
         waterHealth: WaterHealthWriter? = nil,
+        chores: WatchChoreIntake? = nil,
         pendingDefaults: UserDefaults = .standard
     ) {
         self.transport = transport
         self.health = health ?? .shared
         self.waterHealth = waterHealth ?? .shared
+        self.chores = chores ?? WatchChoreIntake()
         self.pendingDefaults = pendingDefaults
     }
 
@@ -70,9 +75,12 @@ final class WatchConnector {
         waiting = []
         let waterRequests = waitingWater
         waitingWater = []
+        let choreRequests = waitingChores
+        waitingChores = []
         Task {
             for request in requests { await process(request) }
             for request in waterRequests { await process(request) }
+            for request in choreRequests { await process(request) }
             pushState(force: false)
         }
     }
@@ -124,6 +132,24 @@ final class WatchConnector {
         guard let context else { return }
         WatchListIntake.apply(request, in: context)
         pushState(force: false)
+    }
+
+    /// Abhaken mit Punkten von der Uhr: Der Server entscheidet, die Uhr bekommt
+    /// in jedem Fall eine Antwort (außer bei einer doppelt zugestellten Anfrage,
+    /// die gerade schon läuft).
+    func process(_ request: WatchChoreRequest) async {
+        guard let context else {
+            if !waitingChores.contains(where: { $0.id == request.id }) { waitingChores.append(request) }
+            return
+        }
+        await chores.complete(request, in: context) { reply in
+            do {
+                transport.send(reply: try WatchListMessage.userInfo(for: reply))
+            } catch {
+                logger.error("Antwort an die Uhr nicht kodiert: \(error.localizedDescription)")
+            }
+            pushState(force: false)
+        }
     }
 
     /// Prüft und bucht eine Wassermenge, schreibt nach Health und antwortet.
@@ -240,6 +266,7 @@ final class WCSessionWeightTransport: NSObject, WatchWeightTransport, WCSessionD
     var onWaterUndo: ((WatchWaterUndo) -> Void)?
     var onHabitRequest: ((WatchHabitRequest) -> Void)?
     var onListRequest: ((WatchListToggle) -> Void)?
+    var onChoreRequest: ((WatchChoreRequest) -> Void)?
 
     private var session: WCSession? {
         WCSession.isSupported() ? WCSession.default : nil
@@ -306,6 +333,9 @@ final class WCSessionWeightTransport: NSObject, WatchWeightTransport, WCSessionD
         if let request = WatchListMessage.request(from: userInfo) {
             Task { @MainActor in self.onListRequest?(request) }
         }
+        if let request = WatchListMessage.choreRequest(from: userInfo) {
+            Task { @MainActor in self.onChoreRequest?(request) }
+        }
     }
 
     nonisolated func session(
@@ -326,6 +356,9 @@ final class WCSessionWeightTransport: NSObject, WatchWeightTransport, WCSessionD
         }
         if let request = WatchListMessage.request(from: message) {
             Task { @MainActor in self.onListRequest?(request) }
+        }
+        if let request = WatchListMessage.choreRequest(from: message) {
+            Task { @MainActor in self.onChoreRequest?(request) }
         }
     }
 }
@@ -376,6 +409,7 @@ final class WatchSync {
         transport.onWaterUndo = { [weak self] undo in self?.run { await $0.process(undo) } }
         transport.onHabitRequest = { [weak self] request in self?.run { await $0.process(request) } }
         transport.onListRequest = { [weak self] request in self?.run { await $0.process(request) } }
+        transport.onChoreRequest = { [weak self] request in self?.run { await $0.process(request) } }
         transport.onReady = { [weak self] in self?.run { $0.pushState(force: true) } }
         saveObserver = NotificationCenter.default.addObserver(
             forName: ModelContext.didSave,

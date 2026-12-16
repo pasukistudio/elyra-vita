@@ -102,9 +102,7 @@ struct TodoListSection: View {
                 .accessibilityLabel("Aufgabe zu \(list.name) hinzufügen")
             }
 
-            ForEach(openTasks) { task in
-                taskRow(task)
-            }
+            openRows
 
             if completedCount > 0 {
                 completedToggle
@@ -140,6 +138,26 @@ struct TodoListSection: View {
         } delete: { task in
             modelContext.delete(task)
             PersistenceErrorReporter.save(modelContext, operation: "To-do löschen")
+        }
+    }
+
+    /// Offene Aufgaben; in Punkte-Listen getrennt nach heute und später.
+    @ViewBuilder
+    private var openRows: some View {
+        let groups = ChoreDayGroups(openTasks, in: list, completions: completions)
+        if groups.isSplit {
+            ChoreDayDivider(title: groups.due.isEmpty ? "Heute ist nichts dran" : "Heute dran", highlighted: !groups.due.isEmpty)
+            ForEach(groups.due) { taskRow($0) }
+            if !groups.later.isEmpty {
+                ChoreDayDivider(title: "Später")
+                ForEach(groups.later) { taskRow($0) }
+            }
+            if !groups.other.isEmpty {
+                ChoreDayDivider(title: "Ohne Punkte")
+                ForEach(groups.other) { taskRow($0) }
+            }
+        } else {
+            ForEach(openTasks) { taskRow($0) }
         }
     }
 

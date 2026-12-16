@@ -116,8 +116,9 @@ struct HouseholdView: View {
         .navigationBarTitleDisplayMode(.inline)
         .overlay { if service.isWorking { ProgressView() } }
         .task {
-            await service.updateOwnName(profiles.first?.name ?? "")
+            // Erst laden: Der Name geht nur hoch, wenn es einen Haushalt gibt.
             await service.load()
+            await service.updateOwnName(profiles.first?.name ?? "")
         }
         .confirmationDialog(
             "Sicher?", isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }),

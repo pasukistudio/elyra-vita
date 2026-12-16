@@ -48,6 +48,7 @@ final class FakeWatchTransport: WatchWeightTransport {
     var onWaterUndo: ((WatchWaterUndo) -> Void)?
     var onHabitRequest: ((WatchHabitRequest) -> Void)?
     var onListRequest: ((WatchListToggle) -> Void)?
+    var onChoreRequest: ((WatchChoreRequest) -> Void)?
     var startCount = 0
     func start() { startCount += 1 }
 }

@@ -51,6 +51,7 @@ struct WatchHomeView: View {
                 }
             }
         }
+        .listNotice()
         // Antippen einer Komplikation.
         .onOpenURL { url in
             if let route = WatchRoute(url: url) { path = [route] }

@@ -16,6 +16,32 @@ nonisolated struct WatchListGroup: Codable, Equatable, Identifiable, Sendable {
     var id: UUID
     var name: String
     var items: [WatchListItem]
+    /// Aufgaben mit Punkten, getrennt von `items`: Eine ältere Uhr kennt das
+    /// Feld nicht, zeigt sie also nicht und hakt sie nicht wie gewöhnliche
+    /// Aufgaben ab. Fehlt bei einem älteren iPhone (nil).
+    var chores: [WatchChoreItem]?
+
+    init(id: UUID, name: String, items: [WatchListItem], chores: [WatchChoreItem]? = nil) {
+        self.id = id
+        self.name = name
+        self.items = items
+        self.chores = chores
+    }
+}
+
+/// Eine wiederkehrende Aufgabe mit Punkten. Die Tage kommen als reines Datum
+/// ("2026-12-19"), damit die Uhr „Heute“ und „überfällig“ selbst nach ihrem
+/// Datum rechnet, auch wenn der Stand vom iPhone schon älter ist.
+nonisolated struct WatchChoreItem: Codable, Equatable, Identifiable, Sendable {
+    /// ID der Aufgabe.
+    var id: UUID
+    var title: String
+    var nextDue: String
+    /// Ab diesem Tag lässt der Server das Abhaken zu.
+    var earliest: String
+    var points: Int
+    /// Für die aktuelle Fälligkeit schon abgehakt (bis der Abgleich die nächste bringt).
+    var isDone: Bool
 }
 
 /// Einkaufslisten und To-do-Listen vom iPhone.
@@ -45,11 +71,84 @@ nonisolated struct WatchListToggle: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// Abhaken einer Aufgabe mit Punkten. Die ID wird zur ID der Erledigung auf
+/// dem Server: Doppelte Zustellung und ein neuer Versuch derselben Runde nach
+/// einem Verbindungsfehler zählen nicht doppelt.
+nonisolated struct WatchChoreRequest: Codable, Equatable, Identifiable, Sendable {
+    var id: UUID
+    var taskID: UUID
+    /// Fälligkeit, die die Uhr abhakt.
+    var expectedDue: String
+    /// Tag auf der Uhr beim Antippen. Der Server nimmt ihn nur bis zwei Tage zurück.
+    var doneOn: String
+
+    init(id: UUID = UUID(), taskID: UUID, expectedDue: String, doneOn: String) {
+        self.id = id
+        self.taskID = taskID
+        self.expectedDue = expectedDue
+        self.doneOn = doneOn
+    }
+
+    /// So viele Tage nach `doneOn` nimmt der Server den Haken noch an
+    /// (`complete_task`: done_on >= current_date - 2).
+    static let maxDelayDays = 2
+
+    /// Zu alt für den Server: Die Uhr gibt den Haken auf und sagt es.
+    func isExpired(today: String) -> Bool {
+        (WatchChoreDay.days(from: doneOn, to: today) ?? 0) > Self.maxDelayDays
+    }
+}
+
+/// Antwort des iPhones: gespeichert oder nicht, mit kurzer Meldung.
+nonisolated struct WatchChoreReply: Codable, Equatable, Sendable {
+    enum Outcome: String, Codable, Sendable {
+        case done
+        case failed
+    }
+
+    var id: UUID
+    var taskID: UUID
+    var expectedDue: String
+    var outcome: Outcome
+    var message: String?
+    /// Ohne Netz kann der Server den Haken trotzdem haben: Ein neuer Versuch
+    /// derselben Runde nimmt dann dieselbe ID.
+    var keepsID: Bool
+
+    init(request: WatchChoreRequest, outcome: Outcome, message: String? = nil, keepsID: Bool = false) {
+        id = request.id
+        taskID = request.taskID
+        expectedDue = request.expectedDue
+        self.outcome = outcome
+        self.message = message
+        self.keepsID = keepsID
+    }
+}
+
 nonisolated enum WatchListMessage {
     /// Schlüssel im User Info (Uhr zum iPhone).
     static let requestKey = "listToggle"
     /// Schlüssel im Application Context (iPhone zur Uhr).
     static let stateKey = "listState"
+    /// Abhaken mit Punkten (Uhr zum iPhone) und die Antwort (iPhone zur Uhr).
+    static let choreRequestKey = "choreRequest"
+    static let choreReplyKey = "choreReply"
+
+    static func userInfo(for request: WatchChoreRequest) throws -> [String: Any] {
+        [choreRequestKey: try encoder.encode(request)]
+    }
+
+    static func userInfo(for reply: WatchChoreReply) throws -> [String: Any] {
+        [choreReplyKey: try encoder.encode(reply)]
+    }
+
+    static func choreRequest(from userInfo: [String: Any]) -> WatchChoreRequest? {
+        decode(WatchChoreRequest.self, key: choreRequestKey, from: userInfo)
+    }
+
+    static func choreReply(from userInfo: [String: Any]) -> WatchChoreReply? {
+        decode(WatchChoreReply.self, key: choreReplyKey, from: userInfo)
+    }
 
     static func userInfo(for request: WatchListToggle) throws -> [String: Any] {
         [requestKey: try encoder.encode(request)]
@@ -73,4 +172,101 @@ nonisolated enum WatchListMessage {
     }
 
     private static var encoder: JSONEncoder { JSONEncoder() }
+}
+
+// MARK: - Tage und Fälligkeit
+
+/// Kalendertage als "2026-12-19", wie die Datenbank sie führt, und die kurze
+/// Fälligkeit für die Uhr („Heute“, „Fr“, „12. Dez.“). Gerechnet wird ohne
+/// Uhrzeit, der Tag selbst kommt aus dem Kalender des Geräts.
+nonisolated enum WatchChoreDay {
+    enum Urgency: Equatable, Sendable {
+        case overdue
+        case today
+        case upcoming
+    }
+
+    struct Label: Equatable, Sendable {
+        let text: String
+        let urgency: Urgency
+        let accessibilityText: String
+    }
+
+    static func string(from date: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    /// Tage von `from` bis `to` (negativ, wenn `to` früher liegt).
+    static func days(from: String, to: String) -> Int? {
+        guard let start = date(from), let end = date(to) else { return nil }
+        return utc.dateComponents([.day], from: start, to: end).day
+    }
+
+    /// Fällig heute oder früher: zählt als offen.
+    static func isDue(_ nextDue: String, today: String) -> Bool {
+        nextDue <= today
+    }
+
+    static func label(nextDue: String, today: String) -> Label {
+        guard let offset = days(from: today, to: nextDue), let due = date(nextDue) else {
+            return Label(text: nextDue, urgency: .upcoming, accessibilityText: "Fällig am \(nextDue)")
+        }
+        switch offset {
+        case ..<(-1):
+            return Label(text: due.formatted(style(.abbreviated)), urgency: .overdue,
+                         accessibilityText: "Überfällig seit \(due.formatted(style(.wide)))")
+        case -1:
+            return Label(text: "Gestern", urgency: .overdue, accessibilityText: "Überfällig seit gestern")
+        case 0:
+            return Label(text: "Heute", urgency: .today, accessibilityText: "Fällig heute")
+        case 1:
+            return Label(text: "Morgen", urgency: .upcoming, accessibilityText: "Fällig morgen")
+        case 2 ... 6:
+            return Label(text: weekday(due, wide: false), urgency: .upcoming,
+                         accessibilityText: "Fällig am \(weekday(due, wide: true))")
+        default:
+            return Label(text: due.formatted(style(.abbreviated)), urgency: .upcoming,
+                         accessibilityText: "Fällig am \(due.formatted(style(.wide)))")
+        }
+    }
+
+    /// „morgen“, „Freitag“ oder „19. Dez.“ für „Abhaken geht ab …“.
+    static func phrase(_ day: String, today: String) -> String {
+        guard let offset = days(from: today, to: day), let date = date(day) else { return day }
+        switch offset {
+        case ...0: return "heute"
+        case 1: return "morgen"
+        case 2 ... 6: return weekday(date, wide: true)
+        default: return date.formatted(style(.abbreviated))
+        }
+    }
+
+    private static func date(_ string: String) -> Date? {
+        let parts = string.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        return utc.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    }
+
+    private static func style(_ month: Date.FormatStyle.Symbol.Month) -> Date.FormatStyle {
+        var style = Date.FormatStyle.dateTime.day().month(month).locale(locale)
+        style.calendar = utc
+        style.timeZone = utc.timeZone
+        return style
+    }
+
+    private static func weekday(_ date: Date, wide: Bool) -> String {
+        var style = Date.FormatStyle.dateTime.weekday(wide ? .wide : .abbreviated).locale(locale)
+        style.calendar = utc
+        style.timeZone = utc.timeZone
+        return date.formatted(style).replacingOccurrences(of: ".", with: "")
+    }
+
+    private static let locale = Locale(identifier: "de_DE")
+
+    private static let utc: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+        return calendar
+    }()
 }

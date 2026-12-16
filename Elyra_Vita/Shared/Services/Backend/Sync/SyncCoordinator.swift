@@ -35,6 +35,9 @@ final class SyncCoordinator {
     @ObservationIgnored private var context: ModelContext?
     /// Während eines Abgleichs angefordert: danach gleich noch einmal.
     @ObservationIgnored private var needsAnotherRun = false
+    /// Beim Start und beim Zurückkehren in die App: Haushalte nach dem nächsten
+    /// Abgleich sofort neu laden statt gedrosselt.
+    @ObservationIgnored private var reloadHouseholdsNow = true
 
     /// So lange nach der letzten Änderung wird gewartet, bevor hochgeladen wird.
     private nonisolated static let debounce: Duration = .seconds(3)
@@ -57,6 +60,7 @@ final class SyncCoordinator {
     /// Die App ist im Vordergrund: sofort abgleichen und regelmäßig nachfragen.
     func appBecameActive() {
         guard context != nil else { return }
+        reloadHouseholdsNow = true
         scheduleSync(after: .zero)
         pollTask?.cancel()
         pollTask = Task { [weak self] in
@@ -110,6 +114,13 @@ final class SyncCoordinator {
             return
         }
         await syncIfSignedIn()
+    }
+
+    /// Name aus dem Profil der App (neueste Einstellungen, wie in den Ansichten).
+    private static func ownName(in context: ModelContext) -> String {
+        var descriptor = FetchDescriptor<UserSettings>(sortBy: [SortDescriptor(\.updatedAt, order: .reverse)])
+        descriptor.fetchLimit = 1
+        return (try? context.fetch(descriptor).first?.name) ?? ""
     }
 
     private func apply(listHouseholds lists: [UUID: UUID]) {
@@ -217,6 +228,9 @@ final class SyncCoordinator {
             pointsAvailable = state.includesPoints
             ChorePrizes.shared.keep(lists: sharedListIDs)
             await ChoreReminders.refresh(in: context)
+            let forceHouseholds = reloadHouseholdsNow
+            reloadHouseholdsNow = false
+            await HouseholdService.shared.refreshAfterSync(ownName: Self.ownName(in: context), force: forceHouseholds)
         } catch let SyncError.tooManyDeletions(count) {
             pendingDeletions = count
         } catch {

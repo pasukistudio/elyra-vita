@@ -248,3 +248,36 @@ nonisolated enum ChoreMessages {
         error is URLError
     }
 }
+
+// MARK: - Heute und später
+
+/// Offene Aufgaben einer Punkte-Liste, getrennt nach dem, was heute dran ist.
+struct ChoreDayGroups {
+    /// Fällige und überfällige Aufgaben mit Punkten.
+    var due: [TodoTask] = []
+    /// Kommende Runden und für heute schon abgehakte.
+    var later: [TodoTask] = []
+    /// Gewöhnliche Aufgaben ohne Punkte.
+    var other: [TodoTask] = []
+
+    /// Nur mit Aufgaben mit Punkten lohnt sich die Trennung.
+    var isSplit: Bool { !due.isEmpty || !later.isEmpty }
+
+    /// `tasks` sind die offenen Aufgaben in ihrer Reihenfolge.
+    @MainActor
+    init(
+        _ tasks: [TodoTask], in list: TodoList, completions: [TaskCompletion],
+        today: String = PlainDay.string(from: .now)
+    ) {
+        for task in tasks {
+            guard task.isChore(in: list) else {
+                other.append(task)
+                continue
+            }
+            let isDue = task.nextDue.map { next in
+                next <= today && !completions.contains { $0.taskID == task.id && $0.dueOn == next }
+            } ?? false
+            if isDue { due.append(task) } else { later.append(task) }
+        }
+    }
+}
