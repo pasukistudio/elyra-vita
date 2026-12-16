@@ -94,6 +94,15 @@ struct NutritionFood: Identifiable, Hashable, Codable {
     }
 
     /// Rekonstruiert ein Lebensmittel aus dem gespeicherten Snapshot.
+    /// ID des Lebensmittels, aus dem der Eintrag stammt, so wie
+    /// `from(entry:)` und die Auflösung über Favoriten, eigene Lebensmittel
+    /// und Katalog sie liefern.
+    static func id(for entry: NutritionEntry) -> String {
+        entry.externalFoodID.isEmpty
+            ? "entry-\(entry.foodName)-\(entry.date.timeIntervalSince1970)"
+            : entry.externalFoodID
+    }
+
     static func from(entry: NutritionEntry) -> NutritionFood {
         let isPieceEntry = entry.unit == "piece" && entry.pieceWeight > 0
         let amountFactor: Double
@@ -110,9 +119,7 @@ struct NutritionFood: Identifiable, Hashable, Codable {
         }
 
         return NutritionFood(
-            id: entry.externalFoodID.isEmpty
-                ? "entry-\(entry.foodName)-\(entry.date.timeIntervalSince1970)"
-                : entry.externalFoodID,
+            id: id(for: entry),
             name: entry.foodName,
             brand: entry.brand,
             unit: isPieceEntry ? "g" : entry.unit,

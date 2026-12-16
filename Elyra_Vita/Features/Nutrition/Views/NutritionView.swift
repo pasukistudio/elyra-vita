@@ -278,12 +278,25 @@ struct NutritionView: View {
 
     // MARK: - Änderungen
 
+    /// Prüft nur die ID: Jeder Weg in `nutritionFood(for:)` liefert ein
+    /// Lebensmittel mit `NutritionFood.id(for:)`, der Grundkatalog muss
+    /// dafür nicht geladen werden.
     func isFavorite(_ entry: NutritionEntry) -> Bool {
-        let food = nutritionFood(for: entry)
-        return favoriteFoods.contains { $0.id == food.id }
+        let id = NutritionFood.id(for: entry)
+        return favoriteFoods.contains { $0.id == id }
     }
 
     func toggleFavorite(_ entry: NutritionEntry) {
+        Task {
+            // Den Grundkatalog im Hintergrund lesen, bevor das Lebensmittel
+            // aufgelöst wird, sonst wartet die Oberfläche auf die Datei.
+            await BLSFoodCatalog.shared.prepare()
+            applyFavoriteToggle(entry)
+        }
+    }
+
+    private func applyFavoriteToggle(_ entry: NutritionEntry) {
+        guard entry.modelContext != nil else { return }
         let food = nutritionFood(for: entry)
 
         if let favorite = favoriteFoods.first(where: { $0.id == food.id }) {
