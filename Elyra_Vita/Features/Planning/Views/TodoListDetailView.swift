@@ -56,12 +56,7 @@ struct TodoListDetailView: View {
                         description: Text("Lege deine erste Aufgabe direkt oben an.")
                     )
                 } else {
-                    ForEach(openTasks) { task in
-                        taskRow(task)
-                            // Aufgaben mit Datum sortieren sich nach dem Datum und springen beim Ziehen zurück.
-                            .moveDisabled(task.sortDate != nil)
-                    }
-                    .onMove(perform: moveOpenTasks)
+                    openRows
                 }
             }
 
@@ -141,6 +136,35 @@ struct TodoListDetailView: View {
         }
     }
 
+    /// Offene Aufgaben; in Punkte-Listen getrennt nach heute und später.
+    @ViewBuilder
+    private var openRows: some View {
+        let groups = ChoreDayGroups(openTasks, in: list, completions: completions)
+        if groups.isSplit {
+            ChoreDayDivider(title: groups.due.isEmpty ? "Heute ist nichts dran" : "Heute dran", highlighted: !groups.due.isEmpty)
+            ForEach(groups.due) { taskRow($0) }
+            if !groups.later.isEmpty {
+                ChoreDayDivider(title: "Später")
+                ForEach(groups.later) { taskRow($0) }
+            }
+            if !groups.other.isEmpty {
+                ChoreDayDivider(title: "Ohne Punkte")
+                movableRows(groups.other)
+            }
+        } else {
+            movableRows(openTasks)
+        }
+    }
+
+    private func movableRows(_ rows: [TodoTask]) -> some View {
+        ForEach(rows) { task in
+            taskRow(task)
+                // Aufgaben mit Datum sortieren sich nach dem Datum und springen beim Ziehen zurück.
+                .moveDisabled(task.sortDate != nil)
+        }
+        .onMove { moveTasks(rows, from: $0, to: $1) }
+    }
+
     private var inlineTaskEntry: some View {
         HStack(spacing: 10) {
             Image(systemName: "plus.circle.fill")
@@ -200,8 +224,8 @@ struct TodoListDetailView: View {
         PersistenceErrorReporter.save(modelContext, operation: "To-do aktualisieren")
     }
 
-    private func moveOpenTasks(from source: IndexSet, to destination: Int) {
-        var reordered = openTasks
+    private func moveTasks(_ rows: [TodoTask], from source: IndexSet, to destination: Int) {
+        var reordered = rows
         reordered.move(fromOffsets: source, toOffset: destination)
         for (index, task) in reordered.enumerated() {
             task.sortOrder = index

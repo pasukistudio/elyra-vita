@@ -111,10 +111,19 @@ private struct ItemRows: View {
         }
         // Fällige Aufgaben mit Punkten zuerst, dann die übrigen offenen, dann
         // kommende Runden, Erledigtes zuletzt.
+        if !chores.isEmpty {
+            DayDivider(title: dueChores.isEmpty ? "Heute nichts" : "Heute dran", highlighted: !dueChores.isEmpty)
+        }
         ForEach(dueChores) { ChoreRow(chore: $0) }
-        ForEach(current.items.filter { !$0.isDone }) { itemRow($0) }
+        if !laterChores.isEmpty || !doneChores.isEmpty {
+            DayDivider(title: "Später")
+        }
         ForEach(laterChores) { ChoreRow(chore: $0) }
         ForEach(doneChores) { ChoreRow(chore: $0) }
+        if !chores.isEmpty, current.items.contains(where: { !$0.isDone }) {
+            DayDivider(title: "Ohne Punkte")
+        }
+        ForEach(current.items.filter { !$0.isDone }) { itemRow($0) }
         ForEach(current.items.filter(\.isDone)) { itemRow($0) }
     }
 
@@ -136,6 +145,27 @@ private struct ItemRows: View {
         }
         .watchCard()
         .accessibilityValue(item.isDone ? "erledigt" : "offen")
+    }
+}
+
+/// Kleine Zwischenzeile mit Balken: trennt „Heute dran“ von allem anderen.
+private struct DayDivider: View {
+    let title: String
+    var highlighted = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(highlighted ? Color.accentColor : Color.secondary)
+                .fixedSize()
+            Capsule()
+                .fill(highlighted ? Color.accentColor : Color.secondary.opacity(0.4))
+                .frame(height: 3)
+        }
+        .listRowBackground(Color.clear)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 }
 
