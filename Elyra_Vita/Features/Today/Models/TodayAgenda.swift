@@ -65,6 +65,43 @@ enum TodayAgenda {
         return open + done
     }
 
+    /// Eine Aufgabe mit Punkten auf der Heute-Karte.
+    struct Chore: Identifiable {
+        let task: TodoTask
+        let list: TodoList
+        /// Heute schon abgehakt (die Zeile steht durchgestrichen da).
+        let isDone: Bool
+
+        var id: UUID { task.id }
+    }
+
+    /// Aufgaben mit Punkten, die heute dran sind (überfällige eingeschlossen),
+    /// nach derselben Einteilung wie in Planen (`ChoreDayGroups.due`). Heute
+    /// abgehakte bleiben durchgestrichen stehen; „Bei Bedarf“ ist nie dran und
+    /// fehlt deshalb, auch abgehakt. Offene zuerst, dann erledigte.
+    @MainActor
+    static func dueChores(
+        _ tasks: [TodoTask],
+        lists: [TodoList],
+        completions: [TaskCompletion],
+        today: String = PlainDay.string(from: .now)
+    ) -> [Chore] {
+        var open: [Chore] = []
+        var done: [Chore] = []
+        for list in lists where !list.isArchived && list.countsPoints {
+            let chores = tasks
+                .filter { $0.listID == list.id && $0.isChore(in: list) }
+                .sorted(by: TodoTask.isInOpenOrder)
+            guard !chores.isEmpty else { continue }
+            let groups = ChoreDayGroups(chores, in: list, completions: completions, today: today)
+            open += groups.due.map { Chore(task: $0, list: list, isDone: false) }
+            done += groups.doneToday
+                .filter { $0.recurrence != .onDemand }
+                .map { Chore(task: $0, list: list, isDone: true) }
+        }
+        return open + done
+    }
+
     /// Ob eine offene Aufgabe vor dem Tag fällig war.
     static func isOverdue(_ task: TodoTask, on date: Date, calendar: Calendar = .current) -> Bool {
         guard !task.isCompleted, let due = task.dueDate else { return false }

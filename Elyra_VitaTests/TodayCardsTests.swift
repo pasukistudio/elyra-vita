@@ -171,4 +171,59 @@ final class TodayAgendaTests: XCTestCase {
         let result = TodayAgenda.dueTasks([done, open, doneEarlier], lists: [list], on: .now)
         XCTAssertEqual(result.map(\.title), ["Offen", "Erledigt"])
     }
+    // MARK: Aufgaben mit Punkten
+
+    private func chore(_ list: TodoList, _ title: String, due: String, recurrence: String = "interval") -> TodoTask {
+        let task = TodoTask(listID: list.id, title: title)
+        task.recurrenceRawValue = recurrence
+        task.nextDue = due
+        return task
+    }
+
+    /// Wiederkehrende Aufgaben führen ihre Fälligkeit in `nextDue` statt `dueDate`;
+    /// sie fehlten deshalb auf Heute („Alles erledigt“, obwohl etwas dran war).
+    func testChoresDueTodayAndOverdueAreShown() {
+        let list = TodoList(name: "Haushalt")
+        list.countsPoints = true
+        let overdue = chore(list, "Handtücher", due: "2026-12-15")
+        let today = chore(list, "Bad putzen", due: "2026-12-17")
+        let later = chore(list, "Fenster", due: "2026-12-20")
+        let onDemand = chore(list, "Spülmaschine", due: "2026-12-01", recurrence: "on_demand")
+
+        let result = TodayAgenda.dueChores(
+            [later, today, overdue, onDemand], lists: [list], completions: [], today: "2026-12-17")
+        XCTAssertEqual(result.map(\.task.title), ["Handtücher", "Bad putzen"])
+        XCTAssertTrue(result.allSatisfy { !$0.isDone })
+        XCTAssertTrue(
+            TodayAgenda.dueTasks([later, today, overdue], lists: [list], on: .now).isEmpty,
+            "die normale Aufgabenliste kennt sie nicht, deshalb die eigene Quelle"
+        )
+    }
+
+    func testChoreDoneTodayStaysButOnDemandAndPlainListsDoNot() {
+        let list = TodoList(name: "Haushalt")
+        list.countsPoints = true
+        let plainList = TodoList(name: "Privat")
+        // Der Server hat die nächste Fälligkeit nach dem Haken schon gesetzt.
+        let done = chore(list, "Müll", due: "2026-12-20")
+        let onDemand = chore(list, "Spülmaschine", due: "2026-12-01", recurrence: "on_demand")
+        let notCounting = chore(plainList, "Blumen", due: "2026-12-17")
+        func tick(_ task: TodoTask) -> TaskCompletion {
+            let completion = TaskCompletion(householdID: UUID(), listID: list.id, taskID: task.id)
+            completion.dueOn = "2026-12-17"
+            completion.doneOn = "2026-12-17"
+            return completion
+        }
+        let archived = TodoList(name: "Archiv")
+        archived.countsPoints = true
+        archived.isArchived = true
+        let inArchive = chore(archived, "Alt", due: "2026-12-10")
+
+        let result = TodayAgenda.dueChores(
+            [done, onDemand, notCounting, inArchive], lists: [list, plainList, archived],
+            completions: [tick(done), tick(onDemand)], today: "2026-12-17"
+        )
+        XCTAssertEqual(result.map(\.task.title), ["Müll"])
+        XCTAssertEqual(result.first?.isDone, true)
+    }
 }

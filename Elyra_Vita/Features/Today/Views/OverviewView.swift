@@ -30,6 +30,11 @@ struct OverviewView: View {
 
     @Query(sort: \TodoList.createdAt) var todoLists: [TodoList]
     @Query var todoTasks: [TodoTask]
+    /// Für die Aufgaben mit Punkten: was heute dran und schon abgehakt ist.
+    @Query(sort: \TaskCompletion.createdAt, order: .reverse) var taskCompletions: [TaskCompletion]
+    /// Abhaken mit Punkten geht wie in Planen über den Server.
+    @State var choreActions = ChoreActions()
+    @State var pendingChoreUndo: TaskCompletion?
 
     /// Reihenfolge und Sichtbarkeit der Karten („Karten anpassen“).
     @AppStorage(TodayCardLayout.storageKey) private var cardLayoutData = Data()
@@ -172,6 +177,7 @@ struct OverviewView: View {
             .animation(.snappy, value: cards)
         }
         .appBackground()
+        .choreAlerts(actions: choreActions, pendingUndo: $pendingChoreUndo)
         // StoreKit verschickt diese Mitteilung auch aus Hintergrund-Threads.
         .onReceive(
             NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
