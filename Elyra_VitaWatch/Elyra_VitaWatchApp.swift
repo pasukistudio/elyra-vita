@@ -21,6 +21,11 @@ struct Elyra_VitaWatchApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { store.flush() }
                 }
+                // Nur solange die App vorne ist; beim Verlassen endet die Schleife.
+                .task(id: scenePhase == .active) {
+                    guard scenePhase == .active else { return }
+                    await store.keepFlushingWhileWaiting()
+                }
         }
         .backgroundTask(.watchConnectivity) {
             // Gibt der Sitzung Zeit, die wartenden Antworten zu übergeben.

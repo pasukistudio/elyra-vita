@@ -69,26 +69,57 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
     }
 
     /// Schickt alles, was noch nicht raus ist oder zu lange ohne Antwort.
-    /// `transferUserInfo` wartet auf der Uhr, bis das iPhone erreichbar ist.
-    func flush() {
-        guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
+    /// `transferUserInfo` wartet auf der Uhr, bis das iPhone erreichbar ist,
+    /// weckt die App dort aber nicht; deshalb geht bei Erreichbarkeit auch eine
+    /// Nachricht raus. `resendingAll`: Das iPhone ist gerade wieder erreichbar,
+    /// alles Offene geht sofort raus (die IDs machen Doppeltes unschädlich).
+    func flush(resendingAll: Bool = false) {
+        // Zu lange wartende Zeilen enden auch ohne Verbindung.
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated else {
+            lists.flush()
+            return
+        }
         let now = Date()
-        WatchOutbox.send(&queue, now: now, userInfo: {
-            try WatchWeightMessage.userInfo(for: $0.request)
-        }, deliver: WCSession.default.deliver)
+        WatchOutbox.send(
+            &queue, now: now, reachable: WCSession.default.isReachable, isDue: resendingAll ? { _ in true } : nil,
+            userInfo: { try WatchWeightMessage.userInfo(for: $0.request) }, deliver: WCSession.default.deliver
+        )
         persistQueue()
-        water.flush()
-        habits.flush()
-        lists.flush()
-        requestStateIfStale()
+        water.flush(resendingAll: resendingAll)
+        habits.flush(resendingAll: resendingAll)
+        lists.flush(now: now, resendingAll: resendingAll)
+        requestStateIfStale(now: now)
     }
+
+    /// Etwas wartet noch auf eine Antwort des iPhones.
+    var hasWaiting: Bool {
+        !queue.isEmpty || !water.queue.isEmpty || !habits.queue.isEmpty || lists.hasWaiting
+    }
+
+    /// Solange die App vorne ist und etwas wartet: regelmäßig senden und
+    /// zu lange Wartendes beenden, auch wenn niemand tippt. Endet mit der Aufgabe.
+    func keepFlushingWhileWaiting() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(Self.waitingTick))
+            guard !Task.isCancelled else { return }
+            if hasWaiting { flush() }
+        }
+    }
+
+    /// Takt der Wiederholung bei offener App.
+    private static let waitingTick: TimeInterval = 15
+    /// Wann zuletzt nach einem neuen Stand gefragt wurde.
+    private var lastStateRequest: Date?
 
     /// Nach Mitternacht hat die Uhr nur den Stand von gestern; das iPhone
     /// schickt von sich aus erst nach einer Änderung einen neuen. Deshalb fragt
-    /// die Uhr nach, sobald das iPhone erreichbar ist (es wird dafür geweckt).
-    private func requestStateIfStale() {
+    /// die Uhr nach, sobald das iPhone erreichbar ist (es wird dafür geweckt),
+    /// höchstens einmal pro Minute.
+    private func requestStateIfStale(now: Date) {
         let session = WCSession.default
         guard habits.isStale, session.isReachable else { return }
+        if let lastStateRequest, now.timeIntervalSince(lastStateRequest) < 60 { return }
+        lastStateRequest = now
         session.sendMessage([WatchHabitMessage.stateRequestKey: true], replyHandler: nil, errorHandler: nil)
     }
 
@@ -150,6 +181,13 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
             if let receivedLists { self.lists.apply(state: receivedLists) }
             self.flush()
         }
+    }
+
+    /// Das iPhone ist wieder da: Was wartet, geht sofort als Nachricht raus
+    /// (sie weckt die App dort), statt auf die nächste Runde zu warten.
+    nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
+        guard session.isReachable else { return }
+        Task { @MainActor in self.flush(resendingAll: true) }
     }
 
     nonisolated func session(

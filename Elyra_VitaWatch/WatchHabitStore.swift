@@ -49,13 +49,14 @@ final class WatchHabitStore {
     }
 
     /// Schickt alles, was noch nicht raus ist oder zu lange ohne Bestätigung.
-    func flush() {
+    /// `resendingAll`: Das iPhone ist gerade wieder erreichbar, alles Offene geht sofort raus.
+    func flush(resendingAll: Bool = false) {
         guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
         let now = Date()
         let outstanding = WCSession.default.outstandingUserInfoTransfers
             .compactMap { WatchHabitMessage.request(from: $0.userInfo)?.id }
         queue = WatchHabitQueue.removingDelivered(from: queue, outstanding: Set(outstanding), now: now)
-        WatchOutbox.send(&queue, now: now, isDue: { WatchHabitQueue.isDue($0, now: now) }, userInfo: {
+        WatchOutbox.send(&queue, now: now, isDue: { resendingAll || WatchHabitQueue.isDue($0, now: now) }, userInfo: {
             try WatchHabitMessage.userInfo(for: $0.request)
         }, deliver: WCSession.default.deliver)
         persistQueue()

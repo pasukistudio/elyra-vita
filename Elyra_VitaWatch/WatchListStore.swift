@@ -400,19 +400,26 @@ final class WatchListStore {
         flush()
     }
 
-    func flush() {
-        let now = Date()
+    /// Etwas wartet noch aufs iPhone.
+    var hasWaiting: Bool {
+        !queue.isEmpty || !choreQueue.isEmpty || !undoQueue.isEmpty
+    }
+
+    /// Beendet zu lange wartende Zeilen und schickt, was fällig ist.
+    /// `resendingAll`: Das iPhone ist gerade wieder erreichbar, alles Offene geht sofort raus.
+    func flush(now: Date = .now, resendingAll: Bool = false) {
         expireChores(now: now)
         giveUpWaiting(now: now)
         guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
-        WatchOutbox.send(&queue, now: now, userInfo: {
+        let reachable = WCSession.default.isReachable
+        WatchOutbox.send(&queue, now: now, reachable: reachable, isDue: resendingAll ? { _ in true } : nil, userInfo: {
             try WatchListMessage.userInfo(for: $0.request)
         }, deliver: WCSession.default.deliver)
         persistQueue()
-        WatchOutbox.send(&choreQueue, now: now, userInfo: {
+        WatchOutbox.send(&choreQueue, now: now, reachable: reachable, isDue: resendingAll ? { _ in true } : nil, userInfo: {
             try WatchListMessage.userInfo(for: $0.request)
         }, deliver: WCSession.default.deliver)
-        WatchOutbox.send(&undoQueue, now: now, userInfo: {
+        WatchOutbox.send(&undoQueue, now: now, reachable: reachable, isDue: resendingAll ? { _ in true } : nil, userInfo: {
             try WatchListMessage.userInfo(for: $0.undo)
         }, deliver: WCSession.default.deliver)
         persistChores()
