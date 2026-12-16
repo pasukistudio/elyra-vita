@@ -41,6 +41,27 @@ final class WatchBackgroundTests: XCTestCase {
         XCTAssertEqual(transport.startCount, 1)
     }
 
+    /// Mehrere Speicherungen kurz hintereinander (wie beim Abgleich je Tabelle)
+    /// bauen den Stand für die Uhr nur einmal und senden ihn einmal.
+    func testSavesInQuickSuccessionSendOneState() async throws {
+        let container = try makeContainer()
+        let transport = FakeWatchTransport()
+        let sync = WatchSync(transport: transport, pendingDefaults: defaults)
+        sync.start(container: container)
+        let context = container.mainContext
+
+        for amount in [200, 300, 250] {
+            context.insert(WaterEntry(amount: amount))
+            try context.save()
+        }
+        XCTAssertTrue(transport.contexts.isEmpty, "noch nicht gesendet, erst gebündelt")
+        await settle(while: { transport.contexts.isEmpty })
+        try await Task.sleep(for: WatchSync.pushDelay * 2)
+        XCTAssertEqual(transport.contexts.count, 1)
+        let water = try XCTUnwrap(WatchWaterMessage.state(from: transport.contexts[0]))
+        XCTAssertEqual(water.totalMilliliters, 750)
+    }
+
     func testWaterArrivingBeforeAnyViewIsBookedRepliedAndWrittenToHealth() async throws {
         let container = try makeContainer()
         let transport = FakeWatchTransport()
