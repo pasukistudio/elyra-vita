@@ -11,7 +11,11 @@ struct ListsView: View {
     var body: some View {
         let groups = store.lists.groups(kind)
         List {
-            if groups.isEmpty {
+            if store.lists.state == nil {
+                Text("Noch nicht geladen. Öffne Elyra Vita auf dem iPhone.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else if groups.isEmpty {
                 Text(kind == .shopping ? "Noch keine Einkaufsliste." : "Noch keine Aufgabenliste.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -142,7 +146,10 @@ private struct ItemRows: View {
     private func choreSection(_ title: String, _ rows: [ShownChore], doneToday: Bool = false) -> some View {
         if !rows.isEmpty {
             Section {
-                ForEach(rows) { ChoreRow(chore: $0, inDoneToday: doneToday) }
+                ForEach(rows) {
+                    ChoreRow(chore: $0, inDoneToday: doneToday,
+                             periodInSection: title == "Diese Woche" || title == "Diesen Monat")
+                }
             } header: {
                 SectionTitle(text: title)
             }
@@ -173,7 +180,8 @@ private struct ItemRows: View {
                     Text(item.title)
                         .strikethrough(item.isDone)
                         .foregroundStyle(item.isDone ? .secondary : .primary)
-                        .lineLimit(2)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.85)
                     if let detail = item.detail, !item.isDone {
                         Text(detail).font(.caption2).foregroundStyle(.secondary)
                     }
@@ -210,9 +218,13 @@ private struct ChoreRow: View {
     let chore: ShownChore
     /// Die Zeile steht unter „Erledigt heute“.
     var inDoneToday = false
+    /// Der Abschnitt nennt den Zeitraum schon („Diese Woche“): dann reicht „1/2“.
+    var periodInSection = false
     private var points: String {
         chore.item.points == 1 ? "1 Punkt" : "\(chore.item.points) Punkte"
     }
+    /// Kurz für die kleine Uhr: „+3“ statt „3 Punkte“ (VoiceOver liest es aus).
+    private var shortPoints: String { "+\(chore.item.points)" }
 
     /// Heute erledigt, wie diese Zeile es zeigt.
     private var doneToday: Bool { chore.isOnDemand ? inDoneToday : chore.isDoneToday }
@@ -225,7 +237,7 @@ private struct ChoreRow: View {
     var body: some View {
         Button {
             if chore.isOnDemand, inDoneToday {
-                store.lists.refuse()
+                store.lists.refuse("„\(chore.item.title)“ ist heute schon erledigt.")
             } else {
                 store.lists.complete(chore)
             }
@@ -234,22 +246,27 @@ private struct ChoreRow: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(chore.item.title)
                         .foregroundStyle(showsCheck || isDimmed ? .secondary : .primary)
-                        .lineLimit(2)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.85)
                     detail
                         .font(.caption2)
                         .lineLimit(2)
                 }
                 Spacer(minLength: 0)
-                if chore.isPending {
-                    Image(systemName: "iphone.radiowaves.left.and.right")
-                        .font(.body)
-                        .foregroundStyle(.secondary)
-                        .symbolEffect(.pulse)
-                } else {
-                    WatchCheckmark(isDone: showsCheck)
-                        .symbolEffect(.bounce, value: showsCheck)
-                        .opacity(chore.availableFrom != nil ? 0.5 : 1)
+                // Warten steht an der Stelle des Kreises, gleich breit: die Zeile springt nicht.
+                Group {
+                    if chore.isPending {
+                        Image(systemName: "iphone.radiowaves.left.and.right")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .symbolEffect(.pulse)
+                    } else {
+                        WatchCheckmark(isDone: showsCheck)
+                            .symbolEffect(.bounce, value: showsCheck)
+                            .opacity(chore.availableFrom != nil ? 0.5 : 1)
+                    }
                 }
+                .frame(width: 22)
             }
             .overlay(alignment: .topTrailing) {
                 if celebrates {
@@ -277,18 +294,27 @@ private struct ChoreRow: View {
         if chore.isPending {
             Text("Wartet aufs iPhone").foregroundStyle(.secondary)
         } else if doneToday {
-            Text("Erledigt · +\(chore.item.points)").foregroundStyle(Color.accentColor)
+            Text("Erledigt · \(shortPoints)").foregroundStyle(Color.accentColor)
         } else if chore.isOnDemand {
-            Text(points).foregroundStyle(.secondary)
+            Text(shortPoints).foregroundStyle(.secondary)
         } else if chore.isDone {
             // x-mal pro Woche/Monat erreicht oder für diese Runde erledigt.
-            Text(chore.item.progress ?? "Erledigt").foregroundStyle(.secondary)
+            Text(chore.item.progress.map(shortProgress) ?? "Erledigt").foregroundStyle(.secondary)
         } else if let from = chore.availableFrom {
-            Text("\(from) · \(points)").foregroundStyle(.secondary)
+            Text("\(from) · \(shortPoints)").foregroundStyle(.secondary)
         } else {
-            Text("\(Text(chore.label.text).foregroundStyle(dueColor).fontWeight(chore.label.urgency == .upcoming ? .regular : .semibold)) · \(points)")
+            let label = chore.item.progress.map(shortProgress) ?? chore.label.text
+            Text("\(Text(label).foregroundStyle(dueColor).fontWeight(chore.label.urgency == .upcoming ? .regular : .semibold)) · \(shortPoints)")
                 .foregroundStyle(.secondary)
         }
+    }
+
+    /// „1 von 2 diese Woche“ → „1/2“ im Abschnitt „Diese Woche“, sonst „1/2 diese Woche“.
+    private func shortProgress(_ progress: String) -> String {
+        guard let match = progress.firstMatch(of: /^(\d+) von (\d+)\s*(.*)$/) else { return progress }
+        let fraction = "\(match.1)/\(match.2)"
+        let rest = String(match.3)
+        return periodInSection || rest.isEmpty ? fraction : "\(fraction) \(rest)"
     }
 
     private var dueColor: Color {
@@ -323,15 +349,20 @@ private struct TickRow: View {
         Button {
             if tick.canUndo, !undoing {
                 store.lists.askingUndo = ChoreUndoQuestion(tick: tick, taskID: chore.id, title: chore.item.title)
+            } else if undoing {
+                store.lists.refuse("Das iPhone nimmt den Haken gerade zurück.")
+            } else if tick.name != "Du" {
+                store.lists.refuse("Zurücknehmen kann nur, wer abgehakt hat.")
             } else {
-                store.lists.refuse()
+                store.lists.refuse("Zurücknehmen geht nur in den ersten 48 Stunden.")
             }
         } label: {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(chore.item.title)
                         .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.85)
                     Group {
                         if undoing {
                             Text("Wartet aufs iPhone").foregroundStyle(.secondary)
@@ -345,14 +376,17 @@ private struct TickRow: View {
                     .lineLimit(2)
                 }
                 Spacer(minLength: 0)
-                if undoing {
-                    Image(systemName: "iphone.radiowaves.left.and.right")
-                        .font(.body)
-                        .foregroundStyle(.secondary)
-                        .symbolEffect(.pulse)
-                } else {
-                    WatchCheckmark(isDone: true)
+                Group {
+                    if undoing {
+                        Image(systemName: "iphone.radiowaves.left.and.right")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .symbolEffect(.pulse)
+                    } else {
+                        WatchCheckmark(isDone: true)
+                    }
                 }
+                .frame(width: 22)
             }
         }
         .watchCard()

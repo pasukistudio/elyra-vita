@@ -84,7 +84,8 @@ struct HabitsListView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(item.name)
                         .foregroundStyle(item.isDone ? .secondary : .primary)
-                        .lineLimit(2)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.85)
                     if let time = item.time {
                         Text(time)
                             .font(.caption2)
