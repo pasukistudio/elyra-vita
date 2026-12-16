@@ -121,27 +121,19 @@ struct TodoListDetailView: View {
         }
         .sheet(item: $draft) { draft in
             TodoTaskEditorView(list: list, initialTitle: draft.title, onSaved: draft.onSaved)
-                .presentationDetents([.large])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
+                .vitaSheet([.large])
         }
         .sheet(isPresented: $showingNewTask) {
             TodoTaskEditorView(list: list)
-                .presentationDetents(list.countsPoints ? [.large] : [.medium, .large])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
+                .vitaSheet(list.countsPoints ? [.large] : [.medium, .large])
         }
         .sheet(item: $editingTask) { task in
             TodoTaskEditorView(list: list, task: task)
-                .presentationDetents([.medium, .large])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
+                .vitaSheet([.medium, .large])
         }
         .sheet(item: $historyTask) { request in
             ChoreHistoryView(list: list, task: request.task)
-                .presentationDetents([.medium, .large])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
+                .vitaSheet([.medium, .large])
         }
         .choreAlerts(actions: chores, pendingUndo: $pendingUndo)
         .choreUndoToast()

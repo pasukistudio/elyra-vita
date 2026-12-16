@@ -143,9 +143,7 @@ struct ContentView: View {
                 pendingCapture = action
                 showingCapture = false
             }
-            .presentationDetents([.medium, .large])
-            .vitaSheetBackground()
-            .presentationDragIndicator(.visible)
+            .vitaSheet([.medium, .large])
             .tint(selectedAccentTint)
             .environment(\.elyraAccentColor, selectedAccentColor)
             .preferredColorScheme(preferredColorScheme)
@@ -159,9 +157,7 @@ struct ContentView: View {
             .tint(selectedAccentTint)
             .environment(\.elyraAccentColor, selectedAccentColor)
             .preferredColorScheme(preferredColorScheme)
-            .presentationDetents([.medium])
-            .vitaSheetBackground()
-            .presentationDragIndicator(.visible)
+            .vitaSheet([.medium])
         }
         .sheet(isPresented: $showingAddWater) {
             AddWaterView(
@@ -170,18 +166,14 @@ struct ContentView: View {
                     addWater(amount, for: selectedDate)
                 }
             )
-            .presentationDetents([.medium, .large])
-            .vitaSheetBackground()
-            .presentationDragIndicator(.visible)
+            .vitaSheet([.medium, .large])
             .environment(\.elyraAccentColor, selectedAccentColor)
         }
         .sheet(isPresented: $showingAddWeight) {
             AddWeightView(
                 selectedDate: selectedDate
             )
-            .presentationDetents([.medium, .large])
-            .vitaSheetBackground()
-            .presentationDragIndicator(.visible)
+            .vitaSheet([.medium, .large])
             .environment(\.elyraAccentColor, selectedAccentColor)
         }
         .sheet(item: $nutritionRequest) { request in
@@ -192,9 +184,7 @@ struct ContentView: View {
                 startWithSearch: request.focusSearch
             )
             // Mit Tastatur gleich groß, sonst springt das Blatt beim Fokus.
-            .presentationDetents(request.focusSearch ? [.large] : [.medium, .large])
-            .vitaSheetBackground()
-            .presentationDragIndicator(.visible)
+            .vitaSheet(request.focusSearch ? [.large] : [.medium, .large])
             .environment(\.elyraAccentColor, selectedAccentColor)
         }
         .sheet(isPresented: $showingHabitCheck, onDismiss: runPendingHabitsPage) {
@@ -202,9 +192,7 @@ struct ContentView: View {
                 pendingHabitsPage = createNew
                 showingHabitCheck = false
             }
-            .presentationDetents([.medium, .large])
-            .vitaSheetBackground()
-            .presentationDragIndicator(.visible)
+            .vitaSheet([.medium, .large])
             .tint(selectedAccentTint)
             .environment(\.elyraAccentColor, selectedAccentColor)
             .preferredColorScheme(preferredColorScheme)
@@ -214,9 +202,7 @@ struct ContentView: View {
                 selectedDate: selectedDate,
                 food: food
             )
-            .presentationDetents([.large])
-            .vitaSheetBackground()
-            .presentationDragIndicator(.visible)
+            .vitaSheet([.large])
             .environment(\.elyraAccentColor, selectedAccentColor)
         }
         .onReceive(NotificationCenter.default.publisher(for: .persistenceError)) { notification in

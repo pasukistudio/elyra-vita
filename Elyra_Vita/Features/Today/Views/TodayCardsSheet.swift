@@ -53,9 +53,7 @@ struct TodayCardsSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
-        .vitaSheetBackground()
-        .presentationDragIndicator(.visible)
+        .vitaSheet([.medium, .large])
     }
 
     private func row(_ card: TodayCard) -> some View {

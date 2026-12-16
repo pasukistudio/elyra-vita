@@ -82,27 +82,19 @@ struct PlanningView: View {
         }
         .sheet(isPresented: $showingNewList) {
             ShoppingListEditorView()
-                .presentationDetents([.medium])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
+                .vitaSheet([.medium])
         }
         .sheet(item: $editingList) { list in
             ShoppingListEditorView(list: list)
-                .presentationDetents([.medium])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
+                .vitaSheet([.medium])
         }
         .sheet(isPresented: $showingNewTodoList) {
             TodoListEditorView()
-                .presentationDetents([.medium])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
+                .vitaSheet([.medium])
         }
         .sheet(item: $editingTodoList) { list in
             TodoListEditorView(list: list)
-                .presentationDetents([.medium])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
+                .vitaSheet([.medium])
         }
         .navigationDestination(for: PlanningRoute.self) { route in
             switch route {

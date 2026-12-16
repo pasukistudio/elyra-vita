@@ -210,9 +210,7 @@ struct AddNutritionEntryView: View {
                         selectFood(food)
                         customFoodSheetPresented = false
                     }
-                    .presentationDetents([.large])
-                    .vitaSheetBackground()
-                    .presentationDragIndicator(.visible)
+                    .vitaSheet([.large])
                 }
                 .alert("Keine Nährwerte hinterlegt", isPresented: $incompleteProduct.isPresent, presenting: incompleteProduct) { product in
                     Button("Selbst anlegen") {

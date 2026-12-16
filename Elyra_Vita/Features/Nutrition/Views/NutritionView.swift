@@ -160,9 +160,7 @@ struct NutritionView: View {
                 selectedDate: selectedDate,
                 entryToEdit: entry
             )
-            .presentationDetents([.medium, .large])
-            .vitaSheetBackground()
-            .presentationDragIndicator(.visible)
+            .vitaSheet([.medium, .large])
         }
         .sheet(
             isPresented: $showingRecipeEditor,

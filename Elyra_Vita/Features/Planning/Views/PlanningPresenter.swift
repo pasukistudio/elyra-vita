@@ -41,24 +41,16 @@ private struct PlanningPresentations: ViewModifier {
                 switch sheet {
                 case let .newTask(list, draft):
                     TodoTaskEditorView(list: list, initialTitle: draft.title, onSaved: draft.onSaved)
-                        .presentationDetents([.large])
-                        .vitaSheetBackground()
-                        .presentationDragIndicator(.visible)
+                        .vitaSheet([.large])
                 case let .editTask(list, task):
                     TodoTaskEditorView(list: list, task: task)
-                        .presentationDetents([.medium, .large])
-                        .vitaSheetBackground()
-                        .presentationDragIndicator(.visible)
+                        .vitaSheet([.medium, .large])
                 case let .history(list, request):
                     ChoreHistoryView(list: list, task: request.task)
-                        .presentationDetents([.medium, .large])
-                        .vitaSheetBackground()
-                        .presentationDragIndicator(.visible)
+                        .vitaSheet([.medium, .large])
                 case let .editItem(item):
                     ShoppingListItemEditorView(listID: item.listID, item: item)
-                        .presentationDetents([.medium, .large])
-                        .vitaSheetBackground()
-                        .presentationDragIndicator(.visible)
+                        .vitaSheet([.medium, .large])
                 }
             }
             .choreAlerts(actions: presenter.chores, pendingUndo: $presenter.pendingUndo)

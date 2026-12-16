@@ -92,15 +92,11 @@ struct ShoppingListDetailView: View {
         }
         .sheet(isPresented: $showingAddItem) {
             ShoppingListItemEditorView(listID: list.id)
-                .presentationDetents([.medium, .large])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
+                .vitaSheet([.medium, .large])
         }
         .sheet(item: $editingItem) { item in
             ShoppingListItemEditorView(listID: list.id, item: item)
-                .presentationDetents([.medium, .large])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
+                .vitaSheet([.medium, .large])
         }
         .vitaDeleteConfirmation("Artikel löschen?", item: $pendingItemDeletion, style: .alert) { item in
             Text("\"\(item.name)\" wird dauerhaft aus dieser Liste entfernt.")
