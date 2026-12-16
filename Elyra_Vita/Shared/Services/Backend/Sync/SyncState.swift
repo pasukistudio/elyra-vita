@@ -21,7 +21,8 @@ struct SyncState: Codable, Equatable {
     /// Zeile hier, ist sie persönlich.
     var householdOf: [String: String] = [:]
     /// Stand der Fingerabdrücke: 0 = ohne die Spalten der Haushaltspunkte (frühere
-    /// Versionen, oder der Server kennt sie noch nicht), 1 = mit ihnen.
+    /// Versionen, oder der Server kennt sie noch nicht), 1 = mit ihnen, 2 = dazu
+    /// mit den mehreren Wochentagen (`weekdays`).
     var format = 0
     /// Stand des Änderungszählers für die Erledigungen je Haushalt. Eigener
     /// Zähler, weil sie später dazukamen und einmal ab 0 geladen werden.
@@ -30,9 +31,12 @@ struct SyncState: Codable, Equatable {
     /// hochgeladen waren: Sie bekommen die Punkte-Spalten vom Server, bevor sie
     /// hochgehen, damit sie dort keine Wiederholung überschreiben.
     var pendingPointsMerge: Set<String> = []
+    /// Dasselbe beim Umstieg von Format 1 auf 2: Diese Zeilen bekommen die
+    /// Auswahl der Wochentage vom Server, bevor sie hochgehen.
+    var pendingWeekdaysMerge: Set<String> = []
 
     /// Aktueller Stand der Fingerabdrücke.
-    static let currentFormat = 1
+    static let currentFormat = 2
 
     init() {}
 
@@ -48,10 +52,14 @@ struct SyncState: Codable, Equatable {
         format = try container.decodeIfPresent(Int.self, forKey: .format) ?? 0
         completionCursors = try container.decodeIfPresent([String: Int].self, forKey: .completionCursors) ?? [:]
         pendingPointsMerge = try container.decodeIfPresent(Set<String>.self, forKey: .pendingPointsMerge) ?? []
+        pendingWeekdaysMerge = try container.decodeIfPresent(Set<String>.self, forKey: .pendingWeekdaysMerge) ?? []
     }
 
     /// Ob die Fingerabdrücke die Spalten der Haushaltspunkte enthalten.
     var includesPoints: Bool { format >= 1 }
+
+    /// Ob der Server mehrere Wochentage kennt und die Fingerabdrücke sie enthalten.
+    var includesWeekdays: Bool { format >= 2 }
 
     static func key(_ table: SyncTable, _ id: String) -> String {
         "\(table.rawValue)/\(id)"

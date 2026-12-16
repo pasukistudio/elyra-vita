@@ -53,11 +53,14 @@ final class FakeChoreBackend: ChoreBackend {
         }) { throw ServerError(message: "already done") }
         guard let due = row.string("next_due"), due == expectedDue else { throw ServerError(message: "schedule changed") }
         let interval = row.int("interval_days") ?? 1
-        guard TodoRecurrenceRules.canComplete(recurrence: recurrence, intervalDays: interval, nextDue: due, today: doneOn) else {
+        let weekdays = recurrence == .weekly ? row.int("weekdays") ?? row.int("weekday").map(WeekdayMask.bit) ?? 0 : 0
+        guard TodoRecurrenceRules.canComplete(
+            recurrence: recurrence, intervalDays: interval, weekdays: weekdays, nextDue: due, today: doneOn
+        ) else {
             throw ServerError(message: "not due yet")
         }
         let following = TodoRecurrenceRules.following(
-            recurrence: recurrence, intervalDays: interval, weekday: row.int("weekday"), nextDue: due, doneOn: doneOn
+            recurrence: recurrence, intervalDays: interval, weekdays: weekdays, nextDue: due, doneOn: doneOn
         ) ?? due
         let completion: SyncRow = [
             "id": .string(key), "household_id": .string(SyncFormat.key(household)),
@@ -141,7 +144,7 @@ final class HouseholdPointsSyncTests: XCTestCase {
         // B ist schon umgestiegen und macht "Wäsche" wiederkehrend.
         let first = try await b.sync()
         XCTAssertEqual(first.uploaded, 0, "Beim Umstieg darf nichts hochgehen")
-        XCTAssertEqual(state(of: b).format, 1)
+        XCTAssertEqual(state(of: b).format, SyncState.currentFormat)
         let washing = try XCTUnwrap(b.tasks().first { $0.title == "Wäsche" })
         washing.updateSchedule(recurrence: .weekly, weekday: 6, intervalDays: 1, points: 3, reminderMinutes: 540, today: today)
         try b.context.save()
@@ -151,7 +154,7 @@ final class HouseholdPointsSyncTests: XCTestCase {
         // A steigt jetzt um: lädt nichts hoch und übernimmt die Wiederholung.
         let report = try await a.sync()
         XCTAssertEqual(report.uploaded, 0)
-        XCTAssertEqual(state(of: a).format, 1)
+        XCTAssertEqual(state(of: a).format, SyncState.currentFormat)
         let mine = try XCTUnwrap(a.tasks().first { $0.title == "Wäsche" })
         XCTAssertEqual(mine.recurrence, .weekly)
         XCTAssertEqual(mine.weekday, 6)
@@ -417,6 +420,7 @@ extension SyncLocalStore {
             copy.recurrenceRawValue = task.recurrenceRawValue
             copy.intervalDays = task.intervalDays
             copy.weekday = task.weekday
+            copy.weekdaysMask = task.weekdaysMask
             copy.points = task.points
             copy.nextDue = task.nextDue
             copy.reminderMinutes = task.reminderMinutes

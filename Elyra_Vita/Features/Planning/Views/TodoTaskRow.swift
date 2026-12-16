@@ -127,10 +127,11 @@ struct TodoTaskRow: View {
     @ViewBuilder
     private func choreDetails(_ chore: ChoreRowState) -> some View {
         if showsDetails || chore.last == nil {
-            Text("\(Image(systemName: "arrow.trianglehead.2.clockwise")) \(ChoreFormat.schedule(recurrence: task.recurrence, weekday: task.weekday, intervalDays: task.intervalDays)) · \(ChoreFormat.points(task.points))")
+            Text("\(Image(systemName: "arrow.trianglehead.2.clockwise")) \(ChoreFormat.schedule(of: task)) · \(ChoreFormat.points(task.points))")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
+                .accessibilityLabel("\(ChoreFormat.schedule(of: task, wide: true)), \(ChoreFormat.points(task.points))")
         }
         if let last = chore.last, let name = chore.lastName {
             // Im Satz: „von dir“ und „Zuletzt du“ statt „Du“.

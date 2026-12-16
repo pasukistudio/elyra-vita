@@ -23,6 +23,9 @@ final class SyncCoordinator {
     private(set) var listHouseholds: [UUID: UUID] = [:]
     /// Ob der Server die Haushaltspunkte kennt. Vorher bleiben sie in der App verborgen.
     private(set) var pointsAvailable = false
+    /// Ob der Server mehrere Wochentage je Aufgabe kennt. Vorher bietet der
+    /// Editor wie bisher nur einen Tag an.
+    private(set) var multipleWeekdaysAvailable = false
     var errorMessage: String?
     /// Gesetzt, wenn der Abgleich wegen vieler Löschungen angehalten hat und
     /// eine Bestätigung braucht.
@@ -104,6 +107,7 @@ final class SyncCoordinator {
         lastSyncAt = state.lastSyncAt
         apply(listHouseholds: Self.sharedLists(in: state))
         pointsAvailable = state.includesPoints
+        multipleWeekdaysAvailable = state.includesWeekdays
     }
 
     /// Gleicht jetzt ab; läuft schon einer, gleich danach noch einmal. Für
@@ -181,6 +185,7 @@ final class SyncCoordinator {
     func useDemoState(sharedListIDs: Set<UUID>) {
         self.sharedListIDs = sharedListIDs
         pointsAvailable = true
+        multipleWeekdaysAvailable = true
     }
     #endif
 
@@ -190,6 +195,7 @@ final class SyncCoordinator {
         sharedListIDs = []
         listHouseholds = [:]
         pointsAvailable = false
+        multipleWeekdaysAvailable = false
         // Preise gehören zum Konto; ohne Anmeldung bleibt keiner auf dem Gerät.
         ChorePrizes.shared.clear()
     }
@@ -226,6 +232,7 @@ final class SyncCoordinator {
             let state = store.load()
             apply(listHouseholds: Self.sharedLists(in: state))
             pointsAvailable = state.includesPoints
+            multipleWeekdaysAvailable = state.includesWeekdays
             ChorePrizes.shared.keep(lists: sharedListIDs)
             await ChoreReminders.refresh(in: context)
             let forceHouseholds = reloadHouseholdsNow

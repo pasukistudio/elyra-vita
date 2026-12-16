@@ -15,6 +15,9 @@ protocol SyncBackend {
     /// Ob der Server die Haushaltspunkte kennt (neue Spalten und Erledigungen).
     /// Ohne Netz wirft die Abfrage; "nein" heißt: die Tabelle fehlt dort noch.
     func supportsHouseholdPoints() async throws -> Bool
+    /// Ob der Server mehrere Wochentage je Aufgabe kennt (Spalte `weekdays`).
+    /// Ohne Netz wirft die Abfrage; "nein" heißt: die Spalte fehlt dort noch.
+    func supportsMultipleWeekdays() async throws -> Bool
     /// Erledigungen eines Haushalts mit `after < change_seq <= upTo`, auch
     /// zurückgenommene. Sie haben keinen `owner_id` und brauchen deshalb eine
     /// eigene Abfrage.
@@ -61,6 +64,18 @@ struct SupabaseSyncBackend: SyncBackend {
             // find the table 'public.task_completions' …"). Alles andere, etwa
             // fehlendes Netz, bricht den Abgleich wie bisher ab.
             if error.localizedDescription.contains("task_completions") { return false }
+            throw error
+        }
+    }
+
+    func supportsMultipleWeekdays() async throws -> Bool {
+        do {
+            _ = try await client.from("todo_tasks").select("weekdays").limit(1).execute()
+            return true
+        } catch {
+            // PostgREST meldet eine fehlende Spalte mit ihrem Namen ("column
+            // todo_tasks.weekdays does not exist"). Alles andere bricht ab.
+            if error.localizedDescription.contains("weekdays") { return false }
             throw error
         }
     }

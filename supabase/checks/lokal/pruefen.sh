@@ -6,6 +6,11 @@
 #   sh supabase/checks/lokal/pruefen.sh
 #
 # Jedes Prüfskript endet mit "ERGEBNIS fehlgeschlagen=0", wenn alles besteht.
+#
+# Für Migrationen, die vorhandene Zeilen umschreiben: Liegt in
+# lokal/migrationen/ eine Datei <Migration>.vorher.sql, legt sie vor dieser
+# Migration Zeilen an; <Migration>.nachher.sql prüft sie danach und räumt sie
+# wieder weg. Scheitert die Prüfung, bricht das Skript ab.
 set -eu
 
 # Ohne gültige Locale startet Postgres auf macOS nicht; englische Meldungen,
@@ -32,8 +37,16 @@ run() {
 
 run -f "$here/supabase-nachbau.sql"
 for migration in "$root"/supabase/migrations/*.sql; do
-    echo "Migration $(basename "$migration")"
+    name=$(basename "$migration" .sql)
+    echo "Migration $name.sql"
+    if [ -f "$here/migrationen/$name.vorher.sql" ]; then
+        run -f "$here/migrationen/$name.vorher.sql" >/dev/null
+    fi
     grep -v -i "create extension if not exists pg_cron" "$migration" | run >/dev/null
+    if [ -f "$here/migrationen/$name.nachher.sql" ]; then
+        run -f "$here/migrationen/$name.nachher.sql"
+        echo "  $name.nachher.sql: bestanden"
+    fi
 done
 
 status=0

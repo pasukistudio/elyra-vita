@@ -32,25 +32,25 @@ final class HouseholdPointsRulesTests: XCTestCase {
 
     /// Wie `complete_task`: einen Tag früher, außer bei Abständen unter drei Tagen.
     func testCompletingEarlyFollowsTheServerRule() {
-        XCTAssertTrue(TodoRecurrenceRules.canComplete(recurrence: .weekly, intervalDays: 1, nextDue: "2026-12-19", today: "2026-12-18"))
-        XCTAssertFalse(TodoRecurrenceRules.canComplete(recurrence: .weekly, intervalDays: 1, nextDue: "2026-12-19", today: "2026-12-17"))
-        XCTAssertFalse(TodoRecurrenceRules.canComplete(recurrence: .interval, intervalDays: 2, nextDue: "2026-12-19", today: "2026-12-18"))
-        XCTAssertTrue(TodoRecurrenceRules.canComplete(recurrence: .interval, intervalDays: 3, nextDue: "2026-12-19", today: "2026-12-18"))
-        XCTAssertTrue(TodoRecurrenceRules.canComplete(recurrence: .interval, intervalDays: 1, nextDue: "2026-12-10", today: "2026-12-14"))
-        XCTAssertFalse(TodoRecurrenceRules.canComplete(recurrence: .none, intervalDays: 1, nextDue: "2026-12-10", today: "2026-12-14"))
+        XCTAssertTrue(TodoRecurrenceRules.canComplete(recurrence: .weekly, intervalDays: 1, weekdays: WeekdayMask.bit(6), nextDue: "2026-12-19", today: "2026-12-18"))
+        XCTAssertFalse(TodoRecurrenceRules.canComplete(recurrence: .weekly, intervalDays: 1, weekdays: WeekdayMask.bit(6), nextDue: "2026-12-19", today: "2026-12-17"))
+        XCTAssertFalse(TodoRecurrenceRules.canComplete(recurrence: .interval, intervalDays: 2, weekdays: 0, nextDue: "2026-12-19", today: "2026-12-18"))
+        XCTAssertTrue(TodoRecurrenceRules.canComplete(recurrence: .interval, intervalDays: 3, weekdays: 0, nextDue: "2026-12-19", today: "2026-12-18"))
+        XCTAssertTrue(TodoRecurrenceRules.canComplete(recurrence: .interval, intervalDays: 1, weekdays: 0, nextDue: "2026-12-10", today: "2026-12-14"))
+        XCTAssertFalse(TodoRecurrenceRules.canComplete(recurrence: .none, intervalDays: 1, weekdays: 0, nextDue: "2026-12-10", today: "2026-12-14"))
         XCTAssertTrue(TodoRecurrenceRules.isOverdue(nextDue: "2026-12-13", today: "2026-12-14"))
         XCTAssertFalse(TodoRecurrenceRules.isOverdue(nextDue: "2026-12-14", today: "2026-12-14"))
     }
 
     func testFollowingDueMatchesTheServer() {
         // Wochentag: der nächste Samstag nach dem Erledigen (oder der Fälligkeit, wenn früher erledigt).
-        XCTAssertEqual(TodoRecurrenceRules.following(recurrence: .weekly, intervalDays: 1, weekday: 6,
+        XCTAssertEqual(TodoRecurrenceRules.following(recurrence: .weekly, intervalDays: 1, weekdays: WeekdayMask.bit(6),
                                                      nextDue: "2026-12-19", doneOn: "2026-12-19"), "2026-12-26")
-        XCTAssertEqual(TodoRecurrenceRules.following(recurrence: .weekly, intervalDays: 1, weekday: 6,
+        XCTAssertEqual(TodoRecurrenceRules.following(recurrence: .weekly, intervalDays: 1, weekdays: WeekdayMask.bit(6),
                                                      nextDue: "2026-12-19", doneOn: "2026-12-18"), "2026-12-26")
-        XCTAssertEqual(TodoRecurrenceRules.following(recurrence: .weekly, intervalDays: 1, weekday: 6,
+        XCTAssertEqual(TodoRecurrenceRules.following(recurrence: .weekly, intervalDays: 1, weekdays: WeekdayMask.bit(6),
                                                      nextDue: "2026-12-12", doneOn: "2026-12-14"), "2026-12-19")
-        XCTAssertEqual(TodoRecurrenceRules.following(recurrence: .interval, intervalDays: 2, weekday: nil,
+        XCTAssertEqual(TodoRecurrenceRules.following(recurrence: .interval, intervalDays: 2, weekdays: 0,
                                                      nextDue: "2026-12-10", doneOn: "2026-12-14"), "2026-12-16")
     }
 
