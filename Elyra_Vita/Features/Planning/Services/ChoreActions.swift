@@ -96,13 +96,9 @@ final class ChoreActions {
         let lastDoneOn = completions.filter { !$0.isSkipped }.map(\.doneOn).max()
         var expectedDue = due
         var key = "\(SyncFormat.key(task.id))/\(due)"
-        if let demand = task.onDemand(completions: completions, today: today) {
-            // Bei Bedarf: jederzeit, aber erst 30 Minuten nach dem letzten Haken.
-            // Der Server prüft das mit seiner Zeit noch einmal.
-            if let again = demand.waitsUntil(now: now) {
-                errorMessage = "Das wurde gerade erst abgehakt, \(ChoreFormat.again(again, now: now, calendar: calendar))."
-                return false
-            }
+        if task.recurrence == .onDemand {
+            // Bei Bedarf: jederzeit, auch mehrmals direkt nacheinander. Ein
+            // Doppeltipp während des laufenden Versuchs scheitert oben an `working`.
             // Ein neuer Versuch nach einem Verbindungsfehler nimmt dieselbe ID,
             // bis ein neuer Haken (von irgendwem) dazukommt.
             let latest = completions.filter { !$0.isSkipped }.max { $0.createdAt < $1.createdAt }
@@ -157,7 +153,7 @@ final class ChoreActions {
             // Nur ohne Netz kann der Server den Haken trotzdem haben: dann dieselbe ID nochmal.
             if !ChoreMessages.isOffline(error) { pendingIDs[key] = nil }
             logger.error("Abhaken fehlgeschlagen: \(error.localizedDescription)")
-            errorMessage = ChoreMessages.text(for: error, now: now, calendar: calendar)
+            errorMessage = ChoreMessages.text(for: error)
             if ChoreMessages.needsRefresh(error) { await refresh() }
             return false
         }
@@ -251,16 +247,23 @@ struct ChoreRowState {
     /// Die fällige oder überfällige Runde lässt sich auslassen (nur wenn der
     /// Server es kennt).
     var canSkip = false
-    /// Stand bei „bei Bedarf“, sonst nil.
-    var onDemand: ChoreOnDemand?
+    var isOnDemand = false
+
+    /// Der Haken, den „Haken zurücknehmen“ in dieser Zeile meint: bei „heute
+    /// erledigt“ genau dieser, sonst der letzte. Nil, wenn es nicht geht.
+    var undoable: TaskCompletion? {
+        if let doneToday { return canUndoDoneToday ? doneToday : nil }
+        return canUndoLast ? last : nil
+    }
 
     @MainActor
     /// `skipping`: Der Server kennt das Auslassen (`SyncCoordinator.skippingAvailable`).
     /// `section`: Abschnitt der Zeile. Eine Aufgabe „bei Bedarf“ steht unter
     /// „Bei Bedarf“ immer offen da und nur unter „Erledigt heute“ als erledigt.
+    /// `tick`: der Haken, für den die Zeile unter „Erledigt heute“ steht.
     static func make(
         for task: TodoTask, completions: [TaskCompletion], me: UUID?, isWorking: Bool, skipping: Bool = false,
-        section: ChoreSection? = nil, now: Date = .now, calendar: Calendar = .current
+        section: ChoreSection? = nil, tick: TaskCompletion? = nil, now: Date = .now, calendar: Calendar = .current
     ) -> ChoreRowState {
         let all = completions.filter { $0.taskID == task.id }
         // Ausgelassene Runden sind keine Erledigungen: nicht „zuletzt“, nicht „heute erledigt“.
@@ -268,13 +271,13 @@ struct ChoreRowState {
         let last = mine.max { $0.createdAt < $1.createdAt }
         let today = PlainDay.string(from: now, calendar: calendar)
         let count = task.count(completions: mine, today: today)
-        let demand = task.onDemand(completions: mine, today: today)
-        let done = demand != nil ? false
+        let isOnDemand = task.recurrence == .onDemand
+        let done = isOnDemand ? false
             : count?.isComplete ?? task.nextDue.map { due in mine.contains { $0.dueOn == due } } ?? false
         // Schon ausgelassen, aber die neue Fälligkeit ist noch nicht da.
         let skippedCurrent = task.nextDue.map { due in all.contains { $0.isSkipped && $0.dueOn == due } } ?? false
-        let doneToday = demand != nil && section != .doneToday ? nil
-            : mine.filter { $0.doneOn == today }.max { $0.createdAt < $1.createdAt }
+        let doneToday = tick ?? (isOnDemand && section != .doneToday ? nil
+            : mine.filter { $0.doneOn == today }.max { $0.createdAt < $1.createdAt })
         return ChoreRowState(
             isDoneForCurrentDue: done,
             last: last,
@@ -283,7 +286,7 @@ struct ChoreRowState {
             isWorking: isWorking,
             // Bei einer Anzahl verfällt, was nicht geschafft ist; überfällig wird
             // nichts. Bei Bedarf ist nie etwas fällig.
-            isOverdue: count == nil && demand == nil && !done && !skippedCurrent
+            isOverdue: count == nil && !isOnDemand && !done && !skippedCurrent
                 && TodoRecurrenceRules.isOverdue(nextDue: task.nextDue, today: today),
             count: count,
             doneToday: doneToday,
@@ -293,7 +296,7 @@ struct ChoreRowState {
             } ?? false,
             canSkip: skipping && !done && !skippedCurrent && !isWorking
                 && TodoRecurrenceRules.canSkip(recurrence: task.recurrence, nextDue: task.nextDue, today: today),
-            onDemand: demand
+            isOnDemand: isOnDemand
         )
     }
 }
@@ -406,18 +409,6 @@ enum ChoreFormat {
             style.timeZone = calendar.timeZone
             return date.formatted(style)
         }
-    }
-
-    /// „wieder ab 14:35“, kurz vor Mitternacht „wieder ab morgen 0:05“.
-    nonisolated static func again(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
-        var time = Date.FormatStyle.dateTime.hour(.defaultDigits(amPM: .omitted)).minute(.twoDigits)
-            .locale(VitaFormat.locale)
-        time.calendar = calendar
-        time.timeZone = calendar.timeZone
-        let clock = date.formatted(time)
-        if calendar.isDate(date, inSameDayAs: now) { return "wieder ab \(clock)" }
-        let offset = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day
-        return offset == 1 ? "wieder ab morgen \(clock)" : "wieder ab \(date.formatted(time.day().month(.abbreviated)))"
     }
 
     /// „heute 10:12“, „gestern 18:30“, „Mo, 14. Dez.“.

@@ -135,7 +135,13 @@ struct TodoListSection: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
-                    ForEach(rows) { taskRow($0, section: section) }
+                    if section == .doneToday {
+                        ForEach(groups.ticks(completions: completions)) {
+                            taskRow($0.task, section: section, tick: $0.completion)
+                        }
+                    } else {
+                        ForEach(rows) { taskRow($0, section: section) }
+                    }
                 }
             }
         } else {
@@ -166,12 +172,12 @@ struct TodoListSection: View {
         .accessibilityHint(showsCompleted ? "Erledigte Aufgaben ausblenden" : "Zuletzt erledigte Aufgaben zeigen")
     }
 
-    private func taskRow(_ task: TodoTask, section: ChoreSection? = nil) -> some View {
+    private func taskRow(_ task: TodoTask, section: ChoreSection? = nil, tick: TaskCompletion? = nil) -> some View {
         let chore = task.isChore(in: list)
             ? ChoreRowState.make(
                 for: task, completions: completions, me: ChoreNames.me,
                 isWorking: presenter.chores.working.contains(task.id),
-                skipping: SyncCoordinator.shared.skippingAvailable, section: section
+                skipping: SyncCoordinator.shared.skippingAvailable, section: section, tick: tick
             )
             : nil
         return TodoTaskRow(
@@ -180,7 +186,7 @@ struct TodoListSection: View {
             onToggle: { toggle(task, chore: chore) },
             onEdit: { presenter.sheet = .editTask(list, task) },
             onDelete: { presenter.pendingTaskDeletion = task },
-            onUndo: { presenter.pendingUndo = chore?.last },
+            onUndo: { presenter.pendingUndo = chore?.undoable },
             onHistory: chore == nil ? nil : { presenter.sheet = .history(list, ChoreHistoryRequest(task: task)) },
             onSkip: chore?.canSkip == true ? { Task { await presenter.chores.skip(task, in: modelContext) } } : nil
         )

@@ -322,7 +322,7 @@ struct TodoTaskEditorView: View {
             case .interval: Text(["Gezählt ab dem letzten Erledigen.", dueHint].compactMap(\.self).joined(separator: " "))
             case .perWeek, .perMonth: Text(countFooter)
             case .onDemand:
-                Text("Für alles, was anfällt, wenn es anfällt, etwa Waschmaschine oder Spülmaschine. Nie fällig, keine Erinnerung. Jeder Haken bringt die Punkte, auch mehrmals am Tag; dieselbe Aufgabe geht erst \(TodoRecurrence.cooldownMinutes) Minuten nach dem letzten Haken wieder.")
+                Text("Für alles, was anfällt, wenn es anfällt, etwa Waschmaschine oder Spülmaschine. Nie fällig, keine Erinnerung. Jeder Haken bringt die Punkte, auch mehrmals direkt nacheinander. Ein Versehen nimmst du unter „Erledigt heute“ zurück.")
             }
         }
     }

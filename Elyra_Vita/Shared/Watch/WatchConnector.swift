@@ -25,6 +25,7 @@ protocol WatchWeightTransport: AnyObject {
     var onHabitRequest: ((WatchHabitRequest) -> Void)? { get set }
     var onListRequest: ((WatchListToggle) -> Void)? { get set }
     var onChoreRequest: ((WatchChoreRequest) -> Void)? { get set }
+    var onChoreUndo: ((WatchChoreUndo) -> Void)? { get set }
     /// Setzt den Delegaten und aktiviert die Sitzung.
     func start()
 }
@@ -159,6 +160,20 @@ final class WatchConnector {
         }
     }
 
+    /// Einen eigenen Haken „bei Bedarf“ von der Uhr aus zurücknehmen. Ohne
+    /// Speicher bleibt es liegen; die Uhr schickt es später noch einmal.
+    func process(_ undo: WatchChoreUndo) async {
+        guard let context else { return }
+        await chores.undo(undo, in: context) { reply in
+            do {
+                transport.send(reply: try WatchListMessage.userInfo(for: reply))
+            } catch {
+                logger.error("Antwort an die Uhr nicht kodiert: \(error.localizedDescription)")
+            }
+            pushState(force: false)
+        }
+    }
+
     /// Prüft und bucht eine Wassermenge, schreibt nach Health und antwortet.
     func process(_ request: WatchWaterRequest) async {
         guard let context else {
@@ -274,6 +289,7 @@ final class WCSessionWeightTransport: NSObject, WatchWeightTransport, WCSessionD
     var onHabitRequest: ((WatchHabitRequest) -> Void)?
     var onListRequest: ((WatchListToggle) -> Void)?
     var onChoreRequest: ((WatchChoreRequest) -> Void)?
+    var onChoreUndo: ((WatchChoreUndo) -> Void)?
 
     private var session: WCSession? {
         WCSession.isSupported() ? WCSession.default : nil
@@ -343,6 +359,9 @@ final class WCSessionWeightTransport: NSObject, WatchWeightTransport, WCSessionD
         if let request = WatchListMessage.choreRequest(from: userInfo) {
             Task { @MainActor in self.onChoreRequest?(request) }
         }
+        if let undo = WatchListMessage.choreUndo(from: userInfo) {
+            Task { @MainActor in self.onChoreUndo?(undo) }
+        }
     }
 
     nonisolated func session(
@@ -366,6 +385,9 @@ final class WCSessionWeightTransport: NSObject, WatchWeightTransport, WCSessionD
         }
         if let request = WatchListMessage.choreRequest(from: message) {
             Task { @MainActor in self.onChoreRequest?(request) }
+        }
+        if let undo = WatchListMessage.choreUndo(from: message) {
+            Task { @MainActor in self.onChoreUndo?(undo) }
         }
         if message[WatchHabitMessage.stateRequestKey] != nil {
             // Wie beim Koppeln: den ganzen Stand neu senden.
@@ -421,6 +443,7 @@ final class WatchSync {
         transport.onHabitRequest = { [weak self] request in self?.run { await $0.process(request) } }
         transport.onListRequest = { [weak self] request in self?.run { await $0.process(request) } }
         transport.onChoreRequest = { [weak self] request in self?.run { await $0.process(request) } }
+        transport.onChoreUndo = { [weak self] undo in self?.run { await $0.process(undo) } }
         transport.onReady = { [weak self] in self?.run { $0.pushState(force: true) } }
         saveObserver = NotificationCenter.default.addObserver(
             forName: ModelContext.didSave,

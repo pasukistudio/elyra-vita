@@ -57,9 +57,13 @@ nonisolated struct WatchChoreItem: Codable, Equatable, Identifiable, Sendable {
     /// eine ältere Uhr die Aufgabe nie als fällig oder überfällig zeigt; das
     /// iPhone nimmt für den Server den echten Beginn des Plans.
     var onDemand: Bool?
-    /// Nur bei „bei Bedarf“: Ab wann der nächste Haken geht (30 Minuten nach
-    /// dem letzten); nil ohne Haken. Liegt der Zeitpunkt vorbei, geht es gleich.
-    var availableAt: Date?
+    /// Nur bei „bei Bedarf“: Zeitpunkt des letzten Hakens; nil ohne Haken. Die
+    /// Uhr unterscheidet damit einen neuen Haken von einem neuen Versuch.
+    var lastDoneAt: Date?
+    /// Nur bei „bei Bedarf“: die Haken von heute, der neueste zuerst. Jeder
+    /// steht unter „Erledigt heute“ als eigene Zeile. Fehlt bei einem älteren
+    /// iPhone (nil).
+    var todayTicks: [WatchChoreTick]?
 
     /// `nextDue` einer Aufgabe „bei Bedarf“: weit in der Zukunft, nie fällig.
     static let onDemandDue = "9999-12-31"
@@ -67,7 +71,7 @@ nonisolated struct WatchChoreItem: Codable, Equatable, Identifiable, Sendable {
     init(
         id: UUID, title: String, nextDue: String, earliest: String, points: Int, isDone: Bool,
         progress: String? = nil, period: String? = nil, lastDoneOn: String? = nil, onDemand: Bool? = nil,
-        availableAt: Date? = nil
+        lastDoneAt: Date? = nil, todayTicks: [WatchChoreTick]? = nil
     ) {
         self.id = id
         self.title = title
@@ -79,10 +83,23 @@ nonisolated struct WatchChoreItem: Codable, Equatable, Identifiable, Sendable {
         self.period = period
         self.lastDoneOn = lastDoneOn
         self.onDemand = onDemand
-        self.availableAt = availableAt
+        self.lastDoneAt = lastDoneAt
+        self.todayTicks = todayTicks
     }
 
     var isOnDemand: Bool { onDemand == true }
+}
+
+/// Ein Haken von heute bei „bei Bedarf“: wann, von wem, ob die Uhr ihn
+/// zurücknehmen darf (nur eigene, wie in der App).
+nonisolated struct WatchChoreTick: Codable, Equatable, Identifiable, Sendable {
+    /// ID der Erledigung.
+    var id: UUID
+    var at: Date
+    /// „Du“ oder der Name im Haushalt.
+    var name: String
+    var points: Int
+    var canUndo: Bool
 }
 
 /// Abschnitte der Aufgaben mit Punkten auf der Uhr: Heute, Diese Woche, Diesen
@@ -181,16 +198,12 @@ nonisolated struct WatchChoreRequest: Codable, Equatable, Identifiable, Sendable
     var expectedDue: String
     /// Tag auf der Uhr beim Antippen. Der Server nimmt ihn nur bis zwei Tage zurück.
     var doneOn: String
-    /// Zeitpunkt des Antippens, für eine ehrliche Meldung, wenn ein spät
-    /// zugestellter Haken „bei Bedarf“ nicht mehr zählt. Fehlt bei älteren Uhren.
-    var tappedAt: Date?
 
-    init(id: UUID = UUID(), taskID: UUID, expectedDue: String, doneOn: String, tappedAt: Date? = nil) {
+    init(id: UUID = UUID(), taskID: UUID, expectedDue: String, doneOn: String) {
         self.id = id
         self.taskID = taskID
         self.expectedDue = expectedDue
         self.doneOn = doneOn
-        self.tappedAt = tappedAt
     }
 
     /// So viele Tage nach `doneOn` nimmt der Server den Haken noch an
@@ -201,6 +214,20 @@ nonisolated struct WatchChoreRequest: Codable, Equatable, Identifiable, Sendable
     func isExpired(today: String) -> Bool {
         (WatchChoreDay.days(from: doneOn, to: today) ?? 0) > Self.maxDelayDays
     }
+}
+
+/// Einen eigenen Haken zurücknehmen (Uhr zum iPhone). `id` ist die ID der
+/// Erledigung; doppelte Zustellung schadet nicht.
+nonisolated struct WatchChoreUndo: Codable, Equatable, Identifiable, Sendable {
+    var id: UUID
+    var taskID: UUID
+}
+
+/// Antwort des iPhones auf `WatchChoreUndo`.
+nonisolated struct WatchChoreUndoReply: Codable, Equatable, Sendable {
+    var id: UUID
+    var outcome: WatchChoreReply.Outcome
+    var message: String?
 }
 
 /// Antwort des iPhones: gespeichert oder nicht, mit kurzer Meldung.
@@ -252,6 +279,26 @@ nonisolated enum WatchListMessage {
 
     static func choreReply(from userInfo: [String: Any]) -> WatchChoreReply? {
         decode(WatchChoreReply.self, key: choreReplyKey, from: userInfo)
+    }
+
+    /// Haken zurücknehmen (Uhr zum iPhone) und die Antwort (iPhone zur Uhr).
+    static let choreUndoKey = "choreUndo"
+    static let choreUndoReplyKey = "choreUndoReply"
+
+    static func userInfo(for undo: WatchChoreUndo) throws -> [String: Any] {
+        [choreUndoKey: try encoder.encode(undo)]
+    }
+
+    static func userInfo(for reply: WatchChoreUndoReply) throws -> [String: Any] {
+        [choreUndoReplyKey: try encoder.encode(reply)]
+    }
+
+    static func choreUndo(from userInfo: [String: Any]) -> WatchChoreUndo? {
+        decode(WatchChoreUndo.self, key: choreUndoKey, from: userInfo)
+    }
+
+    static func choreUndoReply(from userInfo: [String: Any]) -> WatchChoreUndoReply? {
+        decode(WatchChoreUndoReply.self, key: choreUndoReplyKey, from: userInfo)
     }
 
     static func userInfo(for request: WatchListToggle) throws -> [String: Any] {

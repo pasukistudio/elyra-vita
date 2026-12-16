@@ -22,16 +22,6 @@ struct TodoTaskRow: View {
     /// Die fällige Runde auslassen (nur wenn das gerade geht).
     var onSkip: (() -> Void)?
 
-    /// Uhr für „wieder ab 14:35“: springt um, wenn der Abstand vorbei ist.
-    @State private var clock = Date.now
-
-    /// Bei Bedarf, gerade erst abgehakt: ab wann es wieder geht. Nur unter
-    /// „Bei Bedarf“, nicht unter „Erledigt heute“.
-    private var waitsUntil: Date? {
-        guard let chore, chore.doneToday == nil else { return nil }
-        return chore.onDemand?.waitsUntil(now: clock)
-    }
-
     private var isDone: Bool {
         guard let chore else { return task.isCompleted }
         return chore.isDoneForCurrentDue || chore.doneToday != nil
@@ -67,12 +57,6 @@ struct TodoTaskRow: View {
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onEdit)
-        .task(id: chore?.onDemand?.availableAt) {
-            clock = .now
-            guard let until = chore?.onDemand?.availableAt, until > clock else { return }
-            try? await Task.sleep(for: .seconds(until.timeIntervalSinceNow + 1))
-            clock = .now
-        }
         .swipeActions {
             Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
                 .tint(.red)
@@ -98,7 +82,7 @@ struct TodoTaskRow: View {
                 if let onSkip {
                     Button("Runde auslassen", systemImage: "forward.end", action: onSkip)
                 }
-                if chore.canUndoLast, let onUndo {
+                if chore.undoable != nil, let onUndo {
                     Button("Haken zurücknehmen", systemImage: "arrow.uturn.backward", action: onUndo)
                 }
                 if let onHistory {
@@ -121,25 +105,14 @@ struct TodoTaskRow: View {
             ProgressView()
                 .frame(minWidth: 32, minHeight: 32)
                 .accessibilityLabel("\(task.title) wird abgehakt")
-        } else if let until = waitsUntil {
-            // Statt eines Hakens, der doch nicht geht: Antippen sagt, ab wann.
-            Button(action: onToggle) {
-                Image(systemName: "clock")
-                    .foregroundStyle(.secondary)
-                    .frame(minWidth: 32, minHeight: 32)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .font(.title3)
-            .accessibilityLabel(task.title)
-            .accessibilityValue("gerade erst abgehakt, \(ChoreFormat.again(until, now: clock))")
         } else {
             VitaCheckButton(
                 isOn: isDone,
                 label: task.title,
                 value: chore.map { chore in
                     if let today = chore.doneToday {
-                        return "heute erledigt, plus \(ChoreFormat.points(today.points))"
+                        let time = today.createdAt.formatted(date: .omitted, time: .shortened)
+                        return "heute um \(time) erledigt, plus \(ChoreFormat.points(today.points))"
                     }
                     let state = chore.isDoneForCurrentDue ? "erledigt" : "offen, \(ChoreFormat.points(task.points))"
                     return chore.count.map { "\(state), \($0.text)" } ?? state
@@ -173,13 +146,9 @@ struct TodoTaskRow: View {
     private func choreDetails(_ chore: ChoreRowState) -> some View {
         if let today = chore.doneToday {
             // Erledigt heute: wer, wann, wie viele Punkte. Mehr braucht es nicht.
-            // Bei Bedarf mehrmals am Tag: wie oft, und der letzte Haken.
             let name = chore.doneTodayName ?? "Mitglied"
             let time = today.createdAt.formatted(date: .omitted, time: .shortened)
-            let times = chore.onDemand?.doneTodayCount ?? 1
-            Text(times > 1
-                ? "\(times)× · zuletzt \(name == "Du" ? "du" : name) \(time) · \(Text("+\(today.points)").foregroundStyle(accentColor))"
-                : "\(name) · \(time) · \(Text("+\(today.points)").foregroundStyle(accentColor))")
+            Text("\(name) · \(time) · \(Text("+\(today.points)").foregroundStyle(accentColor))")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
@@ -206,13 +175,7 @@ struct TodoTaskRow: View {
     private var dueText: some View {
         if chore?.doneToday != nil {
             EmptyView()
-        } else if let until = waitsUntil {
-            Text(ChoreFormat.again(until, now: clock))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-                .lineLimit(1)
-        } else if chore?.onDemand != nil {
+        } else if chore?.isOnDemand == true {
             // Bei Bedarf gibt es keine Fälligkeit.
             EmptyView()
         } else if let count = chore?.count {

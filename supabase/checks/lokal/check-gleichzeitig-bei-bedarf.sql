@@ -1,7 +1,7 @@
 -- Nur lokal (pruefen.sh): Zwei Personen haken dieselbe Aufgabe „bei Bedarf“
 -- wirklich gleichzeitig ab. Zwei eigene Verbindungen über dblink: A hält ihren
--- Aufruf offen, B muss warten und bekommt danach "too soon"; es zählt nur ein
--- Haken; eine andere Aufgabe „bei Bedarf“ ist davon nicht betroffen. Die Zeilen
+-- Aufruf offen, B muss warten und zählt danach ebenfalls (keine Sperre); beide
+-- Haken bleiben; eine andere Aufgabe „bei Bedarf“ ist davon nicht betroffen. Die Zeilen
 -- müssen dafür gespeichert sein und werden am Ende wieder entfernt.
 create extension if not exists dblink;
 
@@ -65,12 +65,11 @@ begin
     b_error := dblink_error_message('person_b');
     -- Bis zum leeren Ergebnis abholen, sonst nimmt die Verbindung nichts Neues an.
     perform * from dblink_get_result('person_b', false) as x(id text);
-    r := r || ' | 2 B danach zu frueh=' || (b_error like '%too soon%');
+    r := r || ' | 2 B danach ohne Fehler=' || (coalesce(b_error, '') in ('', 'OK'));
     select count(*), sum(points) into n, pts from public.task_completions
     where task_id = wash::uuid and deleted_at is null;
-    r := r || ' | 3 nur ein Haken gezaehlt=' || (n = 1 and pts = 2 and
-        (select user_id from public.task_completions where task_id = wash::uuid)
-            = '00000000-0000-4000-8000-0000000001f6'::uuid);
+    r := r || ' | 3 beide Haken gezaehlt=' || (n = 2 and pts = 4 and
+        (select count(distinct user_id) from public.task_completions where task_id = wash::uuid) = 2);
 
     -- Eine andere Aufgabe „bei Bedarf“ ist davon nicht betroffen.
     select count(*) into b_rows from dblink('person_b',

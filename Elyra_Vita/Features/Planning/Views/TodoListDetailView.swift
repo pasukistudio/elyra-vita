@@ -168,7 +168,11 @@ struct TodoListDetailView: View {
                         Text("Heute ist nichts mehr dran.")
                             .foregroundStyle(.secondary)
                     }
-                    if section == .other {
+                    if section == .doneToday {
+                        ForEach(groups.ticks(completions: completions)) {
+                            taskRow($0.task, section: section, tick: $0.completion)
+                        }
+                    } else if section == .other {
                         movableRows(rows)
                     } else {
                         ForEach(rows) { taskRow($0, section: section) }
@@ -229,11 +233,11 @@ struct TodoListDetailView: View {
         inlineTitleFocused = true
     }
 
-    private func taskRow(_ task: TodoTask, section: ChoreSection? = nil) -> some View {
+    private func taskRow(_ task: TodoTask, section: ChoreSection? = nil, tick: TaskCompletion? = nil) -> some View {
         let chore = task.isChore(in: list)
             ? ChoreRowState.make(
                 for: task, completions: completions, me: ChoreNames.me, isWorking: chores.working.contains(task.id),
-                skipping: SyncCoordinator.shared.skippingAvailable, section: section
+                skipping: SyncCoordinator.shared.skippingAvailable, section: section, tick: tick
             )
             : nil
         return TodoTaskRow(
@@ -243,7 +247,7 @@ struct TodoListDetailView: View {
             onToggle: { toggleCompletion(for: task, chore: chore) },
             onEdit: { editingTask = task },
             onDelete: { pendingTaskDeletion = task },
-            onUndo: { pendingUndo = chore?.last },
+            onUndo: { pendingUndo = chore?.undoable },
             onHistory: chore == nil ? nil : { historyTask = ChoreHistoryRequest(task: task) },
             onSkip: chore?.canSkip == true ? { Task { await chores.skip(task, in: modelContext) } } : nil
         )
