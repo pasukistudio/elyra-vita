@@ -87,6 +87,10 @@ final class Habit {
     /// Kalendertag, an dem der Nutzer den Haken selbst zurückgenommen hat. An
     /// diesem Tag hakt die Automatik nicht erneut ab. Seit Schema V4.
     var autoPausedDay: Date?
+    /// Pausenzeiträume als Text, z. B. "2026-12-20/2027-01-16;2027-03-01/"
+    /// (ganze Tage, Ende einschließlich, leeres Ende = offen). Leer heißt: nie
+    /// pausiert. Lesen und Schreiben über `pauses` (Habit+Pause). Seit Schema V6.
+    var pausesRaw: String = ""
 
     init(name: String, recurrence: HabitRecurrence = .daily, anchorDate: Date = .now) {
         let timestamp = Date()
@@ -183,10 +187,13 @@ final class Habit {
         autoTarget = clamped
     }
 
+    /// Ob die Gewohnheit an `date` offen ist. An Pausentagen ist nichts fällig
+    /// (nicht auf Heute, keine Erinnerung, keine Automatik); abhaken geht trotzdem.
     func isDue(on date: Date, calendar: Calendar = .current, completionDays: [Date] = []) -> Bool {
         guard !isArchived else { return false }
         // Vor dem Startdatum ist noch nichts fällig.
         guard calendar.startOfDay(for: date) >= calendar.startOfDay(for: anchorDate) else { return false }
+        guard !isPaused(on: date, calendar: calendar) else { return false }
         switch recurrence {
         case .daily: return true
         case .weekly, .monthly:
@@ -199,7 +206,7 @@ final class Habit {
                     .filter { $0 >= interval.start && $0 < periodEnd }
                     .map { calendar.startOfDay(for: $0) }
             ).count
-            return completedInPeriod < targetCount
+            return completedInPeriod < (periodTarget(on: date, calendar: calendar) ?? 0)
         case .selectedDays, .monthDay:
             return isScheduledDay(date, calendar: calendar)
         }
@@ -208,35 +215,53 @@ final class Habit {
     /// Liefert die aktuelle Serie passend zur Wiederholung des Habits.
     /// Bei Wochen- und Monatszielen zählt eine Serie aus erfüllten Zeiträumen;
     /// bei täglichen bzw. festen Tagen zählt jede geplante Erledigung.
+    /// Pausentage zählen weder als erledigt noch als verpasst: Die Serie läuft
+    /// nach der Pause mit dem alten Stand weiter. An einem Pausentag dennoch
+    /// abgehakt zählt wie sonst.
     func currentStreak(on date: Date = .now, calendar: Calendar = .current, completionDays: [Date] = []) -> Int {
         guard !isArchived else { return 0 }
 
         let completed = Set(completionDays.map { calendar.startOfDay(for: $0) })
         let today = calendar.startOfDay(for: date)
+        let pauseList = pauses(calendar: calendar)
+        // Frühester Tag, an dem noch etwas zählen kann; davor endet jede Suche.
+        let earliest = (completed.min().map { [$0] } ?? []) + pauseList.map(\.start)
+        guard let lowerBound = earliest.min() else { return 0 }
+        let isPaused: (Date) -> Bool = { day in pauseList.contains { $0.contains(day, calendar: calendar) } }
 
         switch recurrence {
         case .daily:
-            return dailyStreak(endingAt: today, completed: completed, calendar: calendar)
+            return dailyStreak(endingAt: today, completed: completed, isPaused: isPaused, lowerBound: lowerBound, calendar: calendar)
 
         case .selectedDays, .monthDay:
-            return selectedDaysStreak(endingAt: today, completed: completed, calendar: calendar)
+            return selectedDaysStreak(endingAt: today, completed: completed, isPaused: isPaused, lowerBound: lowerBound, calendar: calendar)
 
         case .weekly, .monthly:
-            return periodStreak(endingAt: today, completed: completed, calendar: calendar)
+            return periodStreak(endingAt: today, completed: completed, lowerBound: lowerBound, calendar: calendar)
         }
     }
 
-    private func dailyStreak(endingAt date: Date, completed: Set<Date>, calendar: Calendar) -> Int {
+    private func dailyStreak(
+        endingAt date: Date,
+        completed: Set<Date>,
+        isPaused: (Date) -> Bool,
+        lowerBound: Date,
+        calendar: Calendar
+    ) -> Int {
+        // Ein heute noch offener Tag bricht die Serie nicht.
         var cursor = date
         if !completed.contains(cursor) {
-            guard let previous = calendar.date(byAdding: .day, value: -1, to: cursor),
-                  completed.contains(previous) else { return 0 }
+            guard let previous = calendar.date(byAdding: .day, value: -1, to: cursor) else { return 0 }
             cursor = previous
         }
 
         var streak = 0
-        while completed.contains(cursor) {
-            streak += 1
+        while cursor >= lowerBound {
+            if completed.contains(cursor) {
+                streak += 1
+            } else if !isPaused(cursor) {
+                break
+            }
             guard let previous = calendar.date(byAdding: .day, value: -1, to: cursor) else { break }
             cursor = previous
         }
@@ -245,8 +270,14 @@ final class Habit {
 
     /// Zählt erledigte Pflichttage in Folge (feste Wochentage oder fester Tag im
     /// Monat). Ein heute noch offener Tag bricht die Serie nicht, ein verpasster
-    /// früherer Pflichttag schon.
-    private func selectedDaysStreak(endingAt date: Date, completed: Set<Date>, calendar: Calendar) -> Int {
+    /// früherer Pflichttag schon; ein pausierter wird übersprungen.
+    private func selectedDaysStreak(
+        endingAt date: Date,
+        completed: Set<Date>,
+        isPaused: (Date) -> Bool,
+        lowerBound: Date,
+        calendar: Calendar
+    ) -> Int {
         func isScheduled(_ day: Date) -> Bool {
             isScheduledDay(day, calendar: calendar)
         }
@@ -275,37 +306,57 @@ final class Habit {
         }
 
         var streak = 0
-        while completed.contains(cursor) {
-            streak += 1
+        while cursor >= lowerBound {
+            if completed.contains(cursor) {
+                streak += 1
+            } else if !isPaused(cursor) {
+                break
+            }
             guard let previous = previousScheduledDay(before: cursor) else { break }
             cursor = previous
         }
         return streak
     }
 
-    private func periodStreak(endingAt date: Date, completed: Set<Date>, calendar: Calendar) -> Int {
+    /// Zählt erfüllte Wochen oder Monate in Folge. Teilweise pausierte
+    /// Zeiträume haben ein anteilig kleineres Ziel (`periodTarget`), ganz
+    /// pausierte werden übersprungen, außer das volle Ziel ist trotzdem erreicht.
+    private func periodStreak(endingAt date: Date, completed: Set<Date>, lowerBound: Date, calendar: Calendar) -> Int {
         let component: Calendar.Component = recurrence == .weekly ? .weekOfYear : .month
 
-        func periodIsComplete(_ periodDate: Date) -> Bool {
+        enum Outcome { case complete, skipped, missed }
+
+        func outcome(_ periodDate: Date) -> Outcome {
             guard let interval = calendar.dateInterval(of: component, for: periodDate),
                   let periodEnd = calendar.date(byAdding: component, value: 1, to: interval.start)
             else {
-                return false
+                return .missed
             }
             let count = completed.filter { $0 >= interval.start && $0 < periodEnd }.count
-            return count >= targetCount
+            guard let target = periodTarget(on: periodDate, calendar: calendar) else {
+                return count >= max(targetCount, 1) ? .complete : .skipped
+            }
+            return count >= target ? .complete : .missed
         }
 
+        func periodEnd(_ periodDate: Date) -> Date {
+            calendar.dateInterval(of: component, for: periodDate)?.end ?? periodDate
+        }
+
+        // Der laufende Zeitraum bricht die Serie nicht, solange er offen ist.
         var cursor = date
-        if !periodIsComplete(cursor) {
-            guard let previous = calendar.date(byAdding: component, value: -1, to: cursor),
-                  periodIsComplete(previous) else { return 0 }
+        if outcome(cursor) != .complete {
+            guard let previous = calendar.date(byAdding: component, value: -1, to: cursor) else { return 0 }
             cursor = previous
         }
 
         var streak = 0
-        while periodIsComplete(cursor) {
-            streak += 1
+        while periodEnd(cursor) > lowerBound {
+            switch outcome(cursor) {
+            case .complete: streak += 1
+            case .skipped: break
+            case .missed: return streak
+            }
             guard let previous = calendar.date(byAdding: component, value: -1, to: cursor) else { break }
             cursor = previous
         }

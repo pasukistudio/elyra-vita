@@ -12,6 +12,7 @@ struct HabitsView: View {
     @Query var completions: [HabitCompletion]
     @Binding var showingNewHabit: Bool
     @State private var editingHabit: Habit?
+    @State private var showingPauseAll = false
     @State var deletingHabit: Habit?
     @State var saveErrorMessage: String?
     @State var notificationMessage: String?
@@ -90,12 +91,16 @@ struct HabitsView: View {
                 habitSection("Täglich", habits: dailyHabits)
                 habitSection("Wöchentlich", habits: weeklyHabits)
                 habitSection("Monatlich", habits: monthlyHabits)
+                pauseSection
             }
             .vitaList()
             // „Reihenfolge ändern“ steht im Plus-Menü der Kopfzeile (ContentView).
             }
         }
         .sheet(isPresented: $showingNewHabit) { HabitEditorView().presentationDetents([.medium, .large]).vitaSheetBackground() }
+        .sheet(isPresented: $showingPauseAll) {
+            HabitPauseAllView(habits: activeHabits).presentationDetents([.medium, .large]).vitaSheetBackground()
+        }
         .sheet(item: $editingHabit) { HabitEditorView(habit: $0).presentationDetents([.medium, .large]).vitaSheetBackground() }
         .vitaDeleteConfirmation("Gewohnheit löschen?", item: $deletingHabit) { habit in
             Text("\"\(habit.name)\" wird dauerhaft entfernt.")
@@ -237,8 +242,65 @@ struct HabitsView: View {
             isCompleted: isCompleted(habit),
             onToggle: { toggle(habit, completed: isCompleted(habit)) },
             onEdit: { editingHabit = habit },
-            onDelete: { deletingHabit = habit }
+            onDelete: { deletingHabit = habit },
+            onEndPause: { endPause(of: [habit]) }
         )
+    }
+
+    // MARK: Pause
+
+    /// Heute pausierte Gewohnheiten.
+    private var pausedHabits: [Habit] {
+        activeHabits.filter { $0.isPaused(on: selectedDate) }
+    }
+
+    /// „Alle pausieren“ für Urlaub oder Krankheit; laufen Pausen, auch der Weg zurück.
+    @ViewBuilder
+    private var pauseSection: some View {
+        if editMode?.wrappedValue.isEditing != true {
+            let paused = pausedHabits
+            Section {
+                if !paused.isEmpty {
+                    Button("Alle wieder aufnehmen", systemImage: "play.circle") {
+                        endPause(of: paused)
+                    }
+                    .accessibilityIdentifier("habits.resumeAll")
+                }
+                if paused.count < activeHabits.count {
+                    Button("Alle pausieren", systemImage: "pause.circle") {
+                        showingPauseAll = true
+                    }
+                    .accessibilityIdentifier("habits.pauseAll")
+                }
+            } header: {
+                Text("Pause")
+            } footer: {
+                Text(pauseFooter(pausedCount: paused.count))
+            }
+        }
+    }
+
+    private func pauseFooter(pausedCount: Int) -> String {
+        switch pausedCount {
+        case 0:
+            return "Im Urlaub oder krank? Pausierte Gewohnheiten erinnern nicht, und deine Serien bleiben erhalten."
+        case activeHabits.count:
+            return "Alle Gewohnheiten sind pausiert. Deine Serien ruhen und laufen danach weiter."
+        case 1:
+            return "1 Gewohnheit ist pausiert. Deine Serie ruht und läuft danach weiter."
+        default:
+            return "\(pausedCount) Gewohnheiten sind pausiert. Deine Serien ruhen und laufen danach weiter."
+        }
+    }
+
+    /// Beendet die heute laufende Pause; vergangene Pausentage bleiben geschützt.
+    private func endPause(of habits: [Habit]) {
+        for habit in habits {
+            habit.endPause(today: selectedDate)
+        }
+        PersistenceErrorReporter.save(modelContext, operation: "Pause beenden") { message in
+            saveErrorMessage = message
+        }
     }
 
     private func isCompleted(_ habit: Habit) -> Bool {
