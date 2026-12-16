@@ -16,18 +16,16 @@ struct ListsView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else if groups.count == 1, let only = groups.first {
-                if only.name != title {
-                    ListNameHeader(name: only.name)
-                }
+                // Eine einzige Liste: Der Name stünde nur doppelt über den Einträgen.
                 ItemRows(group: only, kind: kind)
             } else {
                 ForEach(groups) { group in
                     NavigationLink {
                         List {
-                            ListNameHeader(name: group.name)
                             ItemRows(group: group, kind: kind)
+                            WatchStandLabel()
                         }
-                        .navigationTitle(title)
+                        .navigationTitle(group.name)
                         .navigationBarTitleDisplayMode(.inline)
                     } label: {
                         HStack(spacing: 8) {
@@ -75,23 +73,6 @@ extension View {
     func listNotice() -> some View { modifier(ListNotice()) }
 }
 
-/// Der Listenname steht über den Einträgen: Neben der Uhrzeit würde er
-/// auf kleinen Uhren abgeschnitten.
-private struct ListNameHeader: View {
-    let name: String
-
-    var body: some View {
-        Text(name)
-            .font(.headline)
-            .lineLimit(2)
-            .minimumScaleFactor(0.8)
-            .frame(maxWidth: .infinity)
-            .multilineTextAlignment(.center)
-            .listRowBackground(Color.clear)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
 /// Die Einträge einer Liste. Zeigt immer den aktuellen Stand der Uhr.
 private struct ItemRows: View {
     @Environment(WatchWeightStore.self) private var store
@@ -101,46 +82,54 @@ private struct ItemRows: View {
     var body: some View {
         let current = store.lists.groups(kind).first(where: { $0.id == group.id }) ?? group
         let chores = store.lists.chores(in: current)
-        let dueChores = chores.filter { !$0.isDone && $0.countsAsOpen }
-        let weekChores = Self.period("week", in: chores)
-        let monthChores = Self.period("month", in: chores)
-        let laterChores = chores.filter { !$0.isDone && !$0.countsAsOpen && $0.item.period == nil }
-        let doneChores = chores.filter { $0.isDone && $0.item.period == nil }
+        let sections = WatchChoreSections(
+            chores, item: \.item, isDone: \.isDone, isOpen: \.countsAsOpen, isDoneToday: \.isDoneToday
+        )
+        let items = current.items.filter { !$0.isDone } + current.items.filter(\.isDone)
         if current.items.isEmpty, chores.isEmpty {
             Text("Die Liste ist leer.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+        } else if chores.isEmpty {
+            ForEach(items) { itemRow($0) }
+        } else {
+            // Echte Abschnitte statt eigener Trennzeilen: Die Kopfzeilen sind
+            // klein und lassen keine Lücke über der ersten Aufgabe.
+            Section {
+                if sections.due.isEmpty {
+                    Text("Nichts mehr dran.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .listRowBackground(Color.clear)
+                }
+                ForEach(sections.due) { ChoreRow(chore: $0) }
+            } header: {
+                SectionTitle(text: sections.due.isEmpty ? "Heute" : "Heute · \(sections.due.count)", highlighted: !sections.due.isEmpty)
+                    .accessibilityLabel(sections.due.isEmpty ? "Heute, nichts mehr dran" : "Heute, \(sections.due.count) dran")
+            }
+            choreSection("Diese Woche", sections.week)
+            choreSection("Diesen Monat", sections.month)
+            choreSection("Erledigt heute", sections.doneToday)
+            choreSection("Später", sections.later)
+            if !items.isEmpty {
+                Section {
+                    ForEach(items) { itemRow($0) }
+                } header: {
+                    SectionTitle(text: "Ohne Punkte")
+                }
+            }
         }
-        // Fällige Aufgaben mit Punkten zuerst, dann die mit Anzahl je Woche und
-        // Monat, dann kommende Runden, Erledigtes zuletzt.
-        if !chores.isEmpty {
-            DayDivider(title: dueChores.isEmpty ? "Heute nichts" : "Heute dran", highlighted: !dueChores.isEmpty)
-        }
-        ForEach(dueChores) { ChoreRow(chore: $0) }
-        if !weekChores.isEmpty {
-            DayDivider(title: "Diese Woche")
-        }
-        ForEach(weekChores) { ChoreRow(chore: $0) }
-        if !monthChores.isEmpty {
-            DayDivider(title: "Diesen Monat")
-        }
-        ForEach(monthChores) { ChoreRow(chore: $0) }
-        if !laterChores.isEmpty || !doneChores.isEmpty {
-            DayDivider(title: "Später")
-        }
-        ForEach(laterChores) { ChoreRow(chore: $0) }
-        ForEach(doneChores) { ChoreRow(chore: $0) }
-        if !chores.isEmpty, current.items.contains(where: { !$0.isDone }) {
-            DayDivider(title: "Ohne Punkte")
-        }
-        ForEach(current.items.filter { !$0.isDone }) { itemRow($0) }
-        ForEach(current.items.filter(\.isDone)) { itemRow($0) }
     }
 
-    /// x-mal pro Woche/Monat, noch nicht knapp: eigene Trennung, erreichte zuletzt.
-    private static func period(_ name: String, in chores: [ShownChore]) -> [ShownChore] {
-        let mine = chores.filter { $0.item.period == name && !($0.countsAsOpen && !$0.isDone) }
-        return mine.filter { !$0.isDone } + mine.filter(\.isDone)
+    @ViewBuilder
+    private func choreSection(_ title: String, _ rows: [ShownChore]) -> some View {
+        if !rows.isEmpty {
+            Section {
+                ForEach(rows) { ChoreRow(chore: $0) }
+            } header: {
+                SectionTitle(text: title)
+            }
+        }
     }
 
     private func itemRow(_ item: WatchListItem) -> some View {
@@ -164,29 +153,23 @@ private struct ItemRows: View {
     }
 }
 
-/// Kleine Zwischenzeile mit Balken: trennt „Heute dran“ von allem anderen.
-private struct DayDivider: View {
-    let title: String
+/// Kopfzeile eines Abschnitts, klein wie in den Apps der Uhr.
+private struct SectionTitle: View {
+    let text: String
     var highlighted = false
 
     var body: some View {
-        HStack(spacing: 6) {
-            Text(title)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(highlighted ? Color.accentColor : Color.secondary)
-                .fixedSize()
-            Capsule()
-                .fill(highlighted ? Color.accentColor : Color.secondary.opacity(0.4))
-                .frame(height: 3)
-        }
-        .listRowBackground(Color.clear)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
+        Text(text)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(highlighted ? Color.accentColor : Color.secondary)
+            .textCase(nil)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
-/// Eine Aufgabe mit Punkten: Fälligkeit (überfällig rot), Punkte und, solange
-/// das iPhone nicht geantwortet hat, „Wartet aufs iPhone“ statt eines Hakens.
+/// Eine Aufgabe mit Punkten: Fälligkeit (überfällig rot) und Punkte. Noch nicht
+/// Abhakbares steht gedimmt mit „ab So“ da; solange das iPhone nicht
+/// geantwortet hat, zeigt die Zeile „Wartet aufs iPhone“ statt eines Hakens.
 private struct ChoreRow: View {
     @Environment(WatchWeightStore.self) private var store
     let chore: ShownChore
@@ -195,13 +178,16 @@ private struct ChoreRow: View {
         chore.item.points == 1 ? "1 Punkt" : "\(chore.item.points) Punkte"
     }
 
+    private var isDimmed: Bool { chore.availableFrom != nil || (chore.isDone && !chore.isDoneToday) }
+    private var showsCheck: Bool { chore.isDone || chore.isDoneToday }
+    private var celebrates: Bool { store.lists.justConfirmed == chore.id }
+
     var body: some View {
         Button { store.lists.complete(chore) } label: {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(chore.item.title)
-                        .strikethrough(chore.isDone)
-                        .foregroundStyle(chore.isDone ? .secondary : .primary)
+                        .foregroundStyle(showsCheck || isDimmed ? .secondary : .primary)
                         .lineLimit(2)
                     detail
                         .font(.caption2)
@@ -214,11 +200,28 @@ private struct ChoreRow: View {
                         .foregroundStyle(.secondary)
                         .symbolEffect(.pulse)
                 } else {
-                    WatchCheckmark(isDone: chore.isDone)
+                    WatchCheckmark(isDone: showsCheck)
+                        .symbolEffect(.bounce, value: showsCheck)
+                        .opacity(chore.availableFrom != nil ? 0.5 : 1)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if celebrates {
+                    Text("+\(chore.item.points)")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Color.accentColor)
+                        .offset(y: -12)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
         }
         .watchCard()
+        .animation(.snappy, value: celebrates)
+        .task(id: celebrates) {
+            guard celebrates else { return }
+            try? await Task.sleep(for: .seconds(1.6))
+            if store.lists.justConfirmed == chore.id { store.lists.justConfirmed = nil }
+        }
         .accessibilityLabel(chore.item.title)
         .accessibilityValue(accessibilityValue)
     }
@@ -227,8 +230,13 @@ private struct ChoreRow: View {
     private var detail: some View {
         if chore.isPending {
             Text("Wartet aufs iPhone").foregroundStyle(.secondary)
+        } else if chore.isDoneToday {
+            Text("Erledigt · +\(chore.item.points)").foregroundStyle(Color.accentColor)
         } else if chore.isDone {
-            Text("Erledigt · +\(chore.item.points)").foregroundStyle(.secondary)
+            // x-mal pro Woche/Monat erreicht oder für diese Runde erledigt.
+            Text(chore.item.progress ?? "Erledigt").foregroundStyle(.secondary)
+        } else if let from = chore.availableFrom {
+            Text("\(from) · \(points)").foregroundStyle(.secondary)
         } else {
             Text("\(Text(chore.label.text).foregroundStyle(dueColor).fontWeight(chore.label.urgency == .upcoming ? .regular : .semibold)) · \(points)")
                 .foregroundStyle(.secondary)
@@ -245,7 +253,9 @@ private struct ChoreRow: View {
 
     private var accessibilityValue: String {
         if chore.isPending { return "wartet aufs iPhone" }
+        if chore.isDoneToday { return "heute erledigt, \(points)" }
         if chore.isDone { return "erledigt" }
+        if let from = chore.availableFrom { return "abhaken geht \(from), \(points)" }
         return "\(chore.label.accessibilityText), \(points)"
     }
 }

@@ -49,10 +49,14 @@ nonisolated struct WatchChoreItem: Codable, Equatable, Identifiable, Sendable {
     /// Nur bei einer Anzahl: "week" oder "month", für die Trennung „Diese
     /// Woche“ und „Diesen Monat“.
     var period: String?
+    /// Tag des letzten Hakens ("2026-12-19"), für „Erledigt heute“ auf der Uhr,
+    /// auch wenn die nächste Fälligkeit schon gesetzt ist. Fehlt bei einem
+    /// älteren iPhone und wenn noch nie abgehakt wurde (nil).
+    var lastDoneOn: String?
 
     init(
         id: UUID, title: String, nextDue: String, earliest: String, points: Int, isDone: Bool,
-        progress: String? = nil, period: String? = nil
+        progress: String? = nil, period: String? = nil, lastDoneOn: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -62,6 +66,50 @@ nonisolated struct WatchChoreItem: Codable, Equatable, Identifiable, Sendable {
         self.isDone = isDone
         self.progress = progress
         self.period = period
+        self.lastDoneOn = lastDoneOn
+    }
+}
+
+/// Abschnitte der Aufgaben mit Punkten auf der Uhr: Heute, Diese Woche, Diesen
+/// Monat, Erledigt heute, Später. Allgemein gehalten, damit die Uhr ihre
+/// angezeigten Zeilen (mit Warten und Bestätigung) einsortiert und Tests es
+/// ohne Uhr prüfen.
+nonisolated struct WatchChoreSections<Chore> {
+    /// Heute oder früher fällig und offen (bei einer Anzahl: knapp).
+    var due: [Chore] = []
+    /// x-mal pro Woche, noch nicht knapp; erreichte zuletzt.
+    var week: [Chore] = []
+    /// x-mal pro Monat, noch nicht knapp; erreichte zuletzt.
+    var month: [Chore] = []
+    /// Heute abgehakt, auch wenn die nächste Fälligkeit schon gesetzt ist.
+    var doneToday: [Chore] = []
+    /// Kommende Runden, abgehakte zuletzt.
+    var later: [Chore] = []
+
+    init(
+        _ chores: [Chore], item: (Chore) -> WatchChoreItem, isDone: (Chore) -> Bool,
+        isOpen: (Chore) -> Bool, isDoneToday: (Chore) -> Bool
+    ) {
+        var doneWeek: [Chore] = [], doneMonth: [Chore] = [], doneLater: [Chore] = []
+        for chore in chores {
+            let done = isDone(chore)
+            if isDoneToday(chore) {
+                doneToday.append(chore)
+            } else if isOpen(chore), !done {
+                due.append(chore)
+            } else if item(chore).period == "week" {
+                if done { doneWeek.append(chore) } else { week.append(chore) }
+            } else if item(chore).period == "month" {
+                if done { doneMonth.append(chore) } else { month.append(chore) }
+            } else if done {
+                doneLater.append(chore)
+            } else {
+                later.append(chore)
+            }
+        }
+        week += doneWeek
+        month += doneMonth
+        later += doneLater
     }
 }
 
@@ -260,6 +308,17 @@ nonisolated enum WatchChoreDay {
         case 1: return "morgen"
         case 2 ... 6: return weekday(date, wide: true)
         default: return date.formatted(style(.abbreviated))
+        }
+    }
+
+    /// Kurz für die Zeile: „ab morgen“, „ab Sa“, „ab 19. Dez.“.
+    static func shortPhrase(_ day: String, today: String) -> String {
+        guard let offset = days(from: today, to: day), let date = date(day) else { return "ab \(day)" }
+        switch offset {
+        case ...0: return "ab heute"
+        case 1: return "ab morgen"
+        case 2 ... 6: return "ab \(weekday(date, wide: false))"
+        default: return "ab \(date.formatted(style(.abbreviated)))"
         }
     }
 

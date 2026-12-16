@@ -30,6 +30,10 @@ struct ShownChore: Identifiable, Equatable {
     var label: WatchChoreDay.Label
     /// Heute oder früher fällig und noch offen: zählt bei „offen“ mit.
     var countsAsOpen: Bool
+    /// Heute abgehakt (laut iPhone oder von dieser Uhr bestätigt).
+    var isDoneToday = false
+    /// Noch nicht abhakbar: „ab So“. Nil, wenn es heute geht.
+    var availableFrom: String?
 
     var id: UUID { item.id }
 }
@@ -53,8 +57,10 @@ final class WatchListStore {
     /// "Aufgabe/Fälligkeit" zur ID nach einem Verbindungsfehler: Ein neuer
     /// Versuch derselben Runde nimmt dieselbe ID, damit nichts doppelt zählt.
     private var retryIDs: [String: UUID] = [:]
-    /// Kurze Meldung für die Ansicht (nicht gespeichert, schon erledigt …).
+    /// Meldung für die Ansicht, nur bei echten Fehlern (nicht gespeichert …).
     var notice: String?
+    /// Gerade vom iPhone bestätigt: Die Zeile zeigt kurz die Punkte.
+    var justConfirmed: UUID?
 
     init() {
         if let stored = WatchDefaults.load([PendingListToggle].self, key: Self.queueKey) {
@@ -66,6 +72,11 @@ final class WatchListStore {
         choreQueue = WatchDefaults.load([PendingChore].self, key: Self.choreQueueKey) ?? []
         confirmedChores = WatchDefaults.load([UUID: String].self, key: Self.choreConfirmedKey) ?? [:]
         retryIDs = WatchDefaults.load([String: UUID].self, key: Self.choreRetryKey) ?? [:]
+        #if DEBUG
+        if WatchChoreDemo.isRequested {
+            state = WatchChoreDemo.state()
+        }
+        #endif
     }
 
     func groups(_ kind: WatchListKind) -> [WatchListGroup] {
@@ -105,6 +116,8 @@ final class WatchListStore {
             let done = item.isDone || confirmedChores[item.id] == item.nextDue
             let pending = !done && choreQueue.contains { $0.request.taskID == item.id && $0.request.expectedDue == item.nextDue }
             let open = !done && WatchChoreDay.isDue(item.nextDue, today: today)
+            let doneToday = item.lastDoneOn == today || confirmedChores[item.id] == item.nextDue
+            let locked = !done && !pending && today < item.earliest
             // x-mal pro Woche/Monat: statt der Fälligkeit der Stand im Zeitraum.
             let label = item.progress.map { progress in
                 WatchChoreDay.Label(
@@ -112,7 +125,11 @@ final class WatchListStore {
                     accessibilityText: open ? "\(progress), wird knapp" : progress
                 )
             } ?? WatchChoreDay.label(nextDue: item.nextDue, today: today)
-            return ShownChore(item: item, isDone: done, isPending: pending, label: label, countsAsOpen: open)
+            return ShownChore(
+                item: item, isDone: done, isPending: pending, label: label, countsAsOpen: open,
+                isDoneToday: doneToday && !pending,
+                availableFrom: locked ? WatchChoreDay.shortPhrase(item.earliest, today: today) : nil
+            )
         }
         func rank(_ chore: ShownChore) -> Int {
             if chore.isDone { return 2 }
@@ -127,18 +144,15 @@ final class WatchListStore {
     }
 
     /// Abhaken mit Punkten. Gespeichert ist es erst, wenn das iPhone es
-    /// bestätigt; bis dahin zeigt die Zeile „Wartet aufs iPhone“.
+    /// bestätigt; bis dahin zeigt die Zeile „Wartet aufs iPhone“. Was schon
+    /// erledigt oder noch nicht dran ist, sagt die Zeile selbst; ein Tippen
+    /// darauf gibt nur eine kurze Haptik.
     func complete(_ chore: ShownChore, now: Date = .now) {
         let item = chore.item
         guard !chore.isPending else { return }
-        guard !chore.isDone else {
-            notice = "Schon erledigt. Zurücknehmen geht auf dem iPhone."
-            return
-        }
         let today = WatchChoreDay.string(from: now)
-        guard today >= item.earliest else {
-            notice = "Noch nicht fällig. Abhaken geht ab \(WatchChoreDay.phrase(item.earliest, today: today))."
-            WKInterfaceDevice.current().play(.failure)
+        guard !chore.isDone, !chore.isDoneToday, today >= item.earliest else {
+            WKInterfaceDevice.current().play(.directionDown)
             return
         }
         let key = "\(item.id.uuidString)/\(item.nextDue)"
@@ -163,6 +177,7 @@ final class WatchListStore {
             retryIDs[key] = nil
             confirmedChores[reply.taskID] = reply.expectedDue
             if pending != nil {
+                justConfirmed = reply.taskID
                 WKInterfaceDevice.current().play(.success)
             } else if let title = state?.todos.flatMap({ $0.chores ?? [] }).first(where: { $0.id == reply.taskID })?.title {
                 // Nach einer Fehlermeldung kam dieselbe Anfrage doch noch durch.

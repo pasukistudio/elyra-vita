@@ -21,7 +21,8 @@ struct TodoTaskRow: View {
     var onHistory: (() -> Void)?
 
     private var isDone: Bool {
-        chore?.isDoneForCurrentDue ?? task.isCompleted
+        guard let chore else { return task.isCompleted }
+        return chore.isDoneForCurrentDue || chore.doneToday != nil
     }
 
     /// Liegen gebliebene Aufgaben mit Punkten stehen rot da, bis jemand sie erledigt.
@@ -69,7 +70,7 @@ struct TodoTaskRow: View {
         .contextMenu {
             Button("Bearbeiten", systemImage: "pencil", action: onEdit)
             if let chore {
-                if !chore.isDoneForCurrentDue {
+                if !chore.isDoneForCurrentDue, chore.doneToday == nil {
                     Button("Erledigt", systemImage: "checkmark", action: onToggle)
                 }
                 if chore.canUndoLast, let onUndo {
@@ -100,12 +101,16 @@ struct TodoTaskRow: View {
                 isOn: isDone,
                 label: task.title,
                 value: chore.map { chore in
+                    if let today = chore.doneToday {
+                        return "heute erledigt, plus \(ChoreFormat.points(today.points))"
+                    }
                     let state = chore.isDoneForCurrentDue ? "erledigt" : "offen, \(ChoreFormat.points(task.points))"
                     return chore.count.map { "\(state), \($0.text)" } ?? state
                 },
                 action: onToggle
             )
             .font(.title3)
+            .accessibilityHint(chore?.canUndoDoneToday == true ? "Bietet das Zurücknehmen an" : "")
         }
     }
 
@@ -129,14 +134,21 @@ struct TodoTaskRow: View {
     /// Plan und Punkte, darunter wer zuletzt abgehakt hat.
     @ViewBuilder
     private func choreDetails(_ chore: ChoreRowState) -> some View {
-        if showsDetails || chore.last == nil {
+        if let today = chore.doneToday {
+            // Erledigt heute: wer, wann, wie viele Punkte. Mehr braucht es nicht.
+            Text("\(chore.doneTodayName ?? "Mitglied") · \(today.createdAt.formatted(date: .omitted, time: .shortened)) · \(Text("+\(today.points)").foregroundStyle(accentColor))")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .lineLimit(1)
+        } else if showsDetails || chore.last == nil {
             Text("\(Image(systemName: "arrow.trianglehead.2.clockwise")) \(ChoreFormat.schedule(of: task)) · \(ChoreFormat.points(task.points))")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
                 .accessibilityLabel("\(ChoreFormat.schedule(of: task, wide: true)), \(ChoreFormat.points(task.points))")
         }
-        if let last = chore.last, let name = chore.lastName {
+        if chore.doneToday == nil, let last = chore.last, let name = chore.lastName {
             // Im Satz: „von dir“ und „Zuletzt du“ statt „Du“.
             Text(chore.isDoneForCurrentDue
                 ? "Erledigt von \(name == "Du" ? "dir" : name) · +\(last.points)"
@@ -149,7 +161,9 @@ struct TodoTaskRow: View {
 
     @ViewBuilder
     private var dueText: some View {
-        if let count = chore?.count {
+        if chore?.doneToday != nil {
+            EmptyView()
+        } else if let count = chore?.count {
             countLabel(count)
         } else if let chore {
             if !chore.isDoneForCurrentDue, let due = task.nextDueDate {

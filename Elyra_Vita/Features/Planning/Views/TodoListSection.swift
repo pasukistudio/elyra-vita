@@ -11,18 +11,14 @@ struct TodoListSection: View {
 
     let list: TodoList
     let tasks: [TodoTask]
+    let presenter: PlanningPresenter
     let onEdit: () -> Void
     let onDelete: () -> Void
     /// Nur wenn Teilen verfügbar ist (mit angemeldetem Konto).
     var onShare: (() -> Void)?
 
     @Query(sort: \TaskCompletion.createdAt, order: .reverse) private var completions: [TaskCompletion]
-    @State private var chores = ChoreActions()
-    @State private var historyTask: ChoreHistoryRequest?
-    @State private var pendingUndo: TaskCompletion?
     @State private var newTask = ""
-    @State private var editingTask: TodoTask?
-    @State private var pendingTaskDeletion: TodoTask?
     @FocusState private var fieldFocused: Bool
 
     /// Erledigte stehen eingeklappt unter den offenen, damit die Seite nicht mit
@@ -88,7 +84,8 @@ struct TodoListSection: View {
                     .autocorrectionDisabled()
                     .onSubmit {
                         add()
-                        fieldFocused = true
+                        // In Punkte-Listen öffnet sich der Editor; die Tastatur darf gehen.
+                        fieldFocused = !list.countsPoints
                     }
                 Button(action: add) {
                     Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(accentColor)
@@ -116,49 +113,30 @@ struct TodoListSection: View {
                 }
             }
         }
-        .sheet(item: $editingTask) { task in
-            TodoTaskEditorView(list: list, task: task)
-                .presentationDetents([.medium, .large])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
-        }
-        .sheet(item: $historyTask) { request in
-            ChoreHistoryView(list: list, task: request.task)
-                .presentationDetents([.medium, .large])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
-        }
-        .choreAlerts(actions: chores, pendingUndo: $pendingUndo)
-        .vitaDeleteConfirmation("Aufgabe löschen?", item: $pendingTaskDeletion, style: .alert) { task in
-            Text("\"\(task.title)\" wird dauerhaft aus dieser Liste entfernt.")
-        } delete: { task in
-            modelContext.delete(task)
-            PersistenceErrorReporter.save(modelContext, operation: "To-do löschen")
-        }
     }
 
-    /// Offene Aufgaben; in Punkte-Listen getrennt nach heute und später.
+    /// Offene Aufgaben; in Punkte-Listen in Abschnitten wie in der Listenansicht,
+    /// hier kompakt mit kleinen Kopfzeilen innerhalb der Karte.
     @ViewBuilder
     private var openRows: some View {
         let groups = ChoreDayGroups(openTasks, in: list, completions: completions)
         if groups.isSplit {
-            ChoreDayDivider(title: groups.due.isEmpty ? "Heute ist nichts dran" : "Heute dran", highlighted: !groups.due.isEmpty)
-            ForEach(groups.due) { taskRow($0) }
-            if !groups.thisWeek.isEmpty {
-                ChoreDayDivider(title: "Diese Woche")
-                ForEach(groups.thisWeek) { taskRow($0) }
-            }
-            if !groups.thisMonth.isEmpty {
-                ChoreDayDivider(title: "Diesen Monat")
-                ForEach(groups.thisMonth) { taskRow($0) }
-            }
-            if !groups.later.isEmpty {
-                ChoreDayDivider(title: "Später")
-                ForEach(groups.later) { taskRow($0) }
-            }
-            if !groups.other.isEmpty {
-                ChoreDayDivider(title: "Ohne Punkte")
-                ForEach(groups.other) { taskRow($0) }
+            ForEach(ChoreSection.allCases) { section in
+                let rows = section.tasks(in: groups)
+                if section == .due || !rows.isEmpty {
+                    ChoreSectionHeader(section: section, count: groups.due.count)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .listRowInsets(EdgeInsets(top: VitaSpacing.medium, leading: VitaSpacing.large, bottom: 0, trailing: VitaSpacing.large))
+                        .listRowSeparator(.hidden)
+                    if section == .due, rows.isEmpty {
+                        Text("Heute ist nichts mehr dran.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(rows) { taskRow($0) }
+                }
             }
         } else {
             ForEach(openTasks) { taskRow($0) }
@@ -190,22 +168,22 @@ struct TodoListSection: View {
 
     private func taskRow(_ task: TodoTask) -> some View {
         let chore = task.isChore(in: list)
-            ? ChoreRowState.make(for: task, completions: completions, me: ChoreNames.me, isWorking: chores.working.contains(task.id))
+            ? ChoreRowState.make(for: task, completions: completions, me: ChoreNames.me, isWorking: presenter.chores.working.contains(task.id))
             : nil
         return TodoTaskRow(
             task: task,
             chore: chore,
             onToggle: { toggle(task, chore: chore) },
-            onEdit: { editingTask = task },
-            onDelete: { pendingTaskDeletion = task },
-            onUndo: { pendingUndo = chore?.last },
-            onHistory: chore == nil ? nil : { historyTask = ChoreHistoryRequest(task: task) }
+            onEdit: { presenter.sheet = .editTask(list, task) },
+            onDelete: { presenter.pendingTaskDeletion = task },
+            onUndo: { presenter.pendingUndo = chore?.last },
+            onHistory: chore == nil ? nil : { presenter.sheet = .history(list, ChoreHistoryRequest(task: task)) }
         )
     }
 
     private func toggle(_ task: TodoTask, chore: ChoreRowState?) {
         if let chore {
-            ChoreToggle.run(task: task, state: chore, actions: chores, context: modelContext) { pendingUndo = $0 }
+            ChoreToggle.run(task: task, state: chore, actions: presenter.chores, context: modelContext) { presenter.pendingUndo = $0 }
             return
         }
         task.update(isCompleted: !task.isCompleted)
@@ -216,6 +194,11 @@ struct TodoListSection: View {
     private func add() {
         let title = newTask.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
+        if list.countsPoints {
+            presenter.sheet = .newTask(list, TodoTaskDraft(title: title))
+            newTask = ""
+            return
+        }
         let next = (tasks.map(\.sortOrder).max() ?? -1) + 1
         modelContext.insert(TodoTask(listID: list.id, title: title, sortOrder: next))
         list.updatedAt = .now

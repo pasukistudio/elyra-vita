@@ -119,7 +119,7 @@ enum WatchListIntake {
     /// rechnet auch eine Uhr, die die Anzahl nicht kennt, „Heute dran“ wie die
     /// App. Abgehakt heißt: Anzahl erreicht. Den Haken schickt die Uhr mit
     /// `nextDue`; der Server nimmt jeden Tag des Zeitraums an.
-    static func countItem(_ task: TodoTask, count: ChoreCount) -> WatchChoreItem {
+    static func countItem(_ task: TodoTask, count: ChoreCount, lastDoneOn: String? = nil) -> WatchChoreItem {
         let tomorrow = PlainDay.adding(1, to: count.today) ?? count.today
         let nextPeriod = PlainDay.adding(1, to: count.periodEnd) ?? count.periodEnd
         let soonest = count.doneToday ? tomorrow : count.today
@@ -127,7 +127,8 @@ enum WatchListIntake {
         let earliest = count.isComplete ? nextPeriod : max(soonest, count.planStart)
         return WatchChoreItem(
             id: task.id, title: task.title, nextDue: nextDue, earliest: earliest, points: task.points,
-            isDone: count.isComplete, progress: count.text, period: task.recurrence == .perMonth ? "month" : "week"
+            isDone: count.isComplete, progress: count.text, period: task.recurrence == .perMonth ? "month" : "week",
+            lastDoneOn: lastDoneOn
         )
     }
 
@@ -136,11 +137,12 @@ enum WatchListIntake {
     /// Erledigung (bis der Abgleich die nächste Fälligkeit bringt).
     static func choreItems(_ tasks: [TodoTask], completions: [TaskCompletion], today: String) -> [WatchChoreItem] {
         let items: [WatchChoreItem] = tasks.compactMap { task in
-            if let count = task.count(completions: completions, today: today) {
-                return countItem(task, count: count)
-            }
             // Wie in der App: Wer heute schon abgehakt hat, kann erst morgen wieder.
             let lastDoneOn = completions.filter { $0.taskID == task.id }.map(\.doneOn).max()
+            let shownDoneOn = lastDoneOn.flatMap { $0.isEmpty ? nil : $0 }
+            if let count = task.count(completions: completions, today: today) {
+                return countItem(task, count: count, lastDoneOn: shownDoneOn)
+            }
             guard let due = task.nextDue,
                   let earliest = TodoRecurrenceRules.earliestDay(
                       recurrence: task.recurrence, intervalDays: task.intervalDays, weekdays: task.weekdays,
@@ -148,7 +150,8 @@ enum WatchListIntake {
                   ) else { return nil }
             let done = completions.contains { $0.taskID == task.id && $0.dueOn == due }
             return WatchChoreItem(
-                id: task.id, title: task.title, nextDue: due, earliest: earliest, points: task.points, isDone: done
+                id: task.id, title: task.title, nextDue: due, earliest: earliest, points: task.points, isDone: done,
+                lastDoneOn: shownDoneOn
             )
         }
         let order = Dictionary(uniqueKeysWithValues: tasks.map { ($0.id, ($0.sortOrder, $0.createdAt)) })

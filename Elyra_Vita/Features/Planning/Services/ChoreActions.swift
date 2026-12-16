@@ -124,6 +124,10 @@ final class ChoreActions {
             pendingIDs[key] = nil
             try SyncLocalStore.applyCompletion(row, in: context)
             try context.save()
+            if let saved = row.uuid("id"),
+               let completion = try? context.fetch(FetchDescriptor<TaskCompletion>(predicate: #Predicate { $0.id == saved })).first {
+                ChoreUndoToast.shared.show(completion)
+            }
             await refresh()
             return true
         } catch {
@@ -149,6 +153,7 @@ final class ChoreActions {
         defer { working.remove(taskID) }
         do {
             try await backend.undo(id: completion.id)
+            ChoreUndoToast.shared.hide(completion.id)
             context.delete(completion)
             try context.save()
             await refresh()
@@ -175,6 +180,10 @@ struct ChoreRowState {
     var isOverdue: Bool
     /// Stand bei „x-mal pro Woche/Monat“, sonst nil.
     var count: ChoreCount?
+    /// Der Haken von heute, auch wenn die nächste Fälligkeit schon gesetzt ist.
+    var doneToday: TaskCompletion?
+    var doneTodayName: String?
+    var canUndoDoneToday = false
 
     @MainActor
     static func make(
@@ -186,6 +195,7 @@ struct ChoreRowState {
         let today = PlainDay.string(from: now, calendar: calendar)
         let count = task.count(completions: mine, today: today)
         let done = count?.isComplete ?? task.nextDue.map { due in mine.contains { $0.dueOn == due } } ?? false
+        let doneToday = mine.filter { $0.doneOn == today }.max { $0.createdAt < $1.createdAt }
         return ChoreRowState(
             isDoneForCurrentDue: done,
             last: last,
@@ -194,7 +204,12 @@ struct ChoreRowState {
             isWorking: isWorking,
             // Bei einer Anzahl verfällt, was nicht geschafft ist; überfällig wird nichts.
             isOverdue: count == nil && !done && TodoRecurrenceRules.isOverdue(nextDue: task.nextDue, today: today),
-            count: count
+            count: count,
+            doneToday: doneToday,
+            doneTodayName: doneToday.map { ChoreNames.name(for: $0.userID, me: me) },
+            canUndoDoneToday: doneToday.map {
+                TodoRecurrenceRules.canUndo(userID: $0.userID, createdAt: $0.createdAt, me: me, now: now)
+            } ?? false
         )
     }
 }

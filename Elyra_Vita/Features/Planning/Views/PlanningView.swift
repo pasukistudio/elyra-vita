@@ -38,6 +38,8 @@ struct PlanningView: View {
     @State var pendingShoppingListDeletion: ShoppingList?
     @State var sharingRequest: ListShareRequest?
     @State var pendingTodoListDeletion: TodoList?
+    /// Blätter und Rückfragen aus den Listenabschnitten.
+    @State var presenter = PlanningPresenter()
     @Binding private var selectedArea: PlanningArea
 
     init(
@@ -89,6 +91,7 @@ struct PlanningView: View {
                 .presentationDragIndicator(.visible)
         }
         .householdShareDialog(request: $sharingRequest)
+        .planningPresentations(presenter)
         .vitaDeleteConfirmation("Einkaufsliste löschen?", item: $pendingShoppingListDeletion) { list in
             Text("\"\(list.name)\" und alle enthaltenen Artikel werden dauerhaft entfernt."
                 + (SharedLists.isShared(list.id) ? " Die Liste ist geteilt: Sie verschwindet damit für alle im Haushalt." : ""))

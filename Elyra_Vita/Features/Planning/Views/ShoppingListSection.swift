@@ -12,14 +12,13 @@ struct ShoppingListSection: View {
 
     let list: ShoppingList
     let items: [ShoppingListItem]
+    let presenter: PlanningPresenter
     let onEdit: () -> Void
     let onDelete: () -> Void
     /// Nur wenn Teilen verfügbar ist (mit angemeldetem Konto).
     var onShare: (() -> Void)?
 
     @State private var newItem = ""
-    @State private var editingItem: ShoppingListItem?
-    @State private var pendingItemDeletion: ShoppingListItem?
     @FocusState private var fieldFocused: Bool
 
     private var suggestions: [String] {
@@ -113,18 +112,6 @@ struct ShoppingListSection: View {
                 row(for: item)
             }
         }
-        .sheet(item: $editingItem) { item in
-            ShoppingListItemEditorView(listID: list.id, item: item)
-                .presentationDetents([.medium, .large])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
-        }
-        .vitaDeleteConfirmation("Artikel löschen?", item: $pendingItemDeletion, style: .alert) { item in
-            Text("\"\(item.name)\" wird dauerhaft aus dieser Liste entfernt.")
-        } delete: { item in
-            modelContext.delete(item)
-            PersistenceErrorReporter.save(modelContext, operation: "Einkaufsartikel löschen")
-        }
     }
 
     // MARK: - Gruppen
@@ -161,8 +148,8 @@ struct ShoppingListSection: View {
         ShoppingItemRow(
             item: item,
             onToggle: { toggle(item) },
-            onEdit: { editingItem = item },
-            onDelete: { pendingItemDeletion = item }
+            onEdit: { presenter.sheet = .editItem(item) },
+            onDelete: { presenter.pendingItemDeletion = item }
         )
     }
 

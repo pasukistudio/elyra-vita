@@ -174,7 +174,8 @@ final class MultipleWeekdaysRulesTests: XCTestCase {
         try context.save()
 
         let monday = ChoreDayGroups([task], in: list, completions: [done], today: "2026-12-14")
-        XCTAssertEqual(monday.later.map(\.id), [task.id], "Dienstag ist am Montag nicht heute dran")
+        XCTAssertTrue(monday.due.isEmpty, "Dienstag ist am Montag nicht heute dran")
+        XCTAssertEqual(monday.doneToday.map(\.id), [task.id], "am Montag abgehakt")
         let tuesday = ChoreDayGroups([task], in: list, completions: [done], today: "2026-12-15")
         XCTAssertEqual(tuesday.due.map(\.id), [task.id])
 

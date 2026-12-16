@@ -533,13 +533,18 @@ struct ChoreDayGroups {
     var thisWeek: [TodoTask] = []
     /// x-mal pro Monat, noch nicht knapp; erreichte zuletzt.
     var thisMonth: [TodoTask] = []
-    /// Kommende Runden und für heute schon abgehakte.
+    /// Kommende Runden (und für frühere Tage abgehakte, bis der Abgleich die
+    /// nächste Fälligkeit bringt).
     var later: [TodoTask] = []
+    /// Heute abgehakt, auch wenn die nächste Fälligkeit schon gesetzt ist.
+    var doneToday: [TodoTask] = []
     /// Gewöhnliche Aufgaben ohne Punkte.
     var other: [TodoTask] = []
 
     /// Nur mit Aufgaben mit Punkten lohnt sich die Trennung.
-    var isSplit: Bool { !due.isEmpty || !thisWeek.isEmpty || !thisMonth.isEmpty || !later.isEmpty }
+    var isSplit: Bool {
+        !due.isEmpty || !thisWeek.isEmpty || !thisMonth.isEmpty || !later.isEmpty || !doneToday.isEmpty
+    }
 
     /// Was bei „x offen“ zählt: Heute dran und alles ohne Punkte.
     var openCount: Int { due.count + other.count }
@@ -555,6 +560,10 @@ struct ChoreDayGroups {
         for task in tasks {
             guard task.isChore(in: list) else {
                 other.append(task)
+                continue
+            }
+            if completions.contains(where: { $0.taskID == task.id && $0.doneOn == today }) {
+                doneToday.append(task)
                 continue
             }
             if let count = task.count(completions: completions, today: today) {

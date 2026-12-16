@@ -13,6 +13,8 @@ struct TodoListDetailView: View {
     @State private var inlineTitle = ""
     @State private var completedTasksExpanded = true
     @State private var pendingTaskDeletion: TodoTask?
+    /// Neue Aufgabe in einer Punkte-Liste: öffnet den Editor mit dem Titel.
+    @State private var draft: TodoTaskDraft?
     @FocusState private var inlineTitleFocused: Bool
 
     let list: TodoList
@@ -46,17 +48,25 @@ struct TodoListDetailView: View {
                 }
             }
 
-            Section("Offen (\(openTasks.count))") {
-                inlineTaskEntry
+            if pointGroups.isSplit {
+                // Punkte-Liste: echte Abschnitte, gezählt wird nur „Heute dran“.
+                Section {
+                    inlineTaskEntry
+                }
+                choreSections(pointGroups)
+            } else {
+                Section("Offen (\(openTasks.count))") {
+                    inlineTaskEntry
 
-                if openTasks.isEmpty {
-                    ContentUnavailableView(
-                        "Noch keine Aufgaben",
-                        systemImage: "checklist",
-                        description: Text("Lege deine erste Aufgabe direkt oben an.")
-                    )
-                } else {
-                    openRows
+                    if openTasks.isEmpty {
+                        ContentUnavailableView(
+                            "Noch keine Aufgaben",
+                            systemImage: "checklist",
+                            description: Text("Lege deine erste Aufgabe direkt oben an.")
+                        )
+                    } else {
+                        movableRows(openTasks)
+                    }
                 }
             }
 
@@ -106,9 +116,15 @@ struct TodoListDetailView: View {
                 }
             }
         }
+        .sheet(item: $draft) { draft in
+            TodoTaskEditorView(list: list, initialTitle: draft.title)
+                .presentationDetents([.large])
+                .vitaSheetBackground()
+                .presentationDragIndicator(.visible)
+        }
         .sheet(isPresented: $showingNewTask) {
             TodoTaskEditorView(list: list)
-                .presentationDetents([.medium, .large])
+                .presentationDetents(list.countsPoints ? [.large] : [.medium, .large])
                 .vitaSheetBackground()
                 .presentationDragIndicator(.visible)
         }
@@ -125,6 +141,7 @@ struct TodoListDetailView: View {
                 .presentationDragIndicator(.visible)
         }
         .choreAlerts(actions: chores, pendingUndo: $pendingUndo)
+        .choreUndoToast()
         .task(id: list.countsPoints) {
             if list.countsPoints, HouseholdService.shared.households.isEmpty { await HouseholdService.shared.load() }
         }
@@ -136,31 +153,30 @@ struct TodoListDetailView: View {
         }
     }
 
-    /// Offene Aufgaben; in Punkte-Listen getrennt nach heute und später.
+    private var pointGroups: ChoreDayGroups {
+        ChoreDayGroups(openTasks, in: list, completions: completions)
+    }
+
+    /// Heute dran, Diese Woche, Diesen Monat, Später, Erledigt heute, Ohne Punkte.
     @ViewBuilder
-    private var openRows: some View {
-        let groups = ChoreDayGroups(openTasks, in: list, completions: completions)
-        if groups.isSplit {
-            ChoreDayDivider(title: groups.due.isEmpty ? "Heute ist nichts dran" : "Heute dran", highlighted: !groups.due.isEmpty)
-            ForEach(groups.due) { taskRow($0) }
-            if !groups.thisWeek.isEmpty {
-                ChoreDayDivider(title: "Diese Woche")
-                ForEach(groups.thisWeek) { taskRow($0) }
+    private func choreSections(_ groups: ChoreDayGroups) -> some View {
+        ForEach(ChoreSection.allCases) { section in
+            let rows = section.tasks(in: groups)
+            if section == .due || !rows.isEmpty {
+                Section {
+                    if section == .due, rows.isEmpty {
+                        Text("Heute ist nichts mehr dran.")
+                            .foregroundStyle(.secondary)
+                    }
+                    if section == .other {
+                        movableRows(rows)
+                    } else {
+                        ForEach(rows) { taskRow($0) }
+                    }
+                } header: {
+                    ChoreSectionHeader(section: section, count: groups.due.count)
+                }
             }
-            if !groups.thisMonth.isEmpty {
-                ChoreDayDivider(title: "Diesen Monat")
-                ForEach(groups.thisMonth) { taskRow($0) }
-            }
-            if !groups.later.isEmpty {
-                ChoreDayDivider(title: "Später")
-                ForEach(groups.later) { taskRow($0) }
-            }
-            if !groups.other.isEmpty {
-                ChoreDayDivider(title: "Ohne Punkte")
-                movableRows(groups.other)
-            }
-        } else {
-            movableRows(openTasks)
         }
     }
 
@@ -196,6 +212,13 @@ struct TodoListDetailView: View {
     private func addInlineTask() {
         let trimmedTitle = inlineTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedTitle.isEmpty else { return }
+        if list.countsPoints {
+            // Punkte-Liste: Plan und Punkte gleich im Editor festlegen.
+            draft = TodoTaskDraft(title: trimmedTitle)
+            inlineTitle = ""
+            inlineTitleFocused = false
+            return
+        }
 
         // Neue Aufgaben kommen ans Ende der Liste, wie überall sonst.
         let next = (tasks.map(\.sortOrder).max() ?? -1) + 1
