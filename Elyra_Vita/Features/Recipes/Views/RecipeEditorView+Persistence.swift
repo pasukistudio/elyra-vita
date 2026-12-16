@@ -38,13 +38,17 @@ extension RecipeEditorView {
 
     private func prepareRecipe(title: String) -> Recipe? {
         if let recipe {
-            update(recipe: recipe, title: title)
+            // Erst die alten Zutaten und Schritte, dann das Rezept: Scheitert das
+            // Laden, ist nichts geändert. Sonst bliebe die halbe Änderung im
+            // Kontext und käme mit dem nächsten Speichern mit, auch nach „Abbrechen“.
             do {
-                try deleteRelatedData(for: recipe.id)
+                try RecipeStore.deleteRelatedData(of: recipe.id, in: modelContext)
             } catch {
+                modelContext.rollback()
                 errorMessage = error.localizedDescription
                 return nil
             }
+            update(recipe: recipe, title: title)
             return recipe
         }
 
@@ -109,14 +113,4 @@ extension RecipeEditorView {
         recipe.updatedAt = .now
     }
 
-    private func deleteRelatedData(for recipeID: UUID) throws {
-        let ingredientDescriptor = FetchDescriptor<RecipeIngredient>(predicate: #Predicate { $0.recipeID == recipeID })
-        try modelContext.fetch(ingredientDescriptor).forEach(modelContext.delete)
-        let stepDescriptor = FetchDescriptor<RecipeStep>(predicate: #Predicate { $0.recipeID == recipeID })
-        try modelContext.fetch(stepDescriptor).forEach(modelContext.delete)
-        let membershipDescriptor = FetchDescriptor<RecipeBookMembership>(
-            predicate: #Predicate { $0.recipeID == recipeID }
-        )
-        try modelContext.fetch(membershipDescriptor).forEach(modelContext.delete)
-    }
 }

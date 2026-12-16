@@ -19,11 +19,10 @@ enum RecipeAmountScaler {
         let parsed = NutritionNumberParser.parseQuantity(amount)
         guard baseServings > 0, servings > 0, servings != baseServings,
               let number = number(in: trimmed) else { return parsed ?? 1 }
-        // `parseQuantity` kennt den Tausenderpunkt („1.000“), `number(in:)` nicht.
         return (parsed ?? number) * Double(servings) / Double(baseServings)
     }
 
-    /// Liest „200“, „1,5“, „1.5“, „1/2“, „1 1/2“ und „½“; alles andere ergibt `nil`.
+    /// Liest „200“, „1.000“, „1,5“, „1.5“, „1/2“, „1 1/2“ und „½“; alles andere ergibt `nil`.
     static func number(in text: String) -> Double? {
         var cleaned = text
         for (symbol, fraction) in ["½": " 1/2", "¼": " 1/4", "¾": " 3/4", "⅓": " 1/3", "⅔": " 2/3"] {
@@ -40,7 +39,8 @@ enum RecipeAmountScaler {
                       let bottom = Double(part[part.index(after: slash)...]), bottom > 0 else { return nil }
                 total += top / bottom
             } else {
-                guard let value = Double(part.replacingOccurrences(of: ",", with: ".")) else { return nil }
+                // Wie überall in der App: „1.000“ ist tausend, „1,5“ und „1.5“ eineinhalb.
+                guard let value = NutritionNumberParser.parse(String(part)) else { return nil }
                 total += value
             }
         }

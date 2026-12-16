@@ -127,6 +127,15 @@ final class RecipeAmountScalerTests: XCTestCase {
         XCTAssertEqual(RecipeAmountScaler.scale("½", from: 1, to: 3), "1,5")
     }
 
+    /// „1.000“ ist tausend, nicht eins: Anzeige und Einkaufsliste stimmen überein.
+    func testReadsThousandsSeparator() {
+        XCTAssertEqual(RecipeAmountScaler.scale("1.000", from: 2, to: 4), "2.000")
+        XCTAssertEqual(RecipeAmountScaler.scale("1.250", from: 1, to: 2), "2.500")
+        XCTAssertEqual(RecipeAmountScaler.scale("1.000,5", from: 1, to: 2), "2.001")
+        XCTAssertEqual(RecipeAmountScaler.scale("0.500", from: 1, to: 2), "1")
+        XCTAssertEqual(RecipeAmountScaler.quantity("1.000", from: 2, to: 4), 2000)
+    }
+
     func testRoundsLargeAmountsToWholeNumbers() {
         XCTAssertEqual(RecipeAmountScaler.scale("250", from: 3, to: 2), "167")
     }

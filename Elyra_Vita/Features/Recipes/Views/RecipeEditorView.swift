@@ -149,7 +149,7 @@ struct RecipeEditorView: View {
 
                 Section {
                     ForEach($steps) { $step in
-                        stepRow(step: $step)
+                        stepRow(step: $step, number: (steps.firstIndex { $0.id == step.id } ?? 0) + 1)
                     }
                     .onDelete { steps.remove(atOffsets: $0) }
 

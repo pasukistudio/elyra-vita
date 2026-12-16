@@ -20,10 +20,12 @@ extension RecipeEditorView {
         return missing
     }
 
-    func stepRow(step: Binding<StepDraft>) -> some View {
+    /// `number`: die Stelle in der Liste, wie sie gespeichert wird. Die alte
+    /// `position` stimmt nach dem Löschen eines Schritts nicht mehr.
+    func stepRow(step: Binding<StepDraft>, number: Int) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 10) {
-                Text(String(step.wrappedValue.position + 1))
+                Text(String(number))
                     .font(.headline)
                     .foregroundStyle(.secondary)
                     .frame(width: 24)

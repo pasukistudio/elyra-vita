@@ -12,19 +12,13 @@ extension RecipeDetailView {
     /// gelöschte Rezept nicht mehr anzeigt.
     func deleteRecipe() {
         let context = modelContext
-        let recipeID = recipe.id
         let target = recipe
         dismiss()
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(500))
-            let ingredients = (try? context.fetch(FetchDescriptor<RecipeIngredient>())) ?? []
-            let steps = (try? context.fetch(FetchDescriptor<RecipeStep>())) ?? []
-            let memberships = (try? context.fetch(FetchDescriptor<RecipeBookMembership>())) ?? []
-            ingredients.filter { $0.recipeID == recipeID }.forEach { context.delete($0) }
-            steps.filter { $0.recipeID == recipeID }.forEach { context.delete($0) }
-            memberships.filter { $0.recipeID == recipeID }.forEach { context.delete($0) }
-            context.delete(target)
-            _ = PersistenceErrorReporter.save(context, operation: "Rezept löschen")
+            // Scheitert das Laden der Zutaten, bleibt das Rezept stehen
+            // (früher verschwand es, und Zutaten und Schritte blieben verwaist).
+            RecipeStore.delete(target, in: context)
         }
     }
 
