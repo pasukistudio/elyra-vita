@@ -90,6 +90,21 @@ nonisolated struct WatchChoreItem: Codable, Equatable, Identifiable, Sendable {
     var isOnDemand: Bool { onDemand == true }
 }
 
+/// Reihenfolge unter „Erledigt heute“, gemeinsam für iPhone und Uhr: erst die
+/// eigenen, dann die der anderen je Person nach Namen (wie die Rangliste),
+/// jeweils der neueste zuerst.
+nonisolated enum DoneTodayOrder {
+    typealias Key = (isOwn: Bool, name: String, at: Date)
+
+    static func precedes(_ left: Key, _ right: Key) -> Bool {
+        if left.isOwn != right.isOwn { return left.isOwn }
+        if left.name != right.name {
+            return left.name.localizedStandardCompare(right.name) == .orderedAscending
+        }
+        return left.at > right.at
+    }
+}
+
 /// Ein Haken von heute bei „bei Bedarf“: wann, von wem, ob die Uhr ihn
 /// zurücknehmen darf (nur eigene, wie in der App).
 nonisolated struct WatchChoreTick: Codable, Equatable, Identifiable, Sendable {
@@ -101,13 +116,12 @@ nonisolated struct WatchChoreTick: Codable, Equatable, Identifiable, Sendable {
     var points: Int
     var canUndo: Bool
 
-    /// Reihenfolge unter „Erledigt heute“: erst die eigenen, dann je Name,
-    /// jeweils der neueste zuerst.
+    /// Reihenfolge unter „Erledigt heute“, wie auf dem iPhone (`DoneTodayOrder`).
     static func precedes(_ left: WatchChoreTick, _ right: WatchChoreTick) -> Bool {
-        let own = "Du"
-        if (left.name == own) != (right.name == own) { return left.name == own }
-        if left.name != right.name { return left.name < right.name }
-        return left.at > right.at
+        DoneTodayOrder.precedes(
+            (isOwn: left.name == "Du", name: left.name, at: left.at),
+            (isOwn: right.name == "Du", name: right.name, at: right.at)
+        )
     }
 
     /// Die Haken von `today`: laut Stand des iPhones (`known`) und von dieser
