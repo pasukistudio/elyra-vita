@@ -42,6 +42,9 @@ struct ChoreScoreCard: View {
                 if !month.standings.isEmpty {
                     scores(month, me: me)
                 }
+                if let prize = ChoreScoreFormat.prize(for: list, month: month.key) {
+                    ChorePrizeLabel(prize: prize)
+                }
             }
             .padding(.vertical, VitaSpacing.xxSmall)
             .contentShape(Rectangle())
@@ -56,8 +59,9 @@ struct ChoreScoreCard: View {
                 .vitaSheetBackground()
                 .presentationDragIndicator(.visible)
         }
-        .task {
+        .task(id: list.id) {
             if HouseholdService.shared.households.isEmpty { await HouseholdService.shared.load() }
+            await ChoreScoreFormat.refreshPrizes(for: list)
         }
     }
 
@@ -138,6 +142,7 @@ struct ChoreScoreboardView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.elyraAccentColor) private var accentColor
     @Query private var completions: [TaskCompletion]
+    @State private var editingPrize = false
 
     let list: TodoList
 
@@ -152,14 +157,33 @@ struct ChoreScoreboardView: View {
                 ForEach(Array(months.enumerated()), id: \.element.id) { index, month in
                     Section {
                         Label {
-                            Text(ChoreScoreFormat.headline(month, me: me, isCurrent: index == 0))
-                                .font(.headline)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(ChoreScoreFormat.headline(month, me: me, isCurrent: index == 0))
+                                    .font(.headline)
+                                if let prize = ChoreScoreFormat.prize(for: list, month: month.key) {
+                                    Text("Preis: \(prize)")
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                            .accessibilityElement(children: .combine)
                         } icon: {
                             Image(systemName: month.winners.isEmpty ? "hourglass" : "trophy.fill")
                                 .foregroundStyle(accentColor)
                         }
                         ForEach(month.standings) { standing in
                             row(standing, me: me)
+                        }
+                        if index == 0, ChoreScoreFormat.canEditPrize(for: list) {
+                            Button {
+                                editingPrize = true
+                            } label: {
+                                Label(
+                                    ChoreScoreFormat.prize(for: list, month: month.key) == nil ? "Preis festlegen" : "Preis ändern",
+                                    systemImage: "gift"
+                                )
+                            }
                         }
                     } header: {
                         Text(index == 0
@@ -169,7 +193,9 @@ struct ChoreScoreboardView: View {
                 }
                 Section {
                 } footer: {
-                    Text("Am 1. beginnt die Zählung neu. Bei Gleichstand gewinnen alle mit den meisten Punkten.")
+                    Text(ChorePrizes.shared.isAvailable && SyncCoordinator.shared.sharedListIDs.contains(list.id)
+                ? "Am 1. beginnt die Zählung neu. Bei Gleichstand gewinnen alle mit den meisten Punkten. Einen Preis kann jede Person im Haushalt festlegen, für diesen und den nächsten Monat."
+                : "Am 1. beginnt die Zählung neu. Bei Gleichstand gewinnen alle mit den meisten Punkten.")
                 }
             }
             .listStyle(.insetGrouped)
@@ -180,8 +206,14 @@ struct ChoreScoreboardView: View {
                     Button("Fertig") { dismiss() }
                 }
             }
-            .task {
+            .task(id: list.id) {
                 if HouseholdService.shared.households.isEmpty { await HouseholdService.shared.load() }
+                await ChoreScoreFormat.refreshPrizes(for: list)
+            }
+            .sheet(isPresented: $editingPrize) {
+                ChorePrizeEditorView(list: list)
+                    .presentationDetents([.medium, .large])
+                    .vitaSheetBackground()
             }
         }
     }
@@ -216,6 +248,26 @@ enum ChoreScoreFormat {
         let household = SyncCoordinator.shared.listHouseholds[list.id]
             ?? completions.first { $0.listID == list.id }?.householdID
         return ChoreNames.memberIDs(household: household, me: me)
+    }
+
+    /// Preis des Monats, nur wenn der Server Preise kennt und die Liste geteilt ist.
+    static func prize(for list: TodoList, month: String) -> String? {
+        guard canShowPrizes(for: list) else { return nil }
+        return ChorePrizes.shared.prize(list: list.id, month: month)
+    }
+
+    static func canShowPrizes(for list: TodoList) -> Bool {
+        ChorePrizes.shared.isAvailable && SyncCoordinator.shared.sharedListIDs.contains(list.id)
+    }
+
+    static func canEditPrize(for list: TodoList) -> Bool {
+        canShowPrizes(for: list) && list.countsPoints
+    }
+
+    /// Lädt die Preise, wenn die Liste in einem Haushalt liegt (ohne Konto geschieht nichts).
+    static func refreshPrizes(for list: TodoList) async {
+        guard SyncCoordinator.shared.sharedListIDs.contains(list.id) else { return }
+        await ChorePrizes.shared.refresh(list: list.id)
     }
 
     /// „Dezember 2026“.
