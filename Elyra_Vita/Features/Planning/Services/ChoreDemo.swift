@@ -25,18 +25,18 @@ enum ChoreDemo {
         list.countsPoints = true
         context.insert(list)
 
-        func chore(_ title: String, _ recurrence: TodoRecurrence, weekday: Int? = nil, interval: Int = 1,
+        func chore(_ title: String, _ recurrence: TodoRecurrence, weekdays: [Int] = [], interval: Int = 1,
                    points: Int, due: String?, reminder: Int? = nil, order: Int) -> TodoTask {
             let task = TodoTask(listID: list.id, title: title, sortOrder: order)
-            task.updateSchedule(recurrence: recurrence, weekday: weekday, intervalDays: interval, points: points,
-                                reminderMinutes: reminder, today: today)
+            task.updateSchedule(recurrence: recurrence, weekdays: WeekdayMask.of(weekdays), intervalDays: interval,
+                                points: points, reminderMinutes: reminder, today: today)
             if let due { task.nextDue = due }
             context.insert(task)
             return task
         }
-        let saturday = chore("Wäsche waschen", .weekly, weekday: 6, points: 3, due: nil, reminder: 9 * 60, order: 0)
+        let laundry = chore("Wäsche waschen", .weekly, weekdays: [1, 4, 6], points: 3, due: nil, reminder: 9 * 60, order: 0)
         let towels = chore("Handtücher wechseln", .interval, interval: 2, points: 1, due: day(-1), order: 1)
-        let bath = chore("Bad putzen", .weekly, weekday: PlainDay.isoWeekday(of: today), points: 4, due: today, reminder: 18 * 60, order: 2)
+        let bath = chore("Bad putzen", .weekly, weekdays: PlainDay.isoWeekday(of: today).map { [$0] } ?? [], points: 4, due: today, reminder: 18 * 60, order: 2)
         let trash = chore("Müll rausbringen", .interval, interval: 3, points: 2, due: today, order: 3)
         let dishes = chore("Spülmaschine ausräumen", .interval, interval: 1, points: 1, due: today, order: 4)
         context.insert(TodoTask(listID: list.id, title: "Glühbirne im Flur kaufen", sortOrder: 5))
@@ -56,7 +56,7 @@ enum ChoreDemo {
         done(dishes, by: anna, dueOn: day(-1), hoursAgo: 20)
         done(towels, by: ben, dueOn: day(-3), hoursAgo: 72)
         done(bath, by: anna, dueOn: day(-7), hoursAgo: 7 * 24)
-        done(saturday, by: me, dueOn: day(-5), hoursAgo: 5 * 24 + 3)
+        done(laundry, by: me, dueOn: day(-5), hoursAgo: 5 * 24 + 3)
         done(dishes, by: me, dueOn: day(-2), hoursAgo: 44)
 
         // Frühere Monate für den Rückblick: ein Sieg von Anna, ein Gleichstand.
@@ -68,8 +68,8 @@ enum ChoreDemo {
             done(task, by: user, dueOn: PlainDay.string(from: date), hoursAgo: Date.now.timeIntervalSince(date) / 3600 - 12)
         }
         earlier(1, day: 3, by: anna, bath)
-        earlier(1, day: 9, by: anna, saturday)
-        earlier(1, day: 12, by: me, saturday)
+        earlier(1, day: 9, by: anna, laundry)
+        earlier(1, day: 12, by: me, laundry)
         earlier(1, day: 20, by: ben, trash)
         earlier(2, day: 5, by: me, bath)
         earlier(2, day: 8, by: ben, bath)

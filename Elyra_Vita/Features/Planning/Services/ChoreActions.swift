@@ -78,11 +78,17 @@ final class ChoreActions {
             errorMessage = "Für diese Aufgabe fehlt die Fälligkeit. Öffne sie und speichere sie noch einmal."
             return false
         }
+        // Ein Haken je Aufgabe und Tag: Wer heute schon abgehakt hat, kann erst morgen wieder.
+        let taskID = task.id
+        let lastDoneOn = (try? context.fetch(FetchDescriptor<TaskCompletion>(predicate: #Predicate { $0.taskID == taskID })))?
+            .map(\.doneOn).max()
         guard TodoRecurrenceRules.canComplete(
-            recurrence: task.recurrence, intervalDays: task.intervalDays, nextDue: due, today: today
+            recurrence: task.recurrence, intervalDays: task.intervalDays, weekdays: task.weekdays, nextDue: due,
+            today: today, lastDoneOn: lastDoneOn
         ) else {
             let earliest = TodoRecurrenceRules.earliestDay(
-                recurrence: task.recurrence, intervalDays: task.intervalDays, nextDue: due
+                recurrence: task.recurrence, intervalDays: task.intervalDays, weekdays: task.weekdays, nextDue: due,
+                lastDoneOn: lastDoneOn
             ).flatMap { PlainDay.date(from: $0, calendar: calendar) }
             errorMessage = earliest.map { "Noch nicht fällig. Abhaken geht ab \(ChoreFormat.day($0, now: now, calendar: calendar))" }
                 ?? "Das ist noch nicht fällig."
@@ -223,14 +229,32 @@ enum ChoreFormat {
 
     /// „Jeden Samstag“, „Jeden Tag“, „Alle 3 Tage“.
     static func schedule(recurrence: TodoRecurrence, weekday: Int?, intervalDays: Int) -> String {
+        schedule(recurrence: recurrence, weekdays: weekday.map(WeekdayMask.bit) ?? 0, intervalDays: intervalDays)
+    }
+
+    /// „Jeden Samstag“, „Mo, Do und Sa“, „Jeden Tag“ (alle sieben), „Alle 3 Tage“.
+    /// `wide` schreibt mehrere Tage aus („Montag, Donnerstag und Samstag“), für VoiceOver.
+    static func schedule(recurrence: TodoRecurrence, weekdays: Int, intervalDays: Int, wide: Bool = false) -> String {
         switch recurrence {
         case .none: return "Einmalig"
         case .weekly:
-            guard let weekday, (1 ... 7).contains(weekday) else { return "Wöchentlich" }
-            return "Jeden \(weekdayNames[weekday - 1])"
+            let days = WeekdayMask.days(weekdays)
+            switch days.count {
+            case 0: return "Wöchentlich"
+            case 1: return "Jeden \(weekdayNames[days[0] - 1])"
+            case 7: return "Jeden Tag"
+            default:
+                let names = days.map { wide ? weekdayNames[$0 - 1] : weekdayShort[$0 - 1] }
+                return names.dropLast().joined(separator: ", ") + " und " + (names.last ?? "")
+            }
         case .interval:
             return intervalDays == 1 ? "Jeden Tag" : "Alle \(intervalDays) Tage"
         }
+    }
+
+    /// Der Plan einer Aufgabe, wie ihn die Zeile zeigt.
+    static func schedule(of task: TodoTask, wide: Bool = false) -> String {
+        schedule(recurrence: task.recurrence, weekdays: task.weekdays, intervalDays: task.intervalDays, wide: wide)
     }
 
     static func points(_ points: Int) -> String {

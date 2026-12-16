@@ -14,13 +14,18 @@ struct TodoTaskEditorView: View {
     @State private var priority: Int
     // Haushaltspunkte, nur in Listen, die Punkte zählen.
     @State private var recurrence: TodoRecurrence
-    @State private var weekday: Int
+    /// Gewählte Wochentage als Bitmaske (siehe `WeekdayMask`), mindestens einer.
+    @State private var weekdays: Int
     @State private var intervalDays: Int
     @State private var points: Int
     @State private var hasReminder: Bool
     @State private var reminderTime: Date
     @FocusState private var titleFocused: Bool
     @Environment(\.elyraAccentColor) private var accentColor
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .subheadline) private var weekdaySize: CGFloat = 40
+    /// Kennt der Server mehrere Wochentage? Vorher gibt es wie bisher nur einen.
+    private let offersSeveralWeekdays: Bool
 
     /// Schnellwahl für die Fälligkeit; „Datum“ öffnet den Kalender.
     private enum DueChoice: String, CaseIterable, Identifiable {
@@ -66,9 +71,10 @@ struct TodoTaskEditorView: View {
         }
     }
 
-    init(list: TodoList, task: TodoTask? = nil) {
+    init(list: TodoList, task: TodoTask? = nil, offersSeveralWeekdays: Bool? = nil) {
         self.list = list
         self.task = task
+        self.offersSeveralWeekdays = offersSeveralWeekdays ?? SyncCoordinator.shared.multipleWeekdaysAvailable
         _title = State(initialValue: task?.title ?? "")
         _note = State(initialValue: task?.note ?? "")
         _hasDueDate = State(initialValue: task?.dueDate != nil)
@@ -76,7 +82,8 @@ struct TodoTaskEditorView: View {
         _priority = State(initialValue: task?.priority ?? 1)
         let today = PlainDay.string(from: .now)
         _recurrence = State(initialValue: task?.recurrence ?? (list.countsPoints ? .weekly : .none))
-        _weekday = State(initialValue: task?.weekday ?? PlainDay.isoWeekday(of: today) ?? 6)
+        let ownDays = task?.weekdays ?? 0
+        _weekdays = State(initialValue: ownDays != 0 ? ownDays : WeekdayMask.bit(PlainDay.isoWeekday(of: today) ?? 6))
         _intervalDays = State(initialValue: task?.recurrence == .interval ? task?.intervalDays ?? 2 : 2)
         _points = State(initialValue: task?.points ?? 1)
         _hasReminder = State(initialValue: task?.reminderMinutes != nil)
@@ -107,11 +114,11 @@ struct TodoTaskEditorView: View {
         let today = PlainDay.string(from: .now)
         let unchanged = task.map { task in
             task.recurrence == recurrence && task.nextDue != nil
-                && (recurrence != .weekly || task.weekday == weekday)
+                && (recurrence != .weekly || task.weekdays == weekdays)
                 && (recurrence != .interval || task.intervalDays == intervalDays)
         } ?? false
         let due = unchanged ? task?.nextDue
-            : TodoRecurrenceRules.firstDue(recurrence: recurrence, weekday: weekday, today: today)
+            : TodoRecurrenceRules.firstDue(recurrence: recurrence, weekdays: weekdays, today: today)
         guard let due, let date = PlainDay.date(from: due) else { return nil }
         let text = ChoreFormat.day(date)
         let sentence = text.hasSuffix(".") ? text : text + "."
@@ -203,15 +210,19 @@ struct TodoTaskEditorView: View {
 
             switch recurrence {
             case .weekly:
-                Picker("Wochentag", selection: $weekday.animation(.snappy)) {
-                    ForEach(1 ... 7, id: \.self) { day in
-                        Text(ChoreFormat.weekdayShort[day - 1])
-                            .accessibilityLabel(ChoreFormat.schedule(recurrence: .weekly, weekday: day, intervalDays: 1))
-                            .tag(day)
+                if offersSeveralWeekdays {
+                    weekdayChooser
+                } else {
+                    Picker("Wochentag", selection: singleWeekday.animation(.snappy)) {
+                        ForEach(1 ... 7, id: \.self) { day in
+                            Text(ChoreFormat.weekdayShort[day - 1])
+                                .accessibilityLabel(ChoreFormat.schedule(recurrence: .weekly, weekday: day, intervalDays: 1))
+                                .tag(day)
+                        }
                     }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
             case .interval:
                 Stepper(value: $intervalDays, in: 1 ... 365) {
                     Text(ChoreFormat.schedule(recurrence: .interval, weekday: nil, intervalDays: intervalDays))
@@ -225,10 +236,69 @@ struct TodoTaskEditorView: View {
         } footer: {
             switch recurrence {
             case .none: Text("Einmalige Aufgaben bringen keine Punkte.")
-            case .weekly: Text(["Jede Woche am selben Tag.", dueHint].compactMap(\.self).joined(separator: " "))
+            case .weekly: Text(weeklyFooter)
             case .interval: Text(["Gezählt ab dem letzten Erledigen.", dueHint].compactMap(\.self).joined(separator: " "))
             }
         }
+    }
+
+    /// Ein Tag wie bisher (Server ohne mehrere Wochentage): der erste gewählte.
+    private var singleWeekday: Binding<Int> {
+        Binding(
+            get: { WeekdayMask.first(weekdays) ?? 1 },
+            set: { weekdays = WeekdayMask.bit($0) }
+        )
+    }
+
+    private var weeklyFooter: String {
+        guard offersSeveralWeekdays else {
+            return ["Jede Woche am selben Tag.", dueHint].compactMap(\.self).joined(separator: " ")
+        }
+        let text = WeekdayMask.days(weekdays).count == 1
+            ? "Jede Woche am selben Tag. Du kannst auch mehrere Tage wählen."
+            : "\(ChoreFormat.schedule(recurrence: .weekly, weekdays: weekdays, intervalDays: 1)). Nach dem Abhaken ist der nächste gewählte Tag dran."
+        return [text, dueHint].compactMap(\.self).joined(separator: " ")
+    }
+
+    /// Sieben Tage zum An- und Abwählen, mindestens einer bleibt gewählt.
+    private var weekdayChooser: some View {
+        let isLargeText = dynamicTypeSize.isAccessibilitySize
+        // In einer Reihe höchstens 44 Punkte, damit sieben Kreise auch bei großer Schrift passen.
+        let side = min(weekdaySize, isLargeText ? 56 : 44)
+        let names = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+        let chips = ForEach(1 ... 7, id: \.self) { day in
+            let selected = WeekdayMask.contains(weekdays, day)
+            let isLast = selected && WeekdayMask.days(weekdays).count == 1
+            Button {
+                guard !isLast else { return }
+                withAnimation(.snappy) { weekdays ^= WeekdayMask.bit(day) }
+            } label: {
+                Text(ChoreFormat.weekdayShort[day - 1])
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .frame(width: side, height: side)
+                    .foregroundStyle(selected ? accentColor.vitaOnColor : .primary)
+                    .background(selected ? accentColor : Color.secondary.opacity(0.12), in: Circle())
+                    .frame(maxWidth: isLargeText ? nil : .infinity, minHeight: 44)
+                    .frame(minWidth: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(names[day - 1])
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityHint(isLast ? "Mindestens ein Tag bleibt gewählt." : "")
+            .sensoryFeedback(.selection, trigger: selected)
+        }
+        // Bei sehr großer Schrift zwei Reihen statt abgeschnittener Kreise.
+        return Group {
+            if isLargeText {
+                VitaFlowLayout(spacing: VitaSpacing.xSmall) { chips }
+            } else {
+                HStack(spacing: 0) { chips }
+            }
+        }
+        .padding(.vertical, VitaSpacing.xxSmall)
     }
 
     private var pointsSection: some View {
@@ -282,7 +352,7 @@ struct TodoTaskEditorView: View {
             )
             if offersPoints {
                 task.updateSchedule(
-                    recurrence: recurrence, weekday: weekday, intervalDays: intervalDays, points: points,
+                    recurrence: recurrence, weekdays: weekdays, intervalDays: intervalDays, points: points,
                     reminderMinutes: isRecurring ? reminderMinutes : nil, today: today
                 )
             }
@@ -301,7 +371,7 @@ struct TodoTaskEditorView: View {
             )
             if offersPoints {
                 created.updateSchedule(
-                    recurrence: recurrence, weekday: weekday, intervalDays: intervalDays, points: points,
+                    recurrence: recurrence, weekdays: weekdays, intervalDays: intervalDays, points: points,
                     reminderMinutes: isRecurring ? reminderMinutes : nil, today: today
                 )
             }

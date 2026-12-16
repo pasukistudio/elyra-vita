@@ -17,13 +17,22 @@ enum ChoreReminders {
 
     struct Planned: Equatable {
         let taskID: UUID
+        /// Der Tag der Runde ("2026-12-19").
+        let day: String
         let title: String
         let body: String
         let date: Date
     }
 
+    /// Wie weit voraus Runden an mehreren Wochentagen geplant werden. Die
+    /// weiteren Tage kommen dazu, damit auch ohne Öffnen der App am nächsten
+    /// gewählten Tag erinnert wird.
+    static let horizonDays = 6
+
     /// Welche Erinnerungen anstehen: je Aufgabe die nächste Fälligkeit zur
-    /// eingestellten Uhrzeit, wenn sie noch nicht vorbei und noch nicht abgehakt ist.
+    /// eingestellten Uhrzeit, bei mehreren Wochentagen auch die weiteren
+    /// gewählten Tage der kommenden Woche, wenn sie noch nicht vorbei und noch
+    /// nicht abgehakt sind.
     static func plan(
         tasks: [TodoTask], lists: [TodoList], completions: [TaskCompletion],
         now: Date = .now, calendar: Calendar = .current
@@ -31,19 +40,27 @@ enum ChoreReminders {
         let pointLists = Dictionary(
             lists.filter { $0.countsPoints && !$0.isArchived }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
         )
-        let planned = tasks.compactMap { task -> Planned? in
+        let today = PlainDay.string(from: now, calendar: calendar)
+        let planned = tasks.flatMap { task -> [Planned] in
             guard let list = pointLists[task.listID], task.isChore(in: list),
                   let minutes = task.reminderMinutes, let due = task.nextDue,
-                  let day = PlainDay.date(from: due, calendar: calendar),
-                  let date = calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: day),
-                  date > now,
-                  !completions.contains(where: { $0.taskID == task.id && $0.dueOn == due }) else { return nil }
-            return Planned(
-                taskID: task.id,
-                title: list.name,
-                body: "\(task.title) ist fällig (\(ChoreFormat.points(task.points)))",
-                date: date
+                  let through = PlainDay.adding(horizonDays, to: max(due, today)) else { return [] }
+            let days = TodoRecurrenceRules.upcomingDays(
+                recurrence: task.recurrence, weekdays: task.weekdays, nextDue: due, through: through
             )
+            return days.compactMap { day -> Planned? in
+                guard let start = PlainDay.date(from: day, calendar: calendar),
+                      let date = calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: start),
+                      date > now,
+                      !completions.contains(where: { $0.taskID == task.id && $0.dueOn == day }) else { return nil }
+                return Planned(
+                    taskID: task.id,
+                    day: day,
+                    title: list.name,
+                    body: "\(task.title) ist fällig (\(ChoreFormat.points(task.points)))",
+                    date: date
+                )
+            }
         }
         return Array(planned.sorted { $0.date < $1.date }.prefix(limit))
     }
@@ -66,7 +83,7 @@ enum ChoreReminders {
             content.sound = .default
             let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: item.date)
             let request = UNNotificationRequest(
-                identifier: prefix + SyncFormat.key(item.taskID),
+                identifier: prefix + SyncFormat.key(item.taskID) + "-" + item.day,
                 content: content,
                 trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
             )

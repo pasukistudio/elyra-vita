@@ -282,7 +282,7 @@ enum AppSchemaV5: VersionedSchema {
             ShoppingListItem.self,
             ShoppingListItemHistory.self,
             TodoList.self,
-            TodoTask.self,
+            AppSchemaV6.TodoTask.self,
             TaskCompletion.self,
             AppSchemaV5.Habit.self,
             HabitCompletion.self,
@@ -346,6 +346,67 @@ enum AppSchemaV6: VersionedSchema {
             ShoppingListItem.self,
             ShoppingListItemHistory.self,
             TodoList.self,
+            AppSchemaV6.TodoTask.self,
+            TaskCompletion.self,
+            Habit.self,
+            HabitCompletion.self,
+            Recipe.self,
+            RecipeIngredient.self,
+            RecipeStep.self,
+            RecipeBook.self,
+            RecipeBookMembership.self,
+        ]
+    }
+}
+
+extension AppSchemaV6 {
+    /// Eingefrorener Stand von `TodoTask` mit Haushaltspunkten, vor den mehreren
+    /// Wochentagen. Nicht mehr ändern (siehe `AppSchemaV1.Habit`). Gilt
+    /// unverändert für V5 und V6.
+    @Model
+    final class TodoTask {
+        var id: UUID = UUID()
+        var listID: UUID = UUID()
+        var title: String = ""
+        var note: String = ""
+        var dueDate: Date?
+        var priority: Int = 1
+        var sortOrder: Int = 0
+        var isCompleted: Bool = false
+        var completedAt: Date?
+        var createdAt: Date = Date()
+        var updatedAt: Date = Date()
+        var recurrenceRawValue: String = "none"
+        var intervalDays: Int = 1
+        var weekday: Int?
+        var points: Int = 1
+        var nextDue: String?
+        var reminderMinutes: Int?
+
+        init(listID: UUID, title: String) {
+            self.listID = listID
+            self.title = title
+        }
+    }
+}
+
+/// Mehrere Wochentage: `TodoTask` bekommt `weekdaysMask` (0 = nur `weekday`,
+/// wie bisher). Jede Aufgabe behält ihren einen Wochentag.
+enum AppSchemaV7: VersionedSchema {
+    nonisolated static let versionIdentifier = Schema.Version(7, 0, 0)
+
+    nonisolated static var models: [any PersistentModel.Type] {
+        [
+            UserSettings.self,
+            WaterEntry.self,
+            WeightEntry.self,
+            NutritionEntry.self,
+            CustomFood.self,
+            FavoriteFood.self,
+            ShoppingList.self,
+            ShoppingListItem.self,
+            ShoppingListItemHistory.self,
+            TodoList.self,
             TodoTask.self,
             TaskCompletion.self,
             Habit.self,
@@ -360,16 +421,17 @@ enum AppSchemaV6: VersionedSchema {
 }
 
 /// Aktuelle Version der App.
-typealias AppSchemaCurrent = AppSchemaV6
+typealias AppSchemaCurrent = AppSchemaV7
 
 /// Alle Versionen in Reihenfolge und die Schritte dazwischen.
 enum AppMigrationPlan: SchemaMigrationPlan {
     nonisolated static var schemas: [any VersionedSchema.Type] {
-        [AppSchemaV1.self, AppSchemaV2.self, AppSchemaV3.self, AppSchemaV4.self, AppSchemaV5.self, AppSchemaV6.self]
+        [AppSchemaV1.self, AppSchemaV2.self, AppSchemaV3.self, AppSchemaV4.self, AppSchemaV5.self, AppSchemaV6.self,
+         AppSchemaV7.self]
     }
 
     nonisolated static var stages: [MigrationStage] {
-        [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6]
+        [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7]
     }
 
     /// Neue Felder mit Standardwert: Bestehende Gewohnheiten behalten Symbol
@@ -406,5 +468,12 @@ enum AppMigrationPlan: SchemaMigrationPlan {
     nonisolated static let migrateV5toV6 = MigrationStage.lightweight(
         fromVersion: AppSchemaV5.self,
         toVersion: AppSchemaV6.self
+    )
+
+    /// Neues Feld mit Standardwert: 0 heißt „nur der eine Wochentag“. Plan,
+    /// Fälligkeit und Abgleich bleiben unverändert.
+    nonisolated static let migrateV6toV7 = MigrationStage.lightweight(
+        fromVersion: AppSchemaV6.self,
+        toVersion: AppSchemaV7.self
     )
 }

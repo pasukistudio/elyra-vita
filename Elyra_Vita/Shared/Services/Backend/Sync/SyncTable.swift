@@ -28,17 +28,27 @@ enum SyncLocalStore {
         .todoTasks: ["recurrence", "interval_days", "weekday", "points", "next_due", "reminder_minutes"],
     ]
 
-    /// Die Zeile ohne die Spalten der Haushaltspunkte, so wie frühere Versionen sie kannten.
-    nonisolated static func withoutPoints(_ row: SyncRow, in table: SyncTable) -> SyncRow {
-        guard let columns = pointsColumns[table] else { return row }
-        return row.filter { !columns.contains($0.key) }
+    /// Spalte der mehreren Wochentage. Ein Server ohne sie bekommt sie nicht,
+    /// und die Fingerabdrücke enthalten sie dann auch nicht.
+    nonisolated static let weekdaysColumns: [SyncTable: Set<String>] = [
+        .todoTasks: ["weekdays"],
+    ]
+
+    /// Die Zeile mit genau den Spalten, die zu einem Stand der Fingerabdrücke
+    /// gehören (`SyncState.format`): 0 ohne Haushaltspunkte, 1 mit ihnen, 2
+    /// dazu mit den mehreren Wochentagen.
+    nonisolated static func row(_ row: SyncRow, in table: SyncTable, format: Int) -> SyncRow {
+        var hidden = Set<String>()
+        if format < 1 { hidden.formUnion(pointsColumns[table] ?? []) }
+        if format < 2 { hidden.formUnion(weekdaysColumns[table] ?? []) }
+        return hidden.isEmpty ? row : row.filter { !hidden.contains($0.key) }
     }
 
-    /// Alle lokalen Zeilen einer Tabelle nach ID (kleingeschrieben). Ohne
-    /// `withPoints` fehlen die Spalten der Haushaltspunkte.
-    static func rows(of table: SyncTable, in context: ModelContext, withPoints: Bool) throws -> [String: SyncRow] {
+    /// Alle lokalen Zeilen einer Tabelle nach ID (kleingeschrieben), mit den
+    /// Spalten des Stands `format` (siehe `row(_:in:format:)`).
+    static func rows(of table: SyncTable, in context: ModelContext, format: Int) throws -> [String: SyncRow] {
         let rows = try rows(of: table, in: context)
-        return withPoints ? rows : rows.mapValues { withoutPoints($0, in: table) }
+        return format >= SyncState.currentFormat ? rows : rows.mapValues { row($0, in: table, format: format) }
     }
 
     /// Alle lokalen Zeilen einer Tabelle nach ID (kleingeschrieben).
@@ -110,6 +120,7 @@ enum SyncLocalStore {
                     "recurrence": SyncFormat.value(model.recurrenceRawValue),
                     "interval_days": SyncFormat.value(model.intervalDays),
                     "weekday": model.weekday.map(SyncFormat.value) ?? .null,
+                    "weekdays": model.weekdays == 0 ? .null : SyncFormat.value(model.weekdays),
                     "points": SyncFormat.value(model.points),
                     "next_due": model.nextDue.map(SyncFormat.value) ?? .null,
                     "reminder_minutes": model.reminderMinutes.map(SyncFormat.value) ?? .null,
@@ -210,9 +221,35 @@ enum SyncLocalStore {
         if row["recurrence"] != nil { model.recurrenceRawValue = row.string("recurrence") ?? "none" }
         if row["interval_days"] != nil { model.intervalDays = row.int("interval_days") ?? 1 }
         if row["weekday"] != nil { model.weekday = row.int("weekday") }
+        if row["weekdays"] != nil {
+            model.weekdaysMask = row.int("weekdays") ?? 0
+        } else if row["weekday"] != nil {
+            // Server ohne mehrere Wochentage: Es gilt nur der eine Tag.
+            model.weekdaysMask = 0
+        }
         if row["points"] != nil { model.points = row.int("points") ?? 1 }
         if row["next_due"] != nil { model.nextDue = row.string("next_due") }
         if row["reminder_minutes"] != nil { model.reminderMinutes = row.int("reminder_minutes") }
+    }
+
+    /// Für Zeilen, die beim Umstieg auf die mehreren Wochentage hier geändert
+    /// und noch nicht hochgeladen waren: Liegt der Wochentag von hier in der
+    /// Auswahl des Servers, gilt die Auswahl des Servers (hier wurde dann etwas
+    /// anderes geändert). Sonst wurde der Tag hier geändert, und wie auf dem
+    /// Server gilt nur noch dieser eine Tag.
+    static func applyWeekdays(_ row: SyncRow, to table: SyncTable, in context: ModelContext) throws {
+        guard table == .todoTasks, row["weekdays"] != nil, let id = row.uuid("id"),
+              let model = try context.fetch(FetchDescriptor<TodoTask>(predicate: #Predicate { $0.id == id })).first
+        else { return }
+        let serverDays = row.int("weekdays") ?? 0
+        let keepsServerDays = model.recurrence == .weekly && row.string("recurrence") == TodoRecurrence.weekly.rawValue
+            && WeekdayMask.isValid(serverDays) && model.weekday.map { WeekdayMask.contains(serverDays, $0) } == true
+        if keepsServerDays {
+            model.weekdaysMask = serverDays
+            model.weekday = WeekdayMask.first(serverDays)
+        } else {
+            model.weekdaysMask = 0
+        }
     }
 
     // MARK: Erledigungen

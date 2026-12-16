@@ -53,8 +53,12 @@ final class TodoTask {
     var recurrenceRawValue: String = "none"
     /// Abstand in Tagen bei "interval" (1…365).
     var intervalDays: Int = 1
-    /// Wochentag bei "weekly": 1 = Montag … 7 = Sonntag.
+    /// Wochentag bei "weekly": 1 = Montag … 7 = Sonntag. Bei mehreren Tagen der
+    /// erste gewählte (für ältere App-Stände, die nur einen Tag kennen).
     var weekday: Int?
+    /// Gewählte Wochentage bei "weekly" als Bitmaske (1 = Montag … 64 = Sonntag,
+    /// siehe `WeekdayMask`). 0 heißt: nur `weekday` (Stand vor den mehreren Tagen).
+    var weekdaysMask: Int = 0
     /// Punkte für eine Erledigung (1…5).
     var points: Int = 1
     /// Nächste Fälligkeit als reines Datum ("2026-12-19"). Führt der Server:

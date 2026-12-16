@@ -52,6 +52,7 @@ struct SyncEngine {
 
         // Alles ist einmal neu geladen; was noch hier wartet, hat der Server nicht mehr.
         state.pendingPointsMerge = []
+        state.pendingWeekdaysMerge = []
         state.lastSyncAt = .now
         try store.save(state)
         return report
@@ -92,32 +93,41 @@ struct SyncEngine {
 
     // MARK: - Haushaltspunkte
 
-    /// Kennt der Server die Haushaltspunkte, wechseln die Fingerabdrücke auf die
-    /// neuen Spalten. Zeilen, die sich hier seit dem letzten Abgleich nicht
-    /// geändert haben, bekommen den neuen Fingerabdruck und gelten nicht als
-    /// geändert; sonst würden sie die Wiederholungen der anderen mit leeren
-    /// Werten überschreiben. Danach wird alles einmal neu geladen, weil die
-    /// Zeilen bisher ohne die neuen Spalten ankamen.
+    /// Kennt der Server neue Spalten (Haushaltspunkte, mehrere Wochentage),
+    /// wechseln die Fingerabdrücke auf sie. Zeilen, die sich hier seit dem
+    /// letzten Abgleich nicht geändert haben, bekommen den neuen Fingerabdruck
+    /// und gelten nicht als geändert; sonst würden sie die Angaben der anderen
+    /// mit leeren oder alten Werten überschreiben (Wiederholung, Auswahl der
+    /// Tage). Danach wird alles einmal neu geladen, weil die Zeilen bisher ohne
+    /// die neuen Spalten ankamen.
     @MainActor
     private func upgradeFormatIfPossible(state: inout SyncState, context: ModelContext) async throws {
         guard state.format < SyncState.currentFormat else { return }
-        guard try await backend.supportsHouseholdPoints() else { return }
-        for table in SyncLocalStore.pointsColumns.keys {
-            let local = try SyncLocalStore.rows(of: table, in: context, withPoints: true)
+        if !state.includesPoints {
+            guard try await backend.supportsHouseholdPoints() else { return }
+        }
+        let target = try await backend.supportsMultipleWeekdays() ? 2 : 1
+        let from = state.format
+        guard target > from else { return }
+        let tables = Set(SyncLocalStore.pointsColumns.keys).union(SyncLocalStore.weekdaysColumns.keys)
+        for table in tables {
+            let local = try SyncLocalStore.rows(of: table, in: context, format: target)
             let prefix = "\(table.rawValue)/"
             for (key, stored) in state.fingerprints where key.hasPrefix(prefix) {
                 // Hier gelöscht: Das Löschen geht wie bisher hoch.
                 guard let row = local[String(key.dropFirst(prefix.count))] else { continue }
-                if SyncFingerprint.of(SyncLocalStore.withoutPoints(row, in: table)) == stored {
+                if SyncFingerprint.of(SyncLocalStore.row(row, in: table, format: from)) == stored {
                     state.fingerprints[key] = SyncFingerprint.of(row)
-                } else {
+                } else if from == 0 {
                     state.pendingPointsMerge.insert(key)
+                } else {
+                    state.pendingWeekdaysMerge.insert(key)
                 }
             }
         }
         state.cursor = 0
         for household in state.householdCursors.keys { state.householdCursors[household] = 0 }
-        state.format = SyncState.currentFormat
+        state.format = target
         try store.save(state)
     }
 
@@ -214,7 +224,7 @@ struct SyncEngine {
         report: inout SyncReport, deletedRemotely: inout Set<String>
     ) throws {
         guard !rows.isEmpty else { return }
-        var local = try SyncLocalStore.rows(of: table, in: context, withPoints: state.includesPoints)
+        var local = try SyncLocalStore.rows(of: table, in: context, format: state.format)
         var toRemove: [String] = []
         // ID zum Fingerabdruck davor (leer, wenn die Zeile neu ist).
         var applied: [String: String] = [:]
@@ -241,6 +251,9 @@ struct SyncEngine {
                     if state.pendingPointsMerge.remove(key) != nil {
                         try SyncLocalStore.applyPoints(row, to: table, in: context)
                     }
+                    if state.pendingWeekdaysMerge.remove(key) != nil {
+                        try SyncLocalStore.applyWeekdays(row, to: table, in: context)
+                    }
                     continue
                 }
             } else if known != nil {
@@ -256,7 +269,7 @@ struct SyncEngine {
         try context.save()
 
         // Fingerabdruck des Stands, wie er jetzt lokal liegt.
-        local = try SyncLocalStore.rows(of: table, in: context, withPoints: state.includesPoints)
+        local = try SyncLocalStore.rows(of: table, in: context, format: state.format)
         for (id, before) in applied {
             guard let row = local[id] else { continue }
             let after = SyncFingerprint.of(row)
@@ -281,7 +294,7 @@ struct SyncEngine {
         // ist, hängt nicht vom Bereich ab. Hochgeladen wird nur der eigene Bereich.
         var localByTable: [SyncTable: [String: SyncRow]] = [:]
         for table in SyncTable.allCases {
-            localByTable[table] = try SyncLocalStore.rows(of: table, in: context, withPoints: state.includesPoints)
+            localByTable[table] = try SyncLocalStore.rows(of: table, in: context, format: state.format)
         }
         func inScope(_ table: SyncTable, _ id: String, _ row: SyncRow) -> Bool {
             self.household(of: table, id: id, row: row, state: state) == household

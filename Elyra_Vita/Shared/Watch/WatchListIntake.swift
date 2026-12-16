@@ -119,9 +119,12 @@ enum WatchListIntake {
     /// Erledigung (bis der Abgleich die nächste Fälligkeit bringt).
     static func choreItems(_ tasks: [TodoTask], completions: [TaskCompletion], today: String) -> [WatchChoreItem] {
         let items: [WatchChoreItem] = tasks.compactMap { task in
+            // Wie in der App: Wer heute schon abgehakt hat, kann erst morgen wieder.
+            let lastDoneOn = completions.filter { $0.taskID == task.id }.map(\.doneOn).max()
             guard let due = task.nextDue,
                   let earliest = TodoRecurrenceRules.earliestDay(
-                      recurrence: task.recurrence, intervalDays: task.intervalDays, nextDue: due
+                      recurrence: task.recurrence, intervalDays: task.intervalDays, weekdays: task.weekdays,
+                      nextDue: due, lastDoneOn: lastDoneOn
                   ) else { return nil }
             let done = completions.contains { $0.taskID == task.id && $0.dueOn == due }
             return WatchChoreItem(

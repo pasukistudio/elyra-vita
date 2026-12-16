@@ -49,13 +49,62 @@ nonisolated enum PlainDay {
     }()
 }
 
+// MARK: - WeekdayMask
+
+/// Gewählte Wochentage als Bitmaske wie in der Datenbank (`todo_tasks.weekdays`):
+/// Bit 0 = Montag … Bit 6 = Sonntag, also 1 = Mo, 2 = Di, 4 = Mi … 64 = So.
+nonisolated enum WeekdayMask {
+    static let all = 127
+
+    /// Das Bit eines Wochentags (1 = Montag … 7 = Sonntag); 0 für ungültige Tage.
+    static func bit(_ weekday: Int) -> Int {
+        (1 ... 7).contains(weekday) ? 1 << (weekday - 1) : 0
+    }
+
+    static func contains(_ mask: Int, _ weekday: Int) -> Bool {
+        mask & bit(weekday) != 0
+    }
+
+    /// Die gewählten Tage in Wochenreihenfolge (Montag zuerst).
+    static func days(_ mask: Int) -> [Int] {
+        (1 ... 7).filter { contains(mask, $0) }
+    }
+
+    /// Erster gewählter Tag ab Montag; so steht er in `weekday` für ältere App-Stände.
+    static func first(_ mask: Int) -> Int? {
+        days(mask).first
+    }
+
+    static func isValid(_ mask: Int) -> Bool {
+        (1 ... all).contains(mask)
+    }
+
+    static func of(_ days: some Sequence<Int>) -> Int {
+        days.reduce(0) { $0 | bit($1) }
+    }
+
+    /// Ob der Wochentag des reinen Datums gewählt ist.
+    static func contains(_ mask: Int, day: String) -> Bool {
+        PlainDay.isoWeekday(of: day).map { contains(mask, $0) } ?? false
+    }
+
+    /// Der erste gewählte Tag ab `day` (einschließlich).
+    static func next(onOrAfter day: String, in mask: Int) -> String? {
+        guard isValid(mask) else { return nil }
+        for offset in 0 ..< 7 {
+            if let candidate = PlainDay.adding(offset, to: day), contains(mask, day: candidate) { return candidate }
+        }
+        return nil
+    }
+}
+
 // MARK: - TodoRecurrence
 
 /// Wie sich eine Aufgabe im Haushalt wiederholt.
 nonisolated enum TodoRecurrence: String, CaseIterable, Identifiable {
     /// Einmalig: eine gewöhnliche Aufgabe ohne Punkte.
     case none
-    /// An einem festen Wochentag („jeden Samstag Wäsche“).
+    /// An festen Wochentagen („jeden Samstag Wäsche“, „Mo, Do und Sa“).
     case weekly
     /// Alle N Tage, gezählt ab dem letzten Erledigen.
     case interval
@@ -79,6 +128,14 @@ extension TodoTask {
 
     var isRecurring: Bool { recurrence != .none }
 
+    /// Die gewählten Wochentage bei "weekly" als Bitmaske; ohne eigene Auswahl
+    /// (Stand vor den mehreren Tagen) der eine `weekday`. Sonst 0.
+    var weekdays: Int {
+        guard recurrence == .weekly else { return 0 }
+        if WeekdayMask.isValid(weekdaysMask) { return weekdaysMask }
+        return weekday.map(WeekdayMask.bit) ?? 0
+    }
+
     /// Eine Aufgabe mit Punkten: wiederkehrend in einer Liste, die Punkte zählt.
     /// Sie wird über den Server abgehakt und bleibt immer offen.
     func isChore(in list: TodoList?) -> Bool {
@@ -90,20 +147,34 @@ extension TodoTask {
         nextDue.flatMap { PlainDay.date(from: $0) }
     }
 
-    /// Setzt den Wiederholungsplan. Ändert er sich, beginnt die Fälligkeit neu
-    /// ab `today`; sonst bleibt sie, wie der Server sie führt.
+    /// Setzt den Wiederholungsplan mit einem Wochentag (wie vor den mehreren Tagen).
     func updateSchedule(
         recurrence: TodoRecurrence, weekday: Int?, intervalDays: Int, points: Int, reminderMinutes: Int?,
         today: String
     ) {
-        let weekday = recurrence == .weekly ? weekday.map { min(max($0, 1), 7) } ?? 1 : nil
+        updateSchedule(
+            recurrence: recurrence, weekdays: WeekdayMask.bit(min(max(weekday ?? 1, 1), 7)),
+            intervalDays: intervalDays, points: points, reminderMinutes: reminderMinutes, today: today
+        )
+    }
+
+    /// Setzt den Wiederholungsplan. Ändert er sich, beginnt die Fälligkeit neu
+    /// ab `today`; sonst bleibt sie, wie der Server sie führt. `weekdays` ist die
+    /// Bitmaske der Tage bei "weekly" (mindestens einer; leer heißt Montag).
+    func updateSchedule(
+        recurrence: TodoRecurrence, weekdays: Int, intervalDays: Int, points: Int, reminderMinutes: Int?,
+        today: String
+    ) {
+        let mask = recurrence == .weekly ? (WeekdayMask.isValid(weekdays) ? weekdays : WeekdayMask.bit(1)) : 0
         let interval = min(max(intervalDays, 1), 365)
         let changed = recurrence != self.recurrence
-            || (recurrence == .weekly && weekday != self.weekday)
+            || (recurrence == .weekly && mask != self.weekdays)
             || (recurrence == .interval && interval != self.intervalDays)
             || (recurrence != .none && nextDue == nil)
         self.recurrence = recurrence
-        self.weekday = weekday
+        // Der erste gewählte Tag, wie ihn die Datenbank für ältere App-Stände führt.
+        weekday = recurrence == .weekly ? WeekdayMask.first(mask) : nil
+        weekdaysMask = mask
         // Bei "weekly" bleibt der Abstand stehen; die Datenbank verlangt nur 1…365.
         if recurrence == .interval { self.intervalDays = interval }
         self.points = min(max(points, 1), 5)
@@ -112,7 +183,7 @@ extension TodoTask {
             nextDue = nil
         } else {
             if changed {
-                nextDue = TodoRecurrenceRules.firstDue(recurrence: recurrence, weekday: weekday, today: today)
+                nextDue = TodoRecurrenceRules.firstDue(recurrence: recurrence, weekdays: mask, today: today)
             }
             // Wiederkehrende Aufgaben sind nie „erledigt“ und haben kein eigenes Datum.
             isCompleted = false
@@ -131,28 +202,48 @@ nonisolated enum TodoRecurrenceRules {
     /// Wie lange ein eigener Haken zurückgenommen werden kann.
     static let undoWindow: TimeInterval = 48 * 60 * 60
 
-    /// Erste Fälligkeit eines neuen Plans: der nächste passende Wochentag (auch
+    /// Erste Fälligkeit eines neuen Plans: der nächste gewählte Wochentag (auch
     /// heute) oder bei „alle N Tage“ heute.
-    static func firstDue(recurrence: TodoRecurrence, weekday: Int?, today: String) -> String? {
+    static func firstDue(recurrence: TodoRecurrence, weekdays: Int, today: String) -> String? {
         switch recurrence {
         case .none: return nil
         case .interval: return today
-        case .weekly:
-            guard let weekday, let current = PlainDay.isoWeekday(of: today) else { return nil }
-            return PlainDay.adding((weekday - current + 7) % 7, to: today)
+        case .weekly: return WeekdayMask.next(onOrAfter: today, in: weekdays)
         }
     }
 
-    /// Ab diesem Tag lässt der Server das Abhaken zu: einen Tag früher, außer
-    /// bei Aufgaben im Abstand von ein oder zwei Tagen.
-    static func earliestDay(recurrence: TodoRecurrence, intervalDays: Int, nextDue: String) -> String? {
-        let early = recurrence == .interval && intervalDays < 3 ? 0 : 1
-        return PlainDay.adding(-early, to: nextDue)
+    static func firstDue(recurrence: TodoRecurrence, weekday: Int?, today: String) -> String? {
+        firstDue(recurrence: recurrence, weekdays: weekday.map(WeekdayMask.bit) ?? 0, today: today)
     }
 
-    static func canComplete(recurrence: TodoRecurrence, intervalDays: Int, nextDue: String?, today: String) -> Bool {
+    /// Ab diesem Tag lässt der Server das Abhaken zu: einen Tag früher, außer
+    /// bei Aufgaben im Abstand von ein oder zwei Tagen und wenn der Tag davor
+    /// selbst ein gewählter Wochentag ist (Mo und Di: Die Runde vom Dienstag
+    /// gehört nicht auf den Montag). Wer heute schon abgehakt hat
+    /// (`lastDoneOn`), kann erst morgen wieder: ein Haken je Tag.
+    static func earliestDay(
+        recurrence: TodoRecurrence, intervalDays: Int, weekdays: Int, nextDue: String, lastDoneOn: String? = nil
+    ) -> String? {
+        guard let dayBefore = PlainDay.adding(-1, to: nextDue) else { return nil }
+        let early = switch recurrence {
+        case .interval: intervalDays < 3 ? 0 : 1
+        case .weekly: WeekdayMask.contains(weekdays, day: dayBefore) ? 0 : 1
+        case .none: 0
+        }
+        guard let earliest = PlainDay.adding(-early, to: nextDue) else { return nil }
+        guard let lastDoneOn, let dayAfter = PlainDay.adding(1, to: lastDoneOn) else { return earliest }
+        return max(earliest, dayAfter)
+    }
+
+    static func canComplete(
+        recurrence: TodoRecurrence, intervalDays: Int, weekdays: Int, nextDue: String?, today: String,
+        lastDoneOn: String? = nil
+    ) -> Bool {
         guard recurrence != .none, let nextDue,
-              let earliest = earliestDay(recurrence: recurrence, intervalDays: intervalDays, nextDue: nextDue) else {
+              let earliest = earliestDay(
+                  recurrence: recurrence, intervalDays: intervalDays, weekdays: weekdays, nextDue: nextDue,
+                  lastDoneOn: lastDoneOn
+              ) else {
             return false
         }
         return today >= earliest
@@ -163,17 +254,30 @@ nonisolated enum TodoRecurrenceRules {
         return nextDue < today
     }
 
-    /// Die nächste Fälligkeit nach einer Erledigung, wie `complete_task` sie setzt.
-    static func following(recurrence: TodoRecurrence, intervalDays: Int, weekday: Int?, nextDue: String, doneOn: String) -> String? {
+    /// Die nächste Fälligkeit nach einer Erledigung, wie `complete_task` sie setzt:
+    /// bei Wochentagen der nächste gewählte Tag nach dem Erledigen (oder nach
+    /// der Fälligkeit, wenn früher erledigt).
+    static func following(recurrence: TodoRecurrence, intervalDays: Int, weekdays: Int, nextDue: String, doneOn: String) -> String? {
         switch recurrence {
         case .none: return nil
         case .interval: return PlainDay.adding(intervalDays, to: doneOn)
         case .weekly:
-            guard let weekday else { return nil }
-            let base = max(doneOn, nextDue)
-            guard let dayAfter = PlainDay.adding(1, to: base), let current = PlainDay.isoWeekday(of: dayAfter) else { return nil }
-            return PlainDay.adding((weekday - current + 7) % 7, to: dayAfter)
+            guard let dayAfter = PlainDay.adding(1, to: max(doneOn, nextDue)) else { return nil }
+            return WeekdayMask.next(onOrAfter: dayAfter, in: weekdays)
         }
+    }
+
+    /// Die nächsten Runden ab `nextDue` bis einschließlich `through`: bei
+    /// Wochentagen jeder gewählte Tag, sonst nur die Fälligkeit selbst.
+    static func upcomingDays(recurrence: TodoRecurrence, weekdays: Int, nextDue: String, through: String) -> [String] {
+        guard recurrence == .weekly, WeekdayMask.isValid(weekdays) else { return [nextDue] }
+        var days = [nextDue]
+        var day = nextDue
+        while let next = PlainDay.adding(1, to: day), next <= through {
+            if WeekdayMask.contains(weekdays, day: next) { days.append(next) }
+            day = next
+        }
+        return days
     }
 
     /// Eigene Haken gehen 48 Stunden lang zurückzunehmen.
@@ -192,6 +296,12 @@ nonisolated enum TodoRecurrenceRules {
         guard let points = row.int("points"), (1 ... 5).contains(points) else { return false }
         let weekday = row.int("weekday")
         if row["weekday"] != .null, !(1 ... 7).contains(weekday ?? 0) { return false }
+        // Nur mit Server, der mehrere Tage kennt: weekday ist der erste gewählte Tag.
+        if let entry = row["weekdays"], entry != .null {
+            guard let mask = row.int("weekdays"), WeekdayMask.isValid(mask), WeekdayMask.first(mask) == weekday else {
+                return false
+            }
+        }
         if row["reminder_minutes"] != .null, !(0 ... 1439).contains(row.int("reminder_minutes") ?? -1) { return false }
         let nextDue = row.string("next_due")
         if row["next_due"] != .null, !(nextDue.map(PlainDay.isValid) ?? false) { return false }
