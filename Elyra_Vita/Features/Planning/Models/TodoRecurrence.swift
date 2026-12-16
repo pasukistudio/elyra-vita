@@ -616,15 +616,23 @@ struct ChoreDayGroups {
     /// Was bei „x offen“ zählt: Heute dran und alles ohne Punkte.
     var openCount: Int { due.count + other.count }
 
-    /// Die Zeilen von „Erledigt heute“: je Haken von heute eine, bei derselben
-    /// Aufgabe der neueste zuerst. Ausgelassene Runden sind keine Haken.
+    /// Die Zeilen von „Erledigt heute“: je Haken von heute eine. Erst die
+    /// eigenen, dann die der anderen je Person beisammen, jeweils der neueste
+    /// zuerst. Ausgelassene Runden sind keine Haken.
     @MainActor
-    func ticks(completions: [TaskCompletion], today: String = PlainDay.string(from: .now)) -> [ChoreTick] {
+    func ticks(
+        completions: [TaskCompletion], me: UUID?, today: String = PlainDay.string(from: .now)
+    ) -> [ChoreTick] {
         doneToday.flatMap { task in
             completions
                 .filter { $0.taskID == task.id && $0.doneOn == today && !$0.isSkipped }
-                .sorted { $0.createdAt > $1.createdAt }
                 .map { ChoreTick(task: task, completion: $0) }
+        }
+        .sorted { left, right in
+            let (a, b) = (left.completion, right.completion)
+            if (a.userID == me) != (b.userID == me) { return a.userID == me }
+            if a.userID != b.userID { return (a.userID?.uuidString ?? "") < (b.userID?.uuidString ?? "") }
+            return a.createdAt > b.createdAt
         }
     }
 

@@ -93,7 +93,7 @@ final class OnDemandRulesTests: XCTestCase {
         XCTAssertNil(SyncLocalStore.row(row, in: .todoTasks, format: 3)["cooldown_minutes"])
     }
 
-    /// „Erledigt heute“ zeigt jeden Haken als eigene Zeile, der neueste zuerst;
+    /// „Erledigt heute“ zeigt jeden Haken als eigene Zeile, die eigenen zuerst;
     /// Haken von gestern und von anderen Aufgaben nicht.
     func testDoneTodayHasOneRowPerTick() {
         let list = makeList()
@@ -109,7 +109,8 @@ final class OnDemandRulesTests: XCTestCase {
             completion(dishes, at: date(16, 8), by: anna),
         ]
         let groups = ChoreDayGroups([washer, dishes], in: list, completions: done, today: "2026-12-16")
-        let ticks = groups.ticks(completions: done, today: "2026-12-16")
+        let ticks = groups.ticks(completions: done, me: me, today: "2026-12-16")
+        XCTAssertEqual(ticks.map { $0.completion.userID == me }, [true, true, false, false], "erst meine, dann Annas")
         XCTAssertEqual(ticks.filter { $0.task.id == washer.id }.count, 3, "dreimal abgehakt, drei Zeilen")
         XCTAssertEqual(ticks.filter { $0.task.id == dishes.id }.count, 1)
         XCTAssertEqual(Set(ticks.map(\.id)).count, ticks.count)

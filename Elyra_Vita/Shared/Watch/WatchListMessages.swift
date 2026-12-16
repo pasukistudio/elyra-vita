@@ -100,6 +100,15 @@ nonisolated struct WatchChoreTick: Codable, Equatable, Identifiable, Sendable {
     var name: String
     var points: Int
     var canUndo: Bool
+
+    /// Reihenfolge unter „Erledigt heute“: erst die eigenen, dann je Name,
+    /// jeweils der neueste zuerst.
+    static func precedes(_ left: WatchChoreTick, _ right: WatchChoreTick) -> Bool {
+        let own = "Du"
+        if (left.name == own) != (right.name == own) { return left.name == own }
+        if left.name != right.name { return left.name < right.name }
+        return left.at > right.at
+    }
 }
 
 /// Abschnitte der Aufgaben mit Punkten auf der Uhr: Heute, Diese Woche, Diesen
