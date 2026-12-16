@@ -3,8 +3,8 @@
 // request goes to a fake fetch.
 import { deepStrictEqual as equal, ok } from "node:assert";
 import { host, providerToken, send, TokenCache } from "./apns.ts";
-import { handle, sameSecret, secretKey } from "./handler.ts";
-import { type Claimed, pushes, taskList, text } from "./message.ts";
+import { handle, loggable, sameSecret, secretKey } from "./handler.ts";
+import { type Claimed, clip, pushes, taskList, text } from "./message.ts";
 
 const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
 const pkcs8 = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
@@ -107,6 +107,26 @@ Deno.test("payload stays small with many tasks", () => {
   };
   const [alert] = pushes(many);
   ok(new TextEncoder().encode(JSON.stringify(alert.payload)).length < 4096);
+});
+
+Deno.test("long names and titles are cut, payload stays small", () => {
+  const long = "Ä".repeat(5000);
+  const huge: Claimed = {
+    ...group,
+    household_name: long,
+    user_name: long,
+    items: Array.from({ length: 200 }, (_, index) => ({
+      task: crypto.randomUUID(), day: "2026-12-16", title: `${index}${long}`, points: 5, list: long,
+    })),
+  };
+  const [alert, silent] = pushes(huge);
+  for (const push of [alert, silent]) ok(new TextEncoder().encode(JSON.stringify(push.payload)).length < 4096);
+  const { title } = text(huge);
+  equal(Array.from(title).length, 40);
+  ok(title.endsWith("…"));
+  equal(clip("  Wäsche  "), "Wäsche");
+  // Characters, not UTF-16 units: an emoji is not cut in half.
+  equal(clip("😀".repeat(50), 3), "😀😀…");
 });
 
 type Call = { url: string; init: RequestInit };
@@ -235,4 +255,16 @@ Deno.test("a failed claim sends nothing", async () => {
   const { calls, request } = fakeFetch(() => new Response("nope", { status: 500 }));
   equal((await handle(dispatch({ "x-dispatch-secret": "geheim" }), from(env), request)).status, 502);
   equal(calls.length, 1);
+});
+
+Deno.test("network errors are logged without the device token", () => {
+  const token = "ab".repeat(32);
+  const url = `https://api.push.apple.com/3/device/${token}`;
+  const older = new TypeError(`error sending request for url (${url}): connection closed`);
+  const newer = new TypeError("fetch failed", { cause: new Error(`error sending request for url (${url})`) });
+  for (const error of [older, newer]) {
+    const text = loggable(error);
+    ok(!text.includes(token), text);
+    ok(text.includes("<token>"), text);
+  }
 });

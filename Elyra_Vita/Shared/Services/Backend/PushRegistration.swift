@@ -152,11 +152,19 @@ final class PushRegistration {
     /// Vor dem Abmelden: Das Gerät soll keine Mitteilungen dieses Kontos mehr
     /// bekommen. Ohne Netz wird es beim nächsten Abgleich (oder Start) nachgeholt.
     func prepareSignOut() async {
-        if let token = defaults.string(forKey: Keys.token), defaults.string(forKey: Keys.uploaded) != nil {
+        if let token = Self.tokenToForget(token: defaults.string(forKey: Keys.token)) {
             defaults.set(token, forKey: Keys.pendingForget)
             await forgetPendingToken()
         }
         forgetLocalState()
+    }
+
+    /// Jede bekannte Kennung, nicht nur eine als hochgeladen vermerkte: Ging
+    /// die Antwort auf `register_push_device` verloren, steht die Kennung auf
+    /// dem Server, aber nicht in `uploaded`. Abmelden schadet nie.
+    nonisolated static func tokenToForget(token: String?) -> String? {
+        guard let token, !token.isEmpty else { return nil }
+        return token
     }
 
     /// Nach dem Löschen des Kontos: Der Server hat die Kennungen schon entfernt.

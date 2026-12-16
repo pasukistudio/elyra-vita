@@ -29,6 +29,16 @@ export function secretKey(env: Env): string | undefined {
   return env("SUPABASE_SERVICE_ROLE_KEY") || undefined;
 }
 
+/**
+ * Error text for the log. Network errors can name the request URL, and the
+ * APNs URL ends in the device token (also in error.cause in newer Deno).
+ */
+export function loggable(error: unknown): string {
+  let text = String(error);
+  if (error instanceof Error && error.cause !== undefined) text += ` (${String(error.cause)})`;
+  return text.replace(/[0-9a-fA-F]{64,}/g, "<token>");
+}
+
 let cache: { keyID: string; tokens: TokenCache } | undefined;
 
 function tokens(key: APNsKey): TokenCache {
@@ -92,7 +102,7 @@ export async function handle(request: Request, env: Env, request_: typeof fetch 
       try {
         return await send(push, topic, providerToken, undefined, request_);
       } catch (error) {
-        console.error(`APNs request failed: ${String(error)}`);
+        console.error(`APNs request failed: ${loggable(error)}`);
         return { token: push.token, status: 0, invalid: false };
       }
     })));

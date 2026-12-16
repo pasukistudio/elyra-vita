@@ -13,9 +13,22 @@ export interface Claimed {
 /** At most this many done tasks go into one payload (Apple allows 4 KB). */
 export const maxDone = 30;
 
+/**
+ * Names and titles have no length limit in the database. Apple rejects
+ * payloads over 4 KB (PayloadTooLarge), and a claimed group is never sent
+ * again, so long texts are cut here.
+ */
+export const maxName = 40;
+
+/** Shortens to at most `max` characters (not UTF-16 units), with "…". */
+export function clip(value: string, max = maxName): string {
+  const characters = Array.from(value.trim());
+  return characters.length <= max ? characters.join("") : `${characters.slice(0, max - 1).join("").trimEnd()}…`;
+}
+
 /** "Wäsche", "Wäsche und Müll", "Wäsche, Bad und Müll", "Wäsche, Bad und 2 weitere Aufgaben". */
 export function taskList(titles: string[]): string {
-  const names = titles.map((title) => title.trim() || "eine Aufgabe");
+  const names = titles.map((title) => clip(title) || "eine Aufgabe");
   if (names.length <= 1) return names[0] ?? "eine Aufgabe";
   if (names.length <= 3) return `${names.slice(0, -1).join(", ")} und ${names[names.length - 1]}`;
   return `${names.slice(0, 2).join(", ")} und ${names.length - 2} weitere Aufgaben`;
@@ -26,9 +39,9 @@ export function text(group: Claimed): { title: string; body: string } {
   const titles = [...new Set(group.items.map((item) => item.title))];
   const points = group.items.reduce((sum, item) => sum + item.points, 0);
   const lists = [...new Set(group.items.map((item) => item.list))];
-  const name = group.user_name.trim() || "Jemand";
+  const name = clip(group.user_name) || "Jemand";
   return {
-    title: lists.length === 1 && lists[0].trim() ? lists[0] : group.household_name?.trim() || "Haushalt",
+    title: lists.length === 1 && lists[0].trim() ? clip(lists[0]) : clip(group.household_name ?? "") || "Haushalt",
     body: `${name} hat ${taskList(titles)} gemacht (+${points})`,
   };
 }

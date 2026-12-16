@@ -8,6 +8,12 @@ final class PushTests: XCTestCase {
     private let task = UUID(uuidString: "6A1F0E2C-1B2D-4C3E-9F40-5A6B7C8D9E0F")!
     private let other = UUID(uuidString: "0B1C2D3E-4F50-4617-8293-A4B5C6D7E8F9")!
 
+    func testAbmeldenAuchOhneVermerktesHochladen() {
+        XCTAssertEqual(PushRegistration.tokenToForget(token: "ab12"), "ab12")
+        XCTAssertNil(PushRegistration.tokenToForget(token: nil))
+        XCTAssertNil(PushRegistration.tokenToForget(token: ""))
+    }
+
     func testKennungAlsHex() {
         XCTAssertEqual(PushRegistration.hex(Data([0x00, 0x0F, 0xA0, 0xFF])), "000fa0ff")
     }
