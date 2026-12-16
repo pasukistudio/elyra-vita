@@ -117,7 +117,9 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
     /// höchstens einmal pro Minute.
     private func requestStateIfStale(now: Date) {
         let session = WCSession.default
-        guard habits.isStale, session.isReachable else { return }
+        // Auch die Listen: „Erledigt heute“ und „Heute dran“ hängen am Tag.
+        let receivedToday = lastReceivedAt.map { Calendar.current.isDate($0, inSameDayAs: now) } ?? false
+        guard habits.isStale || !receivedToday, session.isReachable else { return }
         if let lastStateRequest, now.timeIntervalSince(lastStateRequest) < 60 { return }
         lastStateRequest = now
         session.sendMessage([WatchHabitMessage.stateRequestKey: true], replyHandler: nil, errorHandler: nil)

@@ -109,6 +109,23 @@ nonisolated struct WatchChoreTick: Codable, Equatable, Identifiable, Sendable {
         if left.name != right.name { return left.name < right.name }
         return left.at > right.at
     }
+
+    /// Die Haken von `today`: laut Stand des iPhones (`known`) und von dieser
+    /// Uhr bestätigt (`own`), ohne zurückgenommene, der neueste zuerst. Auch
+    /// die bekannten zählen nur an ihrem Tag: Nach Mitternacht stünden sonst
+    /// die von gestern unter „Erledigt heute“, bis ein neuer Stand kommt.
+    static func shown(
+        known: [WatchChoreTick], own: [WatchChoreTick], undone: Set<UUID>, today: String,
+        calendar: Calendar = .current
+    ) -> [WatchChoreTick] {
+        let ofToday = known.filter { WatchChoreDay.string(from: $0.at, calendar: calendar) == today }
+        let mine = own.filter { tick in
+            WatchChoreDay.string(from: tick.at, calendar: calendar) == today && !known.contains { $0.id == tick.id }
+        }
+        return (ofToday + mine)
+            .filter { !undone.contains($0.id) }
+            .sorted { $0.at > $1.at }
+    }
 }
 
 /// Abschnitte der Aufgaben mit Punkten auf der Uhr: Heute, Diese Woche, Diesen
@@ -164,6 +181,20 @@ nonisolated struct WatchChoreSections<Chore> {
 nonisolated struct WatchListState: Codable, Equatable, Sendable {
     var shopping: [WatchListGroup]
     var todos: [WatchListGroup]
+    /// Zuletzt bearbeitete Änderungen der Uhr (`WatchListToggle.id`), auch
+    /// verworfene. Ohne sie bliebe ein verworfener Haken auf der Uhr stehen,
+    /// denn der Stand zeigt dann nie den Wert der Uhr. Fehlt bei älteren iPhones.
+    var handled: [UUID]?
+
+    /// Eine wartende Änderung der Uhr ist erledigt: Das iPhone hat sie
+    /// bearbeitet, der Stand zeigt ihren Wert, oder den Eintrag gibt es nicht mehr.
+    func settles(_ toggle: WatchListToggle) -> Bool {
+        if handled?.contains(toggle.id) == true { return true }
+        guard let item = (shopping + todos).lazy.flatMap(\.items).first(where: { $0.id == toggle.itemID }) else {
+            return true
+        }
+        return item.isDone == toggle.isDone
+    }
 }
 
 nonisolated enum WatchListKind: String, Codable, Sendable {
