@@ -7,6 +7,8 @@ struct RecipeDetailView: View {
     @ScaledMetric(relativeTo: .headline) private var stepBadgeSize: CGFloat = 30
     @Environment(\.modelContext) var modelContext
     @Environment(\.dismiss) var dismiss
+    /// Der im Essen-Tab gewählte Tag; „Gegessen“ wird darauf gebucht.
+    @Environment(\.bookingDay) var bookingDay
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query(sort: \ShoppingList.updatedAt, order: .reverse) private var shoppingLists: [ShoppingList]
     let recipe: Recipe
@@ -78,7 +80,7 @@ struct RecipeDetailView: View {
             }
         }
         .sheet(isPresented: $portionsSheetPresented) {
-            RecipePortionsSheet(recipeTitle: recipe.title, caloriesPerServing: recipe.caloriesPerServing) {
+            RecipePortionsSheet(recipeTitle: recipe.title, caloriesPerServing: recipe.caloriesPerServing, day: bookingDay ?? .now) {
                 logAsEaten(portions: $0)
             }
         }

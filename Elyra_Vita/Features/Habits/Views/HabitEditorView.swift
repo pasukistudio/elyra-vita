@@ -165,7 +165,7 @@ struct HabitEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            formObservers(Form {
                 Section {
                     HStack(spacing: VitaSpacing.medium) {
                         VitaIconTile(systemImage: symbol, color: selectedColor.color, size: 44)
@@ -190,7 +190,7 @@ struct HabitEditorView: View {
                 if habit != nil {
                     pauseSection
                 }
-            }
+            })
             .navigationTitle("Gewohnheit")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -492,21 +492,30 @@ struct HabitEditorView: View {
                 ? "Nutzt Apple Health. Beim Öffnen der App setzt sich der Haken, sobald das Ziel erreicht ist. Nimmst du ihn zurück, bleibt er für heute offen."
                 : "Optional: Schritte, aktive Energie, Trainingsminuten oder Schlaf haken die Gewohnheit selbst ab.")
         }
-        .onChange(of: autoEnabled) { _, isOn in
-            if isOn { Task { await requestAccessIfNeeded() } }
-        }
-        .onChange(of: autoMetric) { _, newValue in
-            autoTarget = newValue.defaultTarget
-            Task { await requestAccessIfNeeded() }
-        }
-        .task(id: autoEnabled ? autoMetric.rawValue : "") {
-            guard autoEnabled else { return }
-            healthValue = nil
-            healthAccess = await HabitAutoCheckService.shared.access(for: autoMetric)
-            if healthAccess == .requested {
-                healthValue = await HabitAutoCheckService.shared.todayValue(for: autoMetric)
+    }
+
+    /// Hängt am Formular, nicht an der `Section`: dort liefe jeder Modifier
+    /// einmal je Zeile (mehrfache Health-Abfragen). Für Automatik und Pause.
+    private func formObservers(_ content: some View) -> some View {
+        content
+            .onChange(of: autoEnabled) { _, isOn in
+                if isOn { Task { await requestAccessIfNeeded() } }
             }
-        }
+            .onChange(of: autoMetric) { _, newValue in
+                autoTarget = newValue.defaultTarget
+                Task { await requestAccessIfNeeded() }
+            }
+            .task(id: autoEnabled ? autoMetric.rawValue : "") {
+                guard autoEnabled else { return }
+                healthValue = nil
+                healthAccess = await HabitAutoCheckService.shared.access(for: autoMetric)
+                if healthAccess == .requested {
+                    healthValue = await HabitAutoCheckService.shared.todayValue(for: autoMetric)
+                }
+            }
+            .onChange(of: pauseStart) { _, newValue in
+                if pauseEnd < newValue { pauseEnd = newValue }
+            }
     }
 
     /// Verbindungsstand ehrlich: nicht verfügbar, noch nicht erlaubt oder Wert von heute.
@@ -586,9 +595,6 @@ struct HabitEditorView: View {
             Text("Pause")
         } footer: {
             Text(pauseFooter)
-        }
-        .onChange(of: pauseStart) { _, newValue in
-            if pauseEnd < newValue { pauseEnd = newValue }
         }
     }
 

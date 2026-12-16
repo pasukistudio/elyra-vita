@@ -219,18 +219,16 @@ struct AddWeightView: View {
     /// "Fertig" speichert eine geänderte, gültige Eingabe, statt sie zu verwerfen.
     private func finish() {
         let trimmed = weightText.trimmingCharacters(in: .whitespaces)
-        // Leer oder unverändert (zum Beispiel der vorbelegte letzte Wert): nichts zu speichern.
-        if trimmed.isEmpty || trimmed == untouchedText { dismiss(); return }
-        guard parsedWeight != nil else { weightFocused = true; return }
-        if saveWeight() { dismiss() }
-    }
-
-    /// Text, mit dem das Feld beim Öffnen gefüllt wurde.
-    private var untouchedText: String? {
-        if let entry = editingEntry ?? entryToEdit {
-            return entry.weightKilograms.formatted(.number.locale(VitaFormat.locale))
+        if trimmed.isEmpty { dismiss(); return }
+        guard let parsedWeight else { weightFocused = true; return }
+        // Der Tag hat diesen Wert schon: nichts zu speichern. Ein vorbelegter Wert von
+        // einem anderen Tag wird dagegen gespeichert, auch wenn er unverändert blieb.
+        if let existing = editingEntry ?? entriesForSelectedDay.first,
+           abs(existing.weightKilograms - parsedWeight) < 0.0001 {
+            dismiss()
+            return
         }
-        return entries.first.map { VitaFormat.decimal($0.weightKilograms, upTo: 1) }
+        if saveWeight() { dismiss() }
     }
 
     /// Speichert den eingegebenen Wert. Gibt true zurück, wenn gespeichert wurde; bei

@@ -43,6 +43,9 @@ final class SyncCoordinator {
     @ObservationIgnored private var context: ModelContext?
     /// Während eines Abgleichs angefordert: danach gleich noch einmal.
     @ObservationIgnored private var needsAnotherRun = false
+    /// Während eines Abgleichs wurde gespeichert. Das kann der Abgleich selbst
+    /// sein oder eine Eingabe, die er nicht mehr mitgenommen hat.
+    @ObservationIgnored private var savedDuringSync = false
     /// Beim Start und beim Zurückkehren in die App: Haushalte nach dem nächsten
     /// Abgleich sofort neu laden statt gedrosselt.
     @ObservationIgnored private var reloadHouseholdsNow = true
@@ -61,7 +64,17 @@ final class SyncCoordinator {
         saveObserver = NotificationCenter.default.addObserver(
             forName: ModelContext.didSave, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.scheduleSync() }
+            MainActor.assumeIsolated { self?.localDataSaved() }
+        }
+    }
+
+    /// Eine Speicherung während eines Abgleichs wird nicht verworfen, sondern
+    /// führt danach zu einem weiteren Lauf (siehe `sync`).
+    private func localDataSaved() {
+        if isSyncing {
+            savedDuringSync = true
+        } else {
+            scheduleSync()
         }
     }
 
@@ -100,9 +113,20 @@ final class SyncCoordinator {
 
     /// Gleicht nur ab, wenn eine Anmeldung gespeichert ist; offline oder ohne Konto geschieht nichts.
     func syncIfSignedIn() async {
+        await syncIfSignedIn(afterSaves: false)
+    }
+
+    private func syncIfSignedIn(afterSaves: Bool) async {
         guard let context, BackendClient.isConfigured,
               BackendClient.shared.auth.currentSession != nil else { return }
-        await sync(context: context)
+        await sync(context: context, afterSaves: afterSaves)
+    }
+
+    /// Ob nach einem Lauf wegen Speicherungen währenddessen noch einer folgt.
+    /// Der Abgleich speichert selbst; ein Nachlauf, der nichts hochgeladen hat,
+    /// beendet deshalb die Kette, sonst liefe sie endlos.
+    nonisolated static func needsRunAfterSaves(savedDuringSync: Bool, afterSaves: Bool, uploaded: Int) -> Bool {
+        savedDuringSync && (!afterSaves || uploaded > 0)
     }
 
     /// Zeigt, wann zuletzt abgeglichen wurde, auch nach einem Neustart.
@@ -223,22 +247,36 @@ final class SyncCoordinator {
     }
 
     func sync(context: ModelContext, force: Bool = false) async {
+        await sync(context: context, force: force, afterSaves: false)
+    }
+
+    /// `afterSaves`: Dieser Lauf holt Speicherungen nach, die während des
+    /// vorigen Laufs geschahen.
+    private func sync(context: ModelContext, force: Bool = false, afterSaves: Bool) async {
         guard !isSyncing, !isPaused else { return }
         isSyncing = true
+        savedDuringSync = false
         errorMessage = nil
         pendingDeletions = nil
+        var uploaded = 0
         defer {
             isSyncing = false
-            if needsAnotherRun {
+            let rerunForSaves = Self.needsRunAfterSaves(
+                savedDuringSync: savedDuringSync, afterSaves: afterSaves, uploaded: uploaded
+            )
+            savedDuringSync = false
+            if needsAnotherRun || rerunForSaves {
                 needsAnotherRun = false
-                Task { await self.syncIfSignedIn() }
+                Task { await self.syncIfSignedIn(afterSaves: rerunForSaves) }
             }
         }
         do {
             let user = try await BackendClient.shared.auth.session.user.id
             let store = SyncStateStore(user: user)
             let engine = SyncEngine(backend: SupabaseSyncBackend(), store: store)
-            lastReport = try await engine.run(scope: user, context: context, force: force)
+            let report = try await engine.run(scope: user, context: context, force: force)
+            uploaded = report.uploaded + report.deletedOnServer
+            lastReport = report
             lastSyncAt = .now
             let state = store.load()
             apply(listHouseholds: Self.sharedLists(in: state))

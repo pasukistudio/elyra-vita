@@ -131,12 +131,22 @@ nonisolated struct WatchListToggle: Codable, Equatable, Identifiable, Sendable {
     var kind: WatchListKind
     var itemID: UUID
     var isDone: Bool
+    /// Wann auf der Uhr getippt wurde. Optional, damit Nachrichten älterer
+    /// Versionen ohne Zeitstempel weiter ankommen.
+    var changedAt: Date?
 
-    init(id: UUID = UUID(), kind: WatchListKind, itemID: UUID, isDone: Bool) {
+    init(id: UUID = UUID(), kind: WatchListKind, itemID: UUID, isDone: Bool, changedAt: Date? = nil) {
         self.id = id
         self.kind = kind
         self.itemID = itemID
         self.isDone = isDone
+        self.changedAt = changedAt
+    }
+
+    /// Ein spät zugestellter Haken überschreibt keine neuere Änderung am Eintrag.
+    func isOutdated(comparedTo updatedAt: Date) -> Bool {
+        guard let changedAt else { return false }
+        return updatedAt > changedAt
     }
 }
 

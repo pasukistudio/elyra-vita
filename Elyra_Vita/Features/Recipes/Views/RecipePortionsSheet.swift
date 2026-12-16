@@ -5,6 +5,8 @@ struct RecipePortionsSheet: View {
     @Environment(\.dismiss) private var dismiss
     let recipeTitle: String
     var caloriesPerServing: Double = 0
+    /// Tag, auf den gebucht wird; steht im Titel, wenn er nicht heute ist.
+    var day: Date = .now
     let onConfirm: (Double) -> Void
     @State private var portions = 1.0
     /// Verhindert doppeltes Buchen bei schnellem, mehrfachem Tippen.
@@ -45,7 +47,7 @@ struct RecipePortionsSheet: View {
                     Text("Die Nährwerte werden für die gewählte Portionenzahl gebucht.")
                 }
             }
-            .navigationTitle("Gegessen")
+            .navigationTitle(BookingDayTitle.title("Gegessen", for: day))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

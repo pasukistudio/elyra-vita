@@ -39,6 +39,7 @@ extension RecipeDetailView {
             proteinGrams: recipe.proteinPerServing * multiplier,
             carbohydratesGrams: recipe.carbohydratesPerServing * multiplier,
             fatGrams: recipe.fatPerServing * multiplier,
+            date: BookingDay.timestamp(on: bookingDay ?? .now),
             source: "recipe",
             externalFoodID: recipe.id.uuidString
         ))

@@ -7,7 +7,7 @@ import Foundation
 enum HabitProgress {
     /// Stand eines Wochen- oder Monatsziels: erledigte Tage im laufenden Zeitraum
     /// und das Ziel (bei teilweiser Pause anteilig kleiner). `nil` für tägliche Gewohnheiten, feste Wochentage und den
-    /// festen Tag im Monat.
+    /// festen Tag im Monat, außerdem für einen ganz pausierten Zeitraum ohne Haken.
     struct Period: Equatable {
         let done: Int
         let target: Int
@@ -38,10 +38,13 @@ enum HabitProgress {
                 .filter { $0 >= interval.start && $0 < interval.end }
                 .map { calendar.startOfDay(for: $0) }
         )
+        let target = habit.periodTarget(on: date, calendar: calendar)
+        // Ganz pausiert und nichts abgehakt: kein leerer Balken, „Pausiert“ steht schon da.
+        if target == nil, days.isEmpty { return nil }
         return Period(
             done: days.count,
-            // Bei teilweiser Pause anteilig kleiner; ganz pausiert das volle Ziel.
-            target: habit.periodTarget(on: date, calendar: calendar) ?? max(habit.targetCount, 1),
+            // Bei teilweiser Pause anteilig kleiner; ganz pausiert (mit Haken) das volle Ziel.
+            target: target ?? max(habit.targetCount, 1),
             unit: habit.recurrence == .weekly ? "Woche" : "Monat"
         )
     }

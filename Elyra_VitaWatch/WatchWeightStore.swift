@@ -80,6 +80,16 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
         water.flush()
         habits.flush()
         lists.flush()
+        requestStateIfStale()
+    }
+
+    /// Nach Mitternacht hat die Uhr nur den Stand von gestern; das iPhone
+    /// schickt von sich aus erst nach einer Änderung einen neuen. Deshalb fragt
+    /// die Uhr nach, sobald das iPhone erreichbar ist (es wird dafür geweckt).
+    private func requestStateIfStale() {
+        let session = WCSession.default
+        guard habits.isStale, session.isReachable else { return }
+        session.sendMessage([WatchHabitMessage.stateRequestKey: true], replyHandler: nil, errorHandler: nil)
     }
 
     // MARK: - Antworten

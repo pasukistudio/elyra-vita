@@ -349,6 +349,7 @@ struct ProfileHeaderRow: View {
     @Environment(\.elyraAccentColor) private var accentColor
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .title) private var avatarSize: CGFloat = 60
+    @FocusState private var nameFocused: Bool
 
     var body: some View {
         let side = min(avatarSize, 96)
@@ -368,7 +369,12 @@ struct ProfileHeaderRow: View {
                         .font(.title3.weight(.semibold))
                         .textContentType(.name)
                         .submitLabel(.done)
+                        .focused($nameFocused)
                         .onSubmit(onCommit)
+                        // Auch ohne Return speichern, sobald das Feld verlassen wird.
+                        .onChange(of: nameFocused) { _, focused in
+                            if !focused { onCommit() }
+                        }
                         .accessibilityIdentifier("settings.name")
                 }
                 Text("Erscheint in der Begrüßung auf „Heute“.")
@@ -406,10 +412,8 @@ struct ProfileHeaderRow: View {
     /// und der Kontodienst erst beim Öffnen startet.
     struct AccountSettingsView: View {
         var body: some View {
-            List {
-                AccountSection()
-            }
-            .vitaList()
+            AccountSection()
+                .vitaList()
             .navigationTitle("Haushalt und Konto")
             .navigationBarTitleDisplayMode(.inline)
         }

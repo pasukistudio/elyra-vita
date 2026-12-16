@@ -6,6 +6,10 @@ import SwiftUI
 
 /// Konto in den Einstellungen: anmelden mit Apple oder einem Code per E-Mail,
 /// abmelden. Das Konto ist freiwillig.
+///
+/// Bringt seine Liste selbst mit: Rückfragen und `.task` hängen an der Liste,
+/// nicht an einer `Group` aus Abschnitten, sonst landen sie auf jedem Abschnitt
+/// (mehrfach gestartete Aufgaben, Dialoge an der falschen Stelle).
 struct AccountSection: View {
     @Environment(\.modelContext) private var modelContext
     @State private var account = AccountService()
@@ -33,7 +37,7 @@ struct AccountSection: View {
     }
 
     var body: some View {
-        Group {
+        List {
             if !account.isAvailable {
                 Section("Konto") {
                     Text("Die Anmeldung ist noch nicht eingerichtet.")

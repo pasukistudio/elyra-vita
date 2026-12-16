@@ -26,6 +26,9 @@ struct SettingsView: View {
     )
 
     @State var draftName = ""
+    /// Der Name, wie er zuletzt geladen oder gespeichert wurde. Weicht der
+    /// Entwurf davon ab, tippt jemand gerade: dann wird er nicht überschrieben.
+    @State private var loadedName = ""
     @State private var saveErrorMessage: String?
     @State var storeErrorMessage: String?
     @State var isProcessingStoreAction = false
@@ -78,6 +81,9 @@ struct SettingsView: View {
             // Nach einem Abstecher in die iPhone-Einstellungen neu prüfen.
             if phase == .active {
                 Task { await refreshPermissions() }
+            } else if phase == .background {
+                // Ein Name ohne Return geht auch beim Wechsel in eine andere App nicht verloren.
+                saveName()
             }
         }
         .onAppear {
@@ -146,8 +152,12 @@ struct SettingsView: View {
         guard let profile = profiles.first else {
             return
         }
+        // Eine andere Einstellung hat das Profil gespeichert, während der Name
+        // noch ungespeichert im Feld steht: die Eingabe bleibt.
+        guard draftName == loadedName else { return }
 
         draftName = profile.name
+        loadedName = profile.name
     }
 
     func saveName() {
@@ -161,6 +171,7 @@ struct SettingsView: View {
             )
 
         guard profile.name != cleanedName else {
+            loadedName = draftName
             return
         }
 
@@ -168,6 +179,8 @@ struct SettingsView: View {
         profile.markUpdated()
 
         saveSettings()
+        draftName = cleanedName
+        loadedName = cleanedName
     }
 
     // MARK: - SwiftData

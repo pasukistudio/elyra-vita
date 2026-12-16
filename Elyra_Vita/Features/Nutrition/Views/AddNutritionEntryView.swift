@@ -53,6 +53,9 @@ struct AddNutritionEntryView: View {
     @State var amountText = "100"
     @State var pieceWeightText = ""
     @State var selectedUnit = "g"
+    /// Die Einheit wurde beim Wählen eines Lebensmittels gesetzt: die gemerkte Menge
+    /// bleibt dann stehen, statt auf 100 oder 1 zurückgesetzt zu werden.
+    @State var keepsAmountOnUnitChange = false
     @State var selectedMealType: NutritionMealType = .suggested()
     @State var caloriesText = ""
     @State var proteinText = ""
@@ -160,8 +163,10 @@ struct AddNutritionEntryView: View {
                     setNutritionFields(for: selectedFood, amount: amount, unit: selectedUnit)
                 }
                 .onChange(of: selectedUnit) { _, newUnit in
+                    let keepsAmount = keepsAmountOnUnitChange
+                    keepsAmountOnUnitChange = false
                     guard hasChangedSinceOpening, let selectedFood else { return }
-                    if entryToEdit == nil {
+                    if entryToEdit == nil, !keepsAmount {
                         amountText = newUnit == NutritionUnitFormatter.baseUnit(for: selectedFood.unit) ? "100" : "1"
                     }
                     guard let amount = NutritionNumberParser.parse(amountText) else { return }
@@ -379,9 +384,13 @@ extension AddNutritionEntryView {
         // Ohne frühere Eingabe startet ein Produkt mit Portionsangabe bei einer Portion.
         let defaultUnit = food.servingOption != nil ? "serving" : NutritionUnitFormatter.baseUnit(for: food.unit)
         let rememberedUnit = recentEntry?.unit ?? defaultUnit
-        selectedUnit = selectedUnitOptions.contains(where: { $0.id == rememberedUnit })
+        let unit = selectedUnitOptions.contains(where: { $0.id == rememberedUnit })
             ? rememberedUnit
             : NutritionUnitFormatter.baseUnit(for: food.unit)
+        if unit != selectedUnit {
+            keepsAmountOnUnitChange = true
+            selectedUnit = unit
+        }
         let amount = parsedAmount ?? 100
         setNutritionFields(for: food, amount: amount, unit: selectedUnit)
     }

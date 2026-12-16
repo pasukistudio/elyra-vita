@@ -44,7 +44,7 @@ struct ShoppingListSection: View {
                     progress: items.isEmpty ? nil : Double(completedItems.count) / Double(items.count)
                 )
             }
-            .swipeActions {
+            .swipeActions(allowsFullSwipe: false) {
                 Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
                     .tint(.red)
                 Button("Bearbeiten", systemImage: "pencil", action: onEdit)

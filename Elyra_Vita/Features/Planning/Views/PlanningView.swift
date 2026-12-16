@@ -26,9 +26,13 @@ enum PlanningArea: String, CaseIterable, Identifiable {
 struct PlanningView: View {
     @Environment(\.modelContext) var modelContext
     @Environment(\.scenePhase) private var scenePhase
-    @Query(sort: \ShoppingList.updatedAt, order: .reverse) var shoppingLists: [ShoppingList]
+    // Feste Reihenfolge nach Anlage (neueste oben): Abhaken ändert updatedAt,
+    // die Listen sollen dabei nicht springen.
+    @Query(sort: [SortDescriptor(\ShoppingList.createdAt, order: .reverse), SortDescriptor(\ShoppingList.name)])
+    var shoppingLists: [ShoppingList]
     @Query var shoppingItems: [ShoppingListItem]
-    @Query(sort: \TodoList.updatedAt, order: .reverse) var todoLists: [TodoList]
+    @Query(sort: [SortDescriptor(\TodoList.createdAt, order: .reverse), SortDescriptor(\TodoList.name)])
+    var todoLists: [TodoList]
     @Query var todoTasks: [TodoTask]
     @Binding var showingNewList: Bool
     @Binding var showingNewTodoList: Bool

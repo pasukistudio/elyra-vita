@@ -15,3 +15,21 @@ enum BookingDayTitle {
         return "\(base) · \(day)"
     }
 }
+
+extension EnvironmentValues {
+    /// Der im Essen-Tab gewählte Tag. Rezepte buchen „Gegessen“ auf diesen Tag;
+    /// ohne Wert (zum Beispiel in Vorschauen) auf heute.
+    @Entry var bookingDay: Date?
+}
+
+/// Zeitpunkt einer Buchung: der gewählte Tag mit der aktuellen Uhrzeit.
+enum BookingDay {
+    static func timestamp(on day: Date, now: Date = .now, calendar: Calendar = .current) -> Date {
+        calendar.date(
+            bySettingHour: calendar.component(.hour, from: now),
+            minute: calendar.component(.minute, from: now),
+            second: calendar.component(.second, from: now),
+            of: day
+        ) ?? day
+    }
+}
