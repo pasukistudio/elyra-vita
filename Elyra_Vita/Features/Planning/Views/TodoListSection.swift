@@ -11,20 +11,14 @@ struct TodoListSection: View {
 
     let list: TodoList
     let tasks: [TodoTask]
+    let presenter: PlanningPresenter
     let onEdit: () -> Void
     let onDelete: () -> Void
     /// Nur wenn Teilen verfügbar ist (mit angemeldetem Konto).
     var onShare: (() -> Void)?
 
     @Query(sort: \TaskCompletion.createdAt, order: .reverse) private var completions: [TaskCompletion]
-    @State private var chores = ChoreActions()
-    @State private var historyTask: ChoreHistoryRequest?
-    @State private var pendingUndo: TaskCompletion?
     @State private var newTask = ""
-    @State private var editingTask: TodoTask?
-    /// Neue Aufgabe in einer Punkte-Liste: öffnet den Editor mit dem Titel.
-    @State private var draft: TodoTaskDraft?
-    @State private var pendingTaskDeletion: TodoTask?
     @FocusState private var fieldFocused: Bool
 
     /// Erledigte stehen eingeklappt unter den offenen, damit die Seite nicht mit
@@ -119,31 +113,6 @@ struct TodoListSection: View {
                 }
             }
         }
-        .sheet(item: $draft) { draft in
-            TodoTaskEditorView(list: list, initialTitle: draft.title)
-                .presentationDetents([.large])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
-        }
-        .sheet(item: $editingTask) { task in
-            TodoTaskEditorView(list: list, task: task)
-                .presentationDetents([.medium, .large])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
-        }
-        .sheet(item: $historyTask) { request in
-            ChoreHistoryView(list: list, task: request.task)
-                .presentationDetents([.medium, .large])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
-        }
-        .choreAlerts(actions: chores, pendingUndo: $pendingUndo)
-        .vitaDeleteConfirmation("Aufgabe löschen?", item: $pendingTaskDeletion, style: .alert) { task in
-            Text("\"\(task.title)\" wird dauerhaft aus dieser Liste entfernt.")
-        } delete: { task in
-            modelContext.delete(task)
-            PersistenceErrorReporter.save(modelContext, operation: "To-do löschen")
-        }
     }
 
     /// Offene Aufgaben; in Punkte-Listen in Abschnitten wie in der Listenansicht,
@@ -199,22 +168,22 @@ struct TodoListSection: View {
 
     private func taskRow(_ task: TodoTask) -> some View {
         let chore = task.isChore(in: list)
-            ? ChoreRowState.make(for: task, completions: completions, me: ChoreNames.me, isWorking: chores.working.contains(task.id))
+            ? ChoreRowState.make(for: task, completions: completions, me: ChoreNames.me, isWorking: presenter.chores.working.contains(task.id))
             : nil
         return TodoTaskRow(
             task: task,
             chore: chore,
             onToggle: { toggle(task, chore: chore) },
-            onEdit: { editingTask = task },
-            onDelete: { pendingTaskDeletion = task },
-            onUndo: { pendingUndo = chore?.last },
-            onHistory: chore == nil ? nil : { historyTask = ChoreHistoryRequest(task: task) }
+            onEdit: { presenter.sheet = .editTask(list, task) },
+            onDelete: { presenter.pendingTaskDeletion = task },
+            onUndo: { presenter.pendingUndo = chore?.last },
+            onHistory: chore == nil ? nil : { presenter.sheet = .history(list, ChoreHistoryRequest(task: task)) }
         )
     }
 
     private func toggle(_ task: TodoTask, chore: ChoreRowState?) {
         if let chore {
-            ChoreToggle.run(task: task, state: chore, actions: chores, context: modelContext) { pendingUndo = $0 }
+            ChoreToggle.run(task: task, state: chore, actions: presenter.chores, context: modelContext) { presenter.pendingUndo = $0 }
             return
         }
         task.update(isCompleted: !task.isCompleted)
@@ -226,7 +195,7 @@ struct TodoListSection: View {
         let title = newTask.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
         if list.countsPoints {
-            draft = TodoTaskDraft(title: title)
+            presenter.sheet = .newTask(list, TodoTaskDraft(title: title))
             newTask = ""
             return
         }
