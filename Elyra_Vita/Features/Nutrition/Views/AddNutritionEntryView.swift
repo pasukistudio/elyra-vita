@@ -267,26 +267,10 @@ extension AddNutritionEntryView {
                 : entry.externalFoodID
 
             guard seenIDs.insert(key).inserted else { return nil }
-            return nutritionFood(for: entry)
+            return NutritionFood.resolve(entry, favorites: favoriteFoods, customFoods: customFoods, catalog: catalog)
         }
 
         return Array(foods.prefix(12))
-    }
-
-    private func nutritionFood(for entry: NutritionEntry) -> NutritionFood {
-        if let favorite = favoriteFoods.first(where: { $0.id == entry.externalFoodID }) {
-            return favorite.nutritionFood
-        }
-
-        if let customFood = customFoods.first(where: { $0.nutritionFood.id == entry.externalFoodID }) {
-            return customFood.nutritionFood
-        }
-
-        if let catalogFood = catalog.food(withID: entry.externalFoodID) {
-            return catalogFood
-        }
-
-        return NutritionFood.from(entry: entry)
     }
 
     /// Wahr, sobald Menge, Einheit oder Stückgewicht anders sind als beim Öffnen.
@@ -427,7 +411,7 @@ extension AddNutritionEntryView {
             selectedFood = catalog.food(withID: entryToEdit.externalFoodID)
                 ?? customFoods.map(\.nutritionFood).first { $0.id == entryToEdit.externalFoodID }
                 ?? customFoods.map(\.nutritionFood).first { $0.name == entryToEdit.foodName }
-                ?? nutritionFood(for: entryToEdit)
+                ?? NutritionFood.resolve(entryToEdit, favorites: favoriteFoods, customFoods: customFoods, catalog: catalog)
             selectedUnit = entryToEdit.unit
             pieceWeightText = entryToEdit.pieceWeight > 0
                 ? NutritionNumberParser.format(entryToEdit.pieceWeight)
