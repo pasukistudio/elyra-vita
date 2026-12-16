@@ -8,11 +8,8 @@ enum HabitNotificationAction {
     static let done = "habit-done"
     static let snooze = "habit-snooze"
     nonisolated static let habitIDKey = "habitID"
-    /// Ein Tipp auf die Mitteilung selbst: die App öffnet Planung > Gewohnheiten.
-    static let openHabitsNotification = Notification.Name("de.pasukistudio.elyra-vita.openHabits")
-    /// Ein Tipp auf eine Mitteilung zu Haushaltsaufgaben (Erinnerung oder Push):
-    /// die App öffnet Planung > Aufgaben.
-    static let openTasksNotification = Notification.Name("de.pasukistudio.elyra-vita.openTasks")
+    /// Ein Tipp auf eine Mitteilung: die App öffnet den Bereich aus `NotificationRoute`.
+    static let openPlanningNotification = Notification.Name("de.pasukistudio.elyra-vita.openPlanning")
     static let snoozeMinutes = 10
     /// Beginnt bewusst nicht mit „habit-“: Das neue Planen der Erinnerungen
     /// entfernt alle „habit-“-Anfragen und würde die spätere Erinnerung löschen.
@@ -129,8 +126,30 @@ enum HabitNotificationActionHandler {
     }
 }
 
+/// Bereich, den ein Tipp auf eine Mitteilung öffnen soll. Beim Kaltstart kommt
+/// die Antwort, bevor die Oberfläche zuhört; sie holt den Wunsch beim Erscheinen ab.
+@MainActor
+enum NotificationRoute {
+    private(set) static var pending: PlanningArea?
+
+    static func request(_ area: PlanningArea, notifying center: NotificationCenter = .default) {
+        pending = area
+        center.post(name: HabitNotificationAction.openPlanningNotification, object: nil)
+    }
+
+    static func take() -> PlanningArea? {
+        defer { pending = nil }
+        return pending
+    }
+}
+
 /// Empfängt die Antworten auf Mitteilungen. Muss beim Start gesetzt sein, weil
 /// iOS die App für eine Aktion im Hintergrund startet.
+///
+/// Die Methoden laufen bewusst auf dem Hauptthread: iOS ruft am Ende den
+/// Abschluss-Block auf, und UIKit verlangt dafür den Hauptthread. Liefen sie
+/// außerhalb (`nonisolated async`), käme der Block aus einem Hintergrund-Thread
+/// und die App stürzte nach dem Antippen einer Mitteilung ab.
 final class HabitNotificationResponder: NSObject, UNUserNotificationCenterDelegate {
     @MainActor static let shared = HabitNotificationResponder()
 
@@ -140,7 +159,8 @@ final class HabitNotificationResponder: NSObject, UNUserNotificationCenterDelega
         UNUserNotificationCenter.current().delegate = shared
     }
 
-    nonisolated func userNotificationCenter(
+    @MainActor
+    func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
@@ -152,35 +172,28 @@ final class HabitNotificationResponder: NSObject, UNUserNotificationCenterDelega
         PushPayload.isChores(userInfo) || identifier.hasPrefix(ChoreReminders.prefix)
     }
 
-    nonisolated func userNotificationCenter(
+    /// Aktionen wie „Erledigt“ arbeiten erst zu Ende; danach erst gibt iOS
+    /// die App im Hintergrund wieder frei.
+    @MainActor
+    func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
         let action = response.actionIdentifier
         let content = response.notification.request.content
-        let habitID = content.userInfo[HabitNotificationAction.habitIDKey] as? String
-        let title = content.title
-        let body = content.body
         let identifier = response.notification.request.identifier
-        let reminderDate = response.notification.date
         if action == UNNotificationDefaultActionIdentifier {
             let opensTasks = Self.opensTasks(identifier: identifier, userInfo: content.userInfo)
-            await MainActor.run {
-                NotificationCenter.default.post(
-                    name: opensTasks ? HabitNotificationAction.openTasksNotification
-                        : HabitNotificationAction.openHabitsNotification,
-                    object: nil
-                )
-            }
+            NotificationRoute.request(opensTasks ? .todos : .habits)
             return
         }
         _ = await HabitNotificationActionHandler.handle(
             actionIdentifier: action,
-            habitID: habitID,
-            title: title,
-            body: body,
+            habitID: content.userInfo[HabitNotificationAction.habitIDKey] as? String,
+            title: content.title,
+            body: content.body,
             notificationIdentifier: identifier,
-            reminderDate: reminderDate
+            reminderDate: response.notification.date
         )
     }
 }

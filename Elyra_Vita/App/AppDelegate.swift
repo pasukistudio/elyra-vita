@@ -24,16 +24,19 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     /// Jemand hat im Haushalt etwas erledigt (sichtbarer oder Hintergrund-Push):
     /// Erinnerungen dazu zurückziehen und abgleichen, damit neu geplant wird.
-    /// iOS lässt dafür etwa 30 Sekunden. Nicht an den Hauptthread gebunden,
-    /// damit `userInfo` nicht zwischen Threads wechseln muss; gelesen wird es hier.
-    nonisolated func application(
+    /// iOS lässt dafür etwa 30 Sekunden. `userInfo` wird gleich hier gelesen, und
+    /// der Abschluss-Block läuft wie bei den Mitteilungen auf dem Hauptthread.
+    func application(
         _ application: UIApplication,
-        didReceiveRemoteNotification userInfo: [AnyHashable: Any]
-    ) async -> UIBackgroundFetchResult {
+        didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+        fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+    ) {
         let done = PushPayload.done(from: userInfo)
-        guard !done.isEmpty else { return .noData }
-        await ChoreReminders.retract(done)
-        await SyncCoordinator.shared.syncSoon()
-        return .newData
+        guard !done.isEmpty else { return completionHandler(.noData) }
+        Task { @MainActor in
+            await ChoreReminders.retract(done)
+            await SyncCoordinator.shared.syncSoon()
+            completionHandler(.newData)
+        }
     }
 }
