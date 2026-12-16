@@ -12,6 +12,7 @@ enum WatchListIntake {
     static let maxLists = 6
     static let maxOpenItems = 40
     static let maxDoneItems = 8
+    static let maxChores = 20
 
     /// `true`, wenn der Eintrag existiert und der Zustand jetzt stimmt.
     @discardableResult
@@ -25,7 +26,8 @@ enum WatchListIntake {
         case .todo:
             let tasks = (try? context.fetch(FetchDescriptor<TodoTask>(predicate: #Predicate { $0.id == itemID }))) ?? []
             guard let task = tasks.first else { return false }
-            // Aufgaben mit Punkten hakt nur der Server ab; die Uhr zeigt sie nicht.
+            // Aufgaben mit Punkten hakt nur der Server ab (`WatchChoreRequest`).
+            // Eine ältere Uhr schickt sie nie als gewöhnliche Aufgabe.
             let listID = task.listID
             let list = try? context.fetch(FetchDescriptor<TodoList>(predicate: #Predicate { $0.id == listID })).first
             guard !task.isChore(in: list) else { return false }
@@ -41,8 +43,11 @@ enum WatchListIntake {
         }
     }
 
-    static func state(in context: ModelContext) -> WatchListState {
-        WatchListState(shopping: shoppingGroups(in: context), todos: todoGroups(in: context))
+    static func state(in context: ModelContext, now: Date = .now, calendar: Calendar = .current) -> WatchListState {
+        WatchListState(
+            shopping: shoppingGroups(in: context),
+            todos: todoGroups(in: context, today: PlainDay.string(from: now, calendar: calendar))
+        )
     }
 
     private static func shoppingGroups(in context: ModelContext) -> [WatchListGroup] {
@@ -76,11 +81,12 @@ enum WatchListIntake {
         return WatchListItem(id: item.id, title: item.name, detail: detail, isDone: isDone)
     }
 
-    private static func todoGroups(in context: ModelContext) -> [WatchListGroup] {
+    private static func todoGroups(in context: ModelContext, today: String) -> [WatchListGroup] {
         let lists = (try? context.fetch(FetchDescriptor<TodoList>(
             sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]
         ))) ?? []
         let tasks = (try? context.fetch(FetchDescriptor<TodoTask>())) ?? []
+        let completions = (try? context.fetch(FetchDescriptor<TaskCompletion>())) ?? []
         return lists.filter { !$0.isArchived }.prefix(maxLists).map { list in
             let mine = tasks.filter { $0.listID == list.id && !$0.isChore(in: list) }
             let open = mine.filter { !$0.isCompleted }.sorted {
@@ -93,12 +99,45 @@ enum WatchListIntake {
                 }
                 return WatchListItem(id: task.id, title: task.title, detail: due, isDone: isDone)
             }
+            let chores = choreItems(
+                tasks.filter { $0.listID == list.id && $0.isChore(in: list) },
+                completions: completions,
+                today: today
+            )
             return WatchListGroup(
                 id: list.id,
                 name: list.name,
                 items: open.prefix(maxOpenItems).map { item($0, isDone: false) }
-                    + done.prefix(maxDoneItems).map { item($0, isDone: true) }
+                    + done.prefix(maxDoneItems).map { item($0, isDone: true) },
+                chores: chores.isEmpty ? nil : chores
             )
         }
+    }
+
+    /// Aufgaben mit Punkten: fällige und überfällige zuerst, dann nach Fälligkeit.
+    /// Abgehakt heißt wie in der App: Für die aktuelle Fälligkeit gibt es eine
+    /// Erledigung (bis der Abgleich die nächste Fälligkeit bringt).
+    static func choreItems(_ tasks: [TodoTask], completions: [TaskCompletion], today: String) -> [WatchChoreItem] {
+        let items: [WatchChoreItem] = tasks.compactMap { task in
+            guard let due = task.nextDue,
+                  let earliest = TodoRecurrenceRules.earliestDay(
+                      recurrence: task.recurrence, intervalDays: task.intervalDays, nextDue: due
+                  ) else { return nil }
+            let done = completions.contains { $0.taskID == task.id && $0.dueOn == due }
+            return WatchChoreItem(
+                id: task.id, title: task.title, nextDue: due, earliest: earliest, points: task.points, isDone: done
+            )
+        }
+        let order = Dictionary(uniqueKeysWithValues: tasks.map { ($0.id, ($0.sortOrder, $0.createdAt)) })
+        return Array(items.sorted { a, b in
+            let aDue = !a.isDone && a.nextDue <= today
+            let bDue = !b.isDone && b.nextDue <= today
+            if aDue != bDue { return aDue }
+            if a.isDone != b.isDone { return !a.isDone }
+            if a.nextDue != b.nextDue { return a.nextDue < b.nextDue }
+            let left = order[a.id], right = order[b.id]
+            if left?.0 != right?.0 { return (left?.0 ?? 0) < (right?.0 ?? 0) }
+            return (left?.1 ?? .distantPast) < (right?.1 ?? .distantPast)
+        }.prefix(maxChores))
     }
 }
