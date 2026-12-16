@@ -22,6 +22,8 @@ struct TodoListSection: View {
     @State private var pendingUndo: TaskCompletion?
     @State private var newTask = ""
     @State private var editingTask: TodoTask?
+    /// Neue Aufgabe in einer Punkte-Liste: öffnet den Editor mit dem Titel.
+    @State private var draft: TodoTaskDraft?
     @State private var pendingTaskDeletion: TodoTask?
     @FocusState private var fieldFocused: Bool
 
@@ -88,7 +90,8 @@ struct TodoListSection: View {
                     .autocorrectionDisabled()
                     .onSubmit {
                         add()
-                        fieldFocused = true
+                        // In Punkte-Listen öffnet sich der Editor; die Tastatur darf gehen.
+                        fieldFocused = !list.countsPoints
                     }
                 Button(action: add) {
                     Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(accentColor)
@@ -116,6 +119,12 @@ struct TodoListSection: View {
                 }
             }
         }
+        .sheet(item: $draft) { draft in
+            TodoTaskEditorView(list: list, initialTitle: draft.title)
+                .presentationDetents([.large])
+                .vitaSheetBackground()
+                .presentationDragIndicator(.visible)
+        }
         .sheet(item: $editingTask) { task in
             TodoTaskEditorView(list: list, task: task)
                 .presentationDetents([.medium, .large])
@@ -137,28 +146,28 @@ struct TodoListSection: View {
         }
     }
 
-    /// Offene Aufgaben; in Punkte-Listen getrennt nach heute und später.
+    /// Offene Aufgaben; in Punkte-Listen in Abschnitten wie in der Listenansicht,
+    /// hier kompakt mit kleinen Kopfzeilen innerhalb der Karte.
     @ViewBuilder
     private var openRows: some View {
         let groups = ChoreDayGroups(openTasks, in: list, completions: completions)
         if groups.isSplit {
-            ChoreDayDivider(title: groups.due.isEmpty ? "Heute ist nichts dran" : "Heute dran", highlighted: !groups.due.isEmpty)
-            ForEach(groups.due) { taskRow($0) }
-            if !groups.thisWeek.isEmpty {
-                ChoreDayDivider(title: "Diese Woche")
-                ForEach(groups.thisWeek) { taskRow($0) }
-            }
-            if !groups.thisMonth.isEmpty {
-                ChoreDayDivider(title: "Diesen Monat")
-                ForEach(groups.thisMonth) { taskRow($0) }
-            }
-            if !groups.later.isEmpty {
-                ChoreDayDivider(title: "Später")
-                ForEach(groups.later) { taskRow($0) }
-            }
-            if !groups.other.isEmpty {
-                ChoreDayDivider(title: "Ohne Punkte")
-                ForEach(groups.other) { taskRow($0) }
+            ForEach(ChoreSection.allCases) { section in
+                let rows = section.tasks(in: groups)
+                if section == .due || !rows.isEmpty {
+                    ChoreSectionHeader(section: section, count: groups.due.count)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .listRowInsets(EdgeInsets(top: VitaSpacing.medium, leading: VitaSpacing.large, bottom: 0, trailing: VitaSpacing.large))
+                        .listRowSeparator(.hidden)
+                    if section == .due, rows.isEmpty {
+                        Text("Heute ist nichts mehr dran.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(rows) { taskRow($0) }
+                }
             }
         } else {
             ForEach(openTasks) { taskRow($0) }
@@ -216,6 +225,11 @@ struct TodoListSection: View {
     private func add() {
         let title = newTask.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
+        if list.countsPoints {
+            draft = TodoTaskDraft(title: title)
+            newTask = ""
+            return
+        }
         let next = (tasks.map(\.sortOrder).max() ?? -1) + 1
         modelContext.insert(TodoTask(listID: list.id, title: title, sortOrder: next))
         list.updatedAt = .now

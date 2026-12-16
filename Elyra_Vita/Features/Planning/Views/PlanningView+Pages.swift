@@ -60,6 +60,7 @@ extension PlanningView {
                 }
             }
             .vitaList()
+            .choreUndoToast()
         }
     }
 }

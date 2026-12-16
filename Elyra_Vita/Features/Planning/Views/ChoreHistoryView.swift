@@ -123,6 +123,17 @@ enum ChoreToggle {
         task: TodoTask, state: ChoreRowState, actions: ChoreActions, context: ModelContext,
         askUndo: (TaskCompletion) -> Void
     ) {
+        // Heute abgehakt: Antippen bietet das Zurücknehmen an, solange es geht.
+        if let today = state.doneToday {
+            if state.canUndoDoneToday {
+                askUndo(today)
+            } else {
+                actions.errorMessage = today.userID == ChoreNames.me
+                    ? "Heute ist schon abgehakt. Das nächste Mal geht ab morgen."
+                    : "Heute schon erledigt. Zurücknehmen kann nur, wer abgehakt hat."
+            }
+            return
+        }
         // x-mal pro Woche/Monat, heute schon abgehakt: Der eigene Haken von
         // heute lässt sich zurücknehmen, ein zweiter geht erst morgen.
         if let count = state.count, !count.isComplete, count.doneToday {

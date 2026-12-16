@@ -116,12 +116,16 @@ struct TodoTaskEditorView: View {
         }
     }
 
-    init(list: TodoList, task: TodoTask? = nil, offersSeveralWeekdays: Bool? = nil, offersTimes: Bool? = nil) {
+    /// `initialTitle`: schon eingetippt (Punkte-Liste, Eingabe mit Return).
+    init(
+        list: TodoList, task: TodoTask? = nil, initialTitle: String = "", offersSeveralWeekdays: Bool? = nil,
+        offersTimes: Bool? = nil
+    ) {
         self.list = list
         self.task = task
         self.offersSeveralWeekdays = offersSeveralWeekdays ?? SyncCoordinator.shared.multipleWeekdaysAvailable
         self.offersTimes = offersTimes ?? SyncCoordinator.shared.timesPerPeriodAvailable
-        _title = State(initialValue: task?.title ?? "")
+        _title = State(initialValue: task?.title ?? initialTitle)
         _note = State(initialValue: task?.note ?? "")
         _hasDueDate = State(initialValue: task?.dueDate != nil)
         _dueDate = State(initialValue: task?.dueDate ?? .now)
@@ -218,19 +222,23 @@ struct TodoTaskEditorView: View {
                 }
                 }
 
-                Section("Priorität") {
-                    Picker("Priorität", selection: $priority) {
-                        Text("Niedrig").tag(0)
-                        Text("Normal").tag(1)
-                        Text("Hoch").tag(2)
+                // Aufgaben mit Punkten ordnen sich nach Fälligkeit, nicht nach Priorität.
+                if !isRecurring {
+                    Section("Priorität") {
+                        Picker("Priorität", selection: $priority) {
+                            Text("Niedrig").tag(0)
+                            Text("Normal").tag(1)
+                            Text("Hoch").tag(2)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
                 }
             }
             .navigationTitle(task == nil ? "Neue Aufgabe" : "Aufgabe")
             .navigationBarTitleDisplayMode(.inline)
-            .task { if task == nil { titleFocused = true } }
+            // Mit schon eingetipptem Titel geht es um Plan und Punkte: keine Tastatur.
+            .task { if task == nil, title.isEmpty { titleFocused = true } }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Abbrechen") { dismiss() }

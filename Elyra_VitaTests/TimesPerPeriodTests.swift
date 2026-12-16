@@ -189,11 +189,12 @@ final class TimesPerPeriodRulesTests: XCTestCase {
         let sunday = ChoreDayGroups([towels, vacuum], in: list, completions: done, today: "2026-12-20")
         XCTAssertEqual(sunday.due.map(\.title), ["Saugen"])
         XCTAssertEqual(sunday.thisWeek.map(\.title), ["Handtücher"])
-        // Heute schon abgehakt: nicht in „Heute dran“.
+        // Heute schon abgehakt: nicht in „Heute dran“, sondern bei „Erledigt heute“.
         let today = ChoreDayGroups([vacuum], in: list, completions: [completion(vacuum, on: "2026-12-20")],
                                    today: "2026-12-20")
         XCTAssertTrue(today.due.isEmpty)
-        XCTAssertEqual(today.thisWeek.map(\.title), ["Saugen"])
+        XCTAssertTrue(today.thisWeek.isEmpty)
+        XCTAssertEqual(today.doneToday.map(\.title), ["Saugen"])
     }
 
     func testRowStateShowsProgressAndNeverOverdue() throws {
