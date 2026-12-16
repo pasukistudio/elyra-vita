@@ -179,6 +179,8 @@ final class SyncCoordinator {
         sharedListIDs = []
         listHouseholds = [:]
         pointsAvailable = false
+        // Preise gehören zum Konto; ohne Anmeldung bleibt keiner auf dem Gerät.
+        ChorePrizes.shared.clear()
     }
 
     /// Führt `work` aus, ohne dass nebenher abgeglichen wird: Ein laufender
@@ -213,6 +215,7 @@ final class SyncCoordinator {
             let state = store.load()
             apply(listHouseholds: Self.sharedLists(in: state))
             pointsAvailable = state.includesPoints
+            ChorePrizes.shared.keep(lists: sharedListIDs)
             await ChoreReminders.refresh(in: context)
         } catch let SyncError.tooManyDeletions(count) {
             pendingDeletions = count

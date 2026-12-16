@@ -142,6 +142,8 @@ final class HouseholdService {
                 .eq("user_id", value: user.uuidString.lowercased())
                 .execute()
         }
+        // Wer selbst austritt, soll die Preise dieses Haushalts nicht behalten.
+        if user == client.auth.currentSession?.user.id, errorMessage == nil { ChorePrizes.shared.clear() }
         await load()
         await SyncCoordinator.shared.syncIfSignedIn()
     }
@@ -153,6 +155,7 @@ final class HouseholdService {
                 .eq("id", value: household.id.uuidString.lowercased())
                 .execute()
         }
+        if errorMessage == nil { ChorePrizes.shared.clear() }
         await load()
         await SyncCoordinator.shared.syncIfSignedIn()
     }

@@ -76,6 +76,15 @@ enum ChoreDemo {
         earlier(2, day: 15, by: anna, towels)
         try? context.save()
         SyncCoordinator.shared.useDemoState(sharedListIDs: [list.id])
+
+        // Preise: dieser Monat und der Sieg von Anna im Vormonat.
+        let current = ChoreScoreboard.monthKey(for: .now)
+        let previous = Calendar.current.date(byAdding: .month, value: -1, to: .now)
+            .map { ChoreScoreboard.monthKey(for: $0) } ?? current
+        ChorePrizes.shared.useDemo([
+            ChorePrizeRules.cacheKey(list: list.id, month: current): "Pizza ausgeben",
+            ChorePrizeRules.cacheKey(list: list.id, month: previous): "Kinoabend aussuchen",
+        ])
     }
 }
 #endif
