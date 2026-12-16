@@ -426,8 +426,4 @@ struct IngredientDraft: Identifiable {
         unit = ingredient.unit
         name = ingredient.name
     }
-
-    func withPosition(_: Int) -> IngredientDraft {
-        self
-    }
 }

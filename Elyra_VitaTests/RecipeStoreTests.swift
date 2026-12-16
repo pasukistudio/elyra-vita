@@ -35,7 +35,7 @@ final class RecipeStoreTests: XCTestCase {
         let recipe = Recipe(title: "Curry")
         recipe.caloriesPerServing = 500
         let yesterday = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: -1, to: .now))
-        let entries = CookingModeView.completionEntries(recipe: recipe, portions: 2, scannedProducts: [], date: yesterday)
+        let entries = CookingModeView.completionEntries(recipe: recipe, portions: 2, date: yesterday)
         XCTAssertEqual(entries.first?.date, yesterday)
         XCTAssertEqual(entries.first?.calories, 1000)
     }

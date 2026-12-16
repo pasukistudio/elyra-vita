@@ -26,7 +26,6 @@ struct AddNutritionEntryView: View {
     let selectedDate: Date
     @Environment(\.elyraAccentColor) var accentColor
     let entryToEdit: NutritionEntry?
-    let initialFood: NutritionFood?
     let initialMealType: NutritionMealType
     let startWithScanner: Bool
     /// Über das Suchfeld im Tagebuch geöffnet: Cursor gleich in die Suche.
@@ -81,18 +80,15 @@ struct AddNutritionEntryView: View {
     init(
         selectedDate: Date,
         entryToEdit: NutritionEntry? = nil,
-        initialFood: NutritionFood? = nil,
         initialMealType: NutritionMealType = .suggested(),
         startWithScanner: Bool = false,
         startWithSearch: Bool = false
     ) {
         self.selectedDate = selectedDate
         self.entryToEdit = entryToEdit
-        self.initialFood = initialFood
         self.initialMealType = initialMealType
         self.startWithScanner = startWithScanner
         self.startWithSearch = startWithSearch
-        _selectedFood = State(initialValue: initialFood)
     }
 
     // MARK: - Ansicht
@@ -438,12 +434,6 @@ extension AddNutritionEntryView {
                     try? await Task.sleep(for: .milliseconds(800))
                     scannerPresented = true
                 }
-            }
-            if let initialFood {
-                pieceWeightText = initialFood.pieceWeight.map(NutritionNumberParser.format) ?? ""
-                selectedUnit = NutritionUnitFormatter.baseUnit(for: initialFood.unit)
-                amountText = "100"
-                setNutritionFields(for: initialFood, amount: 100, unit: selectedUnit)
             }
         }
     }

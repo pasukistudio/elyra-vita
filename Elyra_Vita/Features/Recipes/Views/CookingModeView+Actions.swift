@@ -114,7 +114,6 @@ extension CookingModeView {
     static func completionEntries(
         recipe: Recipe,
         portions: Double,
-        scannedProducts _: [ScannedCookingProduct],
         date: Date = .now
     ) -> [NutritionEntry] {
         [NutritionEntry.eaten(recipe, portions: max(portions, 0), date: date)]
@@ -129,7 +128,7 @@ extension CookingModeView {
     /// schließt nur, wenn das Speichern geklappt hat (sonst kommt die Meldung).
     func finishCooking(portions: Double) {
         let date = BookingDay.timestamp(on: bookingDay ?? .now)
-        for entry in Self.completionEntries(recipe: recipe, portions: portions, scannedProducts: scannedProducts, date: date) {
+        for entry in Self.completionEntries(recipe: recipe, portions: portions, date: date) {
             modelContext.insert(entry)
         }
         if PersistenceErrorReporter.save(modelContext, operation: "Rezept kochen abschließen") {

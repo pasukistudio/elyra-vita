@@ -44,16 +44,6 @@ enum NutritionMealType: String, CaseIterable, Identifiable {
         case .snack: "leaf.fill"
         }
     }
-
-    /// Reihenfolge des Tageslogbuchs: Abendessen, Mittagessen, Frühstück, Snacks.
-    var displayOrder: Int {
-        switch self {
-        case .dinner: 0
-        case .lunch: 1
-        case .breakfast: 2
-        case .snack: 3
-        }
-    }
 }
 
 // MARK: - NutritionEntry
