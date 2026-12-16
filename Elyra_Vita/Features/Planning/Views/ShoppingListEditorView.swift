@@ -24,7 +24,7 @@ struct ShoppingListEditorView: View {
                         .focused($nameFocused)
                 }
             }
-            .navigationTitle(list == nil ? "Neue Einkaufsliste" : "Einkaufsliste")
+            .navigationTitle("Einkaufsliste")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear { nameFocused = list == nil }
             .vitaGuardsUnsavedChanges(tracking: name) { dismiss() }

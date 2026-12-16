@@ -6,6 +6,7 @@ extension PlanningView {
         if shoppingLists.isEmpty {
             VitaRootHeader()
                 .padding(.horizontal, VitaSpacing.page)
+                .padding(.top, VitaSpacing.emptyPageTop)
             VitaEmptyState(
                 title: "Noch keine Einkaufsliste",
                 systemImage: "cart.fill",
@@ -38,6 +39,7 @@ extension PlanningView {
         if todoLists.isEmpty {
             VitaRootHeader()
                 .padding(.horizontal, VitaSpacing.page)
+                .padding(.top, VitaSpacing.emptyPageTop)
             VitaEmptyState(
                 title: "Noch keine Aufgabenliste",
                 systemImage: "checklist",

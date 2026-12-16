@@ -72,6 +72,7 @@ struct HabitsView: View {
                 VStack(spacing: 0) {
                 VitaRootHeader()
                     .padding(.horizontal, VitaSpacing.page)
+                    .padding(.top, VitaSpacing.emptyPageTop)
                 VitaEmptyState(
                     title: "Noch keine Gewohnheit",
                     systemImage: "sun.max.fill",

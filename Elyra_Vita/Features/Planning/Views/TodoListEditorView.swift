@@ -53,7 +53,7 @@ struct TodoListEditorView: View {
                     }
                 }
             }
-            .navigationTitle(list == nil ? "Neue Aufgabenliste" : "Aufgabenliste")
+            .navigationTitle("Aufgabenliste")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear { nameFocused = list == nil }
             .task {
