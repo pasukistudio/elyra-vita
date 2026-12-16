@@ -77,7 +77,7 @@ nonisolated struct PendingHabit: Codable, Equatable, Identifiable, Sendable {
 /// Eine liegengebliebene wird nicht als heute angezeigt, bleibt aber erhalten,
 /// bis sie zugestellt ist, damit das iPhone sie für ihren Tag bucht.
 nonisolated enum WatchHabitQueue {
-    static let resendAfter: TimeInterval = 300
+    static let resendAfter = WatchOutbox.resendAfter
 
     /// Der Stand mit den eigenen, noch offenen Änderungen desselben Tages darüber.
     static func merged(
@@ -182,35 +182,21 @@ nonisolated enum WatchHabitMessage {
     static let stateKey = "habitState"
 
     static func userInfo(for request: WatchHabitRequest) throws -> [String: Any] {
-        [requestKey: try encoder.encode(request)]
+        [requestKey: try coding.encode(request)]
     }
 
     static func context(for state: WatchHabitState) throws -> [String: Any] {
-        [stateKey: try encoder.encode(state)]
+        [stateKey: try coding.encode(state)]
     }
 
     static func request(from userInfo: [String: Any]) -> WatchHabitRequest? {
-        decode(WatchHabitRequest.self, key: requestKey, from: userInfo)
+        coding.decode(WatchHabitRequest.self, key: requestKey, from: userInfo)
     }
 
     static func state(from context: [String: Any]) -> WatchHabitState? {
-        decode(WatchHabitState.self, key: stateKey, from: context)
+        coding.decode(WatchHabitState.self, key: stateKey, from: context)
     }
 
-    private static func decode<T: Decodable>(_ type: T.Type, key: String, from dictionary: [String: Any]) -> T? {
-        guard let data = dictionary[key] as? Data else { return nil }
-        return try? decoder.decode(type, from: data)
-    }
-
-    private static var encoder: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        return encoder
-    }
-
-    private static var decoder: JSONDecoder {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
-    }
+    /// Datumsformat dieser Nachrichten; nicht ändern (siehe `WatchCoding`).
+    private static let coding = WatchCoding.iso8601
 }

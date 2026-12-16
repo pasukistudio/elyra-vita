@@ -70,43 +70,29 @@ nonisolated enum WatchWeightMessage {
     static let stateKey = "weightState"
 
     static func userInfo(for request: WatchWeightRequest) throws -> [String: Any] {
-        [entryKey: try encoder.encode(request)]
+        [entryKey: try coding.encode(request)]
     }
 
     static func userInfo(for reply: WatchWeightReply) throws -> [String: Any] {
-        [replyKey: try encoder.encode(reply)]
+        [replyKey: try coding.encode(reply)]
     }
 
     static func context(for state: WatchWeightState) throws -> [String: Any] {
-        [stateKey: try encoder.encode(state)]
+        [stateKey: try coding.encode(state)]
     }
 
     static func request(from userInfo: [String: Any]) -> WatchWeightRequest? {
-        decode(WatchWeightRequest.self, key: entryKey, from: userInfo)
+        coding.decode(WatchWeightRequest.self, key: entryKey, from: userInfo)
     }
 
     static func reply(from userInfo: [String: Any]) -> WatchWeightReply? {
-        decode(WatchWeightReply.self, key: replyKey, from: userInfo)
+        coding.decode(WatchWeightReply.self, key: replyKey, from: userInfo)
     }
 
     static func state(from context: [String: Any]) -> WatchWeightState? {
-        decode(WatchWeightState.self, key: stateKey, from: context)
+        coding.decode(WatchWeightState.self, key: stateKey, from: context)
     }
 
-    private static func decode<T: Decodable>(_ type: T.Type, key: String, from dictionary: [String: Any]) -> T? {
-        guard let data = dictionary[key] as? Data else { return nil }
-        return try? decoder.decode(type, from: data)
-    }
-
-    private static var encoder: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        return encoder
-    }
-
-    private static var decoder: JSONDecoder {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
-    }
+    /// Datumsformat dieser Nachrichten; nicht ändern (siehe `WatchCoding`).
+    private static let coding = WatchCoding.iso8601
 }

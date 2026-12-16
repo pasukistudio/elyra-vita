@@ -320,19 +320,19 @@ nonisolated enum WatchListMessage {
     static let choreReplyKey = "choreReply"
 
     static func userInfo(for request: WatchChoreRequest) throws -> [String: Any] {
-        [choreRequestKey: try encoder.encode(request)]
+        [choreRequestKey: try coding.encode(request)]
     }
 
     static func userInfo(for reply: WatchChoreReply) throws -> [String: Any] {
-        [choreReplyKey: try encoder.encode(reply)]
+        [choreReplyKey: try coding.encode(reply)]
     }
 
     static func choreRequest(from userInfo: [String: Any]) -> WatchChoreRequest? {
-        decode(WatchChoreRequest.self, key: choreRequestKey, from: userInfo)
+        coding.decode(WatchChoreRequest.self, key: choreRequestKey, from: userInfo)
     }
 
     static func choreReply(from userInfo: [String: Any]) -> WatchChoreReply? {
-        decode(WatchChoreReply.self, key: choreReplyKey, from: userInfo)
+        coding.decode(WatchChoreReply.self, key: choreReplyKey, from: userInfo)
     }
 
     /// Haken zurücknehmen (Uhr zum iPhone) und die Antwort (iPhone zur Uhr).
@@ -340,43 +340,39 @@ nonisolated enum WatchListMessage {
     static let choreUndoReplyKey = "choreUndoReply"
 
     static func userInfo(for undo: WatchChoreUndo) throws -> [String: Any] {
-        [choreUndoKey: try encoder.encode(undo)]
+        [choreUndoKey: try coding.encode(undo)]
     }
 
     static func userInfo(for reply: WatchChoreUndoReply) throws -> [String: Any] {
-        [choreUndoReplyKey: try encoder.encode(reply)]
+        [choreUndoReplyKey: try coding.encode(reply)]
     }
 
     static func choreUndo(from userInfo: [String: Any]) -> WatchChoreUndo? {
-        decode(WatchChoreUndo.self, key: choreUndoKey, from: userInfo)
+        coding.decode(WatchChoreUndo.self, key: choreUndoKey, from: userInfo)
     }
 
     static func choreUndoReply(from userInfo: [String: Any]) -> WatchChoreUndoReply? {
-        decode(WatchChoreUndoReply.self, key: choreUndoReplyKey, from: userInfo)
+        coding.decode(WatchChoreUndoReply.self, key: choreUndoReplyKey, from: userInfo)
     }
 
     static func userInfo(for request: WatchListToggle) throws -> [String: Any] {
-        [requestKey: try encoder.encode(request)]
+        [requestKey: try coding.encode(request)]
     }
 
     static func context(for state: WatchListState) throws -> [String: Any] {
-        [stateKey: try encoder.encode(state)]
+        [stateKey: try coding.encode(state)]
     }
 
     static func request(from userInfo: [String: Any]) -> WatchListToggle? {
-        decode(WatchListToggle.self, key: requestKey, from: userInfo)
+        coding.decode(WatchListToggle.self, key: requestKey, from: userInfo)
     }
 
     static func state(from context: [String: Any]) -> WatchListState? {
-        decode(WatchListState.self, key: stateKey, from: context)
+        coding.decode(WatchListState.self, key: stateKey, from: context)
     }
 
-    private static func decode<T: Decodable>(_ type: T.Type, key: String, from dictionary: [String: Any]) -> T? {
-        guard let data = dictionary[key] as? Data else { return nil }
-        return try? JSONDecoder().decode(type, from: data)
-    }
-
-    private static var encoder: JSONEncoder { JSONEncoder() }
+    /// Datumsformat dieser Nachrichten; nicht ändern (siehe `WatchCoding`).
+    private static let coding = WatchCoding.plain
 }
 
 // MARK: - Tage und Fälligkeit
