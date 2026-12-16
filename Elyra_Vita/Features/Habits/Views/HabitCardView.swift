@@ -10,6 +10,8 @@ struct HabitCardView: View {
     let onToggle: () -> Void
     let onEdit: () -> Void
     let onDelete: () -> Void
+    /// Beendet eine laufende Pause; nur im Kontextmenü pausierter Gewohnheiten.
+    var onEndPause: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.editMode) private var editMode
 
@@ -25,21 +27,31 @@ struct HabitCardView: View {
         HabitProgress.period(for: habit, on: selectedDate, completionDays: completionDays)
     }
 
+    /// „Pausiert bis 16. Jan.“ oder „Pausiert“; nil, wenn heute keine Pause läuft.
+    private var pauseText: String? {
+        habit.pauseText(on: selectedDate)
+    }
+
+    private var isPaused: Bool {
+        pauseText != nil
+    }
+
     private var isLargeText: Bool {
         dynamicTypeSize.isAccessibilitySize
     }
 
     /// Heute nichts mehr zu tun, ohne heute abgehakt zu sein (Ziel erreicht, freier Tag).
+    /// Eine Pause zählt nicht dazu: Abhaken bleibt an Pausentagen möglich.
     private var isResting: Bool {
-        !isDue && !isCompleted
+        !isDue && !isCompleted && !isPaused
     }
 
     private var toggleButton: some View {
         VitaCheckButton(
             isOn: isCompleted,
             label: "\(habit.name) abhaken",
-            value: isCompleted ? "erledigt" : (isDue ? "offen" : restingText),
-            offStyle: isDue ? AnyShapeStyle(Color.secondary.opacity(0.6)) : AnyShapeStyle(.quaternary),
+            value: isCompleted ? "erledigt" : (isDue ? "offen" : (pauseText ?? restingText)),
+            offStyle: isDue || isPaused ? AnyShapeStyle(Color.secondary.opacity(0.6)) : AnyShapeStyle(.quaternary),
             size: 44,
             action: onToggle
         )
@@ -59,7 +71,7 @@ struct HabitCardView: View {
     private var title: some View {
         Text(habit.name)
             .font(.body.weight(.medium))
-            .foregroundStyle(isCompleted || isResting ? .secondary : .primary)
+            .foregroundStyle(isCompleted || isResting || isPaused ? .secondary : .primary)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -70,9 +82,14 @@ struct HabitCardView: View {
             : AnyLayout(HStackLayout(spacing: 10))
         return layout {
             if streak > 0 {
+                // In der Pause gedämpft: Die Serie ruht, sie geht nicht verloren.
                 Label("\(streak)", systemImage: "flame.fill")
-                    .foregroundStyle(VitaPalette.streak.vitaReadable)
-                    .accessibilityLabel("Serie: \(streak) in Folge")
+                    .foregroundStyle(isPaused ? AnyShapeStyle(.secondary) : AnyShapeStyle(VitaPalette.streak.vitaReadable))
+                    .accessibilityLabel(isPaused ? "Serie: \(streak) in Folge, ruht" : "Serie: \(streak) in Folge")
+            }
+            if let pauseText {
+                Label(pauseText, systemImage: "pause.circle.fill")
+                    .accessibilityIdentifier("habit.card.paused")
             }
             if habit.hasPerDayTimes {
                 // Tage mit eigener Uhrzeit: „Mo–Do 15:00 · Fr 13:00“.
@@ -168,7 +185,7 @@ struct HabitCardView: View {
         HStack(alignment: isLargeText ? .top : .center, spacing: VitaSpacing.medium) {
             if !isLargeText {
                 VitaIconTile(systemImage: habit.displaySymbol, color: habit.displayColor, size: 36)
-                    .opacity(isResting ? 0.5 : 1)
+                    .opacity(isResting || (isPaused && !isCompleted) ? 0.5 : 1)
             }
             VStack(alignment: .leading, spacing: 4) {
                 title
@@ -191,6 +208,9 @@ struct HabitCardView: View {
         }
         .contextMenu {
             Button("Bearbeiten", systemImage: "pencil", action: onEdit)
+            if isPaused, let onEndPause {
+                Button("Pause beenden", systemImage: "play.circle", action: onEndPause)
+            }
             Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
         }
     }
