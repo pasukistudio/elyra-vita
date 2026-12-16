@@ -34,10 +34,15 @@ struct SyncEngine {
     /// Ab so vielen Löschungen auf einmal (und mehr als der Hälfte) hält der Abgleich an.
     var deletionLimit = 20
 
+    /// `localChanges`: ob seit dem letzten vollständigen Lauf hier etwas
+    /// gespeichert wurde (`SyncLocalChanges`). Ohne lokale Änderung wird ein
+    /// Bereich nur hochgeladen, wenn vom Server etwas kam. Im Zweifel `true`.
     @MainActor
-    func run(scope: UUID, context: ModelContext, force: Bool = false) async throws -> SyncReport {
+    func run(scope: UUID, context: ModelContext, force: Bool = false, localChanges: Bool = true) async throws -> SyncReport {
         var state = store.load()
         var report = SyncReport()
+        let formatBefore = state.format
+        let ownerBefore = store.owner()
         try claimLocalData(for: scope, state: &state, context: context)
         try await upgradeFormatIfPossible(state: &state, context: context)
         try await detectSkippingIfPossible(state: &state)
@@ -45,10 +50,19 @@ struct SyncEngine {
         // Erst das Persönliche, dann jeder Haushalt, in dem die Person Mitglied ist.
         let households = try await backend.households()
         try removeLeftHouseholds(current: Set(households.map(SyncFormat.key)), state: &state, context: context, report: &report)
-        try await run(scope: scope, household: nil, state: &state, context: context, report: &report, force: force)
+        // Hochladen darf nur entfallen, wenn sich weder hier noch am Abgleich
+        // selbst etwas geändert hat (Konto, Format, offene Übernahmen, Haushalte).
+        let uploadOnlyAfterReceiving = !force && !localChanges
+            && state.format == formatBefore && ownerBefore == SyncFormat.key(scope)
+            && report == SyncReport()
+            && state.pendingPointsMerge.isEmpty && state.pendingWeekdaysMerge.isEmpty
+            && state.pendingTimesMerge.isEmpty && state.pendingOnDemandMerge.isEmpty
+        try await run(scope: scope, household: nil, state: &state, context: context, report: &report, force: force,
+                      uploadOnlyAfterReceiving: uploadOnlyAfterReceiving)
         for household in households {
             try await run(scope: household, household: SyncFormat.key(household), state: &state,
-                          context: context, report: &report, force: force)
+                          context: context, report: &report, force: force,
+                          uploadOnlyAfterReceiving: uploadOnlyAfterReceiving)
         }
 
         // Alles ist einmal neu geladen; was noch hier wartet, hat der Server nicht mehr.
@@ -62,10 +76,13 @@ struct SyncEngine {
     }
 
     /// Ein Bereich: `household` ist nil für das Persönliche, sonst die Haushalt-ID.
+    /// `uploadOnlyAfterReceiving`: Hier wurde nichts geändert; hochgeladen wird
+    /// nur, wenn der Server für den Bereich etwas Neues hatte (zum Beispiel die
+    /// Liste zu einem Eintrag, der bisher auf sie wartete).
     @MainActor
     private func run(
         scope: UUID, household: String?, state: inout SyncState, context: ModelContext,
-        report: inout SyncReport, force: Bool
+        report: inout SyncReport, force: Bool, uploadOnlyAfterReceiving: Bool
     ) async throws {
         // Zuerst den Zählerstand, dann die Zeilen: Was dazwischen geändert wird,
         // kommt beim nächsten Mal.
@@ -88,6 +105,10 @@ struct SyncEngine {
         if let household {
             try await receiveCompletions(household: scope, key: household, upTo: upTo, state: &state, context: context)
         }
+
+        // Nichts geändert, hier wie dort: Das Lesen und Vergleichen aller
+        // lokalen Zeilen entfällt.
+        if uploadOnlyAfterReceiving, upTo <= cursor { return }
 
         try await upload(household: household, state: &state, context: context, report: &report,
                          deletedRemotely: deletedRemotely, force: force)

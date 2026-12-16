@@ -1,4 +1,5 @@
 #if DEBUG
+import CryptoKit
 import SwiftData
 import XCTest
 @testable import Elyra_Vita
@@ -363,8 +364,8 @@ final class Device {
     }
 
     @discardableResult
-    func sync(force: Bool = false) async throws -> SyncReport {
-        try await engine.run(scope: user, context: context, force: force)
+    func sync(force: Bool = false, localChanges: Bool = true) async throws -> SyncReport {
+        try await engine.run(scope: user, context: context, force: force, localChanges: localChanges)
     }
 
     func lists() throws -> [ShoppingList] {
@@ -835,6 +836,226 @@ final class SyncHouseholdTests: XCTestCase {
 
         try await a.sync()
         XCTAssertEqual(try a.lists().count, 0)
+    }
+}
+
+// MARK: - Abfrage ohne lokale Änderung
+
+/// Bei offener App fragt der Abgleich alle 45 Sekunden nach. Hat sich hier
+/// nichts geändert, entfällt das Vergleichen der lokalen Zeilen; Änderungen
+/// anderer kommen trotzdem an, und nichts geht verloren.
+@MainActor
+final class SyncQuietRunTests: XCTestCase {
+    private let user = UUID()
+    private let anna = UUID()
+    private let sophie = UUID()
+    private let household = UUID()
+
+    func testChangesOfOthersStillArriveWithoutLocalChanges() async throws {
+        let server = FakeSyncBackend()
+        let a = try Device(backend: server, user: user)
+        let b = try Device(backend: server, user: user)
+        let list = ShoppingList(name: "Einkauf")
+        a.context.insert(list)
+        a.context.insert(ShoppingListItem(listID: list.id, name: "Milch"))
+        try a.context.save()
+        try await a.sync()
+        try await b.sync()
+
+        let milk = try XCTUnwrap(a.items().first)
+        milk.update(name: "Hafermilch")
+        a.context.insert(ShoppingListItem(listID: list.id, name: "Brot"))
+        try a.context.save()
+        try await a.sync()
+
+        let report = try await b.sync(localChanges: false)
+        XCTAssertEqual(report.received, 2)
+        XCTAssertEqual(report.uploaded, 0)
+        XCTAssertEqual(Set(try b.items().map(\.name)), ["Hafermilch", "Brot"])
+        // Danach ist auch beim vollständigen Vergleich nichts offen.
+        let full = try await b.sync()
+        XCTAssertEqual(full, SyncReport())
+    }
+
+    func testQuietRunSkipsOnlyTheComparisonAndTheNextFullRunUploads() async throws {
+        let server = FakeSyncBackend()
+        let device = try Device(backend: server, user: user)
+        let list = ShoppingList(name: "Einkauf")
+        device.context.insert(list)
+        try device.context.save()
+        try await device.sync()
+        // Die eigenen Zeilen kommen einmal zurück; danach ist es ruhig.
+        try await device.sync()
+
+        // Gespeichert, aber (falsch) ohne Merker abgefragt: nichts geht hoch,
+        // aber auch nichts verloren. Der Merker sorgt in der App für den nächsten Lauf.
+        device.context.insert(ShoppingListItem(listID: list.id, name: "Eier"))
+        try device.context.save()
+        let quiet = try await device.sync(localChanges: false)
+        XCTAssertEqual(quiet.uploaded, 0)
+        XCTAssertEqual(server.upsertedRows, 1)
+
+        let full = try await device.sync(localChanges: true)
+        XCTAssertEqual(full.uploaded, 1)
+        XCTAssertEqual(server.liveIDs(.shoppingItems).count, 1)
+    }
+
+    func testQuietRunStillUploadsWhenTheServerSentSomething() async throws {
+        let server = FakeSyncBackend()
+        let a = try Device(backend: server, user: user)
+        let b = try Device(backend: server, user: user)
+        try await b.sync()
+
+        // Ein Eintrag wartet auf seine Liste, die erst vom anderen Gerät kommt.
+        let list = ShoppingList(name: "Einkauf")
+        b.context.insert(ShoppingListItem(listID: list.id, name: "Wartet"))
+        try b.context.save()
+        try await b.sync()
+        XCTAssertTrue(server.liveIDs(.shoppingItems).isEmpty)
+
+        let copy = ShoppingList(name: "Einkauf")
+        copy.id = list.id
+        a.context.insert(copy)
+        try a.context.save()
+        try await a.sync()
+
+        let report = try await b.sync(localChanges: false)
+        XCTAssertEqual(report.received, 1)
+        XCTAssertEqual(report.uploaded, 1)
+        XCTAssertEqual(server.liveIDs(.shoppingItems).count, 1)
+    }
+
+    func testDeletionsStillTravelAfterQuietRuns() async throws {
+        let server = FakeSyncBackend()
+        let a = try Device(backend: server, user: user)
+        let b = try Device(backend: server, user: user)
+        let list = ShoppingList(name: "Einkauf")
+        a.context.insert(list)
+        a.context.insert(ShoppingListItem(listID: list.id, name: "Milch"))
+        a.context.insert(ShoppingListItem(listID: list.id, name: "Brot"))
+        try a.context.save()
+        try await a.sync()
+        try await b.sync()
+        try await a.sync(localChanges: false)
+
+        a.context.delete(try XCTUnwrap(a.items().first { $0.name == "Brot" }))
+        try a.context.save()
+        let upload = try await a.sync(localChanges: true)
+        XCTAssertEqual(upload.deletedOnServer, 1)
+
+        let download = try await b.sync(localChanges: false)
+        XCTAssertEqual(download.removedLocally, 1)
+        XCTAssertEqual(try b.items().map(\.name), ["Milch"])
+        // Das Löschen auf b schickt nichts zurück.
+        let again = try await b.sync()
+        XCTAssertEqual(again.uploaded + again.deletedOnServer, 0)
+    }
+
+    func testHouseholdChangesArriveInQuietRuns() async throws {
+        let server = FakeSyncBackend()
+        server.addMember(anna, to: household)
+        server.addMember(sophie, to: household)
+        let a = try Device(backend: server, user: anna)
+        let s = try Device(backend: server, user: sophie)
+        let list = ShoppingList(name: "Wocheneinkauf")
+        a.context.insert(list)
+        a.context.insert(ShoppingListItem(listID: list.id, name: "Milch"))
+        try a.context.save()
+        try await a.sync()
+        server.shareShoppingList(list.id, owner: anna, into: household)
+        try await a.sync()
+        try await s.sync()
+
+        let shared = try XCTUnwrap(a.lists().first)
+        a.context.insert(ShoppingListItem(listID: shared.id, name: "Brot"))
+        try a.context.save()
+        try await a.sync()
+
+        let report = try await s.sync(localChanges: false)
+        XCTAssertEqual(report.received, 1)
+        XCTAssertEqual(Set(try s.items().map(\.name)), ["Milch", "Brot"])
+    }
+
+    func testForceAlwaysCompares() async throws {
+        let server = FakeSyncBackend()
+        let device = try Device(backend: server, user: user)
+        device.context.insert(ShoppingList(name: "Einkauf"))
+        try device.context.save()
+        let report = try await device.sync(force: true, localChanges: false)
+        XCTAssertEqual(report.uploaded, 1)
+    }
+
+    func testFirstRunOfAnAccountAlwaysCompares() async throws {
+        let server = FakeSyncBackend()
+        let device = try Device(backend: server, user: user)
+        device.context.insert(ShoppingList(name: "Einkauf"))
+        try device.context.save()
+        // Noch kein Konto auf diesem Gerät: auch ohne Merker wird alles verglichen.
+        let report = try await device.sync(localChanges: false)
+        XCTAssertEqual(report.uploaded, 1)
+    }
+
+    // MARK: Merker
+
+    func testLocalChangesFlag() {
+        var flag = SyncLocalChanges()
+        XCTAssertTrue(flag.beginRun(), "der erste Lauf vergleicht alles")
+        XCTAssertFalse(flag.beginRun())
+        flag.saved()
+        XCTAssertTrue(flag.beginRun())
+        // Gescheitert: beim nächsten Mal wieder vollständig.
+        flag.runFailed()
+        XCTAssertTrue(flag.beginRun())
+        XCTAssertFalse(flag.beginRun())
+    }
+
+    // MARK: Fingerabdruck
+
+    func testFingerprintIsUnchanged() {
+        func reference(_ row: SyncRow) -> String {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .sortedKeys
+            let data = (try? encoder.encode(row)) ?? Data()
+            return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        }
+        let rows: [SyncRow] = [
+            [:],
+            ["id": .string("a"), "name": .string("Milch"), "quantity": .number(Decimal(string: "1.5")!), "is_completed": .bool(true),
+             "completed_at": .null, "sort_order": .int(3)],
+            ["name": .string("Äpfel & Brötchen „frisch“"), "points": .int(-1)],
+        ]
+        for row in rows {
+            XCTAssertEqual(SyncFingerprint.of(row), reference(row))
+        }
+        let sample = rows[1]
+        let clock = ContinuousClock()
+        let before = clock.measure { for _ in 0 ..< 2000 { _ = reference(sample) } }
+        let after = clock.measure { for _ in 0 ..< 2000 { _ = SyncFingerprint.of(sample) } }
+        print("Messung Fingerabdruck (2000 Zeilen): vorher \(before), nachher \(after)")
+    }
+
+    // MARK: Messung
+
+    func testQuietRunMeasurement() async throws {
+        let server = FakeSyncBackend()
+        let device = try Device(backend: server, user: user)
+        for number in 0 ..< 10 {
+            let list = ShoppingList(name: "Liste \(number)")
+            device.context.insert(list)
+            for item in 0 ..< 150 {
+                device.context.insert(ShoppingListItem(listID: list.id, name: "Artikel \(item)", sortOrder: item))
+            }
+        }
+        try device.context.save()
+        try await device.sync()
+        // Die eigenen Zeilen kommen einmal zurück; erst danach messen.
+        try await device.sync()
+
+        let clock = ContinuousClock()
+        let before = try await clock.measure { try await device.sync(localChanges: true) }
+        let after = try await clock.measure { try await device.sync(localChanges: false) }
+        print("Messung Abgleich ohne Änderung (1510 Zeilen): vorher \(before), nachher \(after)")
+        XCTAssertLessThan(after, before)
     }
 }
 #endif
