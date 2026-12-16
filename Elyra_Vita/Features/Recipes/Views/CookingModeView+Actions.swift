@@ -95,24 +95,9 @@ extension CookingModeView {
 
         for product in pending {
             let amount = NutritionNumberParser.parse(product.amountText) ?? 100
-            let factor = max(amount, 0) / 100
-            modelContext.insert(NutritionEntry(
-                foodName: product.food.name,
-                brand: product.food.brand,
-                mealType: .suggested(),
-                amount: max(amount, 0),
-                unit: product.unit,
-                calories: product.food.caloriesPer100 * factor,
-                proteinGrams: product.food.proteinPer100 * factor,
-                carbohydratesGrams: product.food.carbohydratesPer100 * factor,
-                fatGrams: product.food.fatPer100 * factor,
-                sugarGrams: product.food.sugarPer100 * factor,
-                fiberGrams: product.food.fiberPer100 * factor,
-                saturatedFatGrams: product.food.saturatedFatPer100 * factor,
-                saltGrams: product.food.saltPer100 * factor,
-                date: BookingDay.timestamp(on: bookingDay ?? .now),
-                source: product.food.source,
-                externalFoodID: product.food.id
+            modelContext.insert(NutritionEntry.eaten(
+                product.food, mealType: .suggested(), amount: max(amount, 0), unit: product.unit,
+                factor: max(amount, 0) / 100, date: BookingDay.timestamp(on: bookingDay ?? .now)
             ))
         }
         if PersistenceErrorReporter.save(modelContext, operation: "Gescannte Kochzutaten speichern") {
@@ -132,20 +117,7 @@ extension CookingModeView {
         scannedProducts _: [ScannedCookingProduct],
         date: Date = .now
     ) -> [NutritionEntry] {
-        let multiplier = max(portions, 0)
-        return [NutritionEntry(
-            foodName: recipe.title,
-            mealType: .suggested(),
-            amount: multiplier,
-            unit: "portion",
-            calories: recipe.caloriesPerServing * multiplier,
-            proteinGrams: recipe.proteinPerServing * multiplier,
-            carbohydratesGrams: recipe.carbohydratesPerServing * multiplier,
-            fatGrams: recipe.fatPerServing * multiplier,
-            date: date,
-            source: "recipe",
-            externalFoodID: recipe.id.uuidString
-        )]
+        [NutritionEntry.eaten(recipe, portions: max(portions, 0), date: date)]
     }
 
     /// Hält den Schrittindex im gültigen Bereich, auch wenn sich die Schritte ändern.

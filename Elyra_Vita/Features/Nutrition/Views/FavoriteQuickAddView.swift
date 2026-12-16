@@ -69,23 +69,16 @@ struct FavoriteQuickAddView: View {
     }
 
     /// Nährwerte der gewählten Menge, damit man vor dem Buchen sieht, was gebucht wird.
-    private var preview: (calories: Double, protein: Double, carbs: Double, fat: Double)? {
+    private var preview: NutrientValues? {
         guard let amount, amount > 0 else { return nil }
-        let factor: Double
-        if let option = unitOptions.first(where: { $0.id == selectedUnit }) {
-            factor = amount * option.baseAmount / 100
-        } else {
-            factor = food.baseAmount(for: amount, unit: selectedUnit) / 100
-        }
-        return (food.caloriesPer100 * factor, food.proteinPer100 * factor,
-                food.carbohydratesPer100 * factor, food.fatPer100 * factor)
+        return food.nutrients(scaledBy: food.per100Factor(amount: amount, unit: selectedUnit, options: unitOptions))
     }
 
     private var unitOptions: [NutritionUnitOption] {
         var options = [NutritionUnitOption(
             id: baseUnit,
-            title: displayUnitTitle(for: baseUnit),
-            symbol: displayUnitSymbol(for: baseUnit),
+            title: NutritionUnitFormatter.title(for: baseUnit),
+            symbol: NutritionUnitFormatter.symbol(for: baseUnit),
             baseAmount: 1
         )]
 
@@ -182,10 +175,10 @@ struct FavoriteQuickAddView: View {
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
-                        Text("E \(VitaFormat.decimal(preview.protein, upTo: 1)) g · K \(VitaFormat.decimal(preview.carbs, upTo: 1)) g · F \(VitaFormat.decimal(preview.fat, upTo: 1)) g")
+                        Text("E \(VitaFormat.decimal(preview.protein, upTo: 1)) g · K \(VitaFormat.decimal(preview.carbohydrates, upTo: 1)) g · F \(VitaFormat.decimal(preview.fat, upTo: 1)) g")
                             .font(.subheadline.monospacedDigit())
                             .foregroundStyle(.secondary)
-                            .accessibilityLabel("Eiweiß \(VitaFormat.decimal(preview.protein, upTo: 1)) Gramm, Kohlenhydrate \(VitaFormat.decimal(preview.carbs, upTo: 1)) Gramm, Fett \(VitaFormat.decimal(preview.fat, upTo: 1)) Gramm")
+                            .accessibilityLabel("Eiweiß \(VitaFormat.decimal(preview.protein, upTo: 1)) Gramm, Kohlenhydrate \(VitaFormat.decimal(preview.carbohydrates, upTo: 1)) Gramm, Fett \(VitaFormat.decimal(preview.fat, upTo: 1)) Gramm")
                     }
                 }
 
@@ -248,36 +241,13 @@ struct FavoriteQuickAddView: View {
     }
 
     private func displayUnit(for unit: String) -> String {
-        unitOptions.first(where: { $0.id == unit })?.symbol ?? displayUnitSymbol(for: unit)
-    }
-
-    private func displayUnitTitle(for unit: String) -> String {
-        switch unit {
-        case "piece": return "Stück"
-        case "portion": return "Portion"
-        case "ml": return "Milliliter"
-        default: return "Gramm"
-        }
-    }
-
-    private func displayUnitSymbol(for unit: String) -> String {
-        switch unit {
-        case "piece": return "Stück"
-        case "portion": return "Portion"
-        case "ml": return "ml"
-        default: return "g"
-        }
+        unitOptions.first(where: { $0.id == unit })?.symbol ?? NutritionUnitFormatter.symbol(for: unit)
     }
 
     private func save() {
         guard let amount, amount > 0 else { return }
 
-        let factor: Double
-        if let unitOption = unitOptions.first(where: { $0.id == selectedUnit }) {
-            factor = amount * unitOption.baseAmount / 100
-        } else {
-            factor = food.baseAmount(for: amount, unit: selectedUnit) / 100
-        }
+        let factor = food.per100Factor(amount: amount, unit: selectedUnit, options: unitOptions)
 
         if let pieceWeight,
            let favorite = favoriteFoods.first(where: { $0.id == food.id })
@@ -285,24 +255,9 @@ struct FavoriteQuickAddView: View {
             favorite.pieceWeight = pieceWeight
             favorite.updatedAt = .now
         }
-        let entry = NutritionEntry(
-            foodName: food.name,
-            brand: food.brand,
-            mealType: selectedMealType,
-            amount: amount,
-            unit: selectedUnit,
-            pieceWeight: pieceWeight ?? 0,
-            calories: food.caloriesPer100 * factor,
-            proteinGrams: food.proteinPer100 * factor,
-            carbohydratesGrams: food.carbohydratesPer100 * factor,
-            fatGrams: food.fatPer100 * factor,
-            sugarGrams: food.sugarPer100 * factor,
-            fiberGrams: food.fiberPer100 * factor,
-            saturatedFatGrams: food.saturatedFatPer100 * factor,
-            saltGrams: food.saltPer100 * factor,
-            date: selectedDate,
-            source: food.source,
-            externalFoodID: food.id
+        let entry = NutritionEntry.eaten(
+            food, mealType: selectedMealType, amount: amount, unit: selectedUnit,
+            pieceWeight: pieceWeight ?? 0, factor: factor, date: selectedDate
         )
         modelContext.insert(entry)
 

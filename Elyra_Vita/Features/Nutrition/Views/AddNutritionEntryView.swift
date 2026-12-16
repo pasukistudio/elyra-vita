@@ -323,31 +323,9 @@ extension AddNutritionEntryView {
         return value
     }
 
+    /// Mit dem eingegebenen Stückgewicht (ohne gilt 1 g je Stück).
     var selectedUnitOptions: [NutritionUnitOption] {
-        guard let selectedFood else { return [] }
-        let baseUnit = NutritionUnitFormatter.baseUnit(for: selectedFood.unit)
-        if baseUnit == "portion" {
-            return selectedFood.unitOptions
-        }
-        var options = [NutritionUnitOption(
-            id: baseUnit,
-            title: NutritionUnitFormatter.title(for: baseUnit),
-            symbol: NutritionUnitFormatter.symbol(for: baseUnit),
-            baseAmount: 1
-        )]
-
-        options.append(NutritionUnitOption(
-            id: "piece",
-            title: "Stück",
-            symbol: "Stück",
-            baseAmount: pieceWeight ?? 1
-        ))
-
-        if let serving = selectedFood.servingOption {
-            options.append(serving)
-        }
-
-        return options
+        selectedFood?.unitOptions(pieceWeight: pieceWeight) ?? []
     }
 
     var baseAmountDescription: String? {
@@ -403,18 +381,17 @@ extension AddNutritionEntryView {
     }
 
     private func setNutritionFields(for food: NutritionFood, amount: Double, unit: String) {
-        let factor = selectedUnitOptions
-            .first(where: { $0.id == unit })
-            .map { amount * $0.baseAmount / 100 }
-            ?? food.baseAmount(for: amount, unit: unit) / 100
-        caloriesText = NutritionNumberParser.format((food.caloriesPer100 * factor).rounded())
-        proteinText = NutritionNumberParser.format(food.proteinPer100 * factor)
-        carbohydratesText = NutritionNumberParser.format(food.carbohydratesPer100 * factor)
-        fatText = NutritionNumberParser.format(food.fatPer100 * factor)
-        sugarText = NutritionNumberParser.format(food.sugarPer100 * factor)
-        fiberText = NutritionNumberParser.format(food.fiberPer100 * factor)
-        saturatedFatText = NutritionNumberParser.format(food.saturatedFatPer100 * factor)
-        saltText = NutritionNumberParser.format(food.saltPer100 * factor)
+        let values = food.nutrients(
+            scaledBy: food.per100Factor(amount: amount, unit: unit, options: selectedUnitOptions)
+        )
+        caloriesText = NutritionNumberParser.format(values.calories.rounded())
+        proteinText = NutritionNumberParser.format(values.protein)
+        carbohydratesText = NutritionNumberParser.format(values.carbohydrates)
+        fatText = NutritionNumberParser.format(values.fat)
+        sugarText = NutritionNumberParser.format(values.sugar)
+        fiberText = NutritionNumberParser.format(values.fiber)
+        saturatedFatText = NutritionNumberParser.format(values.saturatedFat)
+        saltText = NutritionNumberParser.format(values.salt)
     }
 
     private func setNutritionFields(from entry: NutritionEntry) {

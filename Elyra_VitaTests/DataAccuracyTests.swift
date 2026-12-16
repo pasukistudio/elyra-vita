@@ -95,6 +95,29 @@ final class DataAccuracyTests: XCTestCase {
 
     // MARK: - Portionen
 
+    /// Ein Faktor für alle Wege (Tagebuch, Favorit, Kochmodus): Stück mit
+    /// eingegebenem Gewicht, Portion des Herstellers, sonst die Basiseinheit.
+    func testPer100FactorPerUnit() throws {
+        let apple = try XCTUnwrap(NutritionFood.localCatalog.first { $0.id == "apple" })
+        XCTAssertEqual(apple.unitOptions.map(\.symbol), ["g", "Stück"])
+        XCTAssertEqual(apple.unitOptions(pieceWeight: nil).first { $0.id == "piece" }?.baseAmount, 1)
+
+        let typed = apple.unitOptions(pieceWeight: 150)
+        XCTAssertEqual(apple.per100Factor(amount: 2, unit: "piece", options: typed), 3, accuracy: 0.0001)
+        XCTAssertEqual(apple.per100Factor(amount: 250, unit: "g", options: typed), 2.5, accuracy: 0.0001)
+        // Unbekannte Einheit: wie bisher über die Einheiten des Lebensmittels.
+        XCTAssertEqual(apple.per100Factor(amount: 1, unit: "piece", options: []), 1.8, accuracy: 0.0001)
+
+        let values = apple.nutrients(scaledBy: 2)
+        XCTAssertEqual(values.calories, 104, accuracy: 0.0001)
+        XCTAssertEqual(values.sugar, 20.8, accuracy: 0.0001)
+
+        let entry = NutritionEntry.eaten(apple, mealType: .snack, amount: 2, unit: "piece", pieceWeight: 150, factor: 3, date: .now)
+        XCTAssertEqual(entry.calories, 156, accuracy: 0.0001)
+        XCTAssertEqual(entry.externalFoodID, "apple")
+        XCTAssertEqual(entry.pieceWeight, 150)
+    }
+
     func testPortionEntriesScaleProportionallyWhenEdited() {
         let entry = NutritionEntry(
             foodName: "Linsensuppe", mealType: .lunch, amount: 1.5, unit: "portion",

@@ -139,6 +139,52 @@ final class NutritionEntry {
         updatedAt = timestamp
     }
 
+    // MARK: - Aus Lebensmittel oder Rezept
+
+    /// Eintrag für eine Menge eines Lebensmittels; `factor` gilt für die Werte je 100 g/ml.
+    static func eaten(
+        _ food: NutritionFood, mealType: NutritionMealType, amount: Double, unit: String,
+        pieceWeight: Double = 0, factor: Double, date: Date
+    ) -> NutritionEntry {
+        let values = food.nutrients(scaledBy: factor)
+        return NutritionEntry(
+            foodName: food.name,
+            brand: food.brand,
+            mealType: mealType,
+            amount: amount,
+            unit: unit,
+            pieceWeight: pieceWeight,
+            calories: values.calories,
+            proteinGrams: values.protein,
+            carbohydratesGrams: values.carbohydrates,
+            fatGrams: values.fat,
+            sugarGrams: values.sugar,
+            fiberGrams: values.fiber,
+            saturatedFatGrams: values.saturatedFat,
+            saltGrams: values.salt,
+            date: date,
+            source: food.source,
+            externalFoodID: food.id
+        )
+    }
+
+    /// Eintrag für gegessene Portionen eines Rezepts (Werte je Portion).
+    static func eaten(_ recipe: Recipe, portions: Double, date: Date) -> NutritionEntry {
+        NutritionEntry(
+            foodName: recipe.title,
+            mealType: .suggested(),
+            amount: portions,
+            unit: "portion",
+            calories: recipe.caloriesPerServing * portions,
+            proteinGrams: recipe.proteinPerServing * portions,
+            carbohydratesGrams: recipe.carbohydratesPerServing * portions,
+            fatGrams: recipe.fatPerServing * portions,
+            date: date,
+            source: "recipe",
+            externalFoodID: recipe.id.uuidString
+        )
+    }
+
     // MARK: - Darstellung und Änderungen
 
     var mealType: NutritionMealType {
