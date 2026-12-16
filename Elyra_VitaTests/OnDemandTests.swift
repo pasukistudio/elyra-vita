@@ -6,7 +6,7 @@ import XCTest
 
 // MARK: - Regeln, Liste, Zeile, Uhr
 
-/// Aufgaben „bei Bedarf“: nie fällig, mehrmals am Tag, 30 Minuten Abstand.
+/// Aufgaben „bei Bedarf“: nie fällig, beliebig oft, jeder Haken einzeln.
 @MainActor
 final class OnDemandRulesTests: XCTestCase {
     private let berlin: Calendar = {
@@ -93,18 +93,35 @@ final class OnDemandRulesTests: XCTestCase {
         XCTAssertNil(SyncLocalStore.row(row, in: .todoTasks, format: 3)["cooldown_minutes"])
     }
 
-    func testCooldownCountsFromTheLastTickOfAnyone() {
+    /// „Erledigt heute“ zeigt jeden Haken als eigene Zeile, der neueste zuerst;
+    /// Haken von gestern und von anderen Aufgaben nicht.
+    func testDoneTodayHasOneRowPerTick() {
         let list = makeList()
-        let task = onDemand("Waschmaschine", in: list)
-        let first = completion(task, at: date(16, 14, 5))
-        let state = task.onDemand(completions: [first], today: "2026-12-16")
-        XCTAssertEqual(state?.doneTodayCount, 1)
-        XCTAssertEqual(state?.waitsUntil(now: date(16, 14, 20)), date(16, 14, 35))
-        XCTAssertNil(state?.waitsUntil(now: date(16, 14, 35)), "nach genau 30 Minuten geht es wieder")
-        XCTAssertEqual(ChoreFormat.again(date(16, 14, 35), now: date(16, 14, 20), calendar: berlin), "wieder ab 14:35")
-        XCTAssertEqual(ChoreFormat.again(date(17, 0, 5), now: date(16, 23, 40), calendar: berlin),
-                       "wieder ab morgen 0:05")
-        XCTAssertNil(onDemand("Neu", in: list).onDemand(completions: [], today: "2026-12-16")?.waitsUntil())
+        let washer = onDemand("Waschmaschine", in: list)
+        let dishes = onDemand("Spülmaschine", in: list)
+        let anna = UUID()
+        let me = UUID()
+        let done = [
+            completion(washer, at: date(16, 9), by: anna),
+            completion(washer, at: date(16, 9, 1), by: me),
+            completion(washer, at: date(16, 9, 1), by: me),
+            completion(washer, at: date(15, 20), by: me),
+            completion(dishes, at: date(16, 8), by: anna),
+        ]
+        let groups = ChoreDayGroups([washer, dishes], in: list, completions: done, today: "2026-12-16")
+        let ticks = groups.ticks(completions: done, today: "2026-12-16")
+        XCTAssertEqual(ticks.filter { $0.task.id == washer.id }.count, 3, "dreimal abgehakt, drei Zeilen")
+        XCTAssertEqual(ticks.filter { $0.task.id == dishes.id }.count, 1)
+        XCTAssertEqual(Set(ticks.map(\.id)).count, ticks.count)
+        XCTAssertEqual(ticks.first { $0.task.id == washer.id }?.completion.createdAt, date(16, 9, 1))
+
+        // Jede Zeile meint ihren eigenen Haken: Anna kann ihren zurücknehmen, ich meinen.
+        let rows = ticks.filter { $0.task.id == washer.id }.map {
+            ChoreRowState.make(for: washer, completions: done, me: anna, isWorking: false, section: .doneToday,
+                               tick: $0.completion, now: date(16, 10), calendar: berlin)
+        }
+        XCTAssertEqual(rows.map { $0.doneToday?.id }, ticks.filter { $0.task.id == washer.id }.map(\.completion.id))
+        XCTAssertEqual(rows.map { $0.undoable != nil }, [false, false, true])
     }
 
     func testOwnSectionNeverDueAndTodayAlsoUnderDoneToday() {
@@ -138,14 +155,18 @@ final class OnDemandRulesTests: XCTestCase {
         XCTAssertFalse(open.isDoneForCurrentDue)
         XCTAssertFalse(open.isOverdue)
         XCTAssertFalse(open.canSkip)
-        XCTAssertEqual(open.onDemand?.waitsUntil(now: now), date(16, 14, 35))
-        XCTAssertEqual(open.onDemand?.doneTodayCount, 2)
+        XCTAssertTrue(open.isOnDemand)
         XCTAssertTrue(open.canUndoLast)
+        XCTAssertEqual(open.undoable?.createdAt, date(16, 14, 5), "unter „Bei Bedarf“: der letzte Haken")
 
         let today = ChoreRowState.make(for: washer, completions: done, me: me, isWorking: false, section: .doneToday,
                                        now: now, calendar: berlin)
         XCTAssertEqual(today.doneToday?.createdAt, date(16, 14, 5))
         XCTAssertTrue(today.canUndoDoneToday)
+        // Die Zeile des früheren Hakens nimmt genau diesen zurück.
+        let earlier = ChoreRowState.make(for: washer, completions: done, me: me, isWorking: false, section: .doneToday,
+                                         tick: done[0], now: now, calendar: berlin)
+        XCTAssertEqual(earlier.undoable?.createdAt, date(16, 9))
     }
 
     func testNoReminders() {
@@ -160,17 +181,28 @@ final class OnDemandRulesTests: XCTestCase {
         let list = makeList()
         let washer = onDemand("Waschmaschine", in: list)
         let dishes = onDemand("Spülmaschine", in: list)
-        let last = completion(washer, at: date(16, 14, 5))
-        let items = WatchListIntake.choreItems([washer, dishes], completions: [last], today: "2026-12-16")
+        let me = UUID()
+        let anna = UUID()
+        let earlier = completion(washer, at: date(16, 9), by: anna)
+        let last = completion(washer, at: date(16, 14, 5), by: me)
+        let yesterday = completion(washer, at: date(15, 20), by: me)
+        let items = WatchListIntake.choreItems([washer, dishes], completions: [earlier, last, yesterday],
+                                               today: "2026-12-16", me: me, now: date(16, 14, 20))
         let byTitle = Dictionary(uniqueKeysWithValues: items.map { ($0.title, $0) })
         let item = try XCTUnwrap(byTitle["Waschmaschine"])
         XCTAssertTrue(item.isOnDemand)
         XCTAssertFalse(item.isDone)
         XCTAssertEqual(item.nextDue, WatchChoreItem.onDemandDue, "eine ältere Uhr zeigt sie nie als fällig")
         XCTAssertEqual(item.earliest, "2026-12-16")
-        XCTAssertEqual(item.availableAt, date(16, 14, 35))
+        XCTAssertEqual(item.lastDoneAt, date(16, 14, 5))
         XCTAssertEqual(item.lastDoneOn, "2026-12-16")
-        XCTAssertNil(try XCTUnwrap(byTitle["Spülmaschine"]).availableAt)
+        XCTAssertNil(try XCTUnwrap(byTitle["Spülmaschine"]).lastDoneAt)
+        // Jeder Haken von heute einzeln, der neueste zuerst; nur der eigene ist zurücknehmbar.
+        XCTAssertEqual(item.todayTicks?.map(\.id), [last.id, earlier.id])
+        XCTAssertEqual(item.todayTicks?.map(\.name), ["Du", ChoreNames.name(for: anna, me: me)])
+        XCTAssertEqual(item.todayTicks?.map(\.canUndo), [true, false])
+        XCTAssertEqual(item.todayTicks?.map(\.points), [2, 2])
+        XCTAssertEqual(try XCTUnwrap(byTitle["Spülmaschine"]).todayTicks, [])
 
         let sections = WatchChoreSections(items, item: { $0 }, isDone: \.isDone,
                                           isOpen: { WatchChoreDay.isDue($0.nextDue, today: "2026-12-16") },
@@ -184,23 +216,24 @@ final class OnDemandRulesTests: XCTestCase {
         let data = try JSONEncoder().encode(item)
         var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         legacy["onDemand"] = nil
-        legacy["availableAt"] = nil
+        legacy["lastDoneAt"] = nil
+        legacy["todayTicks"] = nil
         let decoded = try JSONDecoder().decode(WatchChoreItem.self, from: JSONSerialization.data(withJSONObject: legacy))
         XCTAssertFalse(decoded.isOnDemand)
+        XCTAssertNil(decoded.todayTicks)
         XCTAssertFalse(WatchChoreDay.isDue(decoded.nextDue, today: "2026-12-16"))
-        // Eine ältere Anfrage ohne Zeitpunkt kommt an.
+        // Eine Anfrage einer älteren Uhr mit Zeitpunkt des Antippens kommt trotzdem an.
         let request = WatchChoreRequest(taskID: washer.id, expectedDue: WatchChoreItem.onDemandDue, doneOn: "2026-12-16")
-        XCTAssertNil(try JSONDecoder().decode(WatchChoreRequest.self, from: JSONEncoder().encode(request)).tappedAt)
-    }
-
-    func testServerMessages() {
-        let again = PostgrestError(details: "2026-12-16T13:35:00Z", message: "too soon")
-        XCTAssertEqual(ChoreMessages.againAt(again), date(16, 14, 35))
-        XCTAssertEqual(ChoreMessages.text(for: again, now: date(16, 14, 20), calendar: berlin),
-                       "Das wurde gerade erst abgehakt, wieder ab 14:35.")
-        XCTAssertEqual(ChoreMessages.text(forServerMessage: "too soon"),
-                       "Das wurde gerade erst abgehakt. Derselbe Haken geht erst 30 Minuten danach wieder.")
-        XCTAssertTrue(ChoreMessages.needsRefresh(again))
+        var older = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any])
+        older["tappedAt"] = 0
+        XCTAssertEqual(try JSONDecoder().decode(WatchChoreRequest.self,
+                                                from: JSONSerialization.data(withJSONObject: older)), request)
+        // Zurücknehmen von der Uhr: eigene Nachricht hin und zurück.
+        let undo = WatchChoreUndo(id: last.id, taskID: washer.id)
+        XCTAssertEqual(WatchListMessage.choreUndo(from: try WatchListMessage.userInfo(for: undo)), undo)
+        XCTAssertNil(WatchListMessage.choreRequest(from: try WatchListMessage.userInfo(for: undo)))
+        let reply = WatchChoreUndoReply(id: last.id, outcome: .done)
+        XCTAssertEqual(WatchListMessage.choreUndoReply(from: try WatchListMessage.userInfo(for: reply)), reply)
     }
 }
 
@@ -245,82 +278,110 @@ final class OnDemandSyncTests: XCTestCase {
         return (server, a, s, try XCTUnwrap(a.tasks().first))
     }
 
-    func testSeveralTicksADayWithThirtyMinutesInBetween() async throws {
+    /// Ohne Sperre: direkt nacheinander zählt jeder Haken mit Punkten.
+    func testSeveralTicksRightAfterEachOther() async throws {
         let (server, a, _, washer) = try await sharedWasher()
         XCTAssertEqual(washer.recurrence, .onDemand)
         let backend = FakeChoreBackend(server: server, user: anna, today: today)
         let actions = ChoreActions(backend: backend, isSignedIn: { true }) {}
 
         let start = Date.now
-        let first = await actions.complete(washer, in: a.context, now: start)
-        XCTAssertTrue(first)
-        // Gleich danach: Die App sagt es, ohne den Server zu fragen.
-        let calls = backend.calls
-        let again = await actions.complete(washer, in: a.context, now: start.addingTimeInterval(60))
-        XCTAssertFalse(again)
-        XCTAssertEqual(backend.calls, calls)
-        XCTAssertTrue(actions.errorMessage?.hasPrefix("Das wurde gerade erst abgehakt, wieder ab ") == true)
-
-        // 31 Minuten später: der zweite Haken am selben Tag, wieder mit Punkten.
-        let later = start.addingTimeInterval(31 * 60)
-        backend.now = later
-        let second = await actions.complete(washer, in: a.context, now: later)
-        XCTAssertTrue(second)
+        for second in 0 ..< 3 {
+            let done = await actions.complete(washer, in: a.context, now: start.addingTimeInterval(Double(second)))
+            XCTAssertTrue(done, actions.errorMessage ?? "")
+        }
+        XCTAssertNil(actions.errorMessage)
         let completions = try a.context.fetch(FetchDescriptor<TaskCompletion>())
-        XCTAssertEqual(completions.count, 2)
-        XCTAssertEqual(completions.map(\.points), [2, 2])
+        XCTAssertEqual(completions.count, 3)
+        XCTAssertEqual(Set(completions.map(\.id)).count, 3, "jeder Haken mit eigener ID")
+        XCTAssertEqual(completions.map(\.points), [2, 2, 2])
         try await a.sync()
         XCTAssertEqual(washer.nextDue, today, "Abhaken ändert den Plan nicht")
         XCTAssertEqual(washer.recurrence, .onDemand)
     }
 
-    /// Hat jemand anderes gerade abgehakt, lehnt der Server ab und nennt die Zeit.
-    func testServerRejectsATickRightAfterSomeoneElse() async throws {
+    /// Ein Doppeltipp, während der erste Haken noch beim Server ist, zählt nicht zweimal.
+    func testDoubleTapWhileWorkingCountsOnce() async throws {
+        let (server, a, _, washer) = try await sharedWasher()
+        let backend = FakeChoreBackend(server: server, user: anna, today: today)
+        backend.delay = .milliseconds(200)
+        let actions = ChoreActions(backend: backend, isSignedIn: { true }) {}
+
+        async let first = actions.complete(washer, in: a.context)
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertTrue(actions.working.contains(washer.id))
+        let second = await actions.complete(washer, in: a.context)
+        let firstDone = await first
+        XCTAssertTrue(firstDone)
+        XCTAssertFalse(second)
+        XCTAssertEqual(backend.calls, 1)
+        XCTAssertEqual(server.completionRows.count, 1)
+    }
+
+    /// Hat jemand anderes gerade abgehakt, zählt der eigene Haken trotzdem.
+    func testTickRightAfterSomeoneElseCounts() async throws {
         let (server, a, _, washer) = try await sharedWasher()
         let start = try XCTUnwrap(washer.nextDue)
         let sophies = FakeChoreBackend(server: server, user: sophie, today: today)
         _ = try await sophies.complete(id: UUID(), task: washer.id, expectedDue: start, doneOn: today)
 
         let backend = FakeChoreBackend(server: server, user: anna, today: today)
-        var refreshed = 0
-        let actions = ChoreActions(backend: backend, isSignedIn: { true }) { refreshed += 1 }
+        let actions = ChoreActions(backend: backend, isSignedIn: { true }) {}
         let done = await actions.complete(washer, in: a.context)
-        XCTAssertFalse(done)
-        XCTAssertTrue(actions.errorMessage?.hasPrefix("Das wurde gerade erst abgehakt, wieder ab ") == true,
-                      actions.errorMessage ?? "")
-        XCTAssertEqual(refreshed, 1, "danach neu laden, damit der Haken der anderen erscheint")
-        XCTAssertEqual(server.completionRows.count, 1)
+        XCTAssertTrue(done, actions.errorMessage ?? "")
+        XCTAssertEqual(server.completionRows.count, 2)
     }
 
     /// Ein Haken von der Uhr, der erst ankommt, als schon jemand anderes abgehakt
-    /// hat, geht nicht still verloren: Die Uhr bekommt eine Meldung.
-    func testLateWatchTickIsReportedNotLost() async throws {
+    /// hat, zählt trotzdem; derselbe noch einmal zugestellt nur einmal.
+    func testLateWatchTickStillCounts() async throws {
         let (server, a, _, washer) = try await sharedWasher()
         let intake = WatchChoreIntake(backend: FakeChoreBackend(server: server, user: anna, today: today),
                                       isSignedIn: { true }) {}
         // Die Uhr schickt keinen Tag des Plans; das iPhone nimmt den Beginn des Plans.
         var replies: [WatchChoreReply] = []
-        let tap = WatchChoreRequest(taskID: washer.id, expectedDue: WatchChoreItem.onDemandDue, doneOn: today,
-                                    tappedAt: .now)
+        let tap = WatchChoreRequest(taskID: washer.id, expectedDue: WatchChoreItem.onDemandDue, doneOn: today)
         await intake.complete(tap, in: a.context) { replies.append($0) }
         XCTAssertEqual(replies.map(\.outcome), [.done])
         XCTAssertEqual(server.completionRows.first?.value.string("due_on"), today)
 
-        // Sophie hakt ab, dann kommt Annas Haken von vor 20 Minuten an.
-        server.completionRows.removeAll()
+        // Sophie hakt ab, dann kommt Annas später zugestellter Haken an.
         let sophies = FakeChoreBackend(server: server, user: sophie, today: today)
         _ = try await sophies.complete(id: UUID(), task: washer.id, expectedDue: try XCTUnwrap(washer.nextDue),
                                        doneOn: today)
         replies = []
-        let late = WatchChoreRequest(taskID: washer.id, expectedDue: WatchChoreItem.onDemandDue, doneOn: today,
-                                     tappedAt: Date.now.addingTimeInterval(-20 * 60))
+        let late = WatchChoreRequest(taskID: washer.id, expectedDue: WatchChoreItem.onDemandDue, doneOn: today)
         await intake.complete(late, in: a.context) { replies.append($0) }
-        let reply = try XCTUnwrap(replies.first)
-        XCTAssertEqual(reply.outcome, .failed)
-        XCTAssertFalse(reply.keepsID)
-        XCTAssertTrue(reply.message?.hasPrefix("Nicht gezählt: Dein Haken von ") == true, reply.message ?? "")
-        XCTAssertTrue(reply.message?.contains("wieder ab ") == true)
-        XCTAssertEqual(server.completionRows.count, 1)
+        await intake.complete(late, in: a.context) { replies.append($0) }
+        XCTAssertEqual(replies.map(\.outcome), [.done, .done])
+        XCTAssertEqual(server.completionRows.count, 3)
+    }
+
+    /// Versehentlich auf der Uhr abgehakt: Der eigene Haken lässt sich von dort
+    /// zurücknehmen, ein fremder nicht.
+    func testWatchUndoesOwnTickOnly() async throws {
+        let (server, a, _, washer) = try await sharedWasher()
+        let intake = WatchChoreIntake(backend: FakeChoreBackend(server: server, user: anna, today: today),
+                                      isSignedIn: { true }) {}
+        let tap = WatchChoreRequest(taskID: washer.id, expectedDue: WatchChoreItem.onDemandDue, doneOn: today)
+        await intake.complete(tap, in: a.context) { _ in }
+        let sophies = FakeChoreBackend(server: server, user: sophie, today: today)
+        let other = UUID()
+        _ = try await sophies.complete(id: other, task: washer.id, expectedDue: try XCTUnwrap(washer.nextDue),
+                                       doneOn: today)
+
+        var replies: [WatchChoreUndoReply] = []
+        await intake.undo(WatchChoreUndo(id: other, taskID: washer.id), in: a.context) { replies.append($0) }
+        XCTAssertEqual(replies.map(\.outcome), [.failed])
+        XCTAssertEqual(replies.first?.message, "Diesen Haken kannst du nicht zurücknehmen.")
+        XCTAssertFalse(try XCTUnwrap(server.completionRows[SyncFormat.key(other)]).isDeleted)
+
+        replies = []
+        await intake.undo(WatchChoreUndo(id: tap.id, taskID: washer.id), in: a.context) { replies.append($0) }
+        XCTAssertEqual(replies.map(\.outcome), [.done])
+        XCTAssertTrue(try XCTUnwrap(server.completionRows[SyncFormat.key(tap.id)]).isDeleted)
+        let tapID = tap.id
+        XCTAssertTrue(try a.context.fetch(FetchDescriptor<TaskCompletion>(predicate: #Predicate { $0.id == tapID })).isEmpty)
     }
 
     // MARK: Abgleich

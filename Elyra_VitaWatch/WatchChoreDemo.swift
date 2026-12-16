@@ -29,7 +29,7 @@ enum WatchChoreDemo {
                            earliest: today, points: 1, isDone: false, onDemand: true),
             WatchChoreItem(id: UUID(), title: "Waschmaschine ausräumen", nextDue: WatchChoreItem.onDemandDue,
                            earliest: today, points: 2, isDone: false, lastDoneOn: today, onDemand: true,
-                           availableAt: now.addingTimeInterval(18 * 60)),
+                           lastDoneAt: now.addingTimeInterval(-12 * 60)),
         ]
         let list = WatchListGroup(
             id: UUID(), name: "Haushalt",

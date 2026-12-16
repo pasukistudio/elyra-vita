@@ -31,25 +31,10 @@ final class WatchChoreIntake {
     static let tooLate = "Zu spät angekommen: Das iPhone war zu lange nicht erreichbar. Hak die Aufgabe bitte noch einmal ab."
 
     /// Wie in der App, nur kommt ein zu altes Datum hier von einer späten
-    /// Zustellung. Bei „bei Bedarf“ sagt die Meldung, ob der Haken nur zu früh
-    /// war oder ob er wegen einer späten Zustellung nicht mehr zählt.
-    static func text(
-        for error: Error, request: WatchChoreRequest? = nil, now: Date = .now, calendar: Calendar = .current
-    ) -> String {
+    /// Zustellung.
+    static func text(for error: Error) -> String {
         if error.localizedDescription.contains("date out of range") { return tooLate }
-        if error.localizedDescription.contains("too soon") {
-            let again = ChoreMessages.againAt(error).map { ", \(ChoreFormat.again($0, now: now, calendar: calendar))" } ?? ""
-            if let tapped = request?.tappedAt, now.timeIntervalSince(tapped) > 2 * 60 {
-                var time = Date.FormatStyle.dateTime.hour(.defaultDigits(amPM: .omitted)).minute(.twoDigits)
-                    .locale(VitaFormat.locale)
-                time.calendar = calendar
-                time.timeZone = calendar.timeZone
-                return "Nicht gezählt: Dein Haken von \(tapped.formatted(time)) kam erst spät an, "
-                    + "inzwischen war schon abgehakt\(again)."
-            }
-            return "Das wurde gerade erst abgehakt\(again)."
-        }
-        return ChoreMessages.text(for: error, now: now, calendar: calendar)
+        return ChoreMessages.text(for: error)
     }
 
     /// Fragt den Server und gibt die Antwort für die Uhr an `answer`, bevor der
@@ -87,7 +72,7 @@ final class WatchChoreIntake {
             answer(WatchChoreReply(
                 request: request,
                 outcome: .failed,
-                message: offline ? Self.offline : Self.text(for: error, request: request),
+                message: offline ? Self.offline : Self.text(for: error),
                 keepsID: offline
             ))
             if ChoreMessages.needsRefresh(error) { await refresh() }
@@ -104,6 +89,43 @@ final class WatchChoreIntake {
         }
         answer(WatchChoreReply(request: request, outcome: .done))
         // Die nächste Fälligkeit kommt mit dem Abgleich so, wie der Server sie gesetzt hat.
+        await refresh()
+    }
+
+    /// Nimmt einen eigenen Haken für die Uhr zurück, wie `ChoreActions.undo`:
+    /// Der Server prüft, ob er der eigene ist und keine 48 Stunden alt.
+    func undo(_ undo: WatchChoreUndo, in context: ModelContext, answer: (WatchChoreUndoReply) -> Void) async {
+        guard !inFlight.contains(undo.id) else { return }
+        guard isSignedIn() else {
+            answer(WatchChoreUndoReply(id: undo.id, outcome: .failed, message: Self.accountRequired))
+            return
+        }
+        inFlight.insert(undo.id)
+        defer { inFlight.remove(undo.id) }
+        do {
+            try await backend.undo(id: undo.id)
+        } catch where error.localizedDescription.contains("completion was undone") {
+            // Schon zurückgenommen (etwa doppelt zugestellt): Das Ziel ist erreicht.
+        } catch {
+            logger.error("Zurücknehmen von der Uhr fehlgeschlagen: \(error.localizedDescription)")
+            let offline = ChoreMessages.isOffline(error)
+            answer(WatchChoreUndoReply(
+                id: undo.id, outcome: .failed, message: offline ? Self.offline : ChoreMessages.text(for: error)
+            ))
+            return
+        }
+        let id = undo.id
+        if let completion = try? context.fetch(FetchDescriptor<TaskCompletion>(predicate: #Predicate { $0.id == id })).first {
+            ChoreUndoToast.shared.hide(id)
+            context.delete(completion)
+            do {
+                try context.save()
+            } catch {
+                context.rollback()
+                logger.error("Zurücknehmen von der Uhr nicht lokal gespeichert: \(error.localizedDescription)")
+            }
+        }
+        answer(WatchChoreUndoReply(id: undo.id, outcome: .done))
         await refresh()
     }
 }

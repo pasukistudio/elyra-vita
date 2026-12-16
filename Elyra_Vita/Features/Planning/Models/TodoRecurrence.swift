@@ -165,8 +165,9 @@ nonisolated enum TodoRecurrence: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Abstand zwischen zwei Haken derselben Aufgabe „bei Bedarf“, wie
-    /// `todo_tasks.cooldown_minutes` in der Datenbank (dort fest 30).
+    /// `todo_tasks.cooldown_minutes` in der Datenbank (dort fest 30). Eine Sperre
+    /// zwischen zwei Haken gibt es nicht; der Wert kennzeichnet nur noch App-Stände,
+    /// die die Art kennen.
     static let cooldownMinutes = 30
 
     /// „diese Woche“ oder „diesen Monat“.
@@ -258,32 +259,6 @@ nonisolated struct ChoreCount: Equatable {
     }
 }
 
-/// Stand einer Aufgabe „bei Bedarf“: Wann zuletzt abgehakt wurde und ab wann
-/// es wieder geht. Gezählt wird wie auf dem Server ab dem letzten nicht
-/// zurückgenommenen Haken (`created_at`, Zeit des Servers), egal von wem.
-nonisolated struct ChoreOnDemand: Equatable {
-    /// Zeitpunkt des letzten Hakens, nil, wenn es noch keinen gibt.
-    let lastAt: Date?
-    /// Haken von heute (Tag auf dem Gerät).
-    let doneTodayCount: Int
-
-    init(lastAt: Date?, doneTodayCount: Int) {
-        self.lastAt = lastAt
-        self.doneTodayCount = doneTodayCount
-    }
-
-    /// Ab wann der nächste Haken geht (unabhängig von jetzt); nil ohne Haken.
-    var availableAt: Date? {
-        lastAt.map { $0.addingTimeInterval(TimeInterval(TodoRecurrence.cooldownMinutes * 60)) }
-    }
-
-    /// Noch zu früh: der Zeitpunkt, ab dem es wieder geht; sonst nil.
-    func waitsUntil(now: Date = .now) -> Date? {
-        guard let availableAt, availableAt > now else { return nil }
-        return availableAt
-    }
-}
-
 extension TodoTask {
     var recurrence: TodoRecurrence {
         get { TodoRecurrence(rawValue: recurrenceRawValue) ?? .none }
@@ -305,17 +280,6 @@ extension TodoTask {
         return ChoreCount(
             recurrence: recurrence, times: times, planStart: nextDue,
             doneOn: mine.map(\.doneOn), dueOn: mine.map(\.dueOn), today: today
-        )
-    }
-
-    /// Stand bei „bei Bedarf“, sonst nil. `completions` dürfen auch andere
-    /// Aufgaben enthalten; ausgelassene zählen nicht (gibt es hier ohnehin nicht).
-    func onDemand(completions: [TaskCompletion], today: String) -> ChoreOnDemand? {
-        guard recurrence == .onDemand else { return nil }
-        let mine = completions.filter { $0.taskID == id && !$0.isSkipped }
-        return ChoreOnDemand(
-            lastAt: mine.map(\.createdAt).max(),
-            doneTodayCount: mine.filter { $0.doneOn == today }.count
         )
     }
 
@@ -566,22 +530,11 @@ nonisolated enum TodoRecurrenceRules {
 
 /// Meldungen der Datenbank auf Deutsch.
 nonisolated enum ChoreMessages {
-    static func text(for error: Error, now: Date = .now, calendar: Calendar = .current) -> String {
+    static func text(for error: Error) -> String {
         if error is URLError {
             return "Keine Verbindung. Zum Abhaken mit Punkten brauchst du Internet."
         }
-        if let again = againAt(error) {
-            return "Das wurde gerade erst abgehakt, \(ChoreFormat.again(again, now: now, calendar: calendar))."
-        }
         return text(forServerMessage: error.localizedDescription)
-    }
-
-    /// Bei „too soon“ (bei Bedarf, unter 30 Minuten nach dem letzten Haken) nennt
-    /// der Server im Detail den Zeitpunkt, ab dem es wieder geht (UTC).
-    static func againAt(_ error: Error) -> Date? {
-        guard error.localizedDescription.contains("too soon"),
-              let details = (error as? PostgrestError)?.details else { return nil }
-        return try? Date(details, strategy: .iso8601)
     }
 
     static func text(forServerMessage message: String) -> String {
@@ -593,7 +546,6 @@ nonisolated enum ChoreMessages {
             ("task does not count points", "Diese Aufgabe zählt keine Punkte."),
             ("task not found", "Die Aufgabe gibt es nicht mehr."),
             ("task cannot be skipped", "Diese Aufgabe lässt sich nicht auslassen."),
-            ("too soon", "Das wurde gerade erst abgehakt. Derselbe Haken geht erst 30 Minuten danach wieder."),
             ("too late to undo", "Nach 48 Stunden lässt sich ein Haken nicht mehr zurücknehmen."),
             ("completion not found", "Diesen Haken kannst du nicht zurücknehmen."),
             ("completion was undone", "Dieser Haken wurde schon zurückgenommen."),
@@ -613,7 +565,7 @@ nonisolated enum ChoreMessages {
     static func needsRefresh(_ error: Error) -> Bool {
         let message = error.localizedDescription
         return ["already done", "schedule changed", "task not found", "task does not count points",
-                "completion was undone", "not due yet", "task cannot be skipped", "too soon"].contains { message.contains($0) }
+                "completion was undone", "not due yet", "task cannot be skipped"].contains { message.contains($0) }
     }
 
     static func isOffline(_ error: Error) -> Bool {
@@ -622,6 +574,14 @@ nonisolated enum ChoreMessages {
 }
 
 // MARK: - Heute und später
+
+/// Ein Haken von heute mit seiner Aufgabe.
+struct ChoreTick: Identifiable {
+    let task: TodoTask
+    let completion: TaskCompletion
+
+    var id: UUID { completion.id }
+}
 
 /// Offene Aufgaben einer Punkte-Liste, getrennt nach dem, was heute dran ist.
 /// Reihenfolge der Trennungen: Heute dran, Diese Woche, Diesen Monat, Bei
@@ -641,7 +601,8 @@ struct ChoreDayGroups {
     /// Kommende Runden (und für frühere Tage abgehakte, bis der Abgleich die
     /// nächste Fälligkeit bringt).
     var later: [TodoTask] = []
-    /// Heute abgehakt, auch wenn die nächste Fälligkeit schon gesetzt ist.
+    /// Heute abgehakt, auch wenn die nächste Fälligkeit schon gesetzt ist. Die
+    /// Ansichten zeigen dazu je Haken eine Zeile (`ticks`).
     var doneToday: [TodoTask] = []
     /// Gewöhnliche Aufgaben ohne Punkte.
     var other: [TodoTask] = []
@@ -654,6 +615,18 @@ struct ChoreDayGroups {
 
     /// Was bei „x offen“ zählt: Heute dran und alles ohne Punkte.
     var openCount: Int { due.count + other.count }
+
+    /// Die Zeilen von „Erledigt heute“: je Haken von heute eine, bei derselben
+    /// Aufgabe der neueste zuerst. Ausgelassene Runden sind keine Haken.
+    @MainActor
+    func ticks(completions: [TaskCompletion], today: String = PlainDay.string(from: .now)) -> [ChoreTick] {
+        doneToday.flatMap { task in
+            completions
+                .filter { $0.taskID == task.id && $0.doneOn == today && !$0.isSkipped }
+                .sorted { $0.createdAt > $1.createdAt }
+                .map { ChoreTick(task: task, completion: $0) }
+        }
+    }
 
     /// `tasks` sind die offenen Aufgaben in ihrer Reihenfolge.
     @MainActor

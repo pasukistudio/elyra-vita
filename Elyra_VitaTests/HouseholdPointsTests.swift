@@ -17,9 +17,11 @@ final class FakeChoreBackend: ChoreBackend {
     let server: FakeSyncBackend
     let user: UUID
     var today: String
-    /// Zeit des Servers für `created_at` und den Abstand bei „bei Bedarf“.
+    /// Zeit des Servers für `created_at` bei „bei Bedarf“.
     var now: Date = .now
     var offline = false
+    /// Hält `complete` so lange an, etwa für einen Doppeltipp während des Versuchs.
+    var delay: Duration?
     private(set) var calls = 0
 
     init(server: FakeSyncBackend, user: UUID, today: String) {
@@ -30,6 +32,7 @@ final class FakeChoreBackend: ChoreBackend {
 
     func complete(id: UUID, task: UUID, expectedDue: String, doneOn: String) async throws -> SyncRow {
         calls += 1
+        if let delay { try await Task.sleep(for: delay) }
         if offline { throw URLError(.notConnectedToInternet) }
         let key = SyncFormat.key(id)
         if let existing = server.completionRows[key] {
@@ -56,16 +59,11 @@ final class FakeChoreBackend: ChoreBackend {
         // Wie `complete_task`: Ausgelassene Runden zählen bei „ein Haken je Tag“ nicht.
         let mine = all.filter { $0.bool("skipped") != true }
         if recurrence == .onDemand {
-            // Wie `complete_task` bei „bei Bedarf“: 30 Minuten Abstand nach Serverzeit.
+            // Wie `complete_task` bei „bei Bedarf“: ohne Abstand, jeder Haken zählt.
             guard let start = row.string("next_due"), start == expectedDue else {
                 throw ServerError(message: "schedule changed")
             }
             if doneOn < start { throw ServerError(message: "not due yet") }
-            let last = mine.compactMap { SyncFormat.date(fromTimestamp: $0.string("created_at")) }.max()
-            if let last, last.addingTimeInterval(30 * 60) > now {
-                let again = last.addingTimeInterval(30 * 60)
-                throw PostgrestError(details: again.formatted(.iso8601), message: "too soon")
-            }
             let completion: SyncRow = [
                 "id": .string(key), "household_id": .string(SyncFormat.key(household)),
                 "list_id": row["list_id"] ?? .null, "task_id": .string(taskKey), "user_id": .string(SyncFormat.key(user)),

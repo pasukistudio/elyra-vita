@@ -134,6 +134,8 @@ enum ChoreToggle {
         if let today = state.doneToday {
             if state.canUndoDoneToday {
                 askUndo(today)
+            } else if state.isOnDemand {
+                actions.errorMessage = "Zurücknehmen kann nur, wer abgehakt hat."
             } else {
                 actions.errorMessage = today.userID == ChoreNames.me
                     ? "Heute ist schon abgehakt. Das nächste Mal geht ab morgen."
@@ -184,7 +186,7 @@ private struct ChoreAlerts: ViewModifier {
                 if completion.isSkipped {
                     Text("„\(completion.title)“ ist dann wieder offen.")
                 } else {
-                    Text("„\(completion.title)“ ist dann wieder offen, und die \(ChoreFormat.points(completion.points)) gehen weg.")
+                    Text("Der Haken bei „\(completion.title)“ von \(ChoreFormat.moment(completion.createdAt)) wird entfernt, und \(completion.points == 1 ? "der Punkt geht" : "die \(completion.points) Punkte gehen") weg.")
                 }
             }
     }

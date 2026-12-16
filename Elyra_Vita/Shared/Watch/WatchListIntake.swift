@@ -138,18 +138,37 @@ enum WatchListIntake {
     /// Abgehakt heißt wie in der App: Für die aktuelle Fälligkeit gibt es eine
     /// Erledigung (bis der Abgleich die nächste Fälligkeit bringt).
     static func choreItems(_ tasks: [TodoTask], completions: [TaskCompletion], today: String) -> [WatchChoreItem] {
+        choreItems(tasks, completions: completions, today: today, me: ChoreNames.me, now: .now)
+    }
+
+    /// `me`: das eigene Konto, für Namen und Zurücknehmen bei „bei Bedarf“.
+    static func choreItems(
+        _ tasks: [TodoTask], completions: [TaskCompletion], today: String, me: UUID?, now: Date
+    ) -> [WatchChoreItem] {
         // Ausgelassene Runden kennt die Uhr nicht; sie zählen dort nicht als erledigt.
         let completions = completions.filter { !$0.isSkipped }
         let items: [WatchChoreItem] = tasks.compactMap { task in
             // Wie in der App: Wer heute schon abgehakt hat, kann erst morgen wieder.
             let lastDoneOn = completions.filter { $0.taskID == task.id }.map(\.doneOn).max()
             let shownDoneOn = lastDoneOn.flatMap { $0.isEmpty ? nil : $0 }
-            if let demand = task.onDemand(completions: completions, today: today) {
-                // Bei Bedarf: jederzeit abhakbar (der Abstand steht in availableAt).
+            if task.recurrence == .onDemand {
+                // Bei Bedarf: jederzeit abhakbar.
                 return WatchChoreItem(
                     id: task.id, title: task.title, nextDue: WatchChoreItem.onDemandDue, earliest: today,
                     points: task.points, isDone: false, lastDoneOn: shownDoneOn, onDemand: true,
-                    availableAt: demand.availableAt
+                    lastDoneAt: completions.filter { $0.taskID == task.id }.map(\.createdAt).max(),
+                    todayTicks: completions
+                        .filter { $0.taskID == task.id && $0.doneOn == today }
+                        .sorted { $0.createdAt > $1.createdAt }
+                        .map { completion in
+                            WatchChoreTick(
+                                id: completion.id, at: completion.createdAt,
+                                name: ChoreNames.name(for: completion.userID, me: me), points: completion.points,
+                                canUndo: TodoRecurrenceRules.canUndo(
+                                    userID: completion.userID, createdAt: completion.createdAt, me: me, now: now
+                                )
+                            )
+                        }
                 )
             }
             if let count = task.count(completions: completions, today: today) {

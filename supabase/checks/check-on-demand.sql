@@ -4,8 +4,8 @@
 -- gespeichert. Zwei wirklich gleichzeitige Haken prüft lokal zusätzlich
 -- lokal/check-gleichzeitig-bei-bedarf.sql (braucht dblink).
 --
--- Der Abstand von 30 Minuten zählt mit der Zeit des Servers (created_at). Um
--- nicht zu warten, schiebt die Prüfung created_at als Superuser zurück.
+-- Zwischen zwei Haken gibt es keine Sperre (20261221100000); cooldown_minutes
+-- ist nur noch das Kennzeichen der Art.
 do $$
 declare
     a uuid := gen_random_uuid();   -- Besitzer, neue App
@@ -64,7 +64,7 @@ begin
             perform set_config('request.jwt.claims', '', true);
         end $g$;
     $f$;
-    -- Abhaken; bei einem Fehler Meldung und Detail ("too soon|2026-…Z").
+    -- Abhaken; bei einem Fehler Meldung und gegebenenfalls Detail.
     execute $f$
         create function pg_temp.complete(task uuid, expected date, day date) returns text
         language plpgsql as $g$
@@ -76,22 +76,6 @@ begin
             get stacked diagnostics detail = pg_exception_detail;
             return sqlerrm || coalesce('|' || nullif(detail, ''), '');
         end $g$;
-    $f$;
-    -- Den letzten Haken einer Aufgabe um so viele Minuten älter machen.
-    execute $f$
-        create function pg_temp.age(task uuid, minutes integer) returns void
-        language sql as $g$
-            update public.task_completions set created_at = created_at - make_interval(mins => minutes)
-            where task_id = task and deleted_at is null
-        $g$;
-    $f$;
-    -- Wann es nach dem letzten Haken wieder geht, wie im Detail der Meldung.
-    execute $f$
-        create function pg_temp.again_at(task uuid) returns text language sql as $g$
-            select to_char((max(created_at) + interval '30 minutes') at time zone 'UTC',
-                           'YYYY-MM-DD"T"HH24:MI:SS"Z"')
-            from public.task_completions where task_id = task and deleted_at is null and not skipped
-        $g$;
     $f$;
     -- So lädt die neue App eine Aufgabe hoch: die ganze Zeile mit cooldown_minutes.
     execute $f$
@@ -197,38 +181,39 @@ begin
     r := r || ' | 8 wiederholter Aufruf zaehlt einmal=' || (again.id = done.id and
         (select count(*) from public.task_completions where task_id = wash) = 1);
 
-    -- 30 Minuten Abstand, egal von wem, mit Zeitpunkt im Detail.
-    perform pg_temp.as_user(b);
-    msg := pg_temp.complete(wash, today, today);
-    perform pg_temp.as_super();
-    r := r || ' | 9 andere Person gleich danach: zu frueh, mit Zeitpunkt=' ||
-        (msg = 'too soon|' || pg_temp.again_at(wash));
-    perform pg_temp.as_user(a);
-    r := r || ' | 10 dieselbe Person gleich danach: zu frueh=' ||
-        (pg_temp.complete(wash, today, today) like 'too soon|%');
-    r := r || ' | 11 andere Aufgabe ist frei=' || (pg_temp.complete(dish, today, today) = 'ok');
-    perform pg_temp.as_super();
-    perform pg_temp.age(wash, 29);
-    perform pg_temp.as_user(b);
-    r := r || ' | 12 nach 29 Minuten noch zu frueh=' || (pg_temp.complete(wash, today, today) like 'too soon|%');
-    perform pg_temp.as_super();
-    perform pg_temp.age(wash, 1);
+    -- Keine Sperre: gleich danach noch einmal, von wem auch immer.
     perform pg_temp.as_user(b);
     done := public.complete_task(c2, wash, today, today);
-    r := r || ' | 13 nach 30 Minuten: zweiter Haken am selben Tag=' ||
+    r := r || ' | 9 andere Person gleich danach: zaehlt=' ||
         (done.user_id = b and done.due_on = today and done.on_demand);
+    perform pg_temp.as_user(a);
+    r := r || ' | 10 dieselbe Person gleich danach: zaehlt=' || (pg_temp.complete(wash, today, today) = 'ok');
+    r := r || ' | 11 andere Aufgabe ist frei=' || (pg_temp.complete(dish, today, today) = 'ok');
+    perform pg_temp.as_user(b);
+    r := r || ' | 12 noch einmal direkt danach: zaehlt=' || (pg_temp.complete(wash, today, today) = 'ok');
+    again := public.complete_task(c2, wash, today, today);
+    r := r || ' | 13 dieselbe ID zaehlt auch dann einmal=' || (again.user_id = b and
+        (select count(*) from public.task_completions where id = c2) = 1);
     select count(*) into n from public.task_completions
     where task_id = wash and deleted_at is null and due_on = today;
-    r := r || ' | 14 beide zaehlen mit Punkten=' || (n = 2 and
-        (select sum(points) from public.task_completions where task_id = wash and deleted_at is null) = 4);
+    r := r || ' | 14 alle zaehlen mit Punkten=' || (n = 4 and
+        (select sum(points) from public.task_completions where task_id = wash and deleted_at is null) = 8);
 
-    -- Zurücknehmen: wie bisher, der Plan bleibt; danach zählt der Haken davor.
+    -- Zurücknehmen: wie bisher, der Plan bleibt; nur dieser eine Haken fällt weg.
     perform public.undo_completion(c2);
     select * into t from public.todo_tasks where id = wash;
     r := r || ' | 15 zuruecknehmen laesst den Plan stehen=' ||
         (t.next_due = today and t.recurrence = 'on_demand');
-    r := r || ' | 16 zurueckgenommener Haken haelt nicht auf=' || (pg_temp.complete(wash, today, today) = 'ok');
+    select count(*) into n from public.task_completions where task_id = wash and deleted_at is null;
+    r := r || ' | 16 nur der zurueckgenommene Haken faellt weg=' ||
+        (n = 3 and pg_temp.complete(wash, today, today) = 'ok');
+    -- Ein älterer eigener Haken lässt sich einzeln zurücknehmen, auch wenn
+    -- danach noch weitere kamen.
     perform pg_temp.as_user(a);
+    perform public.undo_completion(c1);
+    select count(*) into n from public.task_completions where task_id = wash and deleted_at is null;
+    r := r || ' | 16b frueherer eigener Haken einzeln zuruecknehmbar=' ||
+        (n = 3 and (select deleted_at is not null from public.task_completions where id = c1));
     r := r || ' | 17 fremden Haken nicht zuruecknehmen=' || pg_temp.expect_error(
         format('select public.undo_completion(%L)', c2), 'completion not found');
 
@@ -245,7 +230,6 @@ begin
     perform set_config('private.set_next_due', 'on', true);
     update public.todo_tasks set next_due = today + 1 where id = dish;
     perform set_config('private.set_next_due', 'off', true);
-    perform pg_temp.age(dish, 60);
     perform pg_temp.as_user(a);
     r := r || ' | 23 vor Beginn des Plans nicht=' || (pg_temp.complete(dish, today + 1, today) = 'not due yet');
     perform pg_temp.as_user(x);
@@ -273,8 +257,8 @@ begin
     select * into t from public.todo_tasks where id = weekly;
     r := r || ' | 28 Wochentag auf bei Bedarf=' ||
         (t.recurrence = 'on_demand' and t.weekday is null and t.weekdays is null and t.next_due = today);
-    r := r || ' | 29 Haken von vorher zaehlt beim Abstand=' ||
-        (pg_temp.complete(weekly, today, today) like 'too soon|%');
+    r := r || ' | 29 nach dem Wechsel gleich abhakbar=' ||
+        (pg_temp.complete(weekly, today, today) = 'ok');
     perform pg_temp.new_upsert(weekly, h, lst, 'Muell', 'weekly', 127, null, today + 1);
     select * into t from public.todo_tasks where id = weekly;
     r := r || ' | 30 neue App stellt zurueck auf Wochentag=' ||
@@ -311,7 +295,7 @@ begin
     r := r || ' | 37 Loeschen geht auch von aelteren Apps=' ||
         ((select deleted_at is not null from public.todo_tasks where id = legacy));
 
-    -- Teilen nimmt den Abstand mit.
+    -- Teilen nimmt die Art (mit Kennzeichen) mit.
     insert into public.todo_lists (id, name, counts_points) values (own, 'Privat', true);
     insert into public.todo_tasks (id, list_id, title, recurrence, cooldown_minutes, points, next_due)
     values (gen_random_uuid(), own, 'Waschmaschine', 'on_demand', 30, 4, today);
@@ -320,7 +304,7 @@ begin
     set constraints all immediate;
     select count(*) into n from public.todo_tasks
     where list_id = shared and recurrence = 'on_demand' and cooldown_minutes = 30 and points = 4;
-    r := r || ' | 38 Teilen behaelt den Abstand=' || (n = 1);
+    r := r || ' | 38 Teilen behaelt die Art=' || (n = 1);
 
     -- Schreiben nur über die Funktionen.
     r := r || ' | 39 Haken nicht direkt als bei Bedarf markieren=' || pg_temp.expect_error(

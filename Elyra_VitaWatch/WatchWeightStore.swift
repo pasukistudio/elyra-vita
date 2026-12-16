@@ -171,6 +171,9 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
         if let reply = WatchListMessage.choreReply(from: userInfo) {
             Task { @MainActor in self.lists.handle(reply) }
         }
+        if let reply = WatchListMessage.choreUndoReply(from: userInfo) {
+            Task { @MainActor in self.lists.handle(reply) }
+        }
     }
 
     nonisolated func session(
