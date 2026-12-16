@@ -10,6 +10,9 @@ enum HabitNotificationAction {
     nonisolated static let habitIDKey = "habitID"
     /// Ein Tipp auf die Mitteilung selbst: die App öffnet Planung > Gewohnheiten.
     static let openHabitsNotification = Notification.Name("de.pasukistudio.elyra-vita.openHabits")
+    /// Ein Tipp auf eine Mitteilung zu Haushaltsaufgaben (Erinnerung oder Push):
+    /// die App öffnet Planung > Aufgaben.
+    static let openTasksNotification = Notification.Name("de.pasukistudio.elyra-vita.openTasks")
     static let snoozeMinutes = 10
     /// Beginnt bewusst nicht mit „habit-“: Das neue Planen der Erinnerungen
     /// entfernt alle „habit-“-Anfragen und würde die spätere Erinnerung löschen.
@@ -144,6 +147,11 @@ final class HabitNotificationResponder: NSObject, UNUserNotificationCenterDelega
         [.banner, .list, .sound]
     }
 
+    /// Haushaltsaufgaben: Push vom Server oder lokale Erinnerung („chore-…“).
+    nonisolated static func opensTasks(identifier: String, userInfo: [AnyHashable: Any]) -> Bool {
+        PushPayload.isChores(userInfo) || identifier.hasPrefix(ChoreReminders.prefix)
+    }
+
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
@@ -156,8 +164,13 @@ final class HabitNotificationResponder: NSObject, UNUserNotificationCenterDelega
         let identifier = response.notification.request.identifier
         let reminderDate = response.notification.date
         if action == UNNotificationDefaultActionIdentifier {
+            let opensTasks = Self.opensTasks(identifier: identifier, userInfo: content.userInfo)
             await MainActor.run {
-                NotificationCenter.default.post(name: HabitNotificationAction.openHabitsNotification, object: nil)
+                NotificationCenter.default.post(
+                    name: opensTasks ? HabitNotificationAction.openTasksNotification
+                        : HabitNotificationAction.openHabitsNotification,
+                    object: nil
+                )
             }
             return
         }

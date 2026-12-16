@@ -166,12 +166,28 @@ extension SettingsView {
             default:
                 EmptyView()
             }
+
+            if push.isOffered {
+                Toggle(isOn: $push.completionAlerts) {
+                    SettingsRowLabel(title: "Wenn andere etwas erledigen", systemImage: "person.2.fill", color: VitaPalette.health)
+                }
+                .accessibilityIdentifier("settings.reminders.completions")
+                .onChange(of: push.completionAlerts) { _, isOn in
+                    guard isOn, reminderState == .notDetermined else { return }
+                    Task {
+                        _ = await HabitNotificationService.requestPermission()
+                        await refreshPermissions()
+                    }
+                }
+            }
         } header: {
             Text("Erinnerungen")
         } footer: {
-            Text(reminderState.footer)
+            Text(push.isOffered ? reminderState.footer + " " + Self.completionsFooter : reminderState.footer)
         }
     }
+
+    static let completionsFooter = "Hakt jemand im Haushalt eine Aufgabe mit Punkten ab, bekommst du eine Mitteilung. Deine Erinnerung an diese Aufgabe fällt dann meist weg, auch wenn du die Mitteilung ausschaltest. Ganz sicher ist das nicht: iOS weckt Apps im Hintergrund nur begrenzt."
 
     // MARK: Apple Health
 

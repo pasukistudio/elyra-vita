@@ -18,6 +18,8 @@ struct Elyra_VitaApp: App {
     )
 
     @StateObject private var proAccess: PasukiStoreKitProService
+    /// Geräte-Kennung und Pushes für die Haushaltspunkte.
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     // MARK: - Initialisierung
 

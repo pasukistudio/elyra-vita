@@ -35,6 +35,8 @@ struct SettingsView: View {
     @State var reminderState: ReminderPermissionState = .unknown
     @State var healthState: HealthConnectionState = .unavailable
     @State var waterFavorites = WaterFavorites.load()
+    /// Push für Haushaltspunkte; die Einstellung erscheint erst, wenn es sie gibt.
+    @State var push = PushRegistration.shared
 
     // MARK: - Persistierte Profile
 

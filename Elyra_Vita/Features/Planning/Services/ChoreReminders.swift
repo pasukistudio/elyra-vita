@@ -5,12 +5,13 @@ import UserNotifications
 
 /// Lokale Erinnerungen an Aufgaben mit Punkten, auf jedem Gerät selbst geplant.
 ///
-/// Grenze ohne Push: Hat jemand anderes schon abgehakt und wurde die App hier
-/// seitdem nicht geöffnet, kommt die Erinnerung trotzdem. Nach jedem Abgleich
-/// wird neu geplant.
+/// Nach jedem Abgleich wird neu geplant. Hakt jemand anderes ab, zieht ein
+/// Hintergrund-Push die Erinnerung zurück (`retract`). Den stellt iOS aber
+/// nicht immer zu (gedrosselt, oder die App wurde weggewischt): Dann kommt die
+/// Erinnerung trotzdem, wie ohne Push.
 @MainActor
 enum ChoreReminders {
-    static let prefix = "chore-"
+    nonisolated static let prefix = "chore-"
     /// Die Gewohnheiten brauchen die meisten der 64 möglichen Erinnerungen.
     static let limit = 12
     private static let logger = Logger.vita("ChoreReminders")
@@ -119,7 +120,7 @@ enum ChoreReminders {
             content.sound = .default
             let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: item.date)
             let request = UNNotificationRequest(
-                identifier: prefix + SyncFormat.key(item.taskID) + "-" + item.day,
+                identifier: identifier(task: item.taskID, day: item.day),
                 content: content,
                 trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
             )
@@ -129,6 +130,28 @@ enum ChoreReminders {
                 logger.error("Erinnerung nicht geplant: \(error.localizedDescription, privacy: .public)")
             }
         }
+    }
+
+    nonisolated static func identifier(task: UUID, day: String) -> String {
+        prefix + SyncFormat.key(task) + "-" + day
+    }
+
+    /// Welche schon zugestellten Erinnerungen zu erledigten Aufgaben gehören
+    /// (auch die von früheren, liegen gebliebenen Tagen).
+    nonisolated static func deliveredToRemove(_ delivered: [String], done: [PushPayload.Done]) -> [String] {
+        let tasks = Set(done.map { prefix + SyncFormat.key($0.taskID) + "-" })
+        return delivered.filter { id in tasks.contains { id.hasPrefix($0) } }
+    }
+
+    /// Ein Push meldet erledigte Runden: ihre Erinnerungen fallen weg, geplante
+    /// wie schon angezeigte. Danach plant der Abgleich ohnehin neu.
+    static func retract(_ done: [PushPayload.Done]) async {
+        guard !done.isEmpty else { return }
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: done.map { identifier(task: $0.taskID, day: $0.day) })
+        let delivered = await center.deliveredNotifications().map(\.request.identifier)
+        let remove = deliveredToRemove(delivered, done: done)
+        if !remove.isEmpty { center.removeDeliveredNotifications(withIdentifiers: remove) }
     }
 
     static func removeAll() async {

@@ -180,6 +180,8 @@ final class SyncCoordinator {
     /// Löscht den lokalen Abgleichstand und, wenn gewünscht, die Listendaten dieses Geräts.
     func prepareSignOut(keepingLocalData: Bool, context: ModelContext) async {
         await ChoreReminders.removeAll()
+        // Solange die Sitzung noch gilt: keine Pushes dieses Kontos mehr hierher.
+        await PushRegistration.shared.prepareSignOut()
         guard !keepingLocalData else {
             // Der Abgleichstand bleibt für dieses Konto liegen; nur die Anzeige
             // ("geteilt", "zuletzt abgeglichen") endet mit der Anmeldung.
@@ -295,6 +297,7 @@ final class SyncCoordinator {
             let forceHouseholds = reloadHouseholdsNow
             reloadHouseholdsNow = false
             await HouseholdService.shared.refreshAfterSync(ownName: Self.ownName(in: context), force: forceHouseholds)
+            await PushRegistration.shared.refresh(hasHousehold: !HouseholdService.shared.households.isEmpty)
         } catch let SyncError.tooManyDeletions(count) {
             pendingDeletions = count
         } catch {

@@ -112,6 +112,13 @@ struct PlanningView: View {
         .task {
             removeCompletedShoppingItems()
         }
+        // Erlaubnis für Mitteilungen erst, wenn sie etwas bringt: geteilte
+        // Punkteliste und ein Server, der Push kennt. Höchstens einmal.
+        .task(id: "\(selectedArea.rawValue)-\(PushRegistration.shared.isOffered)") {
+            guard selectedArea == .todos,
+                  todoLists.contains(where: { $0.countsPoints && SharedLists.isShared($0.id) }) else { return }
+            await PushRegistration.shared.askPermissionIfSuitable()
+        }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
                 removeCompletedShoppingItems()
