@@ -22,7 +22,8 @@ struct SyncState: Codable, Equatable {
     var householdOf: [String: String] = [:]
     /// Stand der Fingerabdrücke: 0 = ohne die Spalten der Haushaltspunkte (frühere
     /// Versionen, oder der Server kennt sie noch nicht), 1 = mit ihnen, 2 = dazu
-    /// mit den mehreren Wochentagen (`weekdays`).
+    /// mit den mehreren Wochentagen (`weekdays`), 3 = dazu mit der Anzahl je
+    /// Woche oder Monat (`times_per_period`).
     var format = 0
     /// Stand des Änderungszählers für die Erledigungen je Haushalt. Eigener
     /// Zähler, weil sie später dazukamen und einmal ab 0 geladen werden.
@@ -34,9 +35,12 @@ struct SyncState: Codable, Equatable {
     /// Dasselbe beim Umstieg von Format 1 auf 2: Diese Zeilen bekommen die
     /// Auswahl der Wochentage vom Server, bevor sie hochgehen.
     var pendingWeekdaysMerge: Set<String> = []
+    /// Dasselbe beim Umstieg auf Format 3: Diese Zeilen bekommen die Anzahl
+    /// vom Server, bevor sie hochgehen.
+    var pendingTimesMerge: Set<String> = []
 
     /// Aktueller Stand der Fingerabdrücke.
-    static let currentFormat = 2
+    static let currentFormat = 3
 
     init() {}
 
@@ -53,6 +57,7 @@ struct SyncState: Codable, Equatable {
         completionCursors = try container.decodeIfPresent([String: Int].self, forKey: .completionCursors) ?? [:]
         pendingPointsMerge = try container.decodeIfPresent(Set<String>.self, forKey: .pendingPointsMerge) ?? []
         pendingWeekdaysMerge = try container.decodeIfPresent(Set<String>.self, forKey: .pendingWeekdaysMerge) ?? []
+        pendingTimesMerge = try container.decodeIfPresent(Set<String>.self, forKey: .pendingTimesMerge) ?? []
     }
 
     /// Ob die Fingerabdrücke die Spalten der Haushaltspunkte enthalten.
@@ -60,6 +65,9 @@ struct SyncState: Codable, Equatable {
 
     /// Ob der Server mehrere Wochentage kennt und die Fingerabdrücke sie enthalten.
     var includesWeekdays: Bool { format >= 2 }
+
+    /// Ob der Server die Anzahl je Woche oder Monat kennt und die Fingerabdrücke sie enthalten.
+    var includesTimes: Bool { format >= 3 }
 
     static func key(_ table: SyncTable, _ id: String) -> String {
         "\(table.rawValue)/\(id)"

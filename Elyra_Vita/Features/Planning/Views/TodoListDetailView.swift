@@ -143,6 +143,14 @@ struct TodoListDetailView: View {
         if groups.isSplit {
             ChoreDayDivider(title: groups.due.isEmpty ? "Heute ist nichts dran" : "Heute dran", highlighted: !groups.due.isEmpty)
             ForEach(groups.due) { taskRow($0) }
+            if !groups.thisWeek.isEmpty {
+                ChoreDayDivider(title: "Diese Woche")
+                ForEach(groups.thisWeek) { taskRow($0) }
+            }
+            if !groups.thisMonth.isEmpty {
+                ChoreDayDivider(title: "Diesen Monat")
+                ForEach(groups.thisMonth) { taskRow($0) }
+            }
             if !groups.later.isEmpty {
                 ChoreDayDivider(title: "Später")
                 ForEach(groups.later) { taskRow($0) }

@@ -114,11 +114,31 @@ enum WatchListIntake {
         }
     }
 
+    /// x-mal pro Woche/Monat für die Uhr. `nextDue` ist der Tag, ab dem es knapp
+    /// wird (frühestens heute, nach einem Haken heute frühestens morgen): So
+    /// rechnet auch eine Uhr, die die Anzahl nicht kennt, „Heute dran“ wie die
+    /// App. Abgehakt heißt: Anzahl erreicht. Den Haken schickt die Uhr mit
+    /// `nextDue`; der Server nimmt jeden Tag des Zeitraums an.
+    static func countItem(_ task: TodoTask, count: ChoreCount) -> WatchChoreItem {
+        let tomorrow = PlainDay.adding(1, to: count.today) ?? count.today
+        let nextPeriod = PlainDay.adding(1, to: count.periodEnd) ?? count.periodEnd
+        let soonest = count.doneToday ? tomorrow : count.today
+        let nextDue = count.isComplete ? nextPeriod : max(count.tightFrom, soonest)
+        let earliest = count.isComplete ? nextPeriod : max(soonest, count.planStart)
+        return WatchChoreItem(
+            id: task.id, title: task.title, nextDue: nextDue, earliest: earliest, points: task.points,
+            isDone: count.isComplete, progress: count.text, period: task.recurrence == .perMonth ? "month" : "week"
+        )
+    }
+
     /// Aufgaben mit Punkten: fällige und überfällige zuerst, dann nach Fälligkeit.
     /// Abgehakt heißt wie in der App: Für die aktuelle Fälligkeit gibt es eine
     /// Erledigung (bis der Abgleich die nächste Fälligkeit bringt).
     static func choreItems(_ tasks: [TodoTask], completions: [TaskCompletion], today: String) -> [WatchChoreItem] {
         let items: [WatchChoreItem] = tasks.compactMap { task in
+            if let count = task.count(completions: completions, today: today) {
+                return countItem(task, count: count)
+            }
             // Wie in der App: Wer heute schon abgehakt hat, kann erst morgen wieder.
             let lastDoneOn = completions.filter { $0.taskID == task.id }.map(\.doneOn).max()
             guard let due = task.nextDue,

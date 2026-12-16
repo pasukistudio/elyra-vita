@@ -53,6 +53,7 @@ struct SyncEngine {
         // Alles ist einmal neu geladen; was noch hier wartet, hat der Server nicht mehr.
         state.pendingPointsMerge = []
         state.pendingWeekdaysMerge = []
+        state.pendingTimesMerge = []
         state.lastSyncAt = .now
         try store.save(state)
         return report
@@ -93,23 +94,30 @@ struct SyncEngine {
 
     // MARK: - Haushaltspunkte
 
-    /// Kennt der Server neue Spalten (Haushaltspunkte, mehrere Wochentage),
-    /// wechseln die Fingerabdrücke auf sie. Zeilen, die sich hier seit dem
-    /// letzten Abgleich nicht geändert haben, bekommen den neuen Fingerabdruck
-    /// und gelten nicht als geändert; sonst würden sie die Angaben der anderen
-    /// mit leeren oder alten Werten überschreiben (Wiederholung, Auswahl der
-    /// Tage). Danach wird alles einmal neu geladen, weil die Zeilen bisher ohne
-    /// die neuen Spalten ankamen.
+    /// Kennt der Server neue Spalten (Haushaltspunkte, mehrere Wochentage,
+    /// Anzahl je Zeitraum), wechseln die Fingerabdrücke auf sie. Zeilen, die
+    /// sich hier seit dem letzten Abgleich nicht geändert haben, bekommen den
+    /// neuen Fingerabdruck und gelten nicht als geändert; sonst würden sie die
+    /// Angaben der anderen mit leeren oder alten Werten überschreiben
+    /// (Wiederholung, Auswahl der Tage, Anzahl). Danach wird alles einmal neu
+    /// geladen, weil die Zeilen bisher ohne die neuen Spalten ankamen.
     @MainActor
     private func upgradeFormatIfPossible(state: inout SyncState, context: ModelContext) async throws {
         guard state.format < SyncState.currentFormat else { return }
         if !state.includesPoints {
             guard try await backend.supportsHouseholdPoints() else { return }
         }
-        let target = try await backend.supportsMultipleWeekdays() ? 2 : 1
+        var target = 1
+        var weekdays = state.includesWeekdays
+        if !weekdays { weekdays = try await backend.supportsMultipleWeekdays() }
+        if weekdays {
+            // Die Migrationen kommen der Reihe nach: Anzahl nur mit mehreren Wochentagen.
+            target = try await backend.supportsTimesPerPeriod() ? 3 : 2
+        }
         let from = state.format
         guard target > from else { return }
         let tables = Set(SyncLocalStore.pointsColumns.keys).union(SyncLocalStore.weekdaysColumns.keys)
+            .union(SyncLocalStore.timesColumns.keys)
         for table in tables {
             let local = try SyncLocalStore.rows(of: table, in: context, format: target)
             let prefix = "\(table.rawValue)/"
@@ -120,8 +128,10 @@ struct SyncEngine {
                     state.fingerprints[key] = SyncFingerprint.of(row)
                 } else if from == 0 {
                     state.pendingPointsMerge.insert(key)
-                } else {
+                } else if from == 1 {
                     state.pendingWeekdaysMerge.insert(key)
+                } else {
+                    state.pendingTimesMerge.insert(key)
                 }
             }
         }
@@ -253,6 +263,9 @@ struct SyncEngine {
                     }
                     if state.pendingWeekdaysMerge.remove(key) != nil {
                         try SyncLocalStore.applyWeekdays(row, to: table, in: context)
+                    }
+                    if state.pendingTimesMerge.remove(key) != nil {
+                        try SyncLocalStore.applyTimes(row, to: table, in: context)
                     }
                     continue
                 }

@@ -18,6 +18,10 @@ protocol SyncBackend {
     /// Ob der Server mehrere Wochentage je Aufgabe kennt (Spalte `weekdays`).
     /// Ohne Netz wirft die Abfrage; "nein" heißt: die Spalte fehlt dort noch.
     func supportsMultipleWeekdays() async throws -> Bool
+    /// Ob der Server Aufgaben „x-mal pro Woche/Monat“ kennt (Spalte
+    /// `times_per_period`). Ohne Netz wirft die Abfrage; "nein" heißt: die
+    /// Spalte fehlt dort noch.
+    func supportsTimesPerPeriod() async throws -> Bool
     /// Erledigungen eines Haushalts mit `after < change_seq <= upTo`, auch
     /// zurückgenommene. Sie haben keinen `owner_id` und brauchen deshalb eine
     /// eigene Abfrage.
@@ -76,6 +80,17 @@ struct SupabaseSyncBackend: SyncBackend {
             // PostgREST meldet eine fehlende Spalte mit ihrem Namen ("column
             // todo_tasks.weekdays does not exist"). Alles andere bricht ab.
             if error.localizedDescription.contains("weekdays") { return false }
+            throw error
+        }
+    }
+
+    func supportsTimesPerPeriod() async throws -> Bool {
+        do {
+            _ = try await client.from("todo_tasks").select("times_per_period").limit(1).execute()
+            return true
+        } catch {
+            // Wie bei `weekdays`: PostgREST nennt die fehlende Spalte beim Namen.
+            if error.localizedDescription.contains("times_per_period") { return false }
             throw error
         }
     }

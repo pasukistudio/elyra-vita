@@ -48,9 +48,31 @@ final class FakeChoreBackend: ChoreBackend {
         }
         guard let lower = PlainDay.adding(-2, to: today), let upper = PlainDay.adding(1, to: today),
               doneOn >= lower, doneOn <= upper else { throw ServerError(message: "date out of range") }
-        if server.completionRows.values.contains(where: {
-            $0.uuid("task_id") == task && !$0.isDeleted && ($0.string("due_on") == expectedDue || $0.string("done_on") == doneOn)
-        }) { throw ServerError(message: "already done") }
+        let mine = server.completionRows.values.filter { $0.uuid("task_id") == task && !$0.isDeleted }
+        if recurrence.isCount {
+            // Wie `complete_task` bei x-mal pro Woche/Monat: Zeitraum von done_on.
+            guard let start = ChorePeriod.start(of: doneOn, recurrence: recurrence),
+                  let end = ChorePeriod.end(of: doneOn, recurrence: recurrence),
+                  expectedDue >= start, expectedDue <= end else { throw ServerError(message: "schedule changed") }
+            if let planStart = row.string("next_due"), doneOn < planStart { throw ServerError(message: "not due yet") }
+            if mine.contains(where: { $0.string("done_on") == doneOn || $0.string("due_on") == doneOn }) {
+                throw ServerError(message: "already done")
+            }
+            let done = mine.filter { ($0.string("done_on") ?? "") >= start && ($0.string("done_on") ?? "") <= end }.count
+            if done >= row.int("times_per_period") ?? 1 { throw ServerError(message: "already done") }
+            let completion: SyncRow = [
+                "id": .string(key), "household_id": .string(SyncFormat.key(household)),
+                "list_id": row["list_id"] ?? .null, "task_id": .string(taskKey), "user_id": .string(SyncFormat.key(user)),
+                "title": row["title"] ?? .string(""), "points": row["points"] ?? .int(1),
+                "due_on": .string(doneOn), "done_on": .string(doneOn), "next_due_set": row["next_due"] ?? .null,
+                "created_at": SyncFormat.timestamp(.now), "change_seq": .int(server.nextSeq(household)), "deleted_at": .null,
+            ]
+            server.completionRows[key] = completion
+            return completion
+        }
+        if mine.contains(where: { $0.string("due_on") == expectedDue || $0.string("done_on") == doneOn }) {
+            throw ServerError(message: "already done")
+        }
         guard let due = row.string("next_due"), due == expectedDue else { throw ServerError(message: "schedule changed") }
         let interval = row.int("interval_days") ?? 1
         let weekdays = recurrence == .weekly ? row.int("weekdays") ?? row.int("weekday").map(WeekdayMask.bit) ?? 0 : 0
@@ -87,8 +109,11 @@ final class FakeChoreBackend: ChoreBackend {
         completion["deleted_at"] = SyncFormat.timestamp(.now)
         completion["change_seq"] = .int(server.nextSeq(household))
         server.completionRows[key] = completion
+        // Wie `undo_completion`: nur Haken, die die Fälligkeit verschoben haben.
         if let taskKey = completion.string("task_id"), var task = server.tables[.todoTasks]?[taskKey],
-           task["next_due"] == completion["next_due_set"] {
+           task["next_due"] == completion["next_due_set"],
+           (completion.string("next_due_set") ?? "") > (completion.string("done_on") ?? ""),
+           !(TodoRecurrence(rawValue: task.string("recurrence") ?? "none")?.isCount ?? false) {
             task["next_due"] = completion["due_on"]
             task["change_seq"] = .int(server.nextSeq(household))
             server.tables[.todoTasks]?[taskKey] = task

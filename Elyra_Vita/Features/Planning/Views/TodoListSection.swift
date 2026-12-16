@@ -42,14 +42,10 @@ struct TodoListSection: View {
         completedTasks.count
     }
 
-    /// Offen zählt bei Aufgaben mit Punkten nur, was heute dran ist.
+    /// Offen zählt bei Aufgaben mit Punkten nur, was heute dran ist (bei einer
+    /// Anzahl je Woche oder Monat: erst, wenn es knapp wird).
     private var openCount: Int {
-        let today = PlainDay.string(from: .now)
-        return openTasks.filter { task in
-            guard task.isChore(in: list) else { return true }
-            guard let due = task.nextDue, due <= today else { return false }
-            return !completions.contains { $0.taskID == task.id && $0.dueOn == due }
-        }.count
+        ChoreDayGroups(openTasks, in: list, completions: completions).openCount
     }
 
     var body: some View {
@@ -148,6 +144,14 @@ struct TodoListSection: View {
         if groups.isSplit {
             ChoreDayDivider(title: groups.due.isEmpty ? "Heute ist nichts dran" : "Heute dran", highlighted: !groups.due.isEmpty)
             ForEach(groups.due) { taskRow($0) }
+            if !groups.thisWeek.isEmpty {
+                ChoreDayDivider(title: "Diese Woche")
+                ForEach(groups.thisWeek) { taskRow($0) }
+            }
+            if !groups.thisMonth.isEmpty {
+                ChoreDayDivider(title: "Diesen Monat")
+                ForEach(groups.thisMonth) { taskRow($0) }
+            }
             if !groups.later.isEmpty {
                 ChoreDayDivider(title: "Später")
                 ForEach(groups.later) { taskRow($0) }

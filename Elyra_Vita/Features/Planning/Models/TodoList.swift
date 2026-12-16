@@ -49,7 +49,7 @@ final class TodoTask {
     var updatedAt: Date = Date()
     // Haushaltspunkte (siehe `TodoRecurrence`). Gelten nur in Listen, die Punkte
     // zählen; sonst ist die Aufgabe eine gewöhnliche.
-    /// "none", "weekly" oder "interval".
+    /// "none", "weekly", "interval", "per_week" oder "per_month".
     var recurrenceRawValue: String = "none"
     /// Abstand in Tagen bei "interval" (1…365).
     var intervalDays: Int = 1
@@ -59,6 +59,8 @@ final class TodoTask {
     /// Gewählte Wochentage bei "weekly" als Bitmaske (1 = Montag … 64 = Sonntag,
     /// siehe `WeekdayMask`). 0 heißt: nur `weekday` (Stand vor den mehreren Tagen).
     var weekdaysMask: Int = 0
+    /// Anzahl je Zeitraum bei "per_week" (1…7) und "per_month" (1…28); sonst 0.
+    var timesPerPeriod: Int = 0
     /// Punkte für eine Erledigung (1…5).
     var points: Int = 1
     /// Nächste Fälligkeit als reines Datum ("2026-12-19"). Führt der Server:

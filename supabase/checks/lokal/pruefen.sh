@@ -6,6 +6,8 @@
 #   sh supabase/checks/lokal/pruefen.sh
 #
 # Jedes Prüfskript endet mit "ERGEBNIS fehlgeschlagen=0", wenn alles besteht.
+# Prüfskripte in lokal/ (check-*.sql) laufen nur hier, etwa mit zwei
+# Verbindungen über dblink.
 #
 # Für Migrationen, die vorhandene Zeilen umschreiben: Liegt in
 # lokal/migrationen/ eine Datei <Migration>.vorher.sql, legt sie vor dieser
@@ -50,7 +52,8 @@ for migration in "$root"/supabase/migrations/*.sql; do
 done
 
 status=0
-for check in "$root"/supabase/checks/check-*.sql; do
+# Danach die nur lokal laufenden Prüfungen (z. B. mit zwei Verbindungen).
+for check in "$root"/supabase/checks/check-*.sql "$here"/check-*.sql; do
     # Das Skript endet absichtlich mit einer Ausnahme; die Meldung ist das Ergebnis.
     result=$(run -f "$check" 2>&1 || true)
     line=$(printf '%s\n' "$result" | grep -o 'ERGEBNIS fehlgeschlagen=[0-9]*.*' || true)

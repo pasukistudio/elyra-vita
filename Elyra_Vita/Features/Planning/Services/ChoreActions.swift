@@ -80,12 +80,32 @@ final class ChoreActions {
         }
         // Ein Haken je Aufgabe und Tag: Wer heute schon abgehakt hat, kann erst morgen wieder.
         let taskID = task.id
-        let lastDoneOn = (try? context.fetch(FetchDescriptor<TaskCompletion>(predicate: #Predicate { $0.taskID == taskID })))?
-            .map(\.doneOn).max()
-        guard TodoRecurrenceRules.canComplete(
+        let completions = (try? context.fetch(FetchDescriptor<TaskCompletion>(predicate: #Predicate { $0.taskID == taskID }))) ?? []
+        let lastDoneOn = completions.map(\.doneOn).max()
+        var expectedDue = due
+        var key = "\(SyncFormat.key(task.id))/\(due)"
+        if let count = task.count(completions: completions, today: today) {
+            // x-mal pro Woche/Monat: jeder Tag des Zeitraums, einmal am Tag.
+            if count.isComplete {
+                errorMessage = "Für \(count.recurrence.currentPeriod) ist schon alles abgehakt."
+                return false
+            }
+            if count.doneToday {
+                errorMessage = "Heute ist schon abgehakt. Das nächste Mal geht ab morgen."
+                return false
+            }
+            guard count.canCompleteToday else {
+                errorMessage = PlainDay.date(from: count.planStart, calendar: calendar)
+                    .map { "Noch nicht fällig. Abhaken geht ab \(ChoreFormat.day($0, now: now, calendar: calendar))" }
+                    ?? "Das ist noch nicht fällig."
+                return false
+            }
+            expectedDue = count.periodStart
+            key = "\(SyncFormat.key(task.id))/\(today)"
+        } else if !TodoRecurrenceRules.canComplete(
             recurrence: task.recurrence, intervalDays: task.intervalDays, weekdays: task.weekdays, nextDue: due,
             today: today, lastDoneOn: lastDoneOn
-        ) else {
+        ) {
             let earliest = TodoRecurrenceRules.earliestDay(
                 recurrence: task.recurrence, intervalDays: task.intervalDays, weekdays: task.weekdays, nextDue: due,
                 lastDoneOn: lastDoneOn
@@ -95,13 +115,12 @@ final class ChoreActions {
             return false
         }
 
-        let key = "\(SyncFormat.key(task.id))/\(due)"
         let id = pendingIDs[key] ?? UUID()
         pendingIDs[key] = id
         working.insert(task.id)
         defer { working.remove(task.id) }
         do {
-            let row = try await backend.complete(id: id, task: task.id, expectedDue: due, doneOn: today)
+            let row = try await backend.complete(id: id, task: task.id, expectedDue: expectedDue, doneOn: today)
             pendingIDs[key] = nil
             try SyncLocalStore.applyCompletion(row, in: context)
             try context.save()
@@ -146,13 +165,16 @@ final class ChoreActions {
 
 /// Was eine Aufgabe mit Punkten in ihrer Zeile zeigt.
 struct ChoreRowState {
-    /// Für die aktuelle Fälligkeit schon abgehakt (bis der Abgleich die nächste bringt).
+    /// Für die aktuelle Fälligkeit schon abgehakt (bis der Abgleich die nächste
+    /// bringt), bei einer Anzahl: im Zeitraum erreicht.
     var isDoneForCurrentDue: Bool
     var last: TaskCompletion?
     var lastName: String?
     var canUndoLast: Bool
     var isWorking: Bool
     var isOverdue: Bool
+    /// Stand bei „x-mal pro Woche/Monat“, sonst nil.
+    var count: ChoreCount?
 
     @MainActor
     static func make(
@@ -161,15 +183,18 @@ struct ChoreRowState {
     ) -> ChoreRowState {
         let mine = completions.filter { $0.taskID == task.id }
         let last = mine.max { $0.createdAt < $1.createdAt }
-        let done = task.nextDue.map { due in mine.contains { $0.dueOn == due } } ?? false
         let today = PlainDay.string(from: now, calendar: calendar)
+        let count = task.count(completions: mine, today: today)
+        let done = count?.isComplete ?? task.nextDue.map { due in mine.contains { $0.dueOn == due } } ?? false
         return ChoreRowState(
             isDoneForCurrentDue: done,
             last: last,
             lastName: last.map { ChoreNames.name(for: $0.userID, me: me) },
             canUndoLast: last.map { TodoRecurrenceRules.canUndo(userID: $0.userID, createdAt: $0.createdAt, me: me, now: now) } ?? false,
             isWorking: isWorking,
-            isOverdue: !done && TodoRecurrenceRules.isOverdue(nextDue: task.nextDue, today: today)
+            // Bei einer Anzahl verfällt, was nicht geschafft ist; überfällig wird nichts.
+            isOverdue: count == nil && !done && TodoRecurrenceRules.isOverdue(nextDue: task.nextDue, today: today),
+            count: count
         )
     }
 }
@@ -232,10 +257,16 @@ enum ChoreFormat {
         schedule(recurrence: recurrence, weekdays: weekday.map(WeekdayMask.bit) ?? 0, intervalDays: intervalDays)
     }
 
-    /// „Jeden Samstag“, „Mo, Do und Sa“, „Jeden Tag“ (alle sieben), „Alle 3 Tage“.
-    /// `wide` schreibt mehrere Tage aus („Montag, Donnerstag und Samstag“), für VoiceOver.
-    static func schedule(recurrence: TodoRecurrence, weekdays: Int, intervalDays: Int, wide: Bool = false) -> String {
+    /// „Jeden Samstag“, „Mo, Do und Sa“, „Jeden Tag“ (alle sieben), „Alle 3 Tage“,
+    /// „2× pro Woche“. `wide` schreibt mehrere Tage aus („Montag, Donnerstag und
+    /// Samstag“) und „2-mal pro Woche“, für VoiceOver.
+    static func schedule(
+        recurrence: TodoRecurrence, weekdays: Int, intervalDays: Int, times: Int = 1, wide: Bool = false
+    ) -> String {
         switch recurrence {
+        case .perWeek, .perMonth:
+            let period = recurrence == .perWeek ? "pro Woche" : "pro Monat"
+            return wide ? "\(times)-mal \(period)" : "\(times)× \(period)"
         case .none: return "Einmalig"
         case .weekly:
             let days = WeekdayMask.days(weekdays)
@@ -254,7 +285,8 @@ enum ChoreFormat {
 
     /// Der Plan einer Aufgabe, wie ihn die Zeile zeigt.
     static func schedule(of task: TodoTask, wide: Bool = false) -> String {
-        schedule(recurrence: task.recurrence, weekdays: task.weekdays, intervalDays: task.intervalDays, wide: wide)
+        schedule(recurrence: task.recurrence, weekdays: task.weekdays, intervalDays: task.intervalDays, times: task.times,
+                 wide: wide)
     }
 
     static func points(_ points: Int) -> String {

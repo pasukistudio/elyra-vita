@@ -253,7 +253,7 @@ final class MultipleWeekdaysSyncTests: XCTestCase {
 
         let first = try await b.sync()
         XCTAssertEqual(first.uploaded, 0, "Beim Umstieg darf nichts hochgehen")
-        XCTAssertEqual(state(of: b).format, 2)
+        XCTAssertTrue(state(of: b).includesWeekdays)
         let mine = try XCTUnwrap(b.tasks().first)
         XCTAssertEqual(mine.weekdaysMask, 32)
         mine.updateSchedule(recurrence: .weekly, weekdays: moDoSa, intervalDays: 1, points: 3, reminderMinutes: nil, today: today)
