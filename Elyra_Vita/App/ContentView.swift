@@ -89,7 +89,6 @@ struct ContentView: View {
     @State private var persistenceErrorMessage: String?
     @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \Habit.updatedAt, order: .reverse) var habits: [Habit]
-    @Query private var habitCompletions: [HabitCompletion]
 
     /// Gesundheitstrend, der im Heute-Tab geöffnet ist.
     @State private var overviewMetric: HealthTrendMetric?
@@ -320,14 +319,8 @@ struct ContentView: View {
     /// Hakt zuerst Gewohnheiten mit erreichtem Health-Ziel ab, damit für sie
     /// keine Erinnerung mehr kommt, und plant dann die Mitteilungen neu.
     private func synchronizeHabitNotifications() async {
-        let autoChecked = await HabitAutoCheckService.shared.refresh(in: modelContext)
-        if autoChecked > 0,
-           let freshHabits = try? modelContext.fetch(FetchDescriptor<Habit>()),
-           let freshCompletions = try? modelContext.fetch(FetchDescriptor<HabitCompletion>()) {
-            _ = await HabitNotificationService.synchronize(habits: freshHabits, completions: freshCompletions)
-        } else {
-            _ = await HabitNotificationService.synchronize(habits: habits, completions: habitCompletions)
-        }
+        await HabitAutoCheckService.shared.refresh(in: modelContext)
+        await HabitNotificationService.reschedule(in: modelContext)
     }
 
     // MARK: - Tab-Bereiche

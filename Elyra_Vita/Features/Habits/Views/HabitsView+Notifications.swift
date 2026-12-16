@@ -3,7 +3,7 @@ import UserNotifications
 
 extension HabitsView {
     func rescheduleNotifications() async {
-        let result = await HabitNotificationService.synchronize(habits: activeHabits, completions: completions)
+        let result = await HabitNotificationService.reschedule(in: modelContext)
         if activeHabits.isEmpty {
             return
         }

@@ -4,7 +4,7 @@ import SwiftUI
 import UserNotifications
 
 struct HabitsView: View {
-    @Environment(\.modelContext) private var modelContext
+    @Environment(\.modelContext) var modelContext
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.editMode) private var editMode
     @ScaledMetric(relativeTo: .title3) private var progressRingSize: CGFloat = 76

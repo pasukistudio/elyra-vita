@@ -131,9 +131,7 @@ final class WatchConnector {
         guard let context else { return }
         WatchHabitIntake.apply(request, in: context)
         pushState(force: false)
-        let habits = (try? context.fetch(FetchDescriptor<Habit>())) ?? []
-        let completions = (try? context.fetch(FetchDescriptor<HabitCompletion>())) ?? []
-        _ = await HabitNotificationService.synchronize(habits: habits, completions: completions)
+        await HabitNotificationService.reschedule(in: context)
     }
 
     /// Abhaken von Einkauf oder Aufgabe auf der Uhr.

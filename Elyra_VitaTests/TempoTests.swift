@@ -1,5 +1,6 @@
 @testable import Elyra_Vita
 import Foundation
+import SwiftData
 import XCTest
 
 // MARK: - TempoTests
@@ -159,5 +160,48 @@ final class TempoTests: XCTestCase {
             _ = WatchListIntake.choreItems(tasks, completions: completions, today: today, me: nil, now: .now)
         }
         print("Messung Uhr-Aufgaben (\(completions.count) Erledigungen): \(duration)")
+    }
+
+    // MARK: Erinnerungen
+
+    func testChoreRemindersOnlyReplanWhenSomethingDiffers() {
+        let task = UUID()
+        let date = Date.now.addingTimeInterval(3600)
+        let planned = [ChoreReminders.Planned(taskID: task, day: "2026-12-17", title: "Haushalt", body: "Bad ist fällig", date: date)]
+        let same = ChoreReminders.Scheduled(
+            id: ChoreReminders.identifier(task: task, day: "2026-12-17"), title: "Haushalt", body: "Bad ist fällig",
+            date: ChoreReminders.triggerComponents(date)
+        )
+        XCTAssertTrue(ChoreReminders.isUpToDate(pending: [same], planned: planned))
+        XCTAssertTrue(ChoreReminders.isUpToDate(pending: [], planned: []))
+
+        // Fehlt, zu viel, anderer Text oder andere Zeit: neu planen.
+        XCTAssertFalse(ChoreReminders.isUpToDate(pending: [], planned: planned))
+        XCTAssertFalse(ChoreReminders.isUpToDate(pending: [same], planned: []))
+        let otherText = ChoreReminders.Scheduled(id: same.id, title: same.title, body: "Bad ist fällig (2 Punkte)", date: same.date)
+        XCTAssertFalse(ChoreReminders.isUpToDate(pending: [otherText], planned: planned))
+        let otherTime = ChoreReminders.Scheduled(
+            id: same.id, title: same.title, body: same.body,
+            date: ChoreReminders.triggerComponents(date.addingTimeInterval(600))
+        )
+        XCTAssertFalse(ChoreReminders.isUpToDate(pending: [otherTime], planned: planned))
+        let otherID = ChoreReminders.Scheduled(
+            id: ChoreReminders.identifier(task: UUID(), day: "2026-12-17"), title: same.title, body: same.body, date: same.date
+        )
+        XCTAssertFalse(ChoreReminders.isUpToDate(pending: [otherID], planned: planned))
+    }
+
+    /// Anstöße kurz hintereinander teilen sich einen Lauf; einer danach startet
+    /// einen eigenen, damit spätere Änderungen nicht fehlen.
+    func testHabitRescheduleCallsShareOneRun() async throws {
+        let context = ModelContext(try TestStore.inMemory())
+        let before = HabitNotificationService.rescheduleRuns
+        async let first = HabitNotificationService.reschedule(in: context)
+        async let second = HabitNotificationService.reschedule(in: context)
+        let results = await [first, second]
+        XCTAssertEqual(results.map(\.failedCount), [0, 0])
+        XCTAssertEqual(HabitNotificationService.rescheduleRuns, before + 1)
+        await HabitNotificationService.reschedule(in: context)
+        XCTAssertEqual(HabitNotificationService.rescheduleRuns, before + 2)
     }
 }
