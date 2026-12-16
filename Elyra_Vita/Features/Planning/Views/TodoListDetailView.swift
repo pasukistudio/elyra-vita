@@ -49,7 +49,7 @@ struct TodoListDetailView: View {
             }
 
             if pointGroups.isSplit {
-                // Punkte-Liste: echte Abschnitte, gezählt wird nur „Heute dran“.
+                // Punkte-Liste: echte Abschnitte, gezählt werden „Heute dran“ und „Ohne Punkte“.
                 Section {
                     inlineTaskEntry
                 }
@@ -174,7 +174,7 @@ struct TodoListDetailView: View {
                         ForEach(rows) { taskRow($0) }
                     }
                 } header: {
-                    ChoreSectionHeader(section: section, count: groups.due.count)
+                    ChoreSectionHeader(section: section, count: rows.count)
                 }
             }
         }

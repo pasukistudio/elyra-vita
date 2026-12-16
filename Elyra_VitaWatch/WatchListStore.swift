@@ -226,7 +226,7 @@ final class WatchListStore {
     // MARK: - Abhaken
 
     func toggle(_ item: WatchListItem, kind: WatchListKind) {
-        let request = WatchListToggle(kind: kind, itemID: item.id, isDone: !item.isDone)
+        let request = WatchListToggle(kind: kind, itemID: item.id, isDone: !item.isDone, changedAt: .now)
         queue.removeAll { $0.request.itemID == item.id }
         queue.append(PendingListToggle(request: request, sentAt: nil))
         persistQueue()

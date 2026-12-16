@@ -57,7 +57,7 @@ struct TodoListSection: View {
                     listID: list.id
                 )
             }
-            .swipeActions {
+            .swipeActions(allowsFullSwipe: false) {
                 Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
                     .tint(.red)
                 Button("Bearbeiten", systemImage: "pencil", action: onEdit)
@@ -124,7 +124,7 @@ struct TodoListSection: View {
             ForEach(ChoreSection.allCases) { section in
                 let rows = section.tasks(in: groups)
                 if section == .due || !rows.isEmpty {
-                    ChoreSectionHeader(section: section, count: groups.due.count)
+                    ChoreSectionHeader(section: section, count: rows.count)
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)

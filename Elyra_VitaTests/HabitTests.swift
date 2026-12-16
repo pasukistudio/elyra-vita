@@ -274,7 +274,8 @@ final class HabitNotificationActionTests: XCTestCase {
             title: "Gewohnheit fällig",
             body: "Lesen",
             notificationIdentifier: "test-done",
-            makeContainer: { container }
+            makeContainer: { container },
+            reschedule: { _ in }
         )
 
         XCTAssertEqual(outcome, .completed)
@@ -298,7 +299,8 @@ final class HabitNotificationActionTests: XCTestCase {
                 title: "",
                 body: "",
                 notificationIdentifier: "test-twice",
-                makeContainer: { container }
+                makeContainer: { container },
+                reschedule: { _ in }
             )
         }
         let count = try ModelContext(container).fetchCount(FetchDescriptor<HabitCompletion>())
@@ -326,7 +328,8 @@ final class HabitNotificationActionTests: XCTestCase {
             title: "",
             body: "",
             notificationIdentifier: "test-deleted",
-            makeContainer: { container }
+            makeContainer: { container },
+            reschedule: { _ in }
         )
         XCTAssertEqual(outcome, .habitMissing)
         XCTAssertEqual(try ModelContext(container).fetchCount(FetchDescriptor<HabitCompletion>()), 0)

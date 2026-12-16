@@ -51,10 +51,15 @@ final class WatchWaterStore {
         publishWidgets()
     }
 
-    /// Summe von heute; ein alter Stand zählt nicht.
+    /// Summe von heute: der Stand des iPhones und die Mengen, die noch auf seine
+    /// Bestätigung warten (zum Beispiel ohne Verbindung). Ein alter Stand zählt nicht.
     var todayMilliliters: Int {
-        guard let state, Calendar.current.isDateInToday(state.day) else { return 0 }
-        return state.totalMilliliters
+        let calendar = Calendar.current
+        let confirmed = state.map { calendar.isDateInToday($0.day) ? $0.totalMilliliters : 0 } ?? 0
+        let waiting = queue
+            .filter { calendar.isDateInToday($0.request.createdAt) }
+            .reduce(0) { $0 + $1.request.milliliters }
+        return confirmed + waiting
     }
 
     /// Tagesziel vom iPhone; es gilt auch an einem neuen Tag weiter.

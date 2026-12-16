@@ -387,6 +387,8 @@ struct ContentView: View {
                     }
                 }
             }
+            // „Gegessen“ aus einem Rezept bucht auf den im Tagebuch gewählten Tag.
+            .environment(\.bookingDay, selectedDate)
         }
     }
 
@@ -572,7 +574,8 @@ struct ContentView: View {
         let entry = WaterEntry(date: entryDate, amount: amount)
         modelContext.insert(entry)
 
-        PersistenceErrorReporter.save(modelContext, operation: "Wassereintrag speichern")
+        // Nach einem Fehler ist der Eintrag zurückgerollt: kein Health-Eintrag, keine Haptik.
+        guard PersistenceErrorReporter.save(modelContext, operation: "Wassereintrag speichern") else { return }
         WaterHealthWriter.shared.scheduleWrite(entry)
         waterAddedCount += 1
     }

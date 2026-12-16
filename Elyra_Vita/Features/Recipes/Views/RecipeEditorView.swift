@@ -236,10 +236,13 @@ struct RecipeEditorView: View {
                 }
             }
             .onAppear {
-                if initialSignature == nil { initialSignature = currentSignature }
+                // Erst die Rezeptbücher laden, dann den Stand merken; sonst gälte
+                // ein Rezept in einem Buch sofort als geändert.
+                guard initialSignature == nil else { return }
                 if let recipe {
                     selectedBookIDs = Set(memberships.filter { $0.recipeID == recipe.id }.map(\.bookID))
                 }
+                initialSignature = currentSignature
             }
         }
     }

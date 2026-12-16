@@ -64,6 +64,11 @@ struct ShoppingListItemEditorView: View {
                         Stepper("Menge ändern", onIncrement: { step(1) }, onDecrement: { step(-1) })
                             .labelsHidden()
                     }
+                    if parsedQuantity == nil {
+                        Text("Bitte eine Menge größer als 0 eingeben.")
+                            .font(.footnote)
+                            .foregroundStyle(Color.red.vitaReadable)
+                    }
                     VitaFlowLayout {
                         ForEach(unitOptions, id: \.self) { option in
                             Button {
@@ -101,24 +106,29 @@ struct ShoppingListItemEditorView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(item == nil ? "Hinzufügen" : "Speichern") { save() }
-                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || parsedQuantity == nil)
                 }
             }
         }
     }
 
+    /// Die eingegebene Menge; nil, wenn sie fehlt oder nicht größer als 0 ist.
+    private var parsedQuantity: Double? {
+        guard let value = NutritionNumberParser.parse(quantityText), value > 0 else { return nil }
+        return value
+    }
+
     private func save() {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedName.isEmpty else { return }
-        let quantity = NutritionNumberParser.parse(quantityText) ?? 1
+        guard !trimmedName.isEmpty, let quantity = parsedQuantity else { return }
 
         if let item {
-            item.update(name: trimmedName, quantity: max(0, quantity), unit: unit, note: note)
+            item.update(name: trimmedName, quantity: quantity, unit: unit, note: note)
             ShoppingListEditing.remember(trimmedName, listID: listID, in: modelContext)
         } else {
             ShoppingListEditing.add(
                 name: trimmedName,
-                quantity: max(0, quantity),
+                quantity: quantity,
                 unit: unit,
                 note: note,
                 to: listID,
@@ -140,7 +150,10 @@ struct ShoppingListItemEditorView: View {
         case "kg", "l": 0.5
         default: 1
         }
-        quantityText = Self.number(max(0, current + direction * size))
+        let next = current + direction * size
+        // Nicht auf 0 oder darunter: ein Artikel ohne Menge ergibt keinen Sinn.
+        guard next > 0 else { return }
+        quantityText = Self.number(next)
     }
 
     private static func number(_ value: Double) -> String {

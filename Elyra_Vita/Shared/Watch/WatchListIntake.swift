@@ -14,14 +14,16 @@ enum WatchListIntake {
     static let maxDoneItems = 8
     static let maxChores = 20
 
-    /// `true`, wenn der Eintrag existiert und der Zustand jetzt stimmt.
+    /// `true`, wenn der Eintrag existiert und der Zustand jetzt stimmt. Ist der
+    /// Eintrag nach dem Tippen auf der Uhr anders geändert worden, gilt die
+    /// neuere Änderung (`false`).
     @discardableResult
     static func apply(_ request: WatchListToggle, in context: ModelContext) -> Bool {
         let itemID = request.itemID
         switch request.kind {
         case .shopping:
             let items = (try? context.fetch(FetchDescriptor<ShoppingListItem>(predicate: #Predicate { $0.id == itemID }))) ?? []
-            guard let item = items.first else { return false }
+            guard let item = items.first, !request.isOutdated(comparedTo: item.updatedAt) else { return false }
             if item.isCompleted != request.isDone { item.update(isCompleted: request.isDone) }
         case .todo:
             let tasks = (try? context.fetch(FetchDescriptor<TodoTask>(predicate: #Predicate { $0.id == itemID }))) ?? []
@@ -30,7 +32,7 @@ enum WatchListIntake {
             // Eine ältere Uhr schickt sie nie als gewöhnliche Aufgabe.
             let listID = task.listID
             let list = try? context.fetch(FetchDescriptor<TodoList>(predicate: #Predicate { $0.id == listID })).first
-            guard !task.isChore(in: list) else { return false }
+            guard !task.isChore(in: list), !request.isOutdated(comparedTo: task.updatedAt) else { return false }
             if task.isCompleted != request.isDone { task.update(isCompleted: request.isDone) }
         }
         do {
@@ -156,7 +158,8 @@ enum WatchListIntake {
                 lastDoneOn: shownDoneOn
             )
         }
-        let order = Dictionary(uniqueKeysWithValues: tasks.map { ($0.id, ($0.sortOrder, $0.createdAt)) })
+        // Doppelte IDs (zum Beispiel nach einem Abgleich) dürfen hier nicht abstürzen.
+        let order = Dictionary(tasks.map { ($0.id, ($0.sortOrder, $0.createdAt)) }, uniquingKeysWith: { first, _ in first })
         return Array(items.sorted { a, b in
             let aDue = !a.isDone && a.nextDue <= today
             let bDue = !b.isDone && b.nextDue <= today

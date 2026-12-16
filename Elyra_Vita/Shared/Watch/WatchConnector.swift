@@ -50,6 +50,10 @@ final class WatchConnector {
     private var lastSentHabitState: WatchHabitState?
     private var lastSentListState: WatchListState?
     private let pendingDefaults: UserDefaults
+    /// Gleicht die Listen mit dem Server ab. Läuft in der Hintergrundaufgabe
+    /// der Uhrnachricht, damit der Haken auch bei gesperrtem iPhone gleich
+    /// hochgeladen wird und nicht erst nach dem Entsperren.
+    private let syncLists: @MainActor () async -> Void
 
     private static let pendingWeightKey = "watch.pendingHealthWeight"
     private static let pendingWaterKey = "watch.pendingHealthWater"
@@ -59,13 +63,15 @@ final class WatchConnector {
         health: WeightHealthWriter? = nil,
         waterHealth: WaterHealthWriter? = nil,
         chores: WatchChoreIntake? = nil,
-        pendingDefaults: UserDefaults = .standard
+        pendingDefaults: UserDefaults = .standard,
+        syncLists: (@MainActor () async -> Void)? = nil
     ) {
         self.transport = transport
         self.health = health ?? .shared
         self.waterHealth = waterHealth ?? .shared
         self.chores = chores ?? WatchChoreIntake()
         self.pendingDefaults = pendingDefaults
+        self.syncLists = syncLists ?? { await SyncCoordinator.shared.syncSoon() }
     }
 
     /// Der Speicher ist bekannt: Wartendes buchen, Stand senden.
@@ -130,8 +136,9 @@ final class WatchConnector {
     /// Abhaken von Einkauf oder Aufgabe auf der Uhr.
     func process(_ request: WatchListToggle) async {
         guard let context else { return }
-        WatchListIntake.apply(request, in: context)
+        let changed = WatchListIntake.apply(request, in: context)
         pushState(force: false)
+        if changed { await syncLists() }
     }
 
     /// Abhaken mit Punkten von der Uhr: Der Server entscheidet, die Uhr bekommt
@@ -359,6 +366,10 @@ final class WCSessionWeightTransport: NSObject, WatchWeightTransport, WCSessionD
         }
         if let request = WatchListMessage.choreRequest(from: message) {
             Task { @MainActor in self.onChoreRequest?(request) }
+        }
+        if message[WatchHabitMessage.stateRequestKey] != nil {
+            // Wie beim Koppeln: den ganzen Stand neu senden.
+            Task { @MainActor in self.onReady?() }
         }
     }
 }

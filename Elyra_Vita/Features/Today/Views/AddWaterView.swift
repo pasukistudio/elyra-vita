@@ -204,9 +204,8 @@ struct AddWaterView: View {
         if editingEntry == nil {
             addCustomAmount()
         } else {
+            // Schließt nach dem Speichern; bei einem Fehler bleibt das Blatt offen.
             updateWaterEntry()
-            // Bei einem Fehler bleibt der Eintrag in Bearbeitung und das Blatt offen.
-            if editingEntry == nil { dismiss() }
         }
     }
 
@@ -225,7 +224,9 @@ struct AddWaterView: View {
 
     // MARK: - Bearbeiten
 
-    /// Aktualisiert einen bestehenden Wasserwert inklusive Zeitstempel.
+    /// Aktualisiert einen bestehenden Wasserwert inklusive Zeitstempel und schließt
+    /// danach das Blatt. Ein Bearbeiten-Blatt hat keinen Empfänger für neue Mengen;
+    /// bliebe es offen, gingen danach gewählte Schnellmengen verloren.
     private func updateWaterEntry() {
         guard let amount = customAmount, let editingEntry else { return }
 
@@ -235,9 +236,8 @@ struct AddWaterView: View {
             deleteErrorMessage = "Der Wassereintrag konnte nicht aktualisiert werden."
         }) else { return }
         WaterHealthWriter.shared.scheduleWrite(editingEntry)
-        self.editingEntry = nil
-        customAmountText = ""
         customAmountFocused = false
+        dismiss()
     }
 
     // MARK: - Löschen

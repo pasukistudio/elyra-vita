@@ -93,6 +93,8 @@ enum ShoppingListEditing {
     ) -> ShoppingListItem? {
         let cleanedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanedName.isEmpty else { return nil }
+        // Menge 0 oder darunter (zum Beispiel „0 Milch“) zählt als ein Stück der Einheit.
+        let quantity = quantity > 0 ? quantity : 1
 
         let items = (try? context.fetch(FetchDescriptor<ShoppingListItem>(
             predicate: #Predicate { $0.listID == listID }
@@ -113,7 +115,7 @@ enum ShoppingListEditing {
         let item = ShoppingListItem(
             listID: listID,
             name: cleanedName,
-            quantity: max(0, quantity),
+            quantity: quantity,
             unit: unit,
             note: note,
             sortOrder: (items.map(\.sortOrder).max() ?? -1) + 1

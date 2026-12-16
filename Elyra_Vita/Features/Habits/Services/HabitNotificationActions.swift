@@ -30,15 +30,19 @@ enum HabitNotificationActionHandler {
     private static let logger = Logger.vita("HabitNotificationActions")
 
     /// Nutzt den gemeinsamen Container der App (auch bei einem Start im Hintergrund).
+    /// `reminderDate` ist der Zeitpunkt der Erinnerung: „Erledigt“ gilt für deren
+    /// Tag, auch wenn erst nach Mitternacht getippt wird.
     static func handle(
         actionIdentifier: String,
         habitID idText: String?,
         title: String,
         body: String,
         notificationIdentifier: String,
+        reminderDate: Date? = nil,
         now: Date = .now,
         center: UNUserNotificationCenter = .current(),
-        makeContainer: @MainActor () throws -> ModelContainer = AppModelContainer.shared
+        makeContainer: @MainActor () throws -> ModelContainer = AppModelContainer.shared,
+        reschedule: @MainActor (ModelContext) async -> Void = rescheduleReminders(in:)
     ) async -> Outcome {
         guard let idText, let habitID = UUID(uuidString: idText) else { return .ignored }
         switch actionIdentifier {
@@ -46,11 +50,14 @@ enum HabitNotificationActionHandler {
             do {
                 // Der Hauptkontext ist derselbe, den die Oberfläche anzeigt.
                 let context = try makeContainer().mainContext
-                let outcome = try complete(habitID: habitID, in: context, now: now)
+                let outcome = try complete(habitID: habitID, in: context, now: reminderDate ?? now)
                 center.removeDeliveredNotifications(withIdentifiers: [notificationIdentifier])
                 center.removePendingNotificationRequests(
                     withIdentifiers: [HabitNotificationAction.snoozePrefix + idText]
                 )
+                // Wie beim Abhaken in der App: weitere Erinnerungen für den
+                // erledigten Tag fallen weg.
+                if outcome == .completed { await reschedule(context) }
                 return outcome
             } catch {
                 logger.error("Abschluss aus Mitteilung fehlgeschlagen: \(error.localizedDescription, privacy: .public)")
@@ -62,6 +69,13 @@ enum HabitNotificationActionHandler {
         default:
             return .ignored
         }
+    }
+
+    /// Plant die Erinnerungen aller Gewohnheiten mit den neuen Abschlüssen neu.
+    static func rescheduleReminders(in context: ModelContext) async {
+        let habits = (try? context.fetch(FetchDescriptor<Habit>())) ?? []
+        let completions = (try? context.fetch(FetchDescriptor<HabitCompletion>())) ?? []
+        _ = await HabitNotificationService.synchronize(habits: habits, completions: completions)
     }
 
     /// Gleicher Weg wie das Abhaken in der Liste: ein Abschluss pro Gewohnheit und Tag.
@@ -140,6 +154,7 @@ final class HabitNotificationResponder: NSObject, UNUserNotificationCenterDelega
         let title = content.title
         let body = content.body
         let identifier = response.notification.request.identifier
+        let reminderDate = response.notification.date
         if action == UNNotificationDefaultActionIdentifier {
             await MainActor.run {
                 NotificationCenter.default.post(name: HabitNotificationAction.openHabitsNotification, object: nil)
@@ -151,7 +166,8 @@ final class HabitNotificationResponder: NSObject, UNUserNotificationCenterDelega
             habitID: habitID,
             title: title,
             body: body,
-            notificationIdentifier: identifier
+            notificationIdentifier: identifier,
+            reminderDate: reminderDate
         )
     }
 }

@@ -21,6 +21,11 @@ enum ChoreSection: CaseIterable, Identifiable {
         }
     }
 
+    /// Zählt bei „x offen“ mit (siehe `ChoreDayGroups.openCount`).
+    var countsAsOpen: Bool {
+        self == .due || self == .other
+    }
+
     func tasks(in groups: ChoreDayGroups) -> [TodoTask] {
         switch self {
         case .due: groups.due
@@ -33,15 +38,17 @@ enum ChoreSection: CaseIterable, Identifiable {
     }
 }
 
-/// Kopfzeile eines Abschnitts. Gezählt wird nur „Heute dran“; der Abschnitt
+/// Kopfzeile eines Abschnitts. Gezählt werden „Heute dran“ und „Ohne Punkte“,
+/// genau das, was die Listenkopfzeile als „x offen“ zusammenzählt; der Abschnitt
 /// ist für VoiceOver eine Überschrift.
 struct ChoreSectionHeader: View {
     let section: ChoreSection
+    /// Anzahl der Aufgaben in diesem Abschnitt.
     var count: Int?
 
     var body: some View {
         Group {
-            if let count, section == .due {
+            if let count, section.countsAsOpen {
                 Text("\(section.title) · \(count)")
                     .accessibilityLabel("\(section.title), \(count)")
             } else {
