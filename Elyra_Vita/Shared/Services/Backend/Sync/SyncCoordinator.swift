@@ -19,6 +19,8 @@ final class SyncCoordinator {
     private var isPaused = false
     /// IDs der Listen, die mit einem Haushalt geteilt sind (nach dem letzten Abgleich).
     private(set) var sharedListIDs: Set<UUID> = []
+    /// Zu welchem Haushalt eine geteilte Liste gehört.
+    private(set) var listHouseholds: [UUID: UUID] = [:]
     /// Ob der Server die Haushaltspunkte kennt. Vorher bleiben sie in der App verborgen.
     private(set) var pointsAvailable = false
     var errorMessage: String?
@@ -96,7 +98,7 @@ final class SyncCoordinator {
         guard let user = try? await BackendClient.shared.auth.session.user.id else { return }
         let state = SyncStateStore(user: user).load()
         lastSyncAt = state.lastSyncAt
-        sharedListIDs = Self.sharedLists(in: state)
+        apply(listHouseholds: Self.sharedLists(in: state))
         pointsAvailable = state.includesPoints
     }
 
@@ -110,12 +112,20 @@ final class SyncCoordinator {
         await syncIfSignedIn()
     }
 
-    private static func sharedLists(in state: SyncState) -> Set<UUID> {
+    private func apply(listHouseholds lists: [UUID: UUID]) {
+        listHouseholds = lists
+        sharedListIDs = Set(lists.keys)
+    }
+
+    private static func sharedLists(in state: SyncState) -> [UUID: UUID] {
         let prefixes = [SyncTable.shoppingLists, SyncTable.todoLists].map { "\($0.rawValue)/" }
-        return Set(state.householdOf.keys.compactMap { key in
-            guard let prefix = prefixes.first(where: key.hasPrefix) else { return nil }
-            return UUID(uuidString: String(key.dropFirst(prefix.count)))
-        })
+        let pairs: [(UUID, UUID)] = state.householdOf.compactMap { key, household in
+            guard let prefix = prefixes.first(where: key.hasPrefix),
+                  let list = UUID(uuidString: String(key.dropFirst(prefix.count))),
+                  let household = UUID(uuidString: household) else { return nil }
+            return (list, household)
+        }
+        return Dictionary(pairs, uniquingKeysWith: { first, _ in first })
     }
 
     /// Löscht den lokalen Abgleichstand und, wenn gewünscht, die Listendaten dieses Geräts.
@@ -167,6 +177,7 @@ final class SyncCoordinator {
         lastSyncAt = nil
         lastReport = nil
         sharedListIDs = []
+        listHouseholds = [:]
         pointsAvailable = false
     }
 
@@ -200,7 +211,7 @@ final class SyncCoordinator {
             lastReport = try await engine.run(scope: user, context: context, force: force)
             lastSyncAt = .now
             let state = store.load()
-            sharedListIDs = Self.sharedLists(in: state)
+            apply(listHouseholds: Self.sharedLists(in: state))
             pointsAvailable = state.includesPoints
             await ChoreReminders.refresh(in: context)
         } catch let SyncError.tooManyDeletions(count) {

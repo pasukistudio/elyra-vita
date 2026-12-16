@@ -40,6 +40,12 @@ struct TodoListDetailView: View {
 
     var body: some View {
         List {
+            if list.countsPoints {
+                Section {
+                    ChoreScoreCard(list: list, completions: completions)
+                }
+            }
+
             Section("Offen (\(openTasks.count))") {
                 inlineTaskEntry
 

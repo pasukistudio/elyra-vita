@@ -58,6 +58,22 @@ enum ChoreDemo {
         done(bath, by: anna, dueOn: day(-7), hoursAgo: 7 * 24)
         done(saturday, by: me, dueOn: day(-5), hoursAgo: 5 * 24 + 3)
         done(dishes, by: me, dueOn: day(-2), hoursAgo: 44)
+
+        // Frühere Monate für den Rückblick: ein Sieg von Anna, ein Gleichstand.
+        func earlier(_ monthsAgo: Int, day: Int, by user: UUID, _ task: TodoTask) {
+            let calendar = Calendar.current
+            guard let month = calendar.date(byAdding: .month, value: -monthsAgo, to: .now),
+                  let start = calendar.dateInterval(of: .month, for: month)?.start,
+                  let date = calendar.date(byAdding: .day, value: day - 1, to: start) else { return }
+            done(task, by: user, dueOn: PlainDay.string(from: date), hoursAgo: Date.now.timeIntervalSince(date) / 3600 - 12)
+        }
+        earlier(1, day: 3, by: anna, bath)
+        earlier(1, day: 9, by: anna, saturday)
+        earlier(1, day: 12, by: me, saturday)
+        earlier(1, day: 20, by: ben, trash)
+        earlier(2, day: 5, by: me, bath)
+        earlier(2, day: 8, by: ben, bath)
+        earlier(2, day: 15, by: anna, towels)
         try? context.save()
         SyncCoordinator.shared.useDemoState(sharedListIDs: [list.id])
     }
