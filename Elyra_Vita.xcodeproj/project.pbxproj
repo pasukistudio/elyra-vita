@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		F2A2B3C4D5E6F708192A3B51 /* VitaFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A2B3C4D5E6F708192A3B50 /* VitaFormat.swift */; };
 		F2A2B3C4D5E6F708192A3B52 /* VitaFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A2B3C4D5E6F708192A3B50 /* VitaFormat.swift */; };
+		F3A2B3C4D5E6F708192A3B51 /* PlainDay.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3A2B3C4D5E6F708192A3B50 /* PlainDay.swift */; };
 		F1A2B3C4D5E6F708192A3B51 /* WatchOutbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A2B3C4D5E6F708192A3B50 /* WatchOutbox.swift */; };
 		A1B2C3D4E5F60718293A4B5C /* WatchWaterMessages.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* WatchWaterMessages.swift */; };
 		D1E2F3A4B5C60718293A4B5C /* WaterFavorites.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E2F3A4B5C60718293A4B5D /* WaterFavorites.swift */; };
@@ -85,6 +86,7 @@
 
 /* Begin PBXFileReference section */
 		F2A2B3C4D5E6F708192A3B50 /* VitaFormat.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = VitaFormat.swift; path = Elyra_Vita/Shared/Components/VitaFormat.swift; sourceTree = "<group>"; };
+		F3A2B3C4D5E6F708192A3B50 /* PlainDay.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PlainDay.swift; path = Elyra_Vita/Shared/Watch/PlainDay.swift; sourceTree = "<group>"; };
 		F1A2B3C4D5E6F708192A3B50 /* WatchOutbox.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WatchOutbox.swift; path = Elyra_Vita/Shared/Watch/WatchOutbox.swift; sourceTree = "<group>"; };
 		C1D2E3F4A5B60718293A4B5D /* WatchListMessages.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WatchListMessages.swift; path = Elyra_Vita/Shared/Watch/WatchListMessages.swift; sourceTree = "<group>"; };
 		B1C2D3E4F5A60718293A4B5D /* WatchHabitMessages.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WatchHabitMessages.swift; path = Elyra_Vita/Shared/Watch/WatchHabitMessages.swift; sourceTree = "<group>"; };
@@ -229,6 +231,7 @@
 				E1A2B3C4D5E6F708192A3B4D /* VitaPalette.swift */,
 				F2A2B3C4D5E6F708192A3B50 /* VitaFormat.swift */,
 				F1A2B3C4D5E6F708192A3B50 /* WatchOutbox.swift */,
+				F3A2B3C4D5E6F708192A3B50 /* PlainDay.swift */,
 			);
 			sourceTree = "<group>";
 		};
@@ -489,6 +492,7 @@
 				E1A2B3C4D5E6F708192A3B4C /* VitaPalette.swift in Sources */,
 				F2A2B3C4D5E6F708192A3B51 /* VitaFormat.swift in Sources */,
 				F1A2B3C4D5E6F708192A3B51 /* WatchOutbox.swift in Sources */,
+				F3A2B3C4D5E6F708192A3B51 /* PlainDay.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
