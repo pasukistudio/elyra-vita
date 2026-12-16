@@ -319,6 +319,14 @@ final class WCSessionWeightTransport: NSObject, WatchWeightTransport, WCSessionD
 
     func send(reply: [String: Any]) {
         session?.transferUserInfo(reply)
+        // Antworten zu Aufgaben mit Punkten zusätzlich sofort, wenn die Uhr-App
+        // offen ist: `transferUserInfo` kommt oft erst spät an. Die Uhr erkennt
+        // die doppelte Antwort an der ID.
+        let isChoreReply = WatchListMessage.choreReply(from: reply) != nil
+            || WatchListMessage.choreUndoReply(from: reply) != nil
+        if isChoreReply, let session, session.isReachable {
+            session.sendMessage(reply, replyHandler: nil, errorHandler: nil)
+        }
     }
 
     nonisolated func session(

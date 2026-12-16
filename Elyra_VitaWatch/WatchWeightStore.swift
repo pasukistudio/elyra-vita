@@ -176,6 +176,17 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
         }
     }
 
+    /// Antworten zu Aufgaben mit Punkten kommen auch als Nachricht (sofort,
+    /// solange die App offen ist); doppelt ankommende erkennt `WatchListStore`.
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        if let reply = WatchListMessage.choreReply(from: message) {
+            Task { @MainActor in self.lists.handle(reply) }
+        }
+        if let reply = WatchListMessage.choreUndoReply(from: message) {
+            Task { @MainActor in self.lists.handle(reply) }
+        }
+    }
+
     nonisolated func session(
         _ session: WCSession,
         didReceiveApplicationContext applicationContext: [String: Any]

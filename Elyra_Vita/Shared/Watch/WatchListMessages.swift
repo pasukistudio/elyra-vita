@@ -432,3 +432,130 @@ nonisolated enum WatchChoreDay {
         return calendar
     }()
 }
+
+// MARK: - Warten auf das iPhone (Uhr)
+
+/// Ein Haken mit Punkten, auf dessen Antwort die Uhr noch wartet.
+nonisolated struct PendingChore: Codable, Equatable, Identifiable, WatchPending, Sendable {
+    var request: WatchChoreRequest
+    var title: String
+    var sentAt: Date?
+    /// Erstes Senden. Fehlt bei Einträgen älterer Uhr-Versionen.
+    var firstSentAt: Date?
+
+    var id: UUID { request.id }
+}
+
+/// Ein Zurücknehmen, auf dessen Antwort die Uhr noch wartet.
+nonisolated struct PendingChoreUndo: Codable, Equatable, Identifiable, WatchPending, Sendable {
+    var undo: WatchChoreUndo
+    var title: String
+    var sentAt: Date?
+    /// Erstes Senden. Fehlt bei Einträgen älterer Uhr-Versionen.
+    var firstSentAt: Date?
+
+    var id: UUID { undo.id }
+}
+
+/// Was die Uhr zu Aufgaben mit Punkten noch vom iPhone erwartet und was es
+/// schon bestätigt hat. Ohne WatchConnectivity, damit es sich auf dem iPhone
+/// testen lässt; gespeichert und gesendet wird in `WatchListStore`.
+nonisolated struct WatchChoreWaiting: Equatable, Sendable {
+    /// Haken ohne Antwort des iPhones: Die Zeile zeigt „Wartet aufs iPhone“.
+    var chores: [PendingChore] = []
+    /// Bestätigte Haken je Aufgabe (Fälligkeit), bis der Stand sie zeigt.
+    var confirmedChores: [UUID: String] = [:]
+    /// Bei Bedarf: bestätigte Haken dieser Uhr, bis der Stand sie kennt.
+    var confirmedTicks: [UUID: [WatchChoreTick]] = [:]
+    /// Zurücknehmen ohne Antwort des iPhones.
+    var undos: [PendingChoreUndo] = []
+    /// Zurückgenommene Haken, bis der Stand sie nicht mehr zeigt.
+    var undoneTicks: Set<UUID> = []
+    /// Zuletzt beantwortete oder durch den Stand bestätigte Anfragen: Eine
+    /// zweite Antwort darauf (Nachricht und User Info) ändert nichts mehr.
+    var answered: [UUID] = []
+
+    /// So lange wartet eine Zeile höchstens auf Antwort oder Stand, dann sagt
+    /// die Uhr es (das iPhone antwortet normalerweise in Sekunden).
+    static let answerTimeout: TimeInterval = 15 * 60
+
+    /// Eine Anfrage ist erledigt: Spätere Antworten darauf sind doppelt.
+    mutating func markAnswered(_ id: UUID) {
+        answered.removeAll { $0 == id }
+        answered.append(id)
+        if answered.count > 100 { answered.removeFirst(answered.count - 100) }
+    }
+
+    /// Ältere Einträge kennen das erste Senden nicht: ab jetzt gezählt, damit
+    /// auch schon hängende Zeilen nach dem Update enden.
+    mutating func fillFirstSent(now: Date) {
+        for index in chores.indices where chores[index].firstSentAt == nil {
+            chores[index].firstSentAt = now
+        }
+        for index in undos.indices where undos[index].firstSentAt == nil {
+            undos[index].firstSentAt = now
+        }
+    }
+
+    /// Zu lange ohne Antwort und ohne Bestätigung im Stand: Die Zeile endet.
+    /// Liefert die Titel für die Meldung. Die ID für einen neuen Versuch bleibt
+    /// (siehe `WatchListStore`), damit nichts doppelt zählt.
+    mutating func giveUp(now: Date) -> [String] {
+        func overdue(_ first: Date?) -> Bool {
+            first.map { now.timeIntervalSince($0) >= Self.answerTimeout } ?? false
+        }
+        let late = chores.filter { overdue($0.firstSentAt) }.map(\.title)
+            + undos.filter { overdue($0.firstSentAt) }.map(\.title)
+        chores.removeAll { overdue($0.firstSentAt) }
+        undos.removeAll { overdue($0.firstSentAt) }
+        return late
+    }
+
+    /// Ein neuer Stand vom iPhone. Er beendet Warten, das er schon beantwortet:
+    /// Die ID eines Hakens ist die ID der Erledigung, also zeigt der Stand ihn
+    /// unter den Haken von heute, sobald der Server ihn hat. Das braucht vor
+    /// allem „bei Bedarf“, denn dort ändert sich die Fälligkeit nie.
+    mutating func apply(chores items: [WatchChoreItem], today: String) {
+        let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var settled: [UUID] = []
+        chores.removeAll { pending in
+            // Die Aufgabe gibt es nicht mehr: Es bleibt nichts zu zeigen.
+            guard let item = byID[pending.request.taskID] else { return true }
+            let shown = (item.todayTicks ?? []).contains { $0.id == pending.id }
+            // Andere Arten: Der Stand ist schon bei einer anderen Runde.
+            let moved = !item.isOnDemand && (item.isDone || item.nextDue != pending.request.expectedDue)
+            if shown { settled.append(pending.id) }
+            return shown || moved
+        }
+        settled.forEach { markAnswered($0) }
+        // Zurücknehmen: erledigt, sobald der Stand den Haken nicht mehr zeigt
+        // (ein nur hier bestätigter Haken wartet, bis der Stand ihn kennt).
+        let ownTicks = Set(confirmedTicks.values.flatMap { $0 }.map(\.id))
+        undos.removeAll { pending in
+            guard let item = byID[pending.undo.taskID] else { return true }
+            guard let ticks = item.todayTicks else { return false }
+            return !ticks.contains { $0.id == pending.id } && !ownTicks.contains(pending.id)
+        }
+        // Bestätigte Haken braucht es nicht mehr, sobald der Stand sie zeigt
+        // oder die Fälligkeit weiter ist.
+        confirmedChores = confirmedChores.filter { task, due in
+            guard let item = items.first(where: { $0.id == task }) else { return false }
+            return item.nextDue == due && !item.isDone
+        }
+        // Bei Bedarf: eigene Haken nur für heute, solange die Aufgabe noch da
+        // ist und der Stand sie noch nicht kennt (ein älteres iPhone kennt sie
+        // nie einzeln: dann bis morgen).
+        var kept: [UUID: [WatchChoreTick]] = [:]
+        for (task, ticks) in confirmedTicks {
+            guard let item = items.first(where: { $0.id == task && $0.isOnDemand }) else { continue }
+            let left = ticks.filter { tick in
+                WatchChoreDay.string(from: tick.at) == today && !(item.todayTicks ?? []).contains { $0.id == tick.id }
+            }
+            if !left.isEmpty { kept[task] = left }
+        }
+        confirmedTicks = kept
+        // Zurückgenommen: merken, bis der Stand den Haken nicht mehr zeigt.
+        let shownTicks = Set(items.flatMap { $0.todayTicks ?? [] }.map(\.id))
+        undoneTicks = undoneTicks.intersection(shownTicks)
+    }
+}
