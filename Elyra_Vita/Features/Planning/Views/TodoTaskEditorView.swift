@@ -134,12 +134,16 @@ struct TodoTaskEditorView: View {
         }
     }
 
+    /// Nach dem erfolgreichen Speichern, bevor das Blatt schließt.
+    private let onSaved: () -> Void
+
     /// `initialTitle`: schon eingetippt (Punkte-Liste, Eingabe mit Return).
     init(
         list: TodoList, task: TodoTask? = nil, initialTitle: String = "", offersSeveralWeekdays: Bool? = nil,
-        offersTimes: Bool? = nil, offersOnDemand: Bool? = nil
+        offersTimes: Bool? = nil, offersOnDemand: Bool? = nil, onSaved: @escaping () -> Void = {}
     ) {
         self.list = list
+        self.onSaved = onSaved
         self.task = task
         self.offersSeveralWeekdays = offersSeveralWeekdays ?? SyncCoordinator.shared.multipleWeekdaysAvailable
         self.offersTimes = offersTimes ?? SyncCoordinator.shared.timesPerPeriodAvailable
@@ -193,6 +197,12 @@ struct TodoTaskEditorView: View {
         let text = ChoreFormat.day(date)
         let sentence = text.hasSuffix(".") ? text : text + "."
         return unchanged ? "Als Nächstes fällig: \(sentence)" : "Zuerst fällig: \(sentence)"
+    }
+
+    /// Alle Eingaben, um Änderungen vor dem Schließen zu erkennen.
+    private var inputs: [AnyHashable] {
+        [title, note, hasDueDate, dueDate, priority, recurrence, weekdays, intervalDays, times, points,
+         hasReminder, reminderTime]
     }
 
     var body: some View {
@@ -261,10 +271,8 @@ struct TodoTaskEditorView: View {
             .navigationBarTitleDisplayMode(.inline)
             // Mit schon eingetipptem Titel geht es um Plan und Punkte: keine Tastatur.
             .task { if task == nil, title.isEmpty { titleFocused = true } }
+            .vitaGuardsUnsavedChanges(tracking: inputs) { dismiss() }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Abbrechen") { dismiss() }
-                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(task == nil ? "Anlegen" : "Speichern") { save() }
                         .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -498,6 +506,7 @@ struct TodoTaskEditorView: View {
                 if wantsReminder { _ = await HabitNotificationService.requestPermission() }
                 await ChoreReminders.refresh(in: context)
             }
+            onSaved()
             dismiss()
         }
     }

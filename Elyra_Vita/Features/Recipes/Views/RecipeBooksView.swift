@@ -82,8 +82,8 @@ struct RecipeBookEditorView: View {
             Form { TextField("Name des Rezeptbuchs", text: $name) }
                 .navigationTitle("Rezeptbuch")
                 .navigationBarTitleDisplayMode(.inline)
+                .vitaGuardsUnsavedChanges(tracking: name) { dismiss() }
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Speichern") { save() }
                             .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

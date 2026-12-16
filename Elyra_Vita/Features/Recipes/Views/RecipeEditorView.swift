@@ -38,7 +38,6 @@ struct RecipeEditorView: View {
     @State var nutritionMessage: String?
     /// Stand beim Öffnen, damit Abbrechen nur bei echten Änderungen nachfragt.
     @State private var initialSignature: String?
-    @State private var confirmsDiscard = false
 
     @MainActor init(
         recipe: Recipe? = nil,
@@ -209,23 +208,14 @@ struct RecipeEditorView: View {
             }
             .navigationTitle("Rezept")
             .navigationBarTitleDisplayMode(.inline)
+            .vitaGuardsUnsavedChanges(hasUnsavedChanges, message: "Das Rezept ist noch nicht gespeichert.") {
+                dismiss()
+            }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Abbrechen") {
-                        if hasUnsavedChanges { confirmsDiscard = true } else { dismiss() }
-                    }
-                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Speichern", action: save)
                         .disabled(!canSave)
                 }
-            }
-            .interactiveDismissDisabled(hasUnsavedChanges)
-            .confirmationDialog("Änderungen verwerfen?", isPresented: $confirmsDiscard, titleVisibility: .visible) {
-                Button("Verwerfen", role: .destructive) { dismiss() }
-                Button("Weiter bearbeiten", role: .cancel) {}
-            } message: {
-                Text("Das Rezept ist noch nicht gespeichert.")
             }
             .vitaMessageAlert("Rezept konnte nicht gespeichert werden", message: $errorMessage, fallback: "Bitte versuche es erneut.")
             .overlay {

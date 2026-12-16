@@ -40,7 +40,7 @@ private struct PlanningPresentations: ViewModifier {
             .sheet(item: $presenter.sheet) { sheet in
                 switch sheet {
                 case let .newTask(list, draft):
-                    TodoTaskEditorView(list: list, initialTitle: draft.title)
+                    TodoTaskEditorView(list: list, initialTitle: draft.title, onSaved: draft.onSaved)
                         .presentationDetents([.large])
                         .vitaSheetBackground()
                         .presentationDragIndicator(.visible)

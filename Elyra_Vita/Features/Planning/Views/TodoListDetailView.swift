@@ -117,7 +117,7 @@ struct TodoListDetailView: View {
             }
         }
         .sheet(item: $draft) { draft in
-            TodoTaskEditorView(list: list, initialTitle: draft.title)
+            TodoTaskEditorView(list: list, initialTitle: draft.title, onSaved: draft.onSaved)
                 .presentationDetents([.large])
                 .vitaSheetBackground()
                 .presentationDragIndicator(.visible)
@@ -218,8 +218,11 @@ struct TodoListDetailView: View {
         guard !trimmedTitle.isEmpty else { return }
         if list.countsPoints {
             // Punkte-Liste: Plan und Punkte gleich im Editor festlegen.
-            draft = TodoTaskDraft(title: trimmedTitle)
-            inlineTitle = ""
+            draft = TodoTaskDraft(title: trimmedTitle) { [$inlineTitle] in
+                if $inlineTitle.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines) == trimmedTitle {
+                    $inlineTitle.wrappedValue = ""
+                }
+            }
             inlineTitleFocused = false
             return
         }
@@ -228,8 +231,9 @@ struct TodoListDetailView: View {
         let next = (tasks.map(\.sortOrder).max() ?? -1) + 1
         modelContext.insert(TodoTask(listID: list.id, title: trimmedTitle, sortOrder: next))
         list.updatedAt = .now
-        PersistenceErrorReporter.save(modelContext, operation: "To-do hinzufügen")
-        inlineTitle = ""
+        if PersistenceErrorReporter.save(modelContext, operation: "To-do hinzufügen") {
+            inlineTitle = ""
+        }
         inlineTitleFocused = true
     }
 

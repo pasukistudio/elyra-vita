@@ -72,6 +72,8 @@ struct AddNutritionEntryView: View {
     /// Stand beim Öffnen eines Eintrags. Solange er gleich bleibt, behalten die
     /// gespeicherten Nährwerte ihren Wert, statt neu berechnet zu werden.
     @State var editBaseline: EditBaseline?
+    /// Alle Eingaben beim Öffnen eines Eintrags, um Änderungen zu erkennen.
+    @State var editSnapshot: [AnyHashable]?
 
     init(
         selectedDate: Date,
@@ -106,10 +108,6 @@ struct AddNutritionEntryView: View {
                         }
                     }
 
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Abbrechen") { dismiss() }
-                    }
-
                     ToolbarItem(placement: .confirmationAction) {
                         Button(entryToEdit == nil && savedFoodCount > 0 ? "Fertig" : "Speichern") {
                             if selectedFood == nil && entryToEdit == nil {
@@ -121,6 +119,12 @@ struct AddNutritionEntryView: View {
                         .disabled(!canFinish)
                     }
                 }
+                .vitaGuardsUnsavedChanges(
+                    hasUnsavedInput,
+                    message: entryToEdit == nil
+                        ? "Das gewählte Lebensmittel ist noch nicht eingetragen."
+                        : "Deine Änderungen am Eintrag sind noch nicht gespeichert."
+                ) { dismiss() }
                 .onAppear(perform: prepareForEditing)
                 // Nach einer Auswahl kann ein neu geladenes Produkt dazugekommen sein.
                 .task(id: selectedFood?.id) {
@@ -421,6 +425,19 @@ extension AddNutritionEntryView {
         saltText = NutritionNumberParser.format(entry.saltGrams)
     }
 
+    /// Eingaben, die beim Schließen verloren gingen.
+    var editInputs: [AnyHashable] {
+        [selectedFood?.id, selectedMealType, amountText, selectedUnit, pieceWeightText, caloriesText, proteinText,
+         carbohydratesText, fatText, sugarText, fiberText, saturatedFatText, saltText]
+    }
+
+    /// Neu: ein gewähltes, noch nicht eingetragenes Lebensmittel (schon
+    /// eingetragene der Sammlung sind gespeichert). Bearbeiten: jede Änderung.
+    var hasUnsavedInput: Bool {
+        if entryToEdit != nil { return editSnapshot.map { $0 != editInputs } ?? false }
+        return selectedFood != nil
+    }
+
     private func prepareForEditing() {
         guard !didPrepare else { return }
         didPrepare = true
@@ -440,6 +457,7 @@ extension AddNutritionEntryView {
             }
             setNutritionFields(from: entryToEdit)
             editBaseline = EditBaseline(amount: amountText, unit: selectedUnit, pieceWeight: pieceWeightText)
+            editSnapshot = editInputs
         } else {
             selectedMealType = initialMealType
             if startWithScanner {

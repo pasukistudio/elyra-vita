@@ -100,10 +100,8 @@ struct ShoppingListItemEditorView: View {
             }
             .navigationTitle(item == nil ? "Neuer Artikel" : "Artikel")
             .navigationBarTitleDisplayMode(.inline)
+            .vitaGuardsUnsavedChanges(tracking: [name, quantityText, unit, note]) { dismiss() }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Abbrechen") { dismiss() }
-                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(item == nil ? "Hinzufügen" : "Speichern") { save() }
                         .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || parsedQuantity == nil)

@@ -117,6 +117,13 @@ struct HabitEditorView: View {
         usesPerDayTimes ? (weekdayTimes[weekday] ?? defaultMinutes) : defaultMinutes
     }
 
+    /// Alle Eingaben, um Änderungen vor dem Schließen zu erkennen.
+    private var inputs: [AnyHashable] {
+        [name, note, frequency, weeklyKind, monthlyKind, monthDay, weekdaysMask, weekdayTimes, usesPerDayTimes,
+         targetCount, preset, reminderTime, symbolName, colorName, autoEnabled, autoMetric, autoTarget,
+         pauseEnabled, pauseStart, pauseHasEnd, pauseEnd]
+    }
+
     init(habit: Habit? = nil) {
         self.habit = habit
         _name = State(initialValue: habit?.name ?? "")
@@ -193,8 +200,8 @@ struct HabitEditorView: View {
             })
             .navigationTitle("Gewohnheit")
             .navigationBarTitleDisplayMode(.inline)
+            .vitaGuardsUnsavedChanges(tracking: inputs) { dismiss() }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Speichern", action: save)
                         .disabled(

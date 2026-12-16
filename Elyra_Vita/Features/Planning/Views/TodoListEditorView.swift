@@ -41,10 +41,8 @@ struct TodoListEditorView: View {
             .navigationTitle(list == nil ? "Neue To-do-Liste" : "To-do-Liste")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear { nameFocused = list == nil }
+            .vitaGuardsUnsavedChanges(tracking: [AnyHashable(name), AnyHashable(countsPoints)]) { dismiss() }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Abbrechen") { dismiss() }
-                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(list == nil ? "Anlegen" : "Speichern") { save() }
                         .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
