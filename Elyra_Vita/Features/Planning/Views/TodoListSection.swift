@@ -135,7 +135,7 @@ struct TodoListSection: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
-                    ForEach(rows) { taskRow($0) }
+                    ForEach(rows) { taskRow($0, section: section) }
                 }
             }
         } else {
@@ -166,12 +166,12 @@ struct TodoListSection: View {
         .accessibilityHint(showsCompleted ? "Erledigte Aufgaben ausblenden" : "Zuletzt erledigte Aufgaben zeigen")
     }
 
-    private func taskRow(_ task: TodoTask) -> some View {
+    private func taskRow(_ task: TodoTask, section: ChoreSection? = nil) -> some View {
         let chore = task.isChore(in: list)
             ? ChoreRowState.make(
                 for: task, completions: completions, me: ChoreNames.me,
                 isWorking: presenter.chores.working.contains(task.id),
-                skipping: SyncCoordinator.shared.skippingAvailable
+                skipping: SyncCoordinator.shared.skippingAvailable, section: section
             )
             : nil
         return TodoTaskRow(

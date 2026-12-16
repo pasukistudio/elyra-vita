@@ -1,4 +1,5 @@
 import Foundation
+import Supabase
 
 // MARK: - PlainDay
 
@@ -132,6 +133,9 @@ nonisolated enum TodoRecurrence: String, CaseIterable, Identifiable {
     case perWeek = "per_week"
     /// x-mal pro Kalendermonat, egal an welchem Tag.
     case perMonth = "per_month"
+    /// Bei Bedarf: ohne Fälligkeit, abhaken, wann immer es anfällt
+    /// (Waschmaschine, Spülmaschine), auch mehrmals am Tag.
+    case onDemand = "on_demand"
 
     var id: String { rawValue }
 
@@ -142,6 +146,7 @@ nonisolated enum TodoRecurrence: String, CaseIterable, Identifiable {
         case .interval: "Alle N Tage"
         case .perWeek: "Pro Woche"
         case .perMonth: "Pro Monat"
+        case .onDemand: "Bei Bedarf"
         }
     }
 
@@ -159,6 +164,10 @@ nonisolated enum TodoRecurrence: String, CaseIterable, Identifiable {
         default: 1
         }
     }
+
+    /// Abstand zwischen zwei Haken derselben Aufgabe „bei Bedarf“, wie
+    /// `todo_tasks.cooldown_minutes` in der Datenbank (dort fest 30).
+    static let cooldownMinutes = 30
 
     /// „diese Woche“ oder „diesen Monat“.
     var currentPeriod: String {
@@ -249,6 +258,32 @@ nonisolated struct ChoreCount: Equatable {
     }
 }
 
+/// Stand einer Aufgabe „bei Bedarf“: Wann zuletzt abgehakt wurde und ab wann
+/// es wieder geht. Gezählt wird wie auf dem Server ab dem letzten nicht
+/// zurückgenommenen Haken (`created_at`, Zeit des Servers), egal von wem.
+nonisolated struct ChoreOnDemand: Equatable {
+    /// Zeitpunkt des letzten Hakens, nil, wenn es noch keinen gibt.
+    let lastAt: Date?
+    /// Haken von heute (Tag auf dem Gerät).
+    let doneTodayCount: Int
+
+    init(lastAt: Date?, doneTodayCount: Int) {
+        self.lastAt = lastAt
+        self.doneTodayCount = doneTodayCount
+    }
+
+    /// Ab wann der nächste Haken geht (unabhängig von jetzt); nil ohne Haken.
+    var availableAt: Date? {
+        lastAt.map { $0.addingTimeInterval(TimeInterval(TodoRecurrence.cooldownMinutes * 60)) }
+    }
+
+    /// Noch zu früh: der Zeitpunkt, ab dem es wieder geht; sonst nil.
+    func waitsUntil(now: Date = .now) -> Date? {
+        guard let availableAt, availableAt > now else { return nil }
+        return availableAt
+    }
+}
+
 extension TodoTask {
     var recurrence: TodoRecurrence {
         get { TodoRecurrence(rawValue: recurrenceRawValue) ?? .none }
@@ -270,6 +305,17 @@ extension TodoTask {
         return ChoreCount(
             recurrence: recurrence, times: times, planStart: nextDue,
             doneOn: mine.map(\.doneOn), dueOn: mine.map(\.dueOn), today: today
+        )
+    }
+
+    /// Stand bei „bei Bedarf“, sonst nil. `completions` dürfen auch andere
+    /// Aufgaben enthalten; ausgelassene zählen nicht (gibt es hier ohnehin nicht).
+    func onDemand(completions: [TaskCompletion], today: String) -> ChoreOnDemand? {
+        guard recurrence == .onDemand else { return nil }
+        let mine = completions.filter { $0.taskID == id && !$0.isSkipped }
+        return ChoreOnDemand(
+            lastAt: mine.map(\.createdAt).max(),
+            doneTodayCount: mine.filter { $0.doneOn == today }.count
         )
     }
 
@@ -326,7 +372,8 @@ extension TodoTask {
         // Bei "weekly" bleibt der Abstand stehen; die Datenbank verlangt nur 1…365.
         if recurrence == .interval { self.intervalDays = interval }
         self.points = min(max(points, 1), 5)
-        self.reminderMinutes = reminderMinutes.map { min(max($0, 0), 1439) }
+        // „Bei Bedarf“ ist nie fällig und erinnert deshalb nie.
+        self.reminderMinutes = recurrence == .onDemand ? nil : reminderMinutes.map { min(max($0, 0), 1439) }
         if recurrence == .none {
             nextDue = nil
         } else {
@@ -353,10 +400,11 @@ nonisolated enum TodoRecurrenceRules {
     /// Erste Fälligkeit eines neuen Plans: der nächste gewählte Wochentag (auch
     /// heute), bei „alle N Tage“ heute, bei einer Anzahl der Beginn des
     /// laufenden Zeitraums (so zählt die ganze Woche oder der ganze Monat).
+    /// Bei „bei Bedarf“ der Tag, an dem der Plan beginnt; fällig wird nichts.
     static func firstDue(recurrence: TodoRecurrence, weekdays: Int, today: String) -> String? {
         switch recurrence {
         case .none: return nil
-        case .interval: return today
+        case .interval, .onDemand: return today
         case .weekly: return WeekdayMask.next(onOrAfter: today, in: weekdays)
         case .perWeek, .perMonth: return ChorePeriod.start(of: today, recurrence: recurrence)
         }
@@ -378,7 +426,7 @@ nonisolated enum TodoRecurrenceRules {
         let early = switch recurrence {
         case .interval: intervalDays < 3 ? 0 : 1
         case .weekly: WeekdayMask.contains(weekdays, day: dayBefore) ? 0 : 1
-        case .none, .perWeek, .perMonth: 0
+        case .none, .perWeek, .perMonth, .onDemand: 0
         }
         guard let earliest = PlainDay.adding(-early, to: nextDue) else { return nil }
         guard let lastDoneOn, let dayAfter = PlainDay.adding(1, to: lastDoneOn) else { return earliest }
@@ -399,6 +447,7 @@ nonisolated enum TodoRecurrenceRules {
         return today >= earliest
     }
 
+    /// „Bei Bedarf“ ist nie überfällig; das prüft die Zeile (`ChoreRowState`).
     static func isOverdue(nextDue: String?, today: String) -> Bool {
         guard let nextDue else { return false }
         return nextDue < today
@@ -411,7 +460,7 @@ nonisolated enum TodoRecurrenceRules {
         switch recurrence {
         case .none: return nil
         // Abhaken ändert den Plan nicht.
-        case .perWeek, .perMonth: return nextDue
+        case .perWeek, .perMonth, .onDemand: return nextDue
         case .interval: return PlainDay.adding(intervalDays, to: doneOn)
         case .weekly:
             guard let dayAfter = PlainDay.adding(1, to: max(doneOn, nextDue)) else { return nil }
@@ -444,7 +493,7 @@ nonisolated enum TodoRecurrenceRules {
         case .weekly:
             guard let dayAfter = PlainDay.adding(1, to: nextDue) else { return nil }
             return WeekdayMask.next(onOrAfter: max(dayAfter, today), in: weekdays)
-        case .none, .perWeek, .perMonth:
+        case .none, .perWeek, .perMonth, .onDemand:
             return nil
         }
     }
@@ -486,6 +535,16 @@ nonisolated enum TodoRecurrenceRules {
         } else if let entry = row["times_per_period"], entry != .null {
             return false
         }
+        // Bei Bedarf: Nur ein Server, der die Art kennt, bekommt den Abstand.
+        // Dort gibt es weder Wochentag noch Anzahl noch Erinnerung.
+        if recurrence == .onDemand {
+            guard row.int("cooldown_minutes") == TodoRecurrence.cooldownMinutes, row["weekday"] == .null,
+                  row["weekdays"] == nil || row["weekdays"] == .null,
+                  row["times_per_period"] == nil || row["times_per_period"] == .null,
+                  row["reminder_minutes"] == .null else { return false }
+        } else if let entry = row["cooldown_minutes"], entry != .null {
+            return false
+        }
         // Nur mit Server, der mehrere Tage kennt: weekday ist der erste gewählte Tag.
         if let entry = row["weekdays"], entry != .null {
             guard let mask = row.int("weekdays"), WeekdayMask.isValid(mask), WeekdayMask.first(mask) == weekday else {
@@ -507,11 +566,22 @@ nonisolated enum TodoRecurrenceRules {
 
 /// Meldungen der Datenbank auf Deutsch.
 nonisolated enum ChoreMessages {
-    static func text(for error: Error) -> String {
+    static func text(for error: Error, now: Date = .now, calendar: Calendar = .current) -> String {
         if error is URLError {
             return "Keine Verbindung. Zum Abhaken mit Punkten brauchst du Internet."
         }
+        if let again = againAt(error) {
+            return "Das wurde gerade erst abgehakt, \(ChoreFormat.again(again, now: now, calendar: calendar))."
+        }
         return text(forServerMessage: error.localizedDescription)
+    }
+
+    /// Bei „too soon“ (bei Bedarf, unter 30 Minuten nach dem letzten Haken) nennt
+    /// der Server im Detail den Zeitpunkt, ab dem es wieder geht (UTC).
+    static func againAt(_ error: Error) -> Date? {
+        guard error.localizedDescription.contains("too soon"),
+              let details = (error as? PostgrestError)?.details else { return nil }
+        return try? Date(details, strategy: .iso8601)
     }
 
     static func text(forServerMessage message: String) -> String {
@@ -523,6 +593,7 @@ nonisolated enum ChoreMessages {
             ("task does not count points", "Diese Aufgabe zählt keine Punkte."),
             ("task not found", "Die Aufgabe gibt es nicht mehr."),
             ("task cannot be skipped", "Diese Aufgabe lässt sich nicht auslassen."),
+            ("too soon", "Das wurde gerade erst abgehakt. Derselbe Haken geht erst 30 Minuten danach wieder."),
             ("too late to undo", "Nach 48 Stunden lässt sich ein Haken nicht mehr zurücknehmen."),
             ("completion not found", "Diesen Haken kannst du nicht zurücknehmen."),
             ("completion was undone", "Dieser Haken wurde schon zurückgenommen."),
@@ -542,7 +613,7 @@ nonisolated enum ChoreMessages {
     static func needsRefresh(_ error: Error) -> Bool {
         let message = error.localizedDescription
         return ["already done", "schedule changed", "task not found", "task does not count points",
-                "completion was undone", "not due yet", "task cannot be skipped"].contains { message.contains($0) }
+                "completion was undone", "not due yet", "task cannot be skipped", "too soon"].contains { message.contains($0) }
     }
 
     static func isOffline(_ error: Error) -> Bool {
@@ -553,9 +624,9 @@ nonisolated enum ChoreMessages {
 // MARK: - Heute und später
 
 /// Offene Aufgaben einer Punkte-Liste, getrennt nach dem, was heute dran ist.
-/// Reihenfolge der Trennungen: Heute dran, Diese Woche, Diesen Monat, Später,
-/// Ohne Punkte. Aufgaben mit Anzahl lassen sich an jedem Tag abhaken und
-/// stehen deshalb vor den kommenden Runden.
+/// Reihenfolge der Trennungen: Heute dran, Diese Woche, Diesen Monat, Bei
+/// Bedarf, Später, Ohne Punkte. Aufgaben mit Anzahl lassen sich an jedem Tag
+/// abhaken und stehen deshalb vor den kommenden Runden.
 struct ChoreDayGroups {
     /// Fällige und überfällige Aufgaben mit Punkten, dazu Aufgaben mit Anzahl,
     /// bei denen es knapp wird.
@@ -564,6 +635,9 @@ struct ChoreDayGroups {
     var thisWeek: [TodoTask] = []
     /// x-mal pro Monat, noch nicht knapp; erreichte zuletzt.
     var thisMonth: [TodoTask] = []
+    /// Bei Bedarf: immer da, nie fällig, zählt nicht bei „offen“. Heute
+    /// abgehakte stehen zusätzlich bei „Erledigt heute“.
+    var onDemand: [TodoTask] = []
     /// Kommende Runden (und für frühere Tage abgehakte, bis der Abgleich die
     /// nächste Fälligkeit bringt).
     var later: [TodoTask] = []
@@ -574,7 +648,8 @@ struct ChoreDayGroups {
 
     /// Nur mit Aufgaben mit Punkten lohnt sich die Trennung.
     var isSplit: Bool {
-        !due.isEmpty || !thisWeek.isEmpty || !thisMonth.isEmpty || !later.isEmpty || !doneToday.isEmpty
+        !due.isEmpty || !thisWeek.isEmpty || !thisMonth.isEmpty || !onDemand.isEmpty || !later.isEmpty
+            || !doneToday.isEmpty
     }
 
     /// Was bei „x offen“ zählt: Heute dran und alles ohne Punkte.
@@ -591,6 +666,13 @@ struct ChoreDayGroups {
         for task in tasks {
             guard task.isChore(in: list) else {
                 other.append(task)
+                continue
+            }
+            if task.recurrence == .onDemand {
+                onDemand.append(task)
+                if completions.contains(where: { $0.taskID == task.id && $0.doneOn == today && !$0.isSkipped }) {
+                    doneToday.append(task)
+                }
                 continue
             }
             // Ausgelassen ist nicht erledigt: Die Runde von heute steht weiter dran.

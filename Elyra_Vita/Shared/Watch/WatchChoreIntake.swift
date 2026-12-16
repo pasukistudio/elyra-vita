@@ -30,10 +30,26 @@ final class WatchChoreIntake {
 
     static let tooLate = "Zu spät angekommen: Das iPhone war zu lange nicht erreichbar. Hak die Aufgabe bitte noch einmal ab."
 
-    /// Wie in der App, nur kommt ein zu altes Datum hier von einer späten Zustellung.
-    static func text(for error: Error) -> String {
+    /// Wie in der App, nur kommt ein zu altes Datum hier von einer späten
+    /// Zustellung. Bei „bei Bedarf“ sagt die Meldung, ob der Haken nur zu früh
+    /// war oder ob er wegen einer späten Zustellung nicht mehr zählt.
+    static func text(
+        for error: Error, request: WatchChoreRequest? = nil, now: Date = .now, calendar: Calendar = .current
+    ) -> String {
         if error.localizedDescription.contains("date out of range") { return tooLate }
-        return ChoreMessages.text(for: error)
+        if error.localizedDescription.contains("too soon") {
+            let again = ChoreMessages.againAt(error).map { ", \(ChoreFormat.again($0, now: now, calendar: calendar))" } ?? ""
+            if let tapped = request?.tappedAt, now.timeIntervalSince(tapped) > 2 * 60 {
+                var time = Date.FormatStyle.dateTime.hour(.defaultDigits(amPM: .omitted)).minute(.twoDigits)
+                    .locale(VitaFormat.locale)
+                time.calendar = calendar
+                time.timeZone = calendar.timeZone
+                return "Nicht gezählt: Dein Haken von \(tapped.formatted(time)) kam erst spät an, "
+                    + "inzwischen war schon abgehakt\(again)."
+            }
+            return "Das wurde gerade erst abgehakt\(again)."
+        }
+        return ChoreMessages.text(for: error, now: now, calendar: calendar)
     }
 
     /// Fragt den Server und gibt die Antwort für die Uhr an `answer`, bevor der
@@ -52,10 +68,18 @@ final class WatchChoreIntake {
         }
         inFlight.insert(request.id)
         defer { inFlight.remove(request.id) }
+        // Bei Bedarf schickt die Uhr keinen Tag des Plans; der Server braucht den
+        // Beginn des Plans, wie dieses iPhone ihn kennt.
+        var expectedDue = request.expectedDue
+        if expectedDue == WatchChoreItem.onDemandDue {
+            let taskID = request.taskID
+            let task = try? context.fetch(FetchDescriptor<TodoTask>(predicate: #Predicate { $0.id == taskID })).first
+            if let task, task.recurrence == .onDemand, let start = task.nextDue { expectedDue = start }
+        }
         let row: SyncRow
         do {
             row = try await backend.complete(
-                id: request.id, task: request.taskID, expectedDue: request.expectedDue, doneOn: request.doneOn
+                id: request.id, task: request.taskID, expectedDue: expectedDue, doneOn: request.doneOn
             )
         } catch {
             logger.error("Abhaken von der Uhr fehlgeschlagen: \(error.localizedDescription)")
@@ -63,7 +87,7 @@ final class WatchChoreIntake {
             answer(WatchChoreReply(
                 request: request,
                 outcome: .failed,
-                message: offline ? Self.offline : Self.text(for: error),
+                message: offline ? Self.offline : Self.text(for: error, request: request),
                 keepsID: offline
             ))
             if ChoreMessages.needsRefresh(error) { await refresh() }

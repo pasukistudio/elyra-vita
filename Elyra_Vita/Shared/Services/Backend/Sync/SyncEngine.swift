@@ -55,6 +55,7 @@ struct SyncEngine {
         state.pendingPointsMerge = []
         state.pendingWeekdaysMerge = []
         state.pendingTimesMerge = []
+        state.pendingOnDemandMerge = []
         state.lastSyncAt = .now
         try store.save(state)
         return report
@@ -112,13 +113,16 @@ struct SyncEngine {
         var weekdays = state.includesWeekdays
         if !weekdays { weekdays = try await backend.supportsMultipleWeekdays() }
         if weekdays {
-            // Die Migrationen kommen der Reihe nach: Anzahl nur mit mehreren Wochentagen.
-            target = try await backend.supportsTimesPerPeriod() ? 3 : 2
+            // Die Migrationen kommen der Reihe nach: Anzahl nur mit mehreren
+            // Wochentagen, „bei Bedarf“ nur mit der Anzahl.
+            var times = state.includesTimes
+            if !times { times = try await backend.supportsTimesPerPeriod() }
+            target = times ? (try await backend.supportsOnDemand() ? 4 : 3) : 2
         }
         let from = state.format
         guard target > from else { return }
         let tables = Set(SyncLocalStore.pointsColumns.keys).union(SyncLocalStore.weekdaysColumns.keys)
-            .union(SyncLocalStore.timesColumns.keys)
+            .union(SyncLocalStore.timesColumns.keys).union(SyncLocalStore.onDemandColumns.keys)
         for table in tables {
             let local = try SyncLocalStore.rows(of: table, in: context, format: target)
             let prefix = "\(table.rawValue)/"
@@ -131,8 +135,10 @@ struct SyncEngine {
                     state.pendingPointsMerge.insert(key)
                 } else if from == 1 {
                     state.pendingWeekdaysMerge.insert(key)
-                } else {
+                } else if from == 2 {
                     state.pendingTimesMerge.insert(key)
+                } else {
+                    state.pendingOnDemandMerge.insert(key)
                 }
             }
         }
@@ -278,6 +284,9 @@ struct SyncEngine {
                     }
                     if state.pendingTimesMerge.remove(key) != nil {
                         try SyncLocalStore.applyTimes(row, to: table, in: context)
+                    }
+                    if state.pendingOnDemandMerge.remove(key) != nil {
+                        try SyncLocalStore.applyOnDemand(row, to: table, in: context)
                     }
                     continue
                 }

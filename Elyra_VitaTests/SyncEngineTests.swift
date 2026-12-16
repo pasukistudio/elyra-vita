@@ -36,6 +36,9 @@ final class FakeSyncBackend {
     var timesAvailable: Bool { supportsPoints && supportsWeekdays && supportsTimes }
     /// Kennt der Server das Auslassen (`skip_task`, Spalte `skipped`)? Nur nach der Anzahl.
     var supportsSkip = true
+    /// Kennt der Server „bei Bedarf“ (Spalte `cooldown_minutes`)? Nur nach der Anzahl.
+    var supportsOnDemand = true
+    var onDemandAvailable: Bool { timesAvailable && supportsOnDemand }
     /// `task_completions` nach ID.
     var completionRows: [String: SyncRow] = [:]
     struct UnknownColumn: Error {}
@@ -159,6 +162,10 @@ final class FakeSyncBackend {
             server.timesAvailable && server.supportsSkip
         }
 
+        func supportsOnDemand() async throws -> Bool {
+            server.onDemandAvailable
+        }
+
         func completions(household: UUID, after: Int, upTo: Int) async throws -> [SyncRow] {
             guard server.supportsPoints else { throw UnknownColumn() }
             guard server.canSee(household, user: user) else { return [] }
@@ -190,7 +197,9 @@ final class FakeSyncBackend {
                 // Ohne Migration gibt es die Spalten nicht, mit ihr haben sie Standardwerte.
                 guard let defaults = FakeSyncBackend.pointsDefaults[table] else { return row }
                 guard server.supportsPoints else {
-                    return row.filter { defaults[$0.key] == nil && $0.key != "weekdays" && $0.key != "times_per_period" }
+                    return row.filter {
+                        defaults[$0.key] == nil && !["weekdays", "times_per_period", "cooldown_minutes"].contains($0.key)
+                    }
                 }
                 var merged = row.merging(defaults) { stored, _ in stored }
                 guard table == .todoTasks else { return merged }
@@ -199,8 +208,13 @@ final class FakeSyncBackend {
                 } else {
                     merged = merged.filter { $0.key != "weekdays" }
                 }
-                if server.timesAvailable { return merged.merging(["times_per_period": .null]) { stored, _ in stored } }
-                return merged.filter { $0.key != "times_per_period" }
+                if server.timesAvailable {
+                    merged = merged.merging(["times_per_period": .null]) { stored, _ in stored }
+                } else {
+                    merged = merged.filter { $0.key != "times_per_period" }
+                }
+                if server.onDemandAvailable { return merged.merging(["cooldown_minutes": .null]) { stored, _ in stored } }
+                return merged.filter { $0.key != "cooldown_minutes" }
             }
         }
 
@@ -238,6 +252,10 @@ final class FakeSyncBackend {
                     // PostgREST: "Could not find the 'times_per_period' column".
                     throw UnknownColumn()
                 }
+                if table == .todoTasks, row["cooldown_minutes"] != nil, !server.onDemandAvailable {
+                    // PostgREST: "Could not find the 'cooldown_minutes' column".
+                    throw UnknownColumn()
+                }
                 var stored = server.tables[table]?[id] ?? [:]
                 let before = stored
                 for (field, value) in row {
@@ -262,6 +280,15 @@ final class FakeSyncBackend {
                    stored["times_per_period"] == before["times_per_period"] {
                     for field in ["recurrence", "interval_days", "weekday", "weekdays", "next_due", "reminder_minutes",
                                   "due_date", "is_completed", "completed_at"] {
+                        stored[field] = before[field]
+                    }
+                }
+                // Wie der Trigger `keep_on_demand_plan`: Eine App, die „bei Bedarf“
+                // nicht kennt, ändert den Plan einer solchen Aufgabe nicht.
+                if table == .todoTasks, before.string("recurrence") == "on_demand",
+                   stored.string("recurrence") != "on_demand", stored["cooldown_minutes"] == before["cooldown_minutes"] {
+                    for field in ["recurrence", "interval_days", "weekday", "weekdays", "times_per_period", "next_due",
+                                  "reminder_minutes", "due_date", "is_completed", "completed_at"] {
                         stored[field] = before[field]
                     }
                 }

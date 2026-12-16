@@ -53,10 +53,21 @@ nonisolated struct WatchChoreItem: Codable, Equatable, Identifiable, Sendable {
     /// auch wenn die nächste Fälligkeit schon gesetzt ist. Fehlt bei einem
     /// älteren iPhone und wenn noch nie abgehakt wurde (nil).
     var lastDoneOn: String?
+    /// Nur bei „bei Bedarf“: true. Dann steht in `nextDue` `onDemandDue`, damit
+    /// eine ältere Uhr die Aufgabe nie als fällig oder überfällig zeigt; das
+    /// iPhone nimmt für den Server den echten Beginn des Plans.
+    var onDemand: Bool?
+    /// Nur bei „bei Bedarf“: Ab wann der nächste Haken geht (30 Minuten nach
+    /// dem letzten); nil ohne Haken. Liegt der Zeitpunkt vorbei, geht es gleich.
+    var availableAt: Date?
+
+    /// `nextDue` einer Aufgabe „bei Bedarf“: weit in der Zukunft, nie fällig.
+    static let onDemandDue = "9999-12-31"
 
     init(
         id: UUID, title: String, nextDue: String, earliest: String, points: Int, isDone: Bool,
-        progress: String? = nil, period: String? = nil, lastDoneOn: String? = nil
+        progress: String? = nil, period: String? = nil, lastDoneOn: String? = nil, onDemand: Bool? = nil,
+        availableAt: Date? = nil
     ) {
         self.id = id
         self.title = title
@@ -67,11 +78,16 @@ nonisolated struct WatchChoreItem: Codable, Equatable, Identifiable, Sendable {
         self.progress = progress
         self.period = period
         self.lastDoneOn = lastDoneOn
+        self.onDemand = onDemand
+        self.availableAt = availableAt
     }
+
+    var isOnDemand: Bool { onDemand == true }
 }
 
 /// Abschnitte der Aufgaben mit Punkten auf der Uhr: Heute, Diese Woche, Diesen
-/// Monat, Erledigt heute, Später. Allgemein gehalten, damit die Uhr ihre
+/// Monat, Bei Bedarf, Erledigt heute, Später. Eine Aufgabe „bei Bedarf“ steht
+/// immer unter „Bei Bedarf“ und, wenn heute abgehakt, auch unter „Erledigt heute“. Allgemein gehalten, damit die Uhr ihre
 /// angezeigten Zeilen (mit Warten und Bestätigung) einsortiert und Tests es
 /// ohne Uhr prüfen.
 nonisolated struct WatchChoreSections<Chore> {
@@ -81,6 +97,8 @@ nonisolated struct WatchChoreSections<Chore> {
     var week: [Chore] = []
     /// x-mal pro Monat, noch nicht knapp; erreichte zuletzt.
     var month: [Chore] = []
+    /// Bei Bedarf: immer da, nie fällig.
+    var onDemand: [Chore] = []
     /// Heute abgehakt, auch wenn die nächste Fälligkeit schon gesetzt ist.
     var doneToday: [Chore] = []
     /// Kommende Runden, abgehakte zuletzt.
@@ -93,7 +111,10 @@ nonisolated struct WatchChoreSections<Chore> {
         var doneWeek: [Chore] = [], doneMonth: [Chore] = [], doneLater: [Chore] = []
         for chore in chores {
             let done = isDone(chore)
-            if isDoneToday(chore) {
+            if item(chore).isOnDemand {
+                onDemand.append(chore)
+                if isDoneToday(chore) { doneToday.append(chore) }
+            } else if isDoneToday(chore) {
                 doneToday.append(chore)
             } else if isOpen(chore), !done {
                 due.append(chore)
@@ -160,12 +181,16 @@ nonisolated struct WatchChoreRequest: Codable, Equatable, Identifiable, Sendable
     var expectedDue: String
     /// Tag auf der Uhr beim Antippen. Der Server nimmt ihn nur bis zwei Tage zurück.
     var doneOn: String
+    /// Zeitpunkt des Antippens, für eine ehrliche Meldung, wenn ein spät
+    /// zugestellter Haken „bei Bedarf“ nicht mehr zählt. Fehlt bei älteren Uhren.
+    var tappedAt: Date?
 
-    init(id: UUID = UUID(), taskID: UUID, expectedDue: String, doneOn: String) {
+    init(id: UUID = UUID(), taskID: UUID, expectedDue: String, doneOn: String, tappedAt: Date? = nil) {
         self.id = id
         self.taskID = taskID
         self.expectedDue = expectedDue
         self.doneOn = doneOn
+        self.tappedAt = tappedAt
     }
 
     /// So viele Tage nach `doneOn` nimmt der Server den Haken noch an

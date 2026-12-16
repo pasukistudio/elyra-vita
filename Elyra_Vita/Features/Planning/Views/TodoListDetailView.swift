@@ -171,7 +171,7 @@ struct TodoListDetailView: View {
                     if section == .other {
                         movableRows(rows)
                     } else {
-                        ForEach(rows) { taskRow($0) }
+                        ForEach(rows) { taskRow($0, section: section) }
                     }
                 } header: {
                     ChoreSectionHeader(section: section, count: rows.count)
@@ -229,11 +229,11 @@ struct TodoListDetailView: View {
         inlineTitleFocused = true
     }
 
-    private func taskRow(_ task: TodoTask) -> some View {
+    private func taskRow(_ task: TodoTask, section: ChoreSection? = nil) -> some View {
         let chore = task.isChore(in: list)
             ? ChoreRowState.make(
                 for: task, completions: completions, me: ChoreNames.me, isWorking: chores.working.contains(task.id),
-                skipping: SyncCoordinator.shared.skippingAvailable
+                skipping: SyncCoordinator.shared.skippingAvailable, section: section
             )
             : nil
         return TodoTaskRow(

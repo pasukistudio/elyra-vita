@@ -96,7 +96,18 @@ final class ChoreActions {
         let lastDoneOn = completions.filter { !$0.isSkipped }.map(\.doneOn).max()
         var expectedDue = due
         var key = "\(SyncFormat.key(task.id))/\(due)"
-        if let count = task.count(completions: completions, today: today) {
+        if let demand = task.onDemand(completions: completions, today: today) {
+            // Bei Bedarf: jederzeit, aber erst 30 Minuten nach dem letzten Haken.
+            // Der Server prüft das mit seiner Zeit noch einmal.
+            if let again = demand.waitsUntil(now: now) {
+                errorMessage = "Das wurde gerade erst abgehakt, \(ChoreFormat.again(again, now: now, calendar: calendar))."
+                return false
+            }
+            // Ein neuer Versuch nach einem Verbindungsfehler nimmt dieselbe ID,
+            // bis ein neuer Haken (von irgendwem) dazukommt.
+            let latest = completions.filter { !$0.isSkipped }.max { $0.createdAt < $1.createdAt }
+            key = "\(SyncFormat.key(task.id))/demand/\(latest.map { SyncFormat.key($0.id) } ?? "-")"
+        } else if let count = task.count(completions: completions, today: today) {
             // x-mal pro Woche/Monat: jeder Tag des Zeitraums, einmal am Tag.
             if count.isComplete {
                 errorMessage = "Für \(count.recurrence.currentPeriod) ist schon alles abgehakt."
@@ -146,7 +157,7 @@ final class ChoreActions {
             // Nur ohne Netz kann der Server den Haken trotzdem haben: dann dieselbe ID nochmal.
             if !ChoreMessages.isOffline(error) { pendingIDs[key] = nil }
             logger.error("Abhaken fehlgeschlagen: \(error.localizedDescription)")
-            errorMessage = ChoreMessages.text(for: error)
+            errorMessage = ChoreMessages.text(for: error, now: now, calendar: calendar)
             if ChoreMessages.needsRefresh(error) { await refresh() }
             return false
         }
@@ -240,12 +251,16 @@ struct ChoreRowState {
     /// Die fällige oder überfällige Runde lässt sich auslassen (nur wenn der
     /// Server es kennt).
     var canSkip = false
+    /// Stand bei „bei Bedarf“, sonst nil.
+    var onDemand: ChoreOnDemand?
 
     @MainActor
     /// `skipping`: Der Server kennt das Auslassen (`SyncCoordinator.skippingAvailable`).
+    /// `section`: Abschnitt der Zeile. Eine Aufgabe „bei Bedarf“ steht unter
+    /// „Bei Bedarf“ immer offen da und nur unter „Erledigt heute“ als erledigt.
     static func make(
         for task: TodoTask, completions: [TaskCompletion], me: UUID?, isWorking: Bool, skipping: Bool = false,
-        now: Date = .now, calendar: Calendar = .current
+        section: ChoreSection? = nil, now: Date = .now, calendar: Calendar = .current
     ) -> ChoreRowState {
         let all = completions.filter { $0.taskID == task.id }
         // Ausgelassene Runden sind keine Erledigungen: nicht „zuletzt“, nicht „heute erledigt“.
@@ -253,18 +268,22 @@ struct ChoreRowState {
         let last = mine.max { $0.createdAt < $1.createdAt }
         let today = PlainDay.string(from: now, calendar: calendar)
         let count = task.count(completions: mine, today: today)
-        let done = count?.isComplete ?? task.nextDue.map { due in mine.contains { $0.dueOn == due } } ?? false
+        let demand = task.onDemand(completions: mine, today: today)
+        let done = demand != nil ? false
+            : count?.isComplete ?? task.nextDue.map { due in mine.contains { $0.dueOn == due } } ?? false
         // Schon ausgelassen, aber die neue Fälligkeit ist noch nicht da.
         let skippedCurrent = task.nextDue.map { due in all.contains { $0.isSkipped && $0.dueOn == due } } ?? false
-        let doneToday = mine.filter { $0.doneOn == today }.max { $0.createdAt < $1.createdAt }
+        let doneToday = demand != nil && section != .doneToday ? nil
+            : mine.filter { $0.doneOn == today }.max { $0.createdAt < $1.createdAt }
         return ChoreRowState(
             isDoneForCurrentDue: done,
             last: last,
             lastName: last.map { ChoreNames.name(for: $0.userID, me: me) },
             canUndoLast: last.map { TodoRecurrenceRules.canUndo(userID: $0.userID, createdAt: $0.createdAt, me: me, now: now) } ?? false,
             isWorking: isWorking,
-            // Bei einer Anzahl verfällt, was nicht geschafft ist; überfällig wird nichts.
-            isOverdue: count == nil && !done && !skippedCurrent
+            // Bei einer Anzahl verfällt, was nicht geschafft ist; überfällig wird
+            // nichts. Bei Bedarf ist nie etwas fällig.
+            isOverdue: count == nil && demand == nil && !done && !skippedCurrent
                 && TodoRecurrenceRules.isOverdue(nextDue: task.nextDue, today: today),
             count: count,
             doneToday: doneToday,
@@ -273,7 +292,8 @@ struct ChoreRowState {
                 TodoRecurrenceRules.canUndo(userID: $0.userID, createdAt: $0.createdAt, me: me, now: now)
             } ?? false,
             canSkip: skipping && !done && !skippedCurrent && !isWorking
-                && TodoRecurrenceRules.canSkip(recurrence: task.recurrence, nextDue: task.nextDue, today: today)
+                && TodoRecurrenceRules.canSkip(recurrence: task.recurrence, nextDue: task.nextDue, today: today),
+            onDemand: demand
         )
     }
 }
@@ -347,6 +367,7 @@ enum ChoreFormat {
             let period = recurrence == .perWeek ? "pro Woche" : "pro Monat"
             return wide ? "\(times)-mal \(period)" : "\(times)× \(period)"
         case .none: return "Einmalig"
+        case .onDemand: return "Bei Bedarf"
         case .weekly:
             let days = WeekdayMask.days(weekdays)
             switch days.count {
@@ -385,6 +406,18 @@ enum ChoreFormat {
             style.timeZone = calendar.timeZone
             return date.formatted(style)
         }
+    }
+
+    /// „wieder ab 14:35“, kurz vor Mitternacht „wieder ab morgen 0:05“.
+    nonisolated static func again(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
+        var time = Date.FormatStyle.dateTime.hour(.defaultDigits(amPM: .omitted)).minute(.twoDigits)
+            .locale(VitaFormat.locale)
+        time.calendar = calendar
+        time.timeZone = calendar.timeZone
+        let clock = date.formatted(time)
+        if calendar.isDate(date, inSameDayAs: now) { return "wieder ab \(clock)" }
+        let offset = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day
+        return offset == 1 ? "wieder ab morgen \(clock)" : "wieder ab \(date.formatted(time.day().month(.abbreviated)))"
     }
 
     /// „heute 10:12“, „gestern 18:30“, „Mo, 14. Dez.“.

@@ -30,24 +30,40 @@ struct TodoTaskEditorView: View {
     private let offersSeveralWeekdays: Bool
     /// Kennt der Server „x-mal pro Woche/Monat“? Vorher gibt es die Art nicht.
     private let offersTimes: Bool
+    /// Kennt der Server „bei Bedarf“? Vorher gibt es die Art nicht.
+    private let offersOnDemand: Bool
 
     /// Die Arten im Auswahlfeld; „Anzahl“ steht für pro Woche und pro Monat.
     private enum Kind: Hashable {
-        case none, weekly, interval, count
+        case none, weekly, interval, count, onDemand
 
         var title: String {
             switch self {
             case .none: TodoRecurrence.none.title
             case .weekly: TodoRecurrence.weekly.title
             case .interval: TodoRecurrence.interval.title
-            case .count: "Anzahl"
+            case .count: "Anzahl pro Woche/Monat"
+            case .onDemand: TodoRecurrence.onDemand.title
+            }
+        }
+
+        var systemImage: String {
+            switch self {
+            case .none: "1.circle"
+            case .weekly: "calendar"
+            case .interval: "arrow.trianglehead.2.clockwise"
+            case .count: "number"
+            case .onDemand: "hand.tap"
             }
         }
     }
 
     private var kinds: [Kind] {
-        // Eine Aufgabe, die schon eine Anzahl hat, behält die Wahl immer.
-        offersTimes || recurrence.isCount ? [.none, .weekly, .interval, .count] : [.none, .weekly, .interval]
+        // Eine Aufgabe, die eine Art schon hat, behält die Wahl immer.
+        var kinds: [Kind] = [.none, .weekly, .interval]
+        if offersTimes || recurrence.isCount { kinds.append(.count) }
+        if offersOnDemand || recurrence == .onDemand { kinds.append(.onDemand) }
+        return kinds
     }
 
     private var kind: Binding<Kind> {
@@ -58,6 +74,7 @@ struct TodoTaskEditorView: View {
                 case .weekly: .weekly
                 case .interval: .interval
                 case .perWeek, .perMonth: .count
+                case .onDemand: .onDemand
                 }
             },
             set: { newKind in
@@ -66,6 +83,7 @@ struct TodoTaskEditorView: View {
                 case .weekly: recurrence = .weekly
                 case .interval: recurrence = .interval
                 case .count: if !recurrence.isCount { recurrence = .perWeek }
+                case .onDemand: recurrence = .onDemand
                 }
                 times = min(times, recurrence.maxTimes)
             }
@@ -119,12 +137,13 @@ struct TodoTaskEditorView: View {
     /// `initialTitle`: schon eingetippt (Punkte-Liste, Eingabe mit Return).
     init(
         list: TodoList, task: TodoTask? = nil, initialTitle: String = "", offersSeveralWeekdays: Bool? = nil,
-        offersTimes: Bool? = nil
+        offersTimes: Bool? = nil, offersOnDemand: Bool? = nil
     ) {
         self.list = list
         self.task = task
         self.offersSeveralWeekdays = offersSeveralWeekdays ?? SyncCoordinator.shared.multipleWeekdaysAvailable
         self.offersTimes = offersTimes ?? SyncCoordinator.shared.timesPerPeriodAvailable
+        self.offersOnDemand = offersOnDemand ?? SyncCoordinator.shared.onDemandAvailable
         _title = State(initialValue: task?.title ?? initialTitle)
         _note = State(initialValue: task?.note ?? "")
         _hasDueDate = State(initialValue: task?.dueDate != nil)
@@ -161,7 +180,7 @@ struct TodoTaskEditorView: View {
 
     /// Wann die Aufgabe als Nächstes fällig ist, nach dem Speichern.
     private var dueHint: String? {
-        guard isRecurring, !recurrence.isCount else { return nil }
+        guard isRecurring, !recurrence.isCount, recurrence != .onDemand else { return nil }
         let today = PlainDay.string(from: .now)
         let unchanged = task.map { task in
             task.recurrence == recurrence && task.nextDue != nil
@@ -199,7 +218,10 @@ struct TodoTaskEditorView: View {
 
                 if isRecurring {
                     pointsSection
-                    reminderSection
+                    // Bei Bedarf ist nie etwas fällig, also gibt es nichts zu erinnern.
+                    if recurrence != .onDemand {
+                        reminderSection
+                    }
                 }
 
                 if !isRecurring {
@@ -255,13 +277,16 @@ struct TodoTaskEditorView: View {
 
     private var recurrenceSection: some View {
         Section {
-            Picker("Wiederholung", selection: kind.animation(.snappy)) {
+            // Ein Menü statt Segmenten: Fünf Arten passen auf schmalen iPhones
+            // nicht lesbar nebeneinander.
+            Picker(selection: kind.animation(.snappy)) {
                 ForEach(kinds, id: \.self) { option in
-                    Text(option.title).tag(option)
+                    Label(option.title, systemImage: option.systemImage).tag(option)
                 }
+            } label: {
+                Text("Art")
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            .pickerStyle(.menu)
 
             switch recurrence {
             case .weekly:
@@ -285,7 +310,7 @@ struct TodoTaskEditorView: View {
                 }
             case .perWeek, .perMonth:
                 countChooser
-            case .none:
+            case .none, .onDemand:
                 EmptyView()
             }
         } header: {
@@ -296,6 +321,8 @@ struct TodoTaskEditorView: View {
             case .weekly: Text(weeklyFooter)
             case .interval: Text(["Gezählt ab dem letzten Erledigen.", dueHint].compactMap(\.self).joined(separator: " "))
             case .perWeek, .perMonth: Text(countFooter)
+            case .onDemand:
+                Text("Für alles, was anfällt, wenn es anfällt, etwa Waschmaschine oder Spülmaschine. Nie fällig, keine Erinnerung. Jeder Haken bringt die Punkte, auch mehrmals am Tag; dieselbe Aufgabe geht erst \(TodoRecurrence.cooldownMinutes) Minuten nach dem letzten Haken wieder.")
             }
         }
     }

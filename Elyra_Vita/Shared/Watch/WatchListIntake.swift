@@ -144,6 +144,14 @@ enum WatchListIntake {
             // Wie in der App: Wer heute schon abgehakt hat, kann erst morgen wieder.
             let lastDoneOn = completions.filter { $0.taskID == task.id }.map(\.doneOn).max()
             let shownDoneOn = lastDoneOn.flatMap { $0.isEmpty ? nil : $0 }
+            if let demand = task.onDemand(completions: completions, today: today) {
+                // Bei Bedarf: jederzeit abhakbar (der Abstand steht in availableAt).
+                return WatchChoreItem(
+                    id: task.id, title: task.title, nextDue: WatchChoreItem.onDemandDue, earliest: today,
+                    points: task.points, isDone: false, lastDoneOn: shownDoneOn, onDemand: true,
+                    availableAt: demand.availableAt
+                )
+            }
             if let count = task.count(completions: completions, today: today) {
                 return countItem(task, count: count, lastDoneOn: shownDoneOn)
             }

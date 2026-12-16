@@ -31,6 +31,8 @@ final class SyncCoordinator {
     private(set) var timesPerPeriodAvailable = false
     /// Ob der Server das Auslassen einer Runde kennt. Vorher bietet die App es nicht an.
     private(set) var skippingAvailable = false
+    /// Ob der Server Aufgaben „bei Bedarf“ kennt. Vorher bietet der Editor sie nicht an.
+    private(set) var onDemandAvailable = false
     var errorMessage: String?
     /// Gesetzt, wenn der Abgleich wegen vieler Löschungen angehalten hat und
     /// eine Bestätigung braucht.
@@ -139,6 +141,7 @@ final class SyncCoordinator {
         multipleWeekdaysAvailable = state.includesWeekdays
         timesPerPeriodAvailable = state.includesTimes
         skippingAvailable = state.skippingAvailable
+        onDemandAvailable = state.includesOnDemand
     }
 
     /// Gleicht jetzt ab; läuft schon einer, gleich danach noch einmal. Für
@@ -219,6 +222,7 @@ final class SyncCoordinator {
         multipleWeekdaysAvailable = true
         timesPerPeriodAvailable = true
         skippingAvailable = true
+        onDemandAvailable = true
     }
     #endif
 
@@ -231,6 +235,7 @@ final class SyncCoordinator {
         multipleWeekdaysAvailable = false
         timesPerPeriodAvailable = false
         skippingAvailable = false
+        onDemandAvailable = false
         // Preise gehören zum Konto; ohne Anmeldung bleibt keiner auf dem Gerät.
         ChorePrizes.shared.clear()
     }
@@ -284,6 +289,7 @@ final class SyncCoordinator {
             multipleWeekdaysAvailable = state.includesWeekdays
             timesPerPeriodAvailable = state.includesTimes
             skippingAvailable = state.skippingAvailable
+        onDemandAvailable = state.includesOnDemand
             ChorePrizes.shared.keep(lists: sharedListIDs)
             await ChoreReminders.refresh(in: context)
             let forceHouseholds = reloadHouseholdsNow

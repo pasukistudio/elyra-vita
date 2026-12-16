@@ -349,7 +349,7 @@ final class TimesPerPeriodSyncTests: XCTestCase {
 
         let first = try await b.sync()
         XCTAssertEqual(first.uploaded, 0, "Beim Umstieg darf nichts hochgehen")
-        XCTAssertEqual(state(of: b).format, 3)
+        XCTAssertTrue(state(of: b).includesTimes)
         let mine = try XCTUnwrap(b.tasks().first)
         mine.updateSchedule(recurrence: .perWeek, weekdays: 0, intervalDays: 1, times: 2, points: 2, reminderMinutes: 540,
                             today: today)

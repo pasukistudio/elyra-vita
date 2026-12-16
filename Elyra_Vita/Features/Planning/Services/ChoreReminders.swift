@@ -42,6 +42,8 @@ enum ChoreReminders {
         )
         let today = PlainDay.string(from: now, calendar: calendar)
         let planned = tasks.flatMap { task -> [Planned] in
+            // Bei Bedarf ist nie etwas fällig: keine Erinnerung.
+            if task.recurrence == .onDemand { return [] }
             if task.recurrence.isCount {
                 guard let list = pointLists[task.listID], task.isChore(in: list) else { return [] }
                 return countReminders(task, list: list, completions: completions, today: today, now: now, calendar: calendar)
