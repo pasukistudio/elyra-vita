@@ -16,16 +16,9 @@ enum HabitDayToggle {
     /// Wechselt den Haken. Ein Zurücknehmen merkt sich die Gewohnheit, damit
     /// die Health-Automatik sie nicht gleich wieder abhakt.
     static func toggle(_ habit: Habit, on day: Date, completions: [HabitCompletion], in context: ModelContext) {
-        let matching = completions.filter {
-            $0.habitID == habit.id && Calendar.current.isDate($0.day, inSameDayAs: day)
-        }
+        let done = isDone(habit, on: day, completions: completions)
         withAnimation(.snappy) {
-            if matching.isEmpty {
-                context.insert(HabitCompletion(habitID: habit.id, day: day))
-            } else {
-                matching.forEach(context.delete)
-                habit.noteManualUncheck(on: day)
-            }
+            HabitCompletionStore.setDone(!done, habit: habit, day: day, completions: completions, in: context)
         }
         PersistenceErrorReporter.save(context, operation: "Habit-Abschluss ändern")
         // Sonst käme die Erinnerung für eine schon abgehakte Gewohnheit trotzdem.

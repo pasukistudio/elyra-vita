@@ -110,6 +110,28 @@ final class HabitTests: XCTestCase {
         XCTAssertTrue(try context.fetch(FetchDescriptor<HabitCompletion>()).isEmpty)
     }
 
+    /// Eine Regel für alle Wege: höchstens ein Abschluss je Tag, Zurücknehmen löscht alle.
+    func testSetDoneKeepsOneCompletionPerDayAndRemovesAll() throws {
+        let context = ModelContext(try TestStore.inMemory())
+        let habit = Habit(name: "Lesen")
+        context.insert(habit)
+        let other = Habit(name: "Gehen")
+        context.insert(other)
+        let day = Date.now
+        func all() throws -> [HabitCompletion] { try context.fetch(FetchDescriptor<HabitCompletion>()) }
+
+        XCTAssertTrue(HabitCompletionStore.setDone(true, habit: habit, day: day, completions: try all(), in: context))
+        XCTAssertFalse(HabitCompletionStore.setDone(true, habit: habit, day: day, completions: try all(), in: context))
+        XCTAssertTrue(HabitCompletionStore.setDone(true, habit: other, day: day, completions: try all(), in: context))
+        context.insert(HabitCompletion(habitID: habit.id, day: day))
+        XCTAssertEqual(try all().filter { $0.habitID == habit.id }.count, 2)
+
+        XCTAssertTrue(HabitCompletionStore.setDone(false, habit: habit, day: day, completions: try all(), in: context))
+        XCTAssertEqual(try all().map(\.habitID), [other.id])
+        XCTAssertFalse(HabitCompletionStore.setDone(false, habit: habit, day: day, completions: try all(), in: context))
+        XCTAssertEqual(try HabitCompletionStore.completions(of: other.id, in: context).count, 1)
+    }
+
     func testHabitCompletionStoreRemovesDuplicatesAndKeepsOldest() throws {
         let container = try TestStore.inMemory()
         let context = ModelContext(container)

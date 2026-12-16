@@ -19,21 +19,12 @@ enum WatchHabitIntake {
         let habits = (try? context.fetch(FetchDescriptor<Habit>(predicate: #Predicate { $0.id == habitID }))) ?? []
         guard let habit = habits.first, !habit.isArchived else { return false }
 
-        let completions = (try? context.fetch(
-            FetchDescriptor<HabitCompletion>(predicate: #Predicate { $0.habitID == habitID })
-        )) ?? []
-        let matching = completions.filter { calendar.isDate($0.day, inSameDayAs: request.day) }
-
-        if request.isDone {
-            guard matching.isEmpty else { return true }
-            context.insert(HabitCompletion(habitID: habitID, day: request.day))
-        } else {
-            matching.forEach(context.delete)
-            // Von der Uhr zurückgenommen: Die Health-Automatik hakt heute nicht erneut ab.
-            if !matching.isEmpty {
-                habit.noteManualUncheck(on: request.day, calendar: calendar)
-            }
-        }
+        let completions = (try? HabitCompletionStore.completions(of: habitID, in: context)) ?? []
+        let changed = HabitCompletionStore.setDone(
+            request.isDone, habit: habit, day: request.day, completions: completions, in: context, calendar: calendar
+        )
+        // Schon abgehakt: nichts zu speichern.
+        if request.isDone, !changed { return true }
         do {
             try context.save()
             return true

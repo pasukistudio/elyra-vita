@@ -385,6 +385,33 @@ final class HabitCompletion {
 
 @MainActor
 enum HabitCompletionStore {
+    /// Die einzige Regel fürs Abhaken (Liste, Heute, Erfassen, Uhr, Mitteilung):
+    /// höchstens ein Abschluss je Gewohnheit und Tag. Ein Zurücknehmen löscht alle
+    /// Abschlüsse des Tages und merkt es sich, damit die Health-Automatik nicht
+    /// gleich wieder abhakt. `completions` dürfen auch andere Gewohnheiten und Tage
+    /// enthalten. Speichert nicht; `true`, wenn sich etwas geändert hat.
+    @discardableResult
+    static func setDone(
+        _ done: Bool, habit: Habit, day: Date, completions: [HabitCompletion],
+        in context: ModelContext, calendar: Calendar = .current
+    ) -> Bool {
+        let matching = completions.filter { $0.habitID == habit.id && calendar.isDate($0.day, inSameDayAs: day) }
+        if done {
+            guard matching.isEmpty else { return false }
+            context.insert(HabitCompletion(habitID: habit.id, day: day))
+        } else {
+            guard !matching.isEmpty else { return false }
+            matching.forEach(context.delete)
+            habit.noteManualUncheck(on: day, calendar: calendar)
+        }
+        return true
+    }
+
+    /// Alle Abschlüsse einer Gewohnheit, per Abfrage statt über alle.
+    static func completions(of habitID: UUID, in context: ModelContext) throws -> [HabitCompletion] {
+        try context.fetch(FetchDescriptor<HabitCompletion>(predicate: #Predicate { $0.habitID == habitID }))
+    }
+
     /// Entfernt doppelte Abschlüsse anhand von Habit und Kalendertag.
     /// Der älteste Datensatz bleibt erhalten, damit Synchronisationskonflikte
     /// nicht mehrfach in Fortschritt und Erinnerungen auftauchen.

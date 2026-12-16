@@ -285,17 +285,11 @@ struct HabitsView: View {
     }
 
     private func toggle(_ habit: Habit, completed: Bool) {
-        let matchingCompletions = completions.filter {
-            $0.habitID == habit.id && Calendar.current.isDate($0.day, inSameDayAs: selectedDate)
-        }
-        if let completion = matchingCompletions.first {
-            modelContext.delete(completion)
-            for duplicate in matchingCompletions.dropFirst() {
-                modelContext.delete(duplicate)
-            }
-            habit.noteManualUncheck(on: selectedDate)
-        } else if !completed {
-            modelContext.insert(HabitCompletion(habitID: habit.id, day: selectedDate))
+        // Ein vorhandener Haken wird zurückgenommen; neu gesetzt nur, wenn die Karte offen zeigte.
+        if !HabitCompletionStore.setDone(
+            false, habit: habit, day: selectedDate, completions: completions, in: modelContext
+        ), !completed {
+            HabitCompletionStore.setDone(true, habit: habit, day: selectedDate, completions: [], in: modelContext)
         }
         PersistenceErrorReporter.save(modelContext, operation: "Habit-Abschluss ändern") { message in
             saveErrorMessage = message
