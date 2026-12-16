@@ -38,6 +38,10 @@ struct SyncState: Codable, Equatable {
     /// Dasselbe beim Umstieg auf Format 3: Diese Zeilen bekommen die Anzahl
     /// vom Server, bevor sie hochgehen.
     var pendingTimesMerge: Set<String> = []
+    /// Ob der Server das Auslassen einer Runde kennt (`skip_task`, Spalte
+    /// `task_completions.skipped`). Ändert keine Fingerabdrücke: Ausgelassene
+    /// Runden kommen als Erledigungen mit 0 Punkten.
+    var skippingAvailable = false
 
     /// Aktueller Stand der Fingerabdrücke.
     static let currentFormat = 3
@@ -58,6 +62,7 @@ struct SyncState: Codable, Equatable {
         pendingPointsMerge = try container.decodeIfPresent(Set<String>.self, forKey: .pendingPointsMerge) ?? []
         pendingWeekdaysMerge = try container.decodeIfPresent(Set<String>.self, forKey: .pendingWeekdaysMerge) ?? []
         pendingTimesMerge = try container.decodeIfPresent(Set<String>.self, forKey: .pendingTimesMerge) ?? []
+        skippingAvailable = try container.decodeIfPresent(Bool.self, forKey: .skippingAvailable) ?? false
     }
 
     /// Ob die Fingerabdrücke die Spalten der Haushaltspunkte enthalten.

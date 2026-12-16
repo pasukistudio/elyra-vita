@@ -40,6 +40,7 @@ struct SyncEngine {
         var report = SyncReport()
         try claimLocalData(for: scope, state: &state, context: context)
         try await upgradeFormatIfPossible(state: &state, context: context)
+        try await detectSkippingIfPossible(state: &state)
 
         // Erst das Persönliche, dann jeder Haushalt, in dem die Person Mitglied ist.
         let households = try await backend.households()
@@ -138,6 +139,17 @@ struct SyncEngine {
         state.cursor = 0
         for household in state.householdCursors.keys { state.householdCursors[household] = 0 }
         state.format = target
+        try store.save(state)
+    }
+
+    /// Kennt der Server das Auslassen, bietet die App es an. Die Migration kommt
+    /// nach der Anzahl je Zeitraum; vorher wird gar nicht erst gefragt. Einmal
+    /// bekannt, bleibt es so.
+    @MainActor
+    private func detectSkippingIfPossible(state: inout SyncState) async throws {
+        guard state.includesTimes, !state.skippingAvailable else { return }
+        guard try await backend.supportsSkipping() else { return }
+        state.skippingAvailable = true
         try store.save(state)
     }
 

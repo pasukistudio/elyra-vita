@@ -136,6 +136,8 @@ enum WatchListIntake {
     /// Abgehakt heißt wie in der App: Für die aktuelle Fälligkeit gibt es eine
     /// Erledigung (bis der Abgleich die nächste Fälligkeit bringt).
     static func choreItems(_ tasks: [TodoTask], completions: [TaskCompletion], today: String) -> [WatchChoreItem] {
+        // Ausgelassene Runden kennt die Uhr nicht; sie zählen dort nicht als erledigt.
+        let completions = completions.filter { !$0.isSkipped }
         let items: [WatchChoreItem] = tasks.compactMap { task in
             // Wie in der App: Wer heute schon abgehakt hat, kann erst morgen wieder.
             let lastDoneOn = completions.filter { $0.taskID == task.id }.map(\.doneOn).max()

@@ -6,12 +6,14 @@ import Supabase
 
 // MARK: - Server
 
-/// Abhaken und Zurücknehmen mit Punkten. Beides entscheidet der Server: Je
-/// Aufgabe und Fälligkeit zählt nur ein Haken, und die nächste Fälligkeit setzt
-/// er selbst.
+/// Abhaken, Auslassen und Zurücknehmen mit Punkten. Alles entscheidet der
+/// Server: Je Aufgabe und Fälligkeit zählt nur ein Haken (oder Auslassen), und
+/// die nächste Fälligkeit setzt er selbst.
 protocol ChoreBackend {
     /// Liefert die Erledigung als Zeile von `task_completions`.
     func complete(id: UUID, task: UUID, expectedDue: String, doneOn: String) async throws -> SyncRow
+    /// Lässt die Runde aus; liefert die Zeile (`skipped`, 0 Punkte).
+    func skip(id: UUID, task: UUID, expectedDue: String, doneOn: String) async throws -> SyncRow
     func undo(id: UUID) async throws
 }
 
@@ -19,6 +21,15 @@ struct SupabaseChoreBackend: ChoreBackend {
     func complete(id: UUID, task: UUID, expectedDue: String, doneOn: String) async throws -> SyncRow {
         try await BackendClient.shared.rpc("complete_task", params: [
             "completion_id": SyncFormat.key(id),
+            "task": SyncFormat.key(task),
+            "expected_due": expectedDue,
+            "done_on": doneOn,
+        ]).execute().value
+    }
+
+    func skip(id: UUID, task: UUID, expectedDue: String, doneOn: String) async throws -> SyncRow {
+        try await BackendClient.shared.rpc("skip_task", params: [
+            "skip_id": SyncFormat.key(id),
             "task": SyncFormat.key(task),
             "expected_due": expectedDue,
             "done_on": doneOn,
@@ -81,7 +92,8 @@ final class ChoreActions {
         // Ein Haken je Aufgabe und Tag: Wer heute schon abgehakt hat, kann erst morgen wieder.
         let taskID = task.id
         let completions = (try? context.fetch(FetchDescriptor<TaskCompletion>(predicate: #Predicate { $0.taskID == taskID }))) ?? []
-        let lastDoneOn = completions.map(\.doneOn).max()
+        // Ausgelassene Runden zählen dabei nicht: Danach geht der Haken am selben Tag.
+        let lastDoneOn = completions.filter { !$0.isSkipped }.map(\.doneOn).max()
         var expectedDue = due
         var key = "\(SyncFormat.key(task.id))/\(due)"
         if let count = task.count(completions: completions, today: today) {
@@ -140,6 +152,47 @@ final class ChoreActions {
         }
     }
 
+    /// Lässt die fällige oder überfällige Runde aus, ohne Punkte. Die nächste
+    /// Fälligkeit setzt der Server (siehe `TodoRecurrenceRules.afterSkip`);
+    /// zurücknehmen geht wie bei einem Haken.
+    @discardableResult
+    func skip(_ task: TodoTask, in context: ModelContext, now: Date = .now, calendar: Calendar = .current) async -> Bool {
+        guard !working.contains(task.id) else { return false }
+        guard isSignedIn() else {
+            errorMessage = Self.accountRequired
+            return false
+        }
+        let today = PlainDay.string(from: now, calendar: calendar)
+        guard let due = task.nextDue,
+              TodoRecurrenceRules.canSkip(recurrence: task.recurrence, nextDue: due, today: today) else {
+            errorMessage = "Auslassen geht nur bei einer Runde, die heute dran oder überfällig ist."
+            return false
+        }
+        let key = "skip/\(SyncFormat.key(task.id))/\(due)"
+        let id = pendingIDs[key] ?? UUID()
+        pendingIDs[key] = id
+        working.insert(task.id)
+        defer { working.remove(task.id) }
+        do {
+            let row = try await backend.skip(id: id, task: task.id, expectedDue: due, doneOn: today)
+            pendingIDs[key] = nil
+            try SyncLocalStore.applyCompletion(row, in: context)
+            try context.save()
+            if let saved = row.uuid("id"),
+               let completion = try? context.fetch(FetchDescriptor<TaskCompletion>(predicate: #Predicate { $0.id == saved })).first {
+                ChoreUndoToast.shared.show(completion)
+            }
+            await refresh()
+            return true
+        } catch {
+            if !ChoreMessages.isOffline(error) { pendingIDs[key] = nil }
+            logger.error("Auslassen fehlgeschlagen: \(error.localizedDescription)")
+            errorMessage = ChoreMessages.text(for: error)
+            if ChoreMessages.needsRefresh(error) { await refresh() }
+            return false
+        }
+    }
+
     /// Nimmt einen eigenen Haken zurück (bis 48 Stunden danach).
     @discardableResult
     func undo(_ completion: TaskCompletion, in context: ModelContext) async -> Bool {
@@ -184,17 +237,25 @@ struct ChoreRowState {
     var doneToday: TaskCompletion?
     var doneTodayName: String?
     var canUndoDoneToday = false
+    /// Die fällige oder überfällige Runde lässt sich auslassen (nur wenn der
+    /// Server es kennt).
+    var canSkip = false
 
     @MainActor
+    /// `skipping`: Der Server kennt das Auslassen (`SyncCoordinator.skippingAvailable`).
     static func make(
-        for task: TodoTask, completions: [TaskCompletion], me: UUID?, isWorking: Bool,
+        for task: TodoTask, completions: [TaskCompletion], me: UUID?, isWorking: Bool, skipping: Bool = false,
         now: Date = .now, calendar: Calendar = .current
     ) -> ChoreRowState {
-        let mine = completions.filter { $0.taskID == task.id }
+        let all = completions.filter { $0.taskID == task.id }
+        // Ausgelassene Runden sind keine Erledigungen: nicht „zuletzt“, nicht „heute erledigt“.
+        let mine = all.filter { !$0.isSkipped }
         let last = mine.max { $0.createdAt < $1.createdAt }
         let today = PlainDay.string(from: now, calendar: calendar)
         let count = task.count(completions: mine, today: today)
         let done = count?.isComplete ?? task.nextDue.map { due in mine.contains { $0.dueOn == due } } ?? false
+        // Schon ausgelassen, aber die neue Fälligkeit ist noch nicht da.
+        let skippedCurrent = task.nextDue.map { due in all.contains { $0.isSkipped && $0.dueOn == due } } ?? false
         let doneToday = mine.filter { $0.doneOn == today }.max { $0.createdAt < $1.createdAt }
         return ChoreRowState(
             isDoneForCurrentDue: done,
@@ -203,13 +264,16 @@ struct ChoreRowState {
             canUndoLast: last.map { TodoRecurrenceRules.canUndo(userID: $0.userID, createdAt: $0.createdAt, me: me, now: now) } ?? false,
             isWorking: isWorking,
             // Bei einer Anzahl verfällt, was nicht geschafft ist; überfällig wird nichts.
-            isOverdue: count == nil && !done && TodoRecurrenceRules.isOverdue(nextDue: task.nextDue, today: today),
+            isOverdue: count == nil && !done && !skippedCurrent
+                && TodoRecurrenceRules.isOverdue(nextDue: task.nextDue, today: today),
             count: count,
             doneToday: doneToday,
             doneTodayName: doneToday.map { ChoreNames.name(for: $0.userID, me: me) },
             canUndoDoneToday: doneToday.map {
                 TodoRecurrenceRules.canUndo(userID: $0.userID, createdAt: $0.createdAt, me: me, now: now)
-            } ?? false
+            } ?? false,
+            canSkip: skipping && !done && !skippedCurrent && !isWorking
+                && TodoRecurrenceRules.canSkip(recurrence: task.recurrence, nextDue: task.nextDue, today: today)
         )
     }
 }

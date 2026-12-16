@@ -19,6 +19,8 @@ struct TodoTaskRow: View {
     var onUndo: (() -> Void)?
     /// Verlauf der Aufgabe (nur bei Aufgaben mit Punkten).
     var onHistory: (() -> Void)?
+    /// Die fällige Runde auslassen (nur wenn das gerade geht).
+    var onSkip: (() -> Void)?
 
     private var isDone: Bool {
         guard let chore else { return task.isCompleted }
@@ -62,6 +64,10 @@ struct TodoTaskRow: View {
                 .tint(.blue)
         }
         .swipeActions(edge: .leading) {
+            if let onSkip {
+                Button("Auslassen", systemImage: "forward.end", action: onSkip)
+                    .tint(.gray)
+            }
             if let onHistory {
                 Button("Verlauf", systemImage: "clock.arrow.circlepath", action: onHistory)
                     .tint(.indigo)
@@ -72,6 +78,9 @@ struct TodoTaskRow: View {
             if let chore {
                 if !chore.isDoneForCurrentDue, chore.doneToday == nil {
                     Button("Erledigt", systemImage: "checkmark", action: onToggle)
+                }
+                if let onSkip {
+                    Button("Runde auslassen", systemImage: "forward.end", action: onSkip)
                 }
                 if chore.canUndoLast, let onUndo {
                     Button("Haken zurücknehmen", systemImage: "arrow.uturn.backward", action: onUndo)

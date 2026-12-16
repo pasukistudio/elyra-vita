@@ -4,8 +4,8 @@ import SwiftUI
 // MARK: - ChoreHistoryView
 
 /// Verlauf der Erledigungen einer Liste (oder einer Aufgabe): wer, wann, wie
-/// viele Punkte. Alle im Haushalt sehen dasselbe; eigene Haken lassen sich
-/// 48 Stunden lang zurücknehmen.
+/// viele Punkte, dazu ausgelassene Runden. Alle im Haushalt sehen dasselbe;
+/// eigene Haken und eigenes Auslassen lassen sich 48 Stunden lang zurücknehmen.
 struct ChoreHistoryView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.elyraAccentColor) private var accentColor
@@ -49,7 +49,7 @@ struct ChoreHistoryView: View {
                 }
                 Section {
                 } footer: {
-                    Text("Alle im Haushalt sehen diesen Verlauf. Eigene Haken kannst du 48 Stunden lang zurücknehmen.")
+                    Text("Alle im Haushalt sehen diesen Verlauf. Eigene Haken und Ausgelassenes kannst du 48 Stunden lang zurücknehmen.")
                 }
             }
             .listStyle(.insetGrouped)
@@ -81,6 +81,10 @@ struct ChoreHistoryView: View {
             Spacer(minLength: VitaSpacing.small)
             if actions.working.contains(completion.taskID) {
                 ProgressView()
+            } else if completion.isSkipped {
+                Text("ausgelassen")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
             } else {
                 Text("+\(completion.points)")
                     .font(.subheadline.weight(.semibold).monospacedDigit())
@@ -96,7 +100,10 @@ struct ChoreHistoryView: View {
         }
         .contextMenu {
             if canUndo {
-                Button("Haken zurücknehmen", systemImage: "arrow.uturn.backward") { pendingUndo = completion }
+                Button(
+                    completion.isSkipped ? "Auslassen zurücknehmen" : "Haken zurücknehmen",
+                    systemImage: "arrow.uturn.backward"
+                ) { pendingUndo = completion }
             }
         }
     }
@@ -165,13 +172,20 @@ private struct ChoreAlerts: ViewModifier {
         @Bindable var actions = actions
         content
             .vitaMessageAlert("Abhaken", message: $actions.errorMessage)
-            .alert("Haken zurücknehmen?", isPresented: $pendingUndo.isPresent, presenting: pendingUndo) { completion in
+            .alert(
+                pendingUndo?.isSkipped == true ? "Auslassen zurücknehmen?" : "Haken zurücknehmen?",
+                isPresented: $pendingUndo.isPresent, presenting: pendingUndo
+            ) { completion in
                 Button("Zurücknehmen", role: .destructive) {
                     Task { await actions.undo(completion, in: modelContext) }
                 }
                 Button("Abbrechen", role: .cancel) {}
             } message: { completion in
-                Text("„\(completion.title)“ ist dann wieder offen, und die \(ChoreFormat.points(completion.points)) gehen weg.")
+                if completion.isSkipped {
+                    Text("„\(completion.title)“ ist dann wieder offen.")
+                } else {
+                    Text("„\(completion.title)“ ist dann wieder offen, und die \(ChoreFormat.points(completion.points)) gehen weg.")
+                }
             }
     }
 }
