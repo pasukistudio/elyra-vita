@@ -81,6 +81,10 @@ struct TodoListSection: View {
                 Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
             }
 
+            if list.countsPoints {
+                ChoreScoreCard(list: list, completions: completions)
+            }
+
             HStack {
                 TextField("Neue Aufgabe", text: $newTask)
                     .submitLabel(.done)

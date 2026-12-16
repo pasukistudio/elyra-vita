@@ -186,6 +186,24 @@ enum ChoreNames {
         return BackendClient.isConfigured ? BackendClient.shared.auth.currentUser?.id : nil
     }
 
+    /// Alle im Haushalt, ich selbst zuerst, dann nach Namen. Ohne passende
+    /// Angabe gilt der erste Haushalt.
+    static func memberIDs(household: UUID?, me: UUID?) -> [UUID] {
+        var ids: [UUID] = []
+        #if DEBUG
+        ids = Array(demoNames.keys)
+        #endif
+        if ids.isEmpty {
+            let households = HouseholdService.shared.households
+            ids = (households.first { $0.id == household } ?? households.first)?.members.map(\.id) ?? []
+        }
+        if let me, !ids.contains(me) { ids.append(me) }
+        return ids.sorted { left, right in
+            if (left == me) != (right == me) { return left == me }
+            return name(for: left, me: me).localizedStandardCompare(name(for: right, me: me)) == .orderedAscending
+        }
+    }
+
     static func name(for user: UUID?, me: UUID?) -> String {
         guard let user else { return "Ehemaliges Mitglied" }
         if user == me { return "Du" }
