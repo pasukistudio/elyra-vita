@@ -218,7 +218,7 @@ final class HouseholdPointsSchemaTests: XCTestCase {
             task.isCompleted = true
             context.insert(task)
             context.insert(AppSchemaV4.TodoTask(listID: list.id, title: "Bad"))
-            context.insert(Habit(name: "Lesen"))
+            context.insert(AppSchemaV5.Habit(name: "Lesen"))
             context.insert(WaterEntry(amount: 250))
             try context.save()
         }

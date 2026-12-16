@@ -31,6 +31,11 @@ struct HabitEditorView: View {
     @State private var healthAccess: HabitHealthAccess?
     /// Heutiger Wert der gewählten Kennzahl, falls Apple Health einen liefert.
     @State private var healthValue: Double?
+    /// Pause: die laufende oder nächste (siehe `Habit.currentOrUpcomingPause`).
+    @State private var pauseEnabled: Bool
+    @State private var pauseStart: Date
+    @State private var pauseHasEnd: Bool
+    @State private var pauseEnd: Date
     @State private var saveErrorMessage: String?
     @FocusState private var focusedField: Field?
     @ScaledMetric(relativeTo: .subheadline) private var weekdaySize: CGFloat = 40
@@ -148,6 +153,14 @@ struct HabitEditorView: View {
                 from: habit?.reminderDateComponents ?? HabitTimePreset.morning.defaultComponents
             ) ?? .now
         )
+        let pause = habit?.currentOrUpcomingPause()
+        let today = Calendar.current.startOfDay(for: .now)
+        _pauseEnabled = State(initialValue: pause != nil)
+        _pauseStart = State(initialValue: pause?.start ?? today)
+        _pauseHasEnd = State(initialValue: pause == nil || pause?.end != nil)
+        _pauseEnd = State(initialValue: pause?.end
+            ?? Calendar.current.date(byAdding: .day, value: 13, to: pause?.start ?? today)
+            ?? today)
     }
 
     var body: some View {
@@ -174,6 +187,9 @@ struct HabitEditorView: View {
                 repeatSection
                 reminderSection
                 automationSection
+                if habit != nil {
+                    pauseSection
+                }
             }
             .navigationTitle("Gewohnheit")
             .navigationBarTitleDisplayMode(.inline)
@@ -536,6 +552,62 @@ struct HabitEditorView: View {
         healthValue = access == .requested ? await HabitAutoCheckService.shared.todayValue(for: metric) : nil
     }
 
+    // MARK: Pause
+
+    /// Bis 14 Tage zurück; eine schon länger laufende Pause behält ihren Beginn.
+    private var earliestPauseStart: Date {
+        let earliest = Habit.earliestPauseStart()
+        guard let running = habit?.currentOrUpcomingPause() else { return earliest }
+        return min(running.start, earliest)
+    }
+
+    /// Ob die Gewohnheit heute pausiert ist (gespeicherter Stand).
+    private var isPausedToday: Bool {
+        habit?.isPaused(on: .now) ?? false
+    }
+
+    private var pauseSection: some View {
+        Section {
+            Toggle(isOn: $pauseEnabled.animation(.snappy)) {
+                Label("Pausieren", systemImage: "pause.circle.fill")
+            }
+            .accessibilityIdentifier("habit.pause.toggle")
+            if pauseEnabled {
+                HabitPauseFields(start: $pauseStart, hasEnd: $pauseHasEnd, end: $pauseEnd, earliestStart: earliestPauseStart)
+            }
+            if isPausedToday {
+                Button("Pause beenden", systemImage: "play.circle") {
+                    pauseEnabled = false
+                    save()
+                }
+                .accessibilityIdentifier("habit.pause.end.button")
+            }
+        } header: {
+            Text("Pause")
+        } footer: {
+            Text(pauseFooter)
+        }
+        .onChange(of: pauseStart) { _, newValue in
+            if pauseEnd < newValue { pauseEnd = newValue }
+        }
+    }
+
+    private var pauseFooter: String {
+        guard pauseEnabled else {
+            return "Für Urlaub oder Krankheit: Deine Serie bleibt erhalten, solange die Gewohnheit pausiert ist."
+        }
+        let goal = recurrence == .weekly || recurrence == .monthly
+            ? " Wochen- und Monatsziele werden in teilweise pausierten Zeiträumen anteilig kleiner."
+            : ""
+        let open = pauseHasEnd ? "" : " Ohne Enddatum läuft die Pause, bis du sie beendest."
+        return HabitPauseFields.explanation + goal + open
+    }
+
+    /// Die Pause, wie sie gespeichert wird; nil ohne Pause.
+    private var editedPause: HabitPause? {
+        pauseEnabled ? HabitPauseFields.pause(start: pauseStart, hasEnd: pauseHasEnd, end: pauseEnd) : nil
+    }
+
     // MARK: Wochentage
 
     private var weekdayPicker: some View {
@@ -597,6 +669,10 @@ struct HabitEditorView: View {
         )
         if let habit {
             habit.update(with: configuration)
+            // Nur bei einer Änderung schreiben, damit unberührte Pausen bleiben, wie sie sind.
+            if editedPause != habit.currentOrUpcomingPause() {
+                habit.setPause(editedPause)
+            }
         } else {
             let newHabit = Habit(name: name, recurrence: recurrence, anchorDate: .now)
             newHabit.update(with: configuration)

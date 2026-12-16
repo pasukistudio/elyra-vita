@@ -142,6 +142,17 @@ enum HabitNotificationService {
     ) -> [(date: Date, request: UNNotificationRequest)] {
         guard habit.hasReminder else { return [] }
         let content = notificationContent(for: habit)
+        // Wiederkehrende Erinnerungen kennen keine Pause: Läuft eine oder ist
+        // eine geplant, gibt es einzelne Erinnerungen an den fälligen Tagen.
+        if habit.hasFixedDays, habit.hasPause(from: startDate, calendar: calendar) {
+            return pausedRequests(
+                for: habit,
+                content: content,
+                completionDays: completionDays,
+                startDate: startDate,
+                calendar: calendar
+            )
+        }
         switch habit.recurrence {
         case .daily:
             if isDoneBeforeTodaysReminder(habit, completionDays: completionDays, startDate: startDate, calendar: calendar) {
@@ -233,6 +244,37 @@ enum HabitNotificationService {
                 trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
             ))
         }
+    }
+
+    /// Einzelne Erinnerungen für täglich, feste Wochentage und festen Monatstag,
+    /// wenn eine Pause läuft oder geplant ist. Pausentage fallen weg
+    /// (`Habit.isDue`); gesucht wird bis über ein Jahr voraus, damit nach einer
+    /// langen Pause die ersten Erinnerungen auch ohne App-Start bereitliegen.
+    private static func pausedRequests(
+        for habit: Habit,
+        content: UNMutableNotificationContent,
+        completionDays: [Date],
+        startDate: Date,
+        calendar: Calendar
+    ) -> [(date: Date, request: UNNotificationRequest)] {
+        let limit = habit.recurrence == .monthDay ? upcomingMonthDayReminders : upcomingDays
+        let doneToday = completionDays.contains { calendar.isDate($0, inSameDayAs: startDate) }
+        let today = calendar.startOfDay(for: startDate)
+        var result: [(date: Date, request: UNNotificationRequest)] = []
+        for offset in 0 ..< 400 where result.count < limit {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: today),
+                  !(offset == 0 && doneToday),
+                  habit.isDue(on: day, calendar: calendar),
+                  let fireDate = fireDate(for: habit, on: day, calendar: calendar),
+                  fireDate > startDate else { continue }
+            let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fireDate)
+            result.append((fireDate, UNNotificationRequest(
+                identifier: "habit-\(habit.id.uuidString)-pause-\(result.count)",
+                content: content,
+                trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+            )))
+        }
+        return result
     }
 
     /// Wie viele Termine eines festen Monatstags einzeln vorausgeplant werden.
@@ -370,20 +412,28 @@ enum HabitNotificationService {
                 .filter { $0 >= interval.start && $0 < periodEnd }
                 .map { calendar.startOfDay(for: $0) }
         ).count
-        let remaining = max(0, habit.targetCount - completed)
+        // Bei teilweiser Pause ist das Ziel anteilig kleiner.
+        let target = habit.periodTarget(on: day, calendar: calendar) ?? 0
+        let remaining = max(0, target - completed)
         guard remaining > 0 else { return false }
 
         // Bereits vergangene Tage können nicht mehr benachrichtigt werden.
         // Die verfügbaren Tage beginnen deshalb beim Scheduling-Start oder am
-        // Periodenanfang, je nachdem welcher Zeitpunkt später liegt.
+        // Periodenanfang, je nachdem welcher Zeitpunkt später liegt. Pausentage
+        // stehen nicht zur Wahl.
         let firstDay = max(calendar.startOfDay(for: startDate), interval.start)
         let firstIndex = calendar.dateComponents([.day], from: interval.start, to: firstDay).day ?? 0
         let dayIndex = calendar.dateComponents([.day], from: interval.start, to: calendar.startOfDay(for: day)).day ?? 0
-        let availableDayCount = max(0, dayCount - firstIndex)
+        let availableIndices = (firstIndex ..< max(firstIndex, dayCount)).filter { index in
+            guard let candidate = calendar.date(byAdding: .day, value: index, to: interval.start) else { return false }
+            return !habit.isPaused(on: candidate, calendar: calendar)
+        }
+        let availableDayCount = availableIndices.count
         guard availableDayCount > 0 else { return false }
 
-        let scheduledIndices = (0 ..< min(remaining, availableDayCount)).map { index in
-            firstIndex + ((index + 1) * availableDayCount) / (min(remaining, availableDayCount) + 1)
+        let picks = min(remaining, availableDayCount)
+        let scheduledIndices = (0 ..< picks).map { index in
+            availableIndices[((index + 1) * availableDayCount) / (picks + 1)]
         }
         return scheduledIndices.contains(dayIndex)
     }
