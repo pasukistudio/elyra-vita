@@ -119,10 +119,19 @@ final class PlanningAnalysisLookTests: XCTestCase {
             calendar: calendar
         ))
         XCTAssertEqual(review.lines.map(\.kind), [.water, .calories, .weight, .habits])
-        XCTAssertEqual(review.lines[0].text, "Wasserziel an 2 von 7 Tagen erreicht")
+        // Wasser erst ab dem 9.: gezählt werden die Tage 9 bis 11.
+        XCTAssertEqual(review.lines[0].text, "Wasserziel an 2 von 3 Tagen erreicht")
         XCTAssertEqual(review.lines[1].text, "Im Schnitt 1.500 kcal an 2 Tagen mit Einträgen (Ziel 1.800 kcal)")
         XCTAssertEqual(review.lines[2].text, "−0,9 kg seit der ersten Messung der Woche")
         XCTAssertEqual(review.lines[3].text, "3-mal Gewohnheiten erledigt, an 2 von 7 Tagen")
+    }
+
+    func testWeeklyReviewCountsAllSevenDaysWithEarlierWater() throws {
+        let review = try XCTUnwrap(AnalysisWeeklyReview.make(
+            water: [(date(1), 2500), (date(10), 2500)], calories: [], weight: [], habitCompletions: [],
+            waterGoal: 2500, calorieGoal: 1800, now: date(11), calendar: calendar
+        ))
+        XCTAssertEqual(review.lines.first?.text, "Wasserziel an 1 von 7 Tagen erreicht")
     }
 
     func testWeeklyReviewLeavesOutMissingMetrics() throws {

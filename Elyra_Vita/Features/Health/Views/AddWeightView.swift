@@ -343,7 +343,7 @@ struct AddWeightView: View {
 enum WeightUndo {
     static func offerRemove(_ entry: WeightEntry, in context: ModelContext) {
         VitaUndoToast.shared.show(
-            "\(VitaFormat.kilograms(entry.weightKilograms)) gespeichert",
+            BookingDayTitle.title("\(VitaFormat.kilograms(entry.weightKilograms)) gespeichert", for: entry.date),
             systemImage: "scalemass.fill",
             color: VitaPalette.weight,
             announcement: "\(VitaFormat.kilograms(entry.weightKilograms)) gespeichert"

@@ -254,15 +254,23 @@ struct AnalysisView: View {
             caption: "An \(AnalysisCalculator.loggedDayCount(habits)) von \(habits.count) Tagen mindestens eine Gewohnheit erledigt",
             metric: nil
         ) {
-            AnalysisBarChart(
-                title: "Gewohnheiten",
-                days: chartDays(habits, mode: .sum),
-                tint: VitaPalette.habits,
-                goal: nil,
-                unit: "",
-                isWeekly: isWeekly(habits)
-            )
-            weeklyNote(isWeekly(habits), "erledigte Gewohnheiten je Woche")
+            if completions.isEmpty {
+                // Statt eines leeren Diagramms: sagen, wo es losgeht.
+                Text("Noch keine Gewohnheit abgehakt. Gewohnheiten legst du unter Planen an.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                AnalysisBarChart(
+                    title: "Gewohnheiten",
+                    days: chartDays(habits, mode: .sum),
+                    tint: VitaPalette.habits,
+                    goal: nil,
+                    unit: "",
+                    isWeekly: isWeekly(habits)
+                )
+                weeklyNote(isWeekly(habits), "erledigte Gewohnheiten je Woche")
+            }
         }
     }
 

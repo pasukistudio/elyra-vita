@@ -74,7 +74,7 @@ struct ChoreHistoryView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(completion.title)
                     .font(.body)
-                Text("\(ChoreNames.name(for: completion.userID, me: me)) · \(completion.createdAt.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(VitaFormat.locale)))")
+                Text("\(ChoreNames.name(for: completion.userID, me: me)) · \(ChoreFormat.time(completion.createdAt))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

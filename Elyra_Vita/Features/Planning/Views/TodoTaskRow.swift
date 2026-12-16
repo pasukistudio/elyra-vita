@@ -111,7 +111,7 @@ struct TodoTaskRow: View {
                 label: task.title,
                 value: chore.map { chore in
                     if let today = chore.doneToday {
-                        let time = today.createdAt.formatted(date: .omitted, time: .shortened)
+                        let time = ChoreFormat.time(today.createdAt)
                         return "heute um \(time) erledigt, plus \(ChoreFormat.points(today.points))"
                     }
                     let state = chore.isDoneForCurrentDue ? "erledigt" : "offen, \(ChoreFormat.points(task.points))"
@@ -147,7 +147,7 @@ struct TodoTaskRow: View {
         if let today = chore.doneToday {
             // Erledigt heute: wer, wann, wie viele Punkte. Mehr braucht es nicht.
             let name = chore.doneTodayName ?? "Mitglied"
-            let time = today.createdAt.formatted(date: .omitted, time: .shortened)
+            let time = ChoreFormat.time(today.createdAt)
             Text("\(name) · \(time) · \(Text("+\(today.points)").foregroundStyle(accentColor))")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -195,7 +195,8 @@ struct TodoTaskRow: View {
             .font(.caption.weight(count.isTight ? .semibold : .regular))
             .foregroundStyle(count.isTight ? accentColor : Color.secondary)
             .monospacedDigit()
-            .lineLimit(1)
+            // Bei sehr großer Schrift umbrechen statt „diesen Mo…“.
+            .lineLimit(2)
             .accessibilityLabel(count.isTight ? "\(count.text), wird knapp" : count.text)
     }
 

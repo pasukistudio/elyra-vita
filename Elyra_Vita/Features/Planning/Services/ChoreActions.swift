@@ -416,9 +416,14 @@ enum ChoreFormat {
         let text = day(date, now: now, calendar: calendar)
         let offset = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day ?? 0
         guard (-1 ... 0).contains(offset) else { return text }
-        var time = Date.FormatStyle.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(VitaFormat.locale)
-        time.calendar = calendar
-        time.timeZone = calendar.timeZone
-        return "\(text) \(date.formatted(time))"
+        return "\(text) \(time(date, calendar: calendar))"
+    }
+
+    /// Uhrzeit immer zweistellig („01:34“), überall bei den Haken gleich.
+    static func time(_ date: Date, calendar: Calendar = .current) -> String {
+        var style = Date.FormatStyle.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(VitaFormat.locale)
+        style.calendar = calendar
+        style.timeZone = calendar.timeZone
+        return date.formatted(style)
     }
 }

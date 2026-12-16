@@ -41,9 +41,13 @@ struct AnalysisWeeklyReview: Equatable {
         let waterLogged = AnalysisCalculator.loggedDayCount(waterDays)
         if waterLogged > 0 {
             let reached = waterGoal > 0 ? waterDays.filter { $0.value >= Double(waterGoal) }.count : 0
+            // Tage vor dem allerersten Eintrag zählen nicht mit: Wer erst seit
+            // Mittwoch einträgt, hat das Ziel nicht an „0 von 7“ Tagen verfehlt.
+            let firstDay = water.map(\.date).min().map { calendar.startOfDay(for: $0) }
+            let tracked = firstDay.map { first in waterDays.filter { $0.day >= first }.count } ?? dayCount
             let text = waterGoal > 0
-                ? "Wasserziel an \(reached) von \(dayCount) Tagen erreicht"
-                : "An \(waterLogged) von \(dayCount) Tagen Wasser eingetragen"
+                ? "Wasserziel an \(reached) von \(tracked) Tagen erreicht"
+                : "An \(waterLogged) von \(tracked) Tagen Wasser eingetragen"
             lines.append(Line(kind: .water, text: text))
         }
 

@@ -634,8 +634,9 @@ struct ContentView: View {
         WaterHealthWriter.shared.scheduleWrite(entry)
         waterAddedCount += 1
         let context = modelContext
+        // An einem anderen Tag als heute steht der Tag dabei („· Morgen“).
         VitaUndoToast.shared.show(
-            "\(VitaFormat.water(amount)) hinzugefügt",
+            BookingDayTitle.title("\(VitaFormat.water(amount)) hinzugefügt", for: day),
             systemImage: "drop.fill",
             color: VitaPalette.water,
             announcement: "\(amount) Milliliter Wasser hinzugefügt"

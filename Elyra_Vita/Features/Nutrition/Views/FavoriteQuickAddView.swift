@@ -309,7 +309,7 @@ struct FavoriteQuickAddView: View {
         if PersistenceErrorReporter.save(modelContext, operation: "Favorit eintragen", onError: { errorMessage = $0 }) {
             let context = modelContext
             VitaUndoToast.shared.show(
-                "\(food.name) eingetragen",
+                BookingDayTitle.title("\(food.name) eingetragen", for: selectedDate),
                 systemImage: "fork.knife",
                 color: VitaPalette.calories
             ) {
