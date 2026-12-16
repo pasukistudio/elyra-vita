@@ -39,12 +39,12 @@ extension PlanningView {
             VitaRootHeader()
                 .padding(.horizontal, VitaSpacing.page)
             VitaEmptyState(
-                title: "Noch keine To-do-Liste",
+                title: "Noch keine Aufgabenliste",
                 systemImage: "checklist",
                 message: "Lege eine Liste für deine Aufgaben an.",
                 tint: VitaPalette.tasks
             ) {
-                Button("To-do-Liste anlegen") { showingNewTodoList = true }
+                Button("Aufgabenliste anlegen") { showingNewTodoList = true }
                     .buttonStyle(.vitaProminent)
             }
         } else {

@@ -12,7 +12,7 @@ struct ListsView: View {
         let groups = store.lists.groups(kind)
         List {
             if groups.isEmpty {
-                Text(kind == .shopping ? "Noch keine Einkaufsliste." : "Noch keine To-do-Liste.")
+                Text(kind == .shopping ? "Noch keine Einkaufsliste." : "Noch keine Aufgabenliste.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else if groups.count == 1, let only = groups.first {

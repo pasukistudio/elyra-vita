@@ -70,16 +70,16 @@ struct NutritionFoodRow: View {
         food.unit == "portion" ? food.caloriesPer100 / 100 : food.caloriesPer100
     }
 
-    /// „Marke · E 13 · K 59 · F 7 pro 100 g“; ohne Nährwerte nur die Marke.
+    /// „Marke · E 13 g · K 59 g · F 7 g pro 100 g“ wie im Tagebuch; ohne Nährwerte nur die Marke.
     static func detail(for food: NutritionFood) -> String? {
         if food.needsDetails {
             return food.brand.isEmpty ? nil : food.brand
         }
         let divisor = food.unit == "portion" ? 100.0 : 1
         let macros = [
-            "E \(VitaFormat.number(food.proteinPer100 / divisor))",
-            "K \(VitaFormat.number(food.carbohydratesPer100 / divisor))",
-            "F \(VitaFormat.number(food.fatPer100 / divisor))",
+            "E \(VitaFormat.grams(food.proteinPer100 / divisor))",
+            "K \(VitaFormat.grams(food.carbohydratesPer100 / divisor))",
+            "F \(VitaFormat.grams(food.fatPer100 / divisor))",
         ].joined(separator: " · ")
         let basis = food.unit == "portion" ? "pro Portion" : "pro 100 \(food.inputUnitSymbol)"
         let text = "\(macros) \(basis)"

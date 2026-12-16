@@ -15,10 +15,20 @@ enum HealthTrendRange: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .week: "Woche"
-        case .month: "Monat"
-        case .threeMonths: "3 Monate"
-        case .year: "Jahr"
+        case .week: "7 Tage"
+        case .month: "30 Tage"
+        case .threeMonths: "90 Tage"
+        case .year: "1 Jahr"
+        }
+    }
+
+    /// Der Zeitraum, der zur Wahl auf der Analyse-Seite passt („Alles“ → 1 Jahr).
+    init(_ analysis: AnalysisRange) {
+        switch analysis {
+        case .week: self = .week
+        case .month: self = .month
+        case .quarter: self = .threeMonths
+        case .all: self = .year
         }
     }
 

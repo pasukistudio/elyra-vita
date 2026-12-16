@@ -96,6 +96,8 @@ struct ContentView: View {
 
     /// Gesundheitstrend, der im Analyse-Tab geöffnet ist.
     @State private var analysisMetric: HealthTrendMetric?
+    /// Zeitraum, mit dem der Verlauf aus der Analyse startet.
+    @State private var analysisTrendRange: HealthTrendRange = .week
     @State private var selectedHealthMetricDate = Date()
 
     // MARK: - Ansicht
@@ -235,10 +237,11 @@ struct ContentView: View {
     }
 
     /// Zeigt einen Gesundheitstrend innerhalb des jeweiligen Tab-Verlaufs.
-    private func healthTrendView(for metric: HealthTrendMetric) -> some View {
+    private func healthTrendView(for metric: HealthTrendMetric, range: HealthTrendRange = .week) -> some View {
         HealthTrendView(
             metric: metric,
             referenceDate: selectedHealthMetricDate,
+            range: range,
             onAddWater: {
                 selectedDate = selectedHealthMetricDate
                 showingAddWater = true
@@ -366,7 +369,7 @@ struct ContentView: View {
                             .accessibilityIdentifier("overview.greeting")
                         Spacer(minLength: VitaSpacing.small)
                         if !Calendar.current.isDateInToday(selectedDate) {
-                            Button("Zu heute") {
+                            Button("Heute") {
                                 withAnimation(.snappy) { selectedDate = .now }
                             }
                             .font(.subheadline.weight(.semibold))
@@ -480,14 +483,15 @@ struct ContentView: View {
                     calorieGoal: userSettings.first?.calorieGoal ?? 1800,
                     waterGoal: userSettings.first?.waterGoalML ?? 2500,
                     zoomNamespace: analysisZoom,
-                    onOpenMetric: { metric in
+                    onOpenMetric: { metric, range in
+                        analysisTrendRange = HealthTrendRange(range)
                         analysisMetric = metric
                         selectedHealthMetricDate = .now
                     }
                 )
                 .toolbar { profileToolbar }
                 .navigationDestination(item: $analysisMetric) { metric in
-                    healthTrendView(for: metric)
+                    healthTrendView(for: metric, range: analysisTrendRange)
                         .navigationTransition(.zoom(sourceID: metric, in: analysisZoom))
                 }
             }

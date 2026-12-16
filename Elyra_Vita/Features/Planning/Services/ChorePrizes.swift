@@ -183,7 +183,7 @@ final class ChorePrizes {
     /// Setzt oder leert den Preis. Gibt bei einem Fehler die Meldung zurück.
     func save(_ text: String, list: UUID, month: String, now: Date = .now, calendar: Calendar = .current) async -> String? {
         guard isSignedIn() else {
-            return "Dafür brauchst du ein Konto im Haushalt. Melde dich unter Einstellungen > Konto an."
+            return "Dafür brauchst du ein Konto im Haushalt. Melde dich unter Profil › Haushalt und Konto an."
         }
         guard ChorePrizeRules.isEditable(month, now: now, calendar: calendar) else {
             return ChorePrizeRules.message(forServerMessage: "month closed")

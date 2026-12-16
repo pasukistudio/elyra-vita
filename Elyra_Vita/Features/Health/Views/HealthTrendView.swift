@@ -36,9 +36,11 @@ struct HealthTrendView: View {
     init(
         metric: HealthTrendMetric,
         referenceDate: Date = .now,
+        range: HealthTrendRange = .week,
         onAddWater: @escaping () -> Void = {},
         onAddWeight: (() -> Void)? = nil
     ) {
+        _selectedRange = State(initialValue: range)
         self.metric = metric
         self.referenceDate = referenceDate
         self.onAddWater = onAddWater

@@ -137,7 +137,7 @@ final class ChorePrizesTests: XCTestCase {
         await prizes.refresh(list: list)
         XCTAssertTrue(backend.fetched.isEmpty)
         let message = await prizes.save("Pizza", list: list, month: ChoreScoreboard.monthKey(for: .now))
-        XCTAssertEqual(message, "Dafür brauchst du ein Konto im Haushalt. Melde dich unter Einstellungen > Konto an.")
+        XCTAssertEqual(message, "Dafür brauchst du ein Konto im Haushalt. Melde dich unter Profil › Haushalt und Konto an.")
         XCTAssertTrue(backend.sets.isEmpty)
     }
 

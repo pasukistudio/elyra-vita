@@ -73,7 +73,7 @@ final class ChoreActions {
         self.refresh = refresh
     }
 
-    private static let accountRequired = "Dafür brauchst du ein Konto im Haushalt. Melde dich unter Einstellungen > Konto an."
+    private static let accountRequired = "Dafür brauchst du ein Konto im Haushalt. Melde dich unter Profil › Haushalt und Konto an."
 
     /// Hakt die aktuelle Runde ab. Die Fälligkeit rückt nicht hier vor, sondern
     /// mit dem nächsten Abgleich so, wie der Server sie gesetzt hat.

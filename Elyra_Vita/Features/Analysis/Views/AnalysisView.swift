@@ -13,7 +13,8 @@ struct AnalysisView: View {
     let waterGoal: Int
     /// Für den Zoom-Übergang von der Karte in den Verlauf.
     var zoomNamespace: Namespace.ID?
-    let onOpenMetric: (HealthTrendMetric) -> Void
+    /// Öffnet den Verlauf; der gewählte Zeitraum geht mit.
+    let onOpenMetric: (HealthTrendMetric, AnalysisRange) -> Void
 
     @Query private var waterEntries: [WaterEntry]
     @Query private var nutritionEntries: [NutritionEntry]
@@ -338,7 +339,7 @@ struct AnalysisView: View {
         .contentShape(Rectangle())
 
         if let metric {
-            Button { onOpenMetric(metric) } label: { content }
+            Button { onOpenMetric(metric, range) } label: { content }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .combine)
                 .accessibilityHint("Verlauf öffnen")
