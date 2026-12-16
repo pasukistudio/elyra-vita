@@ -31,6 +31,8 @@ struct RecipeEditorView: View {
     @State private var confirmsImport = false
     @State private var isImporting = false
     @State var selectedBookIDs = Set<UUID>()
+    /// „Neues Rezeptbuch“ direkt im Editor; das neue Buch ist gleich gewählt.
+    @State private var showingNewBook = false
     @State var caloriesPerServingText = ""
     @State var proteinPerServingText = ""
     @State var carbohydratesPerServingText = ""
@@ -82,7 +84,7 @@ struct RecipeEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
-                if !canSave {
+                if !canSave, recipe != nil || hasRecipeInput {
                     Section {
                         Label {
                             Text("Fehlt noch: \(missingRequirements.joined(separator: ", "))")
@@ -161,7 +163,7 @@ struct RecipeEditorView: View {
                     Text("Zubereitung")
                 } footer: {
                     if !canSave {
-                        Text("Zum Sichern braucht das Rezept einen Titel, mindestens eine Zutat und einen Schritt.")
+                        Text("Zum Speichern braucht das Rezept einen Namen, mindestens eine Zutat und einen Schritt.")
                     }
                 }
 
@@ -208,6 +210,9 @@ struct RecipeEditorView: View {
             }
             .navigationTitle("Rezept")
             .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $showingNewBook) {
+                RecipeBookEditorView { book in selectedBookIDs.insert(book.id) }
+            }
             .vitaGuardsUnsavedChanges(hasUnsavedChanges, message: "Das Rezept ist noch nicht gespeichert.") {
                 dismiss()
             }
@@ -284,12 +289,9 @@ struct RecipeEditorView: View {
         value == 0 ? "" : VitaFormat.amount(value)
     }
 
-    /// Der Import ersetzt Titel, Zutaten und Schritte: bei vorhandenen Eingaben vorher nachfragen.
+    /// Der Import ersetzt Name, Zutaten und Schritte: bei vorhandenen Eingaben vorher nachfragen.
     private func requestImport() {
-        let hasInput = !title.trimmingCharacters(in: .whitespaces).isEmpty
-            || ingredients.contains { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
-            || steps.contains { !$0.instruction.trimmingCharacters(in: .whitespaces).isEmpty }
-        if hasInput { confirmsImport = true } else { importRecipe() }
+        if hasRecipeInput { confirmsImport = true } else { importRecipe() }
     }
 
     private func importRecipe() {
@@ -347,7 +349,7 @@ private extension RecipeEditorView {
                 Button("Importieren und ersetzen", role: .destructive) { importRecipe() }
                 Button("Abbrechen", role: .cancel) {}
             } message: {
-                Text("Titel, Zutaten und Schritte werden durch das importierte Rezept ersetzt.")
+                Text("Name, Zutaten und Schritte werden durch das importierte Rezept ersetzt.")
             }
         } header: {
             Text(recipe == nil ? "Schnellstart" : "Neu importieren")
@@ -362,10 +364,7 @@ private extension RecipeEditorView {
 
     var recipeBookSection: some View {
         Section("Rezeptbücher") {
-            if recipeBooks.isEmpty {
-                Text("Noch keine Rezeptbücher angelegt.")
-                    .foregroundStyle(.secondary)
-            } else {
+            if !recipeBooks.isEmpty {
                 ForEach(recipeBooks) { book in
                     Button {
                         if selectedBookIDs.contains(book.id) {
@@ -383,6 +382,10 @@ private extension RecipeEditorView {
                     .buttonStyle(.plain)
                 }
             }
+            Button { showingNewBook = true } label: {
+                Label("Neues Rezeptbuch", systemImage: "plus.circle.fill")
+            }
+            .accessibilityIdentifier("recipeEditor.newBook")
         }
     }
 }

@@ -29,6 +29,9 @@ struct AddNutritionEntryView: View {
     let initialFood: NutritionFood?
     let initialMealType: NutritionMealType
     let startWithScanner: Bool
+    /// Über das Suchfeld im Tagebuch geöffnet: Cursor gleich in die Suche.
+    let startWithSearch: Bool
+    @FocusState var searchFocused: Bool
 
     // MARK: - Zustand
 
@@ -80,13 +83,15 @@ struct AddNutritionEntryView: View {
         entryToEdit: NutritionEntry? = nil,
         initialFood: NutritionFood? = nil,
         initialMealType: NutritionMealType = .suggested(),
-        startWithScanner: Bool = false
+        startWithScanner: Bool = false,
+        startWithSearch: Bool = false
     ) {
         self.selectedDate = selectedDate
         self.entryToEdit = entryToEdit
         self.initialFood = initialFood
         self.initialMealType = initialMealType
         self.startWithScanner = startWithScanner
+        self.startWithSearch = startWithSearch
         _selectedFood = State(initialValue: initialFood)
     }
 
@@ -460,6 +465,13 @@ extension AddNutritionEntryView {
             editSnapshot = editInputs
         } else {
             selectedMealType = initialMealType
+            if startWithSearch {
+                // Kurz warten, bis das Blatt steht; sonst greift der Fokus nicht.
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(350))
+                    searchFocused = true
+                }
+            }
             if startWithScanner {
                 // Erst wenn der Dialog fertig eingeblendet ist; direkt beim
                 // Öffnen würde iOS den Scanner nicht zeigen.

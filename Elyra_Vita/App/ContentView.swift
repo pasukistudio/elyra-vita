@@ -189,9 +189,11 @@ struct ContentView: View {
             AddNutritionEntryView(
                 selectedDate: selectedDate,
                 initialMealType: request.mealType,
-                startWithScanner: request.scan
+                startWithScanner: request.scan,
+                startWithSearch: request.focusSearch
             )
-            .presentationDetents([.medium, .large])
+            // Mit Tastatur gleich groß, sonst springt das Blatt beim Fokus.
+            .presentationDetents(request.focusSearch ? [.large] : [.medium, .large])
             .vitaSheetBackground()
             .presentationDragIndicator(.visible)
             .environment(\.elyraAccentColor, selectedAccentColor)
@@ -412,6 +414,9 @@ struct ContentView: View {
                             calorieGoal: userSettings.first?.calorieGoal ?? 1800,
                             onAddEntry: { mealType, scan in
                                 nutritionRequest = NutritionRequest(mealType: mealType, scan: scan)
+                            },
+                            onSearch: {
+                                nutritionRequest = NutritionRequest(mealType: .suggested(), scan: false, focusSearch: true)
                             }
                         )
                         .toolbar { dayToolbar }
@@ -662,4 +667,6 @@ struct NutritionRequest: Identifiable {
     let id = UUID()
     let mealType: NutritionMealType
     let scan: Bool
+    /// Über das Suchfeld geöffnet: die Suche im Blatt bekommt gleich den Fokus.
+    var focusSearch = false
 }

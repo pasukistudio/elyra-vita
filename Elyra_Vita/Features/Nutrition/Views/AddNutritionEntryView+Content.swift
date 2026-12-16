@@ -12,6 +12,7 @@ extension AddNutritionEntryView {
                             .foregroundStyle(.secondary)
                             .accessibilityHidden(true)
                         TextField("Lebensmittel suchen", text: $searchText)
+                            .focused($searchFocused)
                             .textInputAutocapitalization(.never)
                             // Markennamen und Produkte wie "Skyr" nicht umschreiben lassen.
                             .autocorrectionDisabled()
