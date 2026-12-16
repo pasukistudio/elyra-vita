@@ -46,7 +46,8 @@ enum WatchHabitIntake {
 
     /// Dieselben Gewohnheiten, die auf dem iPhone für den Tagesfortschritt zählen
     /// (`TodayAgenda.progressHabits`): Wochen- und Monatsziele bleiben auf dem
-    /// iPhone. `time` ist die Uhrzeit des heutigen Wochentags.
+    /// iPhone. `time` ist die Uhrzeit des heutigen Wochentags. Dazu der Plan für
+    /// morgen, damit die Uhr nach Mitternacht nicht ohne Liste dasteht.
     static func todayState(
         in context: ModelContext,
         now: Date = .now,
@@ -55,21 +56,38 @@ enum WatchHabitIntake {
         let start = calendar.startOfDay(for: now)
         let habits = (try? context.fetch(FetchDescriptor<Habit>())) ?? []
         let completions = (try? context.fetch(FetchDescriptor<HabitCompletion>())) ?? []
-        let doneIDs = Set(
-            completions.filter { calendar.isDate($0.day, inSameDayAs: now) }.map(\.habitID)
+        var state = WatchHabitState(
+            day: start,
+            items: items(habits, completions: completions, on: now, calendar: calendar)
         )
-        let items = TodayAgenda
-            .progressHabits(habits, completions: completions, on: now, calendar: calendar)
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: start) {
+            state.nextDay = tomorrow
+            state.nextItems = items(habits, completions: completions, on: tomorrow, calendar: calendar)
+        }
+        return state
+    }
+
+    private static func items(
+        _ habits: [Habit],
+        completions: [HabitCompletion],
+        on date: Date,
+        calendar: Calendar
+    ) -> [WatchHabitItem] {
+        let doneIDs = Set(
+            completions.filter { calendar.isDate($0.day, inSameDayAs: date) }.map(\.habitID)
+        )
+        return TodayAgenda
+            .progressHabits(habits, completions: completions, on: date, calendar: calendar)
             .map {
                 WatchHabitItem(
                     id: $0.id,
                     name: $0.name,
                     isDone: doneIDs.contains($0.id),
-                    time: $0.reminderTimeOrNil(on: now, calendar: calendar),
+                    time: $0.reminderTimeOrNil(on: date, calendar: calendar),
                     symbolName: $0.displaySymbol,
-                    colorName: $0.colorName.isEmpty ? nil : $0.colorName
+                    colorName: $0.colorName.isEmpty ? nil : $0.colorName,
+                    minutes: $0.hasReminder ? $0.reminderMinutes(on: date, calendar: calendar) : nil
                 )
             }
-        return WatchHabitState(day: start, items: items)
     }
 }

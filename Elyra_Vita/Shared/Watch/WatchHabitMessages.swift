@@ -13,6 +13,14 @@ nonisolated struct WatchHabitItem: Codable, Equatable, Identifiable, Sendable {
     var symbolName: String? = nil
     /// Rohwert aus `HabitColor`; fehlt ohne eigene Farbe (dann Grün) und bei älteren Ständen.
     var colorName: String? = nil
+    /// Uhrzeit der Erinnerung in Minuten ab Mitternacht; fehlt ohne Erinnerung
+    /// und bei älteren Ständen (dann aus `time` gelesen, soweit möglich).
+    var minutes: Int? = nil
+
+    /// Minuten ab Mitternacht für Sortierung und Widgets; `nil` ohne Uhrzeit.
+    var clockMinutes: Int? {
+        minutes ?? time.flatMap(HabitAgenda.minutes(fromClockText:))
+    }
 }
 
 /// Die heute fälligen Gewohnheiten vom iPhone.
@@ -20,6 +28,24 @@ nonisolated struct WatchHabitState: Codable, Equatable, Sendable {
     /// Tag, zu dem die Liste gehört (Beginn des Tages).
     var day: Date
     var items: [WatchHabitItem]
+    /// Plan für den folgenden Tag (noch nichts erledigt, Uhrzeiten seines
+    /// Wochentags). Damit zeigen Uhr und Widgets nach Mitternacht die richtige
+    /// Liste, bevor das iPhone einen neuen Stand schickt. Fehlt bei älteren Ständen.
+    var nextDay: Date? = nil
+    var nextItems: [WatchHabitItem]? = nil
+
+    /// Der Plan des folgenden Tages als eigener Stand.
+    var nextState: WatchHabitState? {
+        guard let nextDay, let nextItems else { return nil }
+        return WatchHabitState(day: nextDay, items: nextItems)
+    }
+
+    /// Die Liste für `date`: dieser Stand, am Folgetag sein Plan, sonst `nil`.
+    func resolved(on date: Date, calendar: Calendar = .current) -> WatchHabitState? {
+        if calendar.isDate(day, inSameDayAs: date) { return self }
+        if let next = nextState, calendar.isDate(next.day, inSameDayAs: date) { return next }
+        return nil
+    }
 }
 
 /// Abhaken oder Zurücknehmen auf der Uhr. Das Ergebnis ist ein Zustand und
