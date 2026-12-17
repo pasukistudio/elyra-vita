@@ -89,11 +89,24 @@ struct SyncState: Codable, Equatable {
 
 /// Fingerabdruck einer Zeile: gleicher Inhalt, gleicher Wert.
 nonisolated enum SyncFingerprint {
-    static func of(_ row: SyncRow) -> String {
+    /// Einmal angelegt statt je Zeile; dieselben Einstellungen wie bisher.
+    private static let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
+        return encoder
+    }()
+    private static let hexDigits = Array("0123456789abcdef".utf8)
+
+    static func of(_ row: SyncRow) -> String {
         let data = (try? encoder.encode(row)) ?? Data()
-        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        // Kleingeschriebenes Hex wie `String(format: "%02x")`, ohne Formatieren je Byte.
+        var hex: [UInt8] = []
+        hex.reserveCapacity(64)
+        for byte in SHA256.hash(data: data) {
+            hex.append(hexDigits[Int(byte >> 4)])
+            hex.append(hexDigits[Int(byte & 0x0f)])
+        }
+        return String(decoding: hex, as: UTF8.self)
     }
 }
 

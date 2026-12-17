@@ -4,7 +4,7 @@ import SwiftUI
 import UserNotifications
 
 struct HabitsView: View {
-    @Environment(\.modelContext) private var modelContext
+    @Environment(\.modelContext) var modelContext
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.editMode) private var editMode
     @ScaledMetric(relativeTo: .title3) private var progressRingSize: CGFloat = 76
@@ -42,31 +42,9 @@ struct HabitsView: View {
         activeHabits.filter { $0.recurrence == .monthly || $0.recurrence == .monthDay }
     }
 
-    private var completionDaysByHabit: [UUID: [Date]] {
-        Dictionary(grouping: completions, by: \.habitID).mapValues { records in
-            Array(Set(records.map { Calendar.current.startOfDay(for: $0.day) }))
-        }
-    }
-
-    private func completionDays(for habit: Habit) -> [Date] {
-        completionDaysByHabit[habit.id] ?? []
-    }
-
-    private var progressHabits: [Habit] {
-        TodayAgenda.progressHabits(activeHabits, completions: completions, on: selectedDate)
-    }
-
-    private var progressTotal: Int {
-        progressHabits.count
-    }
-
-    private var completedCount: Int {
-        progressHabits.reduce(0) { total, habit in
-            total + (isCompleted(habit) ? 1 : 0)
-        }
-    }
-
     var body: some View {
+        // Einmal je Darstellung, nicht für jede Karte neu über alle Abschlüsse.
+        let index = HabitCompletionIndex(completions, day: selectedDate)
         Group {
             if activeHabits.isEmpty {
                 VStack(spacing: 0) {
@@ -86,12 +64,12 @@ struct HabitsView: View {
             } else {
             List {
                 VitaRootHeaderSection()
-                Section { progressCard }
+                Section { progressCard(index) }
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
-                habitSection("Täglich", habits: dailyHabits)
-                habitSection("Wöchentlich", habits: weeklyHabits)
-                habitSection("Monatlich", habits: monthlyHabits)
+                habitSection("Täglich", habits: dailyHabits, index: index)
+                habitSection("Wöchentlich", habits: weeklyHabits, index: index)
+                habitSection("Monatlich", habits: monthlyHabits, index: index)
                 pauseSection
             }
             .vitaList()
@@ -138,19 +116,20 @@ struct HabitsView: View {
         }
     }
 
-    private var dayProgress: HabitProgress.Day {
-        HabitProgress.Day(
-            done: completedCount,
-            total: progressTotal,
+    private func dayProgress(_ index: HabitCompletionIndex) -> HabitProgress.Day {
+        let progressHabits = TodayAgenda.progressHabits(activeHabits, completions: completions, on: selectedDate)
+        return HabitProgress.Day(
+            done: progressHabits.reduce(0) { $0 + (index.isDone($1.id) ? 1 : 0) },
+            total: progressHabits.count,
             longestStreak: activeHabits.map {
-                $0.currentStreak(on: selectedDate, completionDays: completionDays(for: $0))
+                $0.currentStreak(on: selectedDate, completionDays: index.days(for: $0.id))
             }.max() ?? 0
         )
     }
 
     /// Tagesfortschritt oben: Ring „2/9“ in der Gewohnheiten-Farbe, daneben was offen ist.
-    private var progressCard: some View {
-        let progress = dayProgress
+    private func progressCard(_ index: HabitCompletionIndex) -> some View {
+        let progress = dayProgress(index)
         // Bei sehr großer Schrift steht der Ring über dem Text statt daneben.
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
@@ -202,11 +181,11 @@ struct HabitsView: View {
     }
 
     @ViewBuilder
-    private func habitSection(_ title: String, habits: [Habit]) -> some View {
+    private func habitSection(_ title: String, habits: [Habit], index: HabitCompletionIndex) -> some View {
         if !habits.isEmpty {
             Section {
                 ForEach(habits) { habit in
-                    habitCard(habit)
+                    habitCard(habit, index: index)
                 }
                 .onMove { source, destination in
                     move(habits, from: source, to: destination)
@@ -235,13 +214,14 @@ struct HabitsView: View {
         }
     }
 
-    private func habitCard(_ habit: Habit) -> some View {
-        HabitCardView(
+    private func habitCard(_ habit: Habit, index: HabitCompletionIndex) -> some View {
+        let isCompleted = index.isDone(habit.id)
+        return HabitCardView(
             habit: habit,
             selectedDate: selectedDate,
-            completionDays: completionDays(for: habit),
-            isCompleted: isCompleted(habit),
-            onToggle: { toggle(habit, completed: isCompleted(habit)) },
+            completionDays: index.days(for: habit.id),
+            isCompleted: isCompleted,
+            onToggle: { toggle(habit, completed: isCompleted) },
             onEdit: { editingHabit = habit },
             onDelete: { deletingHabit = habit },
             onEndPause: { endPause(of: [habit]) }
@@ -302,10 +282,6 @@ struct HabitsView: View {
         PersistenceErrorReporter.save(modelContext, operation: "Pause beenden") { message in
             saveErrorMessage = message
         }
-    }
-
-    private func isCompleted(_ habit: Habit) -> Bool {
-        completions.contains { $0.habitID == habit.id && Calendar.current.isDate($0.day, inSameDayAs: selectedDate) }
     }
 
     private func toggle(_ habit: Habit, completed: Bool) {

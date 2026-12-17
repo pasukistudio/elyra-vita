@@ -73,9 +73,7 @@ enum HabitNotificationActionHandler {
 
     /// Plant die Erinnerungen aller Gewohnheiten mit den neuen Abschlüssen neu.
     static func rescheduleReminders(in context: ModelContext) async {
-        let habits = (try? context.fetch(FetchDescriptor<Habit>())) ?? []
-        let completions = (try? context.fetch(FetchDescriptor<HabitCompletion>())) ?? []
-        _ = await HabitNotificationService.synchronize(habits: habits, completions: completions)
+        await HabitNotificationService.reschedule(in: context)
     }
 
     /// Gleicher Weg wie das Abhaken in der Liste: ein Abschluss pro Gewohnheit und Tag.

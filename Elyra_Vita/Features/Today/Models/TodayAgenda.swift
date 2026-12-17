@@ -14,9 +14,11 @@ enum TodayAgenda {
         on date: Date,
         calendar: Calendar = .current
     ) -> [Habit] {
-        habits.filter { habit in
+        // Einmal gruppieren statt für jede Gewohnheit über alle Abschlüsse.
+        let daysByHabit = Dictionary(grouping: completions, by: \.habitID).mapValues { $0.map(\.day) }
+        return habits.filter { habit in
             guard !habit.isArchived else { return false }
-            let days = completions.filter { $0.habitID == habit.id }.map(\.day)
+            let days = daysByHabit[habit.id] ?? []
             let doneToday = days.contains { calendar.isDate($0, inSameDayAs: date) }
             return doneToday || habit.isDue(on: date, calendar: calendar, completionDays: days)
         }
@@ -88,12 +90,13 @@ enum TodayAgenda {
     ) -> [Chore] {
         var open: [Chore] = []
         var done: [Chore] = []
+        let index = TaskCompletionIndex(completions)
         for list in lists where !list.isArchived && list.countsPoints {
             let chores = tasks
                 .filter { $0.listID == list.id && $0.isChore(in: list) }
                 .sorted(by: TodoTask.isInOpenOrder)
             guard !chores.isEmpty else { continue }
-            let groups = ChoreDayGroups(chores, in: list, completions: completions, today: today)
+            let groups = ChoreDayGroups(chores, in: list, index: index, today: today)
             open += groups.due.map { Chore(task: $0, list: list, isDone: false) }
             done += groups.doneToday
                 .filter { $0.recurrence != .onDemand }

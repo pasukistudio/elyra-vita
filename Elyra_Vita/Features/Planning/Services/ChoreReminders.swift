@@ -5,7 +5,7 @@ import UserNotifications
 
 /// Lokale Erinnerungen an Aufgaben mit Punkten, auf jedem Gerät selbst geplant.
 ///
-/// Nach jedem Abgleich wird neu geplant. Hakt jemand anderes ab, zieht ein
+/// Nach jedem Abgleich wird neu geplant, wenn sich etwas geändert hat. Hakt jemand anderes ab, zieht ein
 /// Hintergrund-Push die Erinnerung zurück (`retract`). Den stellt iOS aber
 /// nicht immer zu (gedrosselt, oder die App wurde weggewischt): Dann kommt die
 /// Erinnerung trotzdem, wie ohne Push.
@@ -42,9 +42,11 @@ enum ChoreReminders {
             lists.filter { $0.countsPoints && !$0.isArchived }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
         )
         let today = PlainDay.string(from: now, calendar: calendar)
+        let index = TaskCompletionIndex(completions)
         let planned = tasks.flatMap { task -> [Planned] in
             // Bei Bedarf ist nie etwas fällig: keine Erinnerung.
             if task.recurrence == .onDemand { return [] }
+            let completions = index[task.id]
             if task.recurrence.isCount {
                 guard let list = pointLists[task.listID], task.isChore(in: list) else { return [] }
                 return countReminders(task, list: list, completions: completions, today: today, now: now, calendar: calendar)
@@ -107,10 +109,18 @@ enum ChoreReminders {
         let lists = (try? context.fetch(FetchDescriptor<TodoList>())) ?? []
         let completions = (try? context.fetch(FetchDescriptor<TaskCompletion>())) ?? []
         let planned = plan(tasks: tasks, lists: lists, completions: completions)
+        let center = UNUserNotificationCenter.current()
+
+        // Steht schon genau das an, bleibt es: Nach jedem Abgleich (bei offener
+        // App alle 45 Sekunden) neu zu planen, wäre unnötige Arbeit.
+        let pending = await center.pendingNotificationRequests()
+            .filter { $0.identifier.hasPrefix(prefix) }
+            .map { Scheduled(id: $0.identifier, title: $0.content.title, body: $0.content.body,
+                             date: ($0.trigger as? UNCalendarNotificationTrigger)?.dateComponents) }
+        if isUpToDate(pending: pending, planned: planned) { return }
 
         await removeAll()
         guard !planned.isEmpty else { return }
-        let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
         guard [.authorized, .provisional, .ephemeral].contains(settings.authorizationStatus) else { return }
         for item in planned {
@@ -118,7 +128,7 @@ enum ChoreReminders {
             content.title = item.title
             content.body = item.body
             content.sound = .default
-            let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: item.date)
+            let parts = triggerComponents(item.date)
             let request = UNNotificationRequest(
                 identifier: identifier(task: item.taskID, day: item.day),
                 content: content,
@@ -130,6 +140,29 @@ enum ChoreReminders {
                 logger.error("Erinnerung nicht geplant: \(error.localizedDescription, privacy: .public)")
             }
         }
+    }
+
+    /// Eine geplante Erinnerung, wie sie im System liegt.
+    struct Scheduled: Equatable {
+        let id: String
+        let title: String
+        let body: String
+        let date: DateComponents?
+    }
+
+    static func triggerComponents(_ date: Date) -> DateComponents {
+        Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+    }
+
+    /// Liegen genau die geplanten Erinnerungen an (Kennung, Text und Zeit)?
+    static func isUpToDate(pending: [Scheduled], planned: [Planned]) -> Bool {
+        guard pending.count == planned.count else { return false }
+        let wanted = planned.map {
+            Scheduled(id: identifier(task: $0.taskID, day: $0.day), title: $0.title, body: $0.body,
+                      date: triggerComponents($0.date))
+        }
+        return Set(pending.map(\.id)) == Set(wanted.map(\.id))
+            && wanted.allSatisfy { item in pending.contains(item) }
     }
 
     nonisolated static func identifier(task: UUID, day: String) -> String {

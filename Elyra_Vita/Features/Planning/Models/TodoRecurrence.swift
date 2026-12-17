@@ -583,6 +583,21 @@ struct ChoreTick: Identifiable {
     var id: UUID { completion.id }
 }
 
+/// Erledigungen nach Aufgabe gruppiert, einmal je Darstellung gebildet. Die
+/// Reihenfolge innerhalb einer Aufgabe bleibt wie in der Eingabe.
+struct TaskCompletionIndex {
+    private let byTask: [UUID: [TaskCompletion]]
+
+    init(_ completions: [TaskCompletion]) {
+        byTask = Dictionary(grouping: completions, by: \.taskID)
+    }
+
+    /// Alle Erledigungen (auch ausgelassene) der Aufgabe.
+    subscript(taskID: UUID) -> [TaskCompletion] {
+        byTask[taskID] ?? []
+    }
+}
+
 /// Offene Aufgaben einer Punkte-Liste, getrennt nach dem, was heute dran ist.
 /// Reihenfolge der Trennungen: Heute dran, Diese Woche, Diesen Monat, Bei
 /// Bedarf, Später, Ohne Punkte. Aufgaben mit Anzahl lassen sich an jedem Tag
@@ -623,9 +638,16 @@ struct ChoreDayGroups {
     func ticks(
         completions: [TaskCompletion], me: UUID?, today: String = PlainDay.string(from: .now)
     ) -> [ChoreTick] {
+        ticks(index: TaskCompletionIndex(completions), me: me, today: today)
+    }
+
+    @MainActor
+    func ticks(
+        index: TaskCompletionIndex, me: UUID?, today: String = PlainDay.string(from: .now)
+    ) -> [ChoreTick] {
         doneToday.flatMap { task in
-            completions
-                .filter { $0.taskID == task.id && $0.doneOn == today && !$0.isSkipped }
+            index[task.id]
+                .filter { $0.doneOn == today && !$0.isSkipped }
                 .map { ChoreTick(task: task, completion: $0) }
         }
         .sorted { left, right in
@@ -644,6 +666,16 @@ struct ChoreDayGroups {
         _ tasks: [TodoTask], in list: TodoList, completions: [TaskCompletion],
         today: String = PlainDay.string(from: .now)
     ) {
+        self.init(tasks, in: list, index: TaskCompletionIndex(completions), today: today)
+    }
+
+    /// Wie oben, mit schon nach Aufgabe gruppierten Erledigungen: Jede Aufgabe
+    /// sieht nur ihre eigenen, statt mehrmals alle zu durchsuchen.
+    @MainActor
+    init(
+        _ tasks: [TodoTask], in list: TodoList, index: TaskCompletionIndex,
+        today: String = PlainDay.string(from: .now)
+    ) {
         var completeWeek: [TodoTask] = []
         var completeMonth: [TodoTask] = []
         for task in tasks {
@@ -651,6 +683,7 @@ struct ChoreDayGroups {
                 other.append(task)
                 continue
             }
+            let completions = index[task.id]
             if task.recurrence == .onDemand {
                 onDemand.append(task)
                 if completions.contains(where: { $0.taskID == task.id && $0.doneOn == today && !$0.isSkipped }) {

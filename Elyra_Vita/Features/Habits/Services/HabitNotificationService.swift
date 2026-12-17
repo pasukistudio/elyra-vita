@@ -1,5 +1,6 @@
 import Foundation
 import OSLog
+import SwiftData
 import UserNotifications
 
 @MainActor
@@ -10,6 +11,33 @@ enum HabitNotificationService {
 
     private static var schedulingGeneration = 0
     private static let logger = Logger.vita("HabitNotifications")
+
+    /// Lauf, der gerade auf weitere Anstöße wartet (siehe `reschedule(in:)`).
+    private static var pendingReschedule: Task<ScheduleResult, Never>?
+    /// So lange werden Anstöße gesammelt. App aktiv, Abhaken und Abgleich
+    /// kommen oft gleichzeitig; geplant wird dann einmal.
+    static let rescheduleDelay: Duration = .milliseconds(300)
+    /// Zahl der Läufe über `reschedule(in:)`, für die Tests.
+    private(set) static var rescheduleRuns = 0
+
+    /// Plant die Erinnerungen aller Gewohnheiten neu, mit frisch geladenen
+    /// Daten. Anstöße kurz hintereinander teilen sich einen Lauf. Wer nach dem
+    /// Laden anstößt, bekommt einen eigenen, damit keine Änderung fehlt.
+    @discardableResult
+    static func reschedule(in context: ModelContext) async -> ScheduleResult {
+        if let pendingReschedule { return await pendingReschedule.value }
+        let task = Task { @MainActor in
+            try? await Task.sleep(for: rescheduleDelay)
+            // Ab hier lädt dieser Lauf; spätere Anstöße starten einen neuen.
+            pendingReschedule = nil
+            rescheduleRuns += 1
+            let habits = (try? context.fetch(FetchDescriptor<Habit>())) ?? []
+            let completions = (try? context.fetch(FetchDescriptor<HabitCompletion>())) ?? []
+            return await synchronize(habits: habits, completions: completions)
+        }
+        pendingReschedule = task
+        return await task.value
+    }
 
     static func synchronize(habits: [Habit], completions: [HabitCompletion]) async -> ScheduleResult {
         let activeHabits = habits.filter { !$0.isArchived }
@@ -117,10 +145,12 @@ enum HabitNotificationService {
         startDate: Date,
         calendar: Calendar
     ) -> [(date: Date, request: UNNotificationRequest)] {
-        habits
+        // Einmal gruppieren statt je Gewohnheit über alle Abschlüsse.
+        let daysByHabit = Dictionary(grouping: completions, by: \.habitID).mapValues { $0.map(\.day) }
+        return habits
             .filter { !$0.isArchived }
             .flatMap { habit in
-                let completionDays = completions.filter { $0.habitID == habit.id }.map(\.day)
+                let completionDays = daysByHabit[habit.id] ?? []
                 return requests(
                     for: habit,
                     completionDays: completionDays,

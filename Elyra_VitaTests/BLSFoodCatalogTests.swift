@@ -156,4 +156,25 @@ final class BLSFoodCatalogTests: XCTestCase {
             XCTAssertLessThan(duration, .seconds(2), query)
         }
     }
+
+    /// Der Stern im Tagebuch vergleicht nur die ID. Sie muss mit der des
+    /// aufgelösten Lebensmittels übereinstimmen, ohne den Katalog zu lesen.
+    func testFavoriteIDMatchesResolvedFoodWithoutCatalog() throws {
+        let catalogEntry = NutritionEntry(
+            foodName: "Testapfel, roh", mealType: .snack, amount: 100, unit: "g",
+            calories: 50, source: "bls", externalFoodID: "bls-Z000002"
+        )
+        let resolved = try XCTUnwrap(invented.food(withID: catalogEntry.externalFoodID))
+        XCTAssertEqual(NutritionFood.id(for: catalogEntry), resolved.id)
+
+        let custom = CustomFood(name: "Eigenes", unit: "g", caloriesPer100: 100)
+        let customEntry = NutritionEntry(
+            foodName: "Eigenes", mealType: .snack, amount: 100, unit: "g",
+            calories: 100, externalFoodID: custom.nutritionFood.id
+        )
+        XCTAssertEqual(NutritionFood.id(for: customEntry), custom.nutritionFood.id)
+
+        let oldEntry = NutritionEntry(foodName: "Alt", mealType: .snack, amount: 1, unit: "g", calories: 10)
+        XCTAssertEqual(NutritionFood.id(for: oldEntry), NutritionFood.from(entry: oldEntry).id)
+    }
 }

@@ -95,3 +95,36 @@ extension HabitProgress {
         }
     }
 }
+
+// MARK: - HabitCompletionIndex
+
+/// Abschlüsse einmal je Darstellung nach Gewohnheit sortiert: Tage für Serien
+/// und Ziele, dazu die am Stichtag erledigten Gewohnheiten. Vorher wurde das
+/// Verzeichnis für jede Karte neu über alle Abschlüsse gebaut.
+struct HabitCompletionIndex {
+    private let daysByHabit: [UUID: [Date]]
+    private let doneOnDay: Set<UUID>
+
+    init(_ completions: [HabitCompletion], day: Date, calendar: Calendar = .current) {
+        var days: [UUID: Set<Date>] = [:]
+        var done = Set<UUID>()
+        for completion in completions {
+            days[completion.habitID, default: []].insert(calendar.startOfDay(for: completion.day))
+            if calendar.isDate(completion.day, inSameDayAs: day) {
+                done.insert(completion.habitID)
+            }
+        }
+        daysByHabit = days.mapValues(Array.init)
+        doneOnDay = done
+    }
+
+    /// Erledigte Tage (Tagesanfang, ohne Doppel, ohne feste Reihenfolge).
+    func days(for habitID: UUID) -> [Date] {
+        daysByHabit[habitID] ?? []
+    }
+
+    /// Am Stichtag abgehakt?
+    func isDone(_ habitID: UUID) -> Bool {
+        doneOnDay.contains(habitID)
+    }
+}

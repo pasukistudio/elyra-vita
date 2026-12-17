@@ -48,6 +48,9 @@ final class SyncCoordinator {
     /// Während eines Abgleichs wurde gespeichert. Das kann der Abgleich selbst
     /// sein oder eine Eingabe, die er nicht mehr mitgenommen hat.
     @ObservationIgnored private var savedDuringSync = false
+    /// Ob seit dem letzten vollständigen Lauf hier gespeichert wurde. Sonst
+    /// lädt der Abgleich nur hoch, wenn vom Server etwas kam.
+    @ObservationIgnored private var localChanges = SyncLocalChanges()
     /// Beim Start und beim Zurückkehren in die App: Haushalte nach dem nächsten
     /// Abgleich sofort neu laden statt gedrosselt.
     @ObservationIgnored private var reloadHouseholdsNow = true
@@ -73,6 +76,7 @@ final class SyncCoordinator {
     /// Eine Speicherung während eines Abgleichs wird nicht verworfen, sondern
     /// führt danach zu einem weiteren Lauf (siehe `sync`).
     private func localDataSaved() {
+        localChanges.saved()
         if isSyncing {
             savedDuringSync = true
         } else {
@@ -84,6 +88,8 @@ final class SyncCoordinator {
     func appBecameActive() {
         guard context != nil else { return }
         reloadHouseholdsNow = true
+        // Vorsichtig: Nach der Rückkehr einmal alles vergleichen.
+        localChanges.saved()
         scheduleSync(after: .zero)
         pollTask?.cancel()
         pollTask = Task { [weak self] in
@@ -229,6 +235,8 @@ final class SyncCoordinator {
     #endif
 
     private func forgetDisplayState() {
+        // Anderes Konto oder neuer Stand: beim nächsten Lauf alles vergleichen.
+        localChanges.saved()
         lastSyncAt = nil
         lastReport = nil
         sharedListIDs = []
@@ -263,6 +271,8 @@ final class SyncCoordinator {
         guard !isSyncing, !isPaused else { return }
         isSyncing = true
         savedDuringSync = false
+        // Speicherungen ab hier gelten für den nächsten Lauf.
+        let hasLocalChanges = localChanges.beginRun() || force
         errorMessage = nil
         pendingDeletions = nil
         var uploaded = 0
@@ -281,7 +291,7 @@ final class SyncCoordinator {
             let user = try await BackendClient.shared.auth.session.user.id
             let store = SyncStateStore(user: user)
             let engine = SyncEngine(backend: SupabaseSyncBackend(), store: store)
-            let report = try await engine.run(scope: user, context: context, force: force)
+            let report = try await engine.run(scope: user, context: context, force: force, localChanges: hasLocalChanges)
             uploaded = report.uploaded + report.deletedOnServer
             lastReport = report
             lastSyncAt = .now
@@ -299,11 +309,35 @@ final class SyncCoordinator {
             await HouseholdService.shared.refreshAfterSync(ownName: Self.ownName(in: context), force: forceHouseholds)
             await PushRegistration.shared.refresh(hasHousehold: !HouseholdService.shared.households.isEmpty)
         } catch let SyncError.tooManyDeletions(count) {
+            localChanges.runFailed()
             pendingDeletions = count
         } catch {
+            localChanges.runFailed()
             logger.error("Abgleich fehlgeschlagen: \(error.localizedDescription)")
             errorMessage = error.localizedDescription
         }
+    }
+}
+
+/// Merkt sich, ob seit dem letzten vollständigen Abgleich lokal gespeichert
+/// wurde. Beginnt mit `true`: Der erste Lauf nach dem Start vergleicht alles.
+/// Scheitert ein Lauf, gilt die Änderung weiter als offen.
+struct SyncLocalChanges {
+    private(set) var pending = true
+
+    mutating func saved() {
+        pending = true
+    }
+
+    /// Beginn eines Laufs: ob er die lokalen Zeilen vergleichen muss.
+    /// Speicherungen während des Laufs gelten für den nächsten.
+    mutating func beginRun() -> Bool {
+        defer { pending = false }
+        return pending
+    }
+
+    mutating func runFailed() {
+        pending = true
     }
 }
 

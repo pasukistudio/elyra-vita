@@ -199,9 +199,7 @@ final class HabitAutoCheckService {
     }
 
     @ObservationIgnored var reschedule: @MainActor (ModelContext) async -> Void = { context in
-        let habits = (try? context.fetch(FetchDescriptor<Habit>())) ?? []
-        let completions = (try? context.fetch(FetchDescriptor<HabitCompletion>())) ?? []
-        _ = await HabitNotificationService.synchronize(habits: habits, completions: completions)
+        await HabitNotificationService.reschedule(in: context)
     }
 
     @ObservationIgnored private var rerunRequested = false

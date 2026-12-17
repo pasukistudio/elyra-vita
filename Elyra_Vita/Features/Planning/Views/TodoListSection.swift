@@ -38,13 +38,13 @@ struct TodoListSection: View {
         completedTasks.count
     }
 
-    /// Offen zählt bei Aufgaben mit Punkten nur, was heute dran ist (bei einer
-    /// Anzahl je Woche oder Monat: erst, wenn es knapp wird).
-    private var openCount: Int {
-        ChoreDayGroups(openTasks, in: list, completions: completions).openCount
-    }
-
     var body: some View {
+        // Einmal je Darstellung: Erledigungen nach Aufgabe und die Einteilung.
+        let index = TaskCompletionIndex(completions)
+        let groups = ChoreDayGroups(openTasks, in: list, index: index)
+        // Offen zählt bei Aufgaben mit Punkten nur, was heute dran ist (bei einer
+        // Anzahl je Woche oder Monat: erst, wenn es knapp wird).
+        let openCount = groups.openCount
         Section {
             NavigationLink(value: PlanningRoute.todoList(list)) {
                 VitaListHeader(
@@ -93,12 +93,12 @@ struct TodoListSection: View {
                 .accessibilityLabel("Aufgabe zu \(list.name) hinzufügen")
             }
 
-            openRows
+            openRows(groups, index: index)
 
             if completedCount > 0 {
                 completedToggle
                 ForEach(TodoCompletedPreview.visible(completedTasks, expanded: showsCompleted)) { task in
-                    taskRow(task)
+                    taskRow(task, index: index)
                 }
                 if showsCompleted, completedCount > TodoCompletedPreview.limit {
                     NavigationLink(value: PlanningRoute.todoList(list)) {
@@ -114,8 +114,7 @@ struct TodoListSection: View {
     /// Offene Aufgaben; in Punkte-Listen in Abschnitten wie in der Listenansicht,
     /// hier kompakt mit kleinen Kopfzeilen innerhalb der Karte.
     @ViewBuilder
-    private var openRows: some View {
-        let groups = ChoreDayGroups(openTasks, in: list, completions: completions)
+    private func openRows(_ groups: ChoreDayGroups, index: TaskCompletionIndex) -> some View {
         if groups.isSplit {
             ForEach(ChoreSection.allCases) { section in
                 let rows = section.tasks(in: groups)
@@ -132,16 +131,16 @@ struct TodoListSection: View {
                             .foregroundStyle(.secondary)
                     }
                     if section == .doneToday {
-                        ForEach(groups.ticks(completions: completions, me: ChoreNames.me)) {
-                            taskRow($0.task, section: section, tick: $0.completion)
+                        ForEach(groups.ticks(index: index, me: ChoreNames.me)) {
+                            taskRow($0.task, index: index, section: section, tick: $0.completion)
                         }
                     } else {
-                        ForEach(rows) { taskRow($0, section: section) }
+                        ForEach(rows) { taskRow($0, index: index, section: section) }
                     }
                 }
             }
         } else {
-            ForEach(openTasks) { taskRow($0) }
+            ForEach(openTasks) { taskRow($0, index: index) }
         }
     }
 
@@ -168,10 +167,12 @@ struct TodoListSection: View {
         .accessibilityHint(showsCompleted ? "Erledigte Aufgaben ausblenden" : "Zuletzt erledigte Aufgaben zeigen")
     }
 
-    private func taskRow(_ task: TodoTask, section: ChoreSection? = nil, tick: TaskCompletion? = nil) -> some View {
+    private func taskRow(
+        _ task: TodoTask, index: TaskCompletionIndex, section: ChoreSection? = nil, tick: TaskCompletion? = nil
+    ) -> some View {
         let chore = task.isChore(in: list)
             ? ChoreRowState.make(
-                for: task, completions: completions, me: ChoreNames.me,
+                for: task, completions: index[task.id], me: ChoreNames.me,
                 isWorking: presenter.chores.working.contains(task.id),
                 skipping: SyncCoordinator.shared.skippingAvailable, section: section, tick: tick
             )

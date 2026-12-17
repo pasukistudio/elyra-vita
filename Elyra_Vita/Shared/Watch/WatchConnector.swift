@@ -131,9 +131,7 @@ final class WatchConnector {
         guard let context else { return }
         WatchHabitIntake.apply(request, in: context)
         pushState(force: false)
-        let habits = (try? context.fetch(FetchDescriptor<Habit>())) ?? []
-        let completions = (try? context.fetch(FetchDescriptor<HabitCompletion>())) ?? []
-        _ = await HabitNotificationService.synchronize(habits: habits, completions: completions)
+        await HabitNotificationService.reschedule(in: context)
     }
 
     /// Abhaken von Einkauf oder Aufgabe auf der Uhr.
@@ -428,6 +426,11 @@ final class WatchSync {
     /// Hält den Speicher am Leben, solange der Connector seinen Kontext nutzt.
     private var container: ModelContainer?
     private var saveObserver: NSObjectProtocol?
+    /// Gebündeltes Senden nach Speicherungen (siehe `stateMayHaveChanged`).
+    private var pendingPush: Task<Void, Never>?
+    /// So lange nach der letzten Speicherung wird gewartet. Der Abgleich
+    /// speichert je Tabelle; so wird der Stand dafür nur einmal gebaut.
+    static let pushDelay: Duration = .milliseconds(400)
 
     init(
         transport: WatchWeightTransport? = nil,
@@ -466,9 +469,25 @@ final class WatchSync {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.connector.pushState(force: false) }
+            MainActor.assumeIsolated { self?.stateMayHaveChanged() }
         }
         transport.start()
+    }
+
+    /// Nach einer Speicherung: Stand kurz danach einmal bauen und senden, auch
+    /// wenn in der Zwischenzeit weitere Speicherungen folgen. Antworten auf
+    /// Nachrichten der Uhr senden weiter sofort (`WatchConnector`).
+    func stateMayHaveChanged() {
+        pendingPush?.cancel()
+        // Wacht die App nur kurz auf, soll das Senden trotzdem zu Ende laufen.
+        let background = BackgroundTask(name: "watch-state")
+        let connector = connector
+        pendingPush = Task { @MainActor in
+            defer { background.end() }
+            try? await Task.sleep(for: Self.pushDelay)
+            guard !Task.isCancelled else { return }
+            connector.pushState(force: false)
+        }
     }
 
     /// Die App ist aktiv geworden: Stand senden, Health nachholen.
