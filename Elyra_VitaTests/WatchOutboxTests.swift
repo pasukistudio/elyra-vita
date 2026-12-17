@@ -88,4 +88,21 @@ final class WatchOutboxTests: XCTestCase {
         XCTAssertFalse(WatchOutbox.isOutstanding(other, in: [info]))
         XCTAssertFalse(WatchOutbox.isOutstanding(info, in: []))
     }
+
+    /// Die Datumsformate der Nachrichten bleiben je Art fest: Alte und neue
+    /// Versionen auf iPhone und Uhr müssen sich weiter verstehen.
+    func testCodingKeepsDateFormatPerKind() throws {
+        struct Stamp: Codable, Equatable { var at: Date }
+        let stamp = Stamp(at: now)
+
+        let iso = try WatchCoding.iso8601.encode(stamp)
+        XCTAssertEqual(String(decoding: iso, as: UTF8.self), #"{"at":"2026-05-09T06:13:20Z"}"#)
+        let plain = try WatchCoding.plain.encode(stamp)
+        XCTAssertEqual(String(decoding: plain, as: UTF8.self), #"{"at":800000000}"#)
+
+        XCTAssertEqual(WatchCoding.iso8601.decode(Stamp.self, key: "k", from: ["k": iso]), stamp)
+        XCTAssertEqual(WatchCoding.plain.decode(Stamp.self, key: "k", from: ["k": plain]), stamp)
+        XCTAssertNil(WatchCoding.plain.decode(Stamp.self, key: "k", from: ["k": iso]))
+        XCTAssertNil(WatchCoding.iso8601.decode(Stamp.self, key: "fehlt", from: ["k": iso]))
+    }
 }

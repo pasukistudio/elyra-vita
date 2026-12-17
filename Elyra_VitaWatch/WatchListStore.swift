@@ -151,7 +151,7 @@ final class WatchListStore {
     /// Fällige und überfällige zuerst (wie vom iPhone sortiert, aber nach dem
     /// Datum der Uhr neu bewertet), dann kommende, abgehakte zuletzt.
     func chores(in group: WatchListGroup, now: Date = .now) -> [ShownChore] {
-        let today = WatchChoreDay.string(from: now)
+        let today = PlainDay.string(from: now)
         let shown = (group.chores ?? []).map { item in
             if item.isOnDemand { return onDemandChore(item, today: today) }
             // Der Haken von heute wurde von hier zurückgenommen: bis der neue
@@ -257,7 +257,7 @@ final class WatchListStore {
     func complete(_ chore: ShownChore, now: Date = .now) {
         let item = chore.item
         guard !chore.isPending else { return }
-        let today = WatchChoreDay.string(from: now)
+        let today = PlainDay.string(from: now)
         if chore.isOnDemand {
             // Solange ein Haken aufs iPhone wartet, zählt kein zweiter Tipp.
             guard !choreQueue.contains(where: { $0.request.taskID == item.id }) else { return }
@@ -351,7 +351,7 @@ final class WatchListStore {
     /// Wartet ein Haken länger, als der Server ihn annimmt, gilt er als nicht
     /// übertragen: Die Uhr sagt es und nimmt ihn aus der Übertragung.
     private func expireChores(now: Date) {
-        let today = WatchChoreDay.string(from: now)
+        let today = PlainDay.string(from: now)
         let expired = choreQueue.filter { $0.request.isExpired(today: today) }
         guard !expired.isEmpty else { return }
         let ids = Set(expired.map(\.id))
@@ -440,7 +440,7 @@ final class WatchListStore {
         WatchDefaults.save(received, key: Self.stateKey)
         persistQueue()
         var waiting = self.waiting
-        waiting.apply(chores: received.todos.flatMap { $0.chores ?? [] }, today: WatchChoreDay.string(from: .now))
+        waiting.apply(chores: received.todos.flatMap { $0.chores ?? [] }, today: PlainDay.string(from: .now))
         self.waiting = waiting
         persistChores()
     }

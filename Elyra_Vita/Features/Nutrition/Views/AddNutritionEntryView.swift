@@ -26,7 +26,6 @@ struct AddNutritionEntryView: View {
     let selectedDate: Date
     @Environment(\.elyraAccentColor) var accentColor
     let entryToEdit: NutritionEntry?
-    let initialFood: NutritionFood?
     let initialMealType: NutritionMealType
     let startWithScanner: Bool
     /// Über das Suchfeld im Tagebuch geöffnet: Cursor gleich in die Suche.
@@ -81,18 +80,15 @@ struct AddNutritionEntryView: View {
     init(
         selectedDate: Date,
         entryToEdit: NutritionEntry? = nil,
-        initialFood: NutritionFood? = nil,
         initialMealType: NutritionMealType = .suggested(),
         startWithScanner: Bool = false,
         startWithSearch: Bool = false
     ) {
         self.selectedDate = selectedDate
         self.entryToEdit = entryToEdit
-        self.initialFood = initialFood
         self.initialMealType = initialMealType
         self.startWithScanner = startWithScanner
         self.startWithSearch = startWithSearch
-        _selectedFood = State(initialValue: initialFood)
     }
 
     // MARK: - Ansicht
@@ -210,9 +206,7 @@ struct AddNutritionEntryView: View {
                         selectFood(food)
                         customFoodSheetPresented = false
                     }
-                    .presentationDetents([.large])
-                    .vitaSheetBackground()
-                    .presentationDragIndicator(.visible)
+                    .vitaSheet([.large])
                 }
                 .alert("Keine Nährwerte hinterlegt", isPresented: $incompleteProduct.isPresent, presenting: incompleteProduct) { product in
                     Button("Selbst anlegen") {
@@ -269,26 +263,10 @@ extension AddNutritionEntryView {
                 : entry.externalFoodID
 
             guard seenIDs.insert(key).inserted else { return nil }
-            return nutritionFood(for: entry)
+            return NutritionFood.resolve(entry, favorites: favoriteFoods, customFoods: customFoods, catalog: catalog)
         }
 
         return Array(foods.prefix(12))
-    }
-
-    private func nutritionFood(for entry: NutritionEntry) -> NutritionFood {
-        if let favorite = favoriteFoods.first(where: { $0.id == entry.externalFoodID }) {
-            return favorite.nutritionFood
-        }
-
-        if let customFood = customFoods.first(where: { $0.nutritionFood.id == entry.externalFoodID }) {
-            return customFood.nutritionFood
-        }
-
-        if let catalogFood = catalog.food(withID: entry.externalFoodID) {
-            return catalogFood
-        }
-
-        return NutritionFood.from(entry: entry)
     }
 
     /// Wahr, sobald Menge, Einheit oder Stückgewicht anders sind als beim Öffnen.
@@ -325,31 +303,9 @@ extension AddNutritionEntryView {
         return value
     }
 
+    /// Mit dem eingegebenen Stückgewicht (ohne gilt 1 g je Stück).
     var selectedUnitOptions: [NutritionUnitOption] {
-        guard let selectedFood else { return [] }
-        let baseUnit = NutritionUnitFormatter.baseUnit(for: selectedFood.unit)
-        if baseUnit == "portion" {
-            return selectedFood.unitOptions
-        }
-        var options = [NutritionUnitOption(
-            id: baseUnit,
-            title: NutritionUnitFormatter.title(for: baseUnit),
-            symbol: NutritionUnitFormatter.symbol(for: baseUnit),
-            baseAmount: 1
-        )]
-
-        options.append(NutritionUnitOption(
-            id: "piece",
-            title: "Stück",
-            symbol: "Stück",
-            baseAmount: pieceWeight ?? 1
-        ))
-
-        if let serving = selectedFood.servingOption {
-            options.append(serving)
-        }
-
-        return options
+        selectedFood?.unitOptions(pieceWeight: pieceWeight) ?? []
     }
 
     var baseAmountDescription: String? {
@@ -405,18 +361,17 @@ extension AddNutritionEntryView {
     }
 
     private func setNutritionFields(for food: NutritionFood, amount: Double, unit: String) {
-        let factor = selectedUnitOptions
-            .first(where: { $0.id == unit })
-            .map { amount * $0.baseAmount / 100 }
-            ?? food.baseAmount(for: amount, unit: unit) / 100
-        caloriesText = NutritionNumberParser.format((food.caloriesPer100 * factor).rounded())
-        proteinText = NutritionNumberParser.format(food.proteinPer100 * factor)
-        carbohydratesText = NutritionNumberParser.format(food.carbohydratesPer100 * factor)
-        fatText = NutritionNumberParser.format(food.fatPer100 * factor)
-        sugarText = NutritionNumberParser.format(food.sugarPer100 * factor)
-        fiberText = NutritionNumberParser.format(food.fiberPer100 * factor)
-        saturatedFatText = NutritionNumberParser.format(food.saturatedFatPer100 * factor)
-        saltText = NutritionNumberParser.format(food.saltPer100 * factor)
+        let values = food.nutrients(
+            scaledBy: food.per100Factor(amount: amount, unit: unit, options: selectedUnitOptions)
+        )
+        caloriesText = NutritionNumberParser.format(values.calories.rounded())
+        proteinText = NutritionNumberParser.format(values.protein)
+        carbohydratesText = NutritionNumberParser.format(values.carbohydrates)
+        fatText = NutritionNumberParser.format(values.fat)
+        sugarText = NutritionNumberParser.format(values.sugar)
+        fiberText = NutritionNumberParser.format(values.fiber)
+        saturatedFatText = NutritionNumberParser.format(values.saturatedFat)
+        saltText = NutritionNumberParser.format(values.salt)
     }
 
     private func setNutritionFields(from entry: NutritionEntry) {
@@ -452,7 +407,7 @@ extension AddNutritionEntryView {
             selectedFood = catalog.food(withID: entryToEdit.externalFoodID)
                 ?? customFoods.map(\.nutritionFood).first { $0.id == entryToEdit.externalFoodID }
                 ?? customFoods.map(\.nutritionFood).first { $0.name == entryToEdit.foodName }
-                ?? nutritionFood(for: entryToEdit)
+                ?? NutritionFood.resolve(entryToEdit, favorites: favoriteFoods, customFoods: customFoods, catalog: catalog)
             selectedUnit = entryToEdit.unit
             pieceWeightText = entryToEdit.pieceWeight > 0
                 ? NutritionNumberParser.format(entryToEdit.pieceWeight)
@@ -479,12 +434,6 @@ extension AddNutritionEntryView {
                     try? await Task.sleep(for: .milliseconds(800))
                     scannerPresented = true
                 }
-            }
-            if let initialFood {
-                pieceWeightText = initialFood.pieceWeight.map(NutritionNumberParser.format) ?? ""
-                selectedUnit = NutritionUnitFormatter.baseUnit(for: initialFood.unit)
-                amountText = "100"
-                setNutritionFields(for: initialFood, amount: 100, unit: selectedUnit)
             }
         }
     }

@@ -3,9 +3,7 @@ import SwiftUI
 
 extension RecipesView {
     func toggleFavorite(_ recipe: Recipe) {
-        recipe.isFavorite.toggle()
-        recipe.updatedAt = .now
-        _ = PersistenceErrorReporter.save(modelContext, operation: "Rezeptfavorit ändern")
+        RecipeStore.toggleFavorite(recipe, in: modelContext)
     }
 
     func delete(_ recipe: Recipe) {

@@ -24,15 +24,11 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
     private(set) var queue: [PendingWeight] = []
     /// Letzter Wert und Datum, wie das iPhone sie schickte.
     private(set) var state = WatchWeightState(kilograms: nil, date: nil)
-    /// Der zuletzt gespeicherte Eintrag, für die Rückmeldung.
-    private(set) var lastSavedID: UUID?
-    /// Das iPhone hat den zuletzt gespeicherten Eintrag bestätigt.
-    private(set) var lastSavedConfirmed = false
-    /// Das iPhone hat einen Eintrag abgelehnt.
-    var showsRejection = false
+    /// Rückmeldung zum zuletzt gespeicherten Eintrag.
+    private(set) var feedback = WatchSaveFeedback()
     /// Wasser nutzt dieselbe Sitzung zum iPhone.
     /// Wann die Uhr zuletzt einen Stand vom iPhone bekam.
-    private(set) var lastReceivedAt: Date? = UserDefaults.standard.object(forKey: "watch.lastReceivedAt") as? Date
+    private(set) var lastReceivedAt: Date? = UserDefaults.standard.object(forKey: WatchWeightStore.receivedKey) as? Date
     let water = WatchWaterStore()
     let habits = WatchHabitStore()
     let lists = WatchListStore()
@@ -60,10 +56,8 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
     func save(kilograms: Double) {
         let request = WatchWeightRequest(kilograms: WatchWeightRequest.rounded(kilograms))
         guard request.isValid else { return }
-        showsRejection = false
+        feedback.saving(request.id)
         queue.append(PendingWeight(request: request, sentAt: nil))
-        lastSavedID = request.id
-        lastSavedConfirmed = false
         persistQueue()
         flush()
     }
@@ -128,18 +122,8 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
     // MARK: - Antworten
 
     private func handle(_ reply: WatchWeightReply) {
-        guard queue.contains(where: { $0.id == reply.id }) else { return }
-        queue.removeAll { $0.id == reply.id }
-        persistQueue()
-        if reply.isAccepted {
-            if reply.id == lastSavedID {
-                lastSavedConfirmed = true
-                WKInterfaceDevice.current().play(.success)
-            }
-        } else {
-            if reply.id == lastSavedID { lastSavedID = nil }
-            showsRejection = true
-            WKInterfaceDevice.current().play(.failure)
+        if feedback.handle(reply: reply.id, accepted: reply.isAccepted, in: &queue) {
+            persistQueue()
         }
     }
 
@@ -208,21 +192,20 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
         if let reply = WatchWaterMessage.reply(from: userInfo) {
             Task { @MainActor in self.water.handle(reply) }
         }
-        if let reply = WatchListMessage.choreReply(from: userInfo) {
-            Task { @MainActor in self.lists.handle(reply) }
-        }
-        if let reply = WatchListMessage.choreUndoReply(from: userInfo) {
-            Task { @MainActor in self.lists.handle(reply) }
-        }
+        dispatchChoreReplies(userInfo)
     }
 
     /// Antworten zu Aufgaben mit Punkten kommen auch als Nachricht (sofort,
     /// solange die App offen ist); doppelt ankommende erkennt `WatchListStore`.
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
-        if let reply = WatchListMessage.choreReply(from: message) {
+        dispatchChoreReplies(message)
+    }
+
+    nonisolated private func dispatchChoreReplies(_ info: [String: Any]) {
+        if let reply = WatchListMessage.choreReply(from: info) {
             Task { @MainActor in self.lists.handle(reply) }
         }
-        if let reply = WatchListMessage.choreUndoReply(from: message) {
+        if let reply = WatchListMessage.choreUndoReply(from: info) {
             Task { @MainActor in self.lists.handle(reply) }
         }
     }

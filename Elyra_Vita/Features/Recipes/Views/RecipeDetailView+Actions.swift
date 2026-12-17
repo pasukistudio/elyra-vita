@@ -3,9 +3,7 @@ import SwiftUI
 
 extension RecipeDetailView {
     func toggleFavorite() {
-        recipe.isFavorite.toggle()
-        recipe.updatedAt = .now
-        _ = PersistenceErrorReporter.save(modelContext, operation: "Rezeptfavorit ändern")
+        RecipeStore.toggleFavorite(recipe, in: modelContext)
     }
 
     /// Schließt die Detailansicht zuerst und löscht danach, damit sie das
@@ -23,19 +21,9 @@ extension RecipeDetailView {
     }
 
     func logAsEaten(portions: Double) {
-        let multiplier = max(portions, 0.5)
-        modelContext.insert(NutritionEntry(
-            foodName: recipe.title,
-            mealType: .suggested(),
-            amount: multiplier,
-            unit: "portion",
-            calories: recipe.caloriesPerServing * multiplier,
-            proteinGrams: recipe.proteinPerServing * multiplier,
-            carbohydratesGrams: recipe.carbohydratesPerServing * multiplier,
-            fatGrams: recipe.fatPerServing * multiplier,
-            date: BookingDay.timestamp(on: bookingDay ?? .now),
-            source: "recipe",
-            externalFoodID: recipe.id.uuidString
+        // Mindestens eine halbe Portion (der Kochmodus erlaubt 0).
+        modelContext.insert(NutritionEntry.eaten(
+            recipe, portions: max(portions, 0.5), date: BookingDay.timestamp(on: bookingDay ?? .now)
         ))
         if PersistenceErrorReporter.save(modelContext, operation: "Rezept als gegessen eintragen") {
             confirmationMessage = "Das Rezept wurde als gegessen eingetragen."

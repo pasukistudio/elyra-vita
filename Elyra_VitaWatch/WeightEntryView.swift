@@ -100,14 +100,14 @@ struct WeightEntryView: View {
 
     private var statusView: some View {
         VStack(spacing: 8) {
-            if store.showsRejection {
+            if store.feedback.showsRejection {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.largeTitle)
                     .foregroundStyle(.orange)
                 Text("Nicht übernommen")
                     .font(.headline)
                 Button("Zurück") { close() }
-            } else if store.lastSavedConfirmed {
+            } else if store.feedback.lastSavedConfirmed {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 52))
                     .foregroundStyle(Color.accentColor)

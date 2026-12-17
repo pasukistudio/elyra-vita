@@ -132,9 +132,9 @@ nonisolated struct WatchChoreTick: Codable, Equatable, Identifiable, Sendable {
         known: [WatchChoreTick], own: [WatchChoreTick], undone: Set<UUID>, today: String,
         calendar: Calendar = .current
     ) -> [WatchChoreTick] {
-        let ofToday = known.filter { WatchChoreDay.string(from: $0.at, calendar: calendar) == today }
+        let ofToday = known.filter { PlainDay.string(from: $0.at, calendar: calendar) == today }
         let mine = own.filter { tick in
-            WatchChoreDay.string(from: tick.at, calendar: calendar) == today && !known.contains { $0.id == tick.id }
+            PlainDay.string(from: tick.at, calendar: calendar) == today && !known.contains { $0.id == tick.id }
         }
         return (ofToday + mine)
             .filter { !undone.contains($0.id) }
@@ -266,7 +266,7 @@ nonisolated struct WatchChoreRequest: Codable, Equatable, Identifiable, Sendable
 
     /// Zu alt für den Server: Die Uhr gibt den Haken auf und sagt es.
     func isExpired(today: String) -> Bool {
-        (WatchChoreDay.days(from: doneOn, to: today) ?? 0) > Self.maxDelayDays
+        (PlainDay.days(from: doneOn, to: today) ?? 0) > Self.maxDelayDays
     }
 }
 
@@ -320,19 +320,19 @@ nonisolated enum WatchListMessage {
     static let choreReplyKey = "choreReply"
 
     static func userInfo(for request: WatchChoreRequest) throws -> [String: Any] {
-        [choreRequestKey: try encoder.encode(request)]
+        [choreRequestKey: try coding.encode(request)]
     }
 
     static func userInfo(for reply: WatchChoreReply) throws -> [String: Any] {
-        [choreReplyKey: try encoder.encode(reply)]
+        [choreReplyKey: try coding.encode(reply)]
     }
 
     static func choreRequest(from userInfo: [String: Any]) -> WatchChoreRequest? {
-        decode(WatchChoreRequest.self, key: choreRequestKey, from: userInfo)
+        coding.decode(WatchChoreRequest.self, key: choreRequestKey, from: userInfo)
     }
 
     static func choreReply(from userInfo: [String: Any]) -> WatchChoreReply? {
-        decode(WatchChoreReply.self, key: choreReplyKey, from: userInfo)
+        coding.decode(WatchChoreReply.self, key: choreReplyKey, from: userInfo)
     }
 
     /// Haken zurücknehmen (Uhr zum iPhone) und die Antwort (iPhone zur Uhr).
@@ -340,50 +340,45 @@ nonisolated enum WatchListMessage {
     static let choreUndoReplyKey = "choreUndoReply"
 
     static func userInfo(for undo: WatchChoreUndo) throws -> [String: Any] {
-        [choreUndoKey: try encoder.encode(undo)]
+        [choreUndoKey: try coding.encode(undo)]
     }
 
     static func userInfo(for reply: WatchChoreUndoReply) throws -> [String: Any] {
-        [choreUndoReplyKey: try encoder.encode(reply)]
+        [choreUndoReplyKey: try coding.encode(reply)]
     }
 
     static func choreUndo(from userInfo: [String: Any]) -> WatchChoreUndo? {
-        decode(WatchChoreUndo.self, key: choreUndoKey, from: userInfo)
+        coding.decode(WatchChoreUndo.self, key: choreUndoKey, from: userInfo)
     }
 
     static func choreUndoReply(from userInfo: [String: Any]) -> WatchChoreUndoReply? {
-        decode(WatchChoreUndoReply.self, key: choreUndoReplyKey, from: userInfo)
+        coding.decode(WatchChoreUndoReply.self, key: choreUndoReplyKey, from: userInfo)
     }
 
     static func userInfo(for request: WatchListToggle) throws -> [String: Any] {
-        [requestKey: try encoder.encode(request)]
+        [requestKey: try coding.encode(request)]
     }
 
     static func context(for state: WatchListState) throws -> [String: Any] {
-        [stateKey: try encoder.encode(state)]
+        [stateKey: try coding.encode(state)]
     }
 
     static func request(from userInfo: [String: Any]) -> WatchListToggle? {
-        decode(WatchListToggle.self, key: requestKey, from: userInfo)
+        coding.decode(WatchListToggle.self, key: requestKey, from: userInfo)
     }
 
     static func state(from context: [String: Any]) -> WatchListState? {
-        decode(WatchListState.self, key: stateKey, from: context)
+        coding.decode(WatchListState.self, key: stateKey, from: context)
     }
 
-    private static func decode<T: Decodable>(_ type: T.Type, key: String, from dictionary: [String: Any]) -> T? {
-        guard let data = dictionary[key] as? Data else { return nil }
-        return try? JSONDecoder().decode(type, from: data)
-    }
-
-    private static var encoder: JSONEncoder { JSONEncoder() }
+    /// Datumsformat dieser Nachrichten; nicht ändern (siehe `WatchCoding`).
+    private static let coding = WatchCoding.plain
 }
 
 // MARK: - Tage und Fälligkeit
 
-/// Kalendertage als "2026-12-19", wie die Datenbank sie führt, und die kurze
-/// Fälligkeit für die Uhr („Heute“, „Fr“, „12. Dez.“). Gerechnet wird ohne
-/// Uhrzeit, der Tag selbst kommt aus dem Kalender des Geräts.
+/// Die kurze Fälligkeit für die Uhr („Heute“, „Fr“, „12. Dez.“). Die Tage
+/// selbst ("2026-12-19") rechnet `PlainDay`, ohne Uhrzeit.
 nonisolated enum WatchChoreDay {
     enum Urgency: Equatable, Sendable {
         case overdue
@@ -397,24 +392,13 @@ nonisolated enum WatchChoreDay {
         let accessibilityText: String
     }
 
-    static func string(from date: Date, calendar: Calendar = .current) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
-    }
-
-    /// Tage von `from` bis `to` (negativ, wenn `to` früher liegt).
-    static func days(from: String, to: String) -> Int? {
-        guard let start = date(from), let end = date(to) else { return nil }
-        return utc.dateComponents([.day], from: start, to: end).day
-    }
-
     /// Fällig heute oder früher: zählt als offen.
     static func isDue(_ nextDue: String, today: String) -> Bool {
         nextDue <= today
     }
 
     static func label(nextDue: String, today: String) -> Label {
-        guard let offset = days(from: today, to: nextDue), let due = date(nextDue) else {
+        guard let offset = PlainDay.days(from: today, to: nextDue), let due = date(nextDue) else {
             return Label(text: nextDue, urgency: .upcoming, accessibilityText: "Fällig am \(nextDue)")
         }
         switch offset {
@@ -438,7 +422,7 @@ nonisolated enum WatchChoreDay {
 
     /// „morgen“, „Freitag“ oder „19. Dez.“ für „Abhaken geht ab …“.
     static func phrase(_ day: String, today: String) -> String {
-        guard let offset = days(from: today, to: day), let date = date(day) else { return day }
+        guard let offset = PlainDay.days(from: today, to: day), let date = date(day) else { return day }
         switch offset {
         case ...0: return "heute"
         case 1: return "morgen"
@@ -449,7 +433,7 @@ nonisolated enum WatchChoreDay {
 
     /// Kurz für die Zeile: „ab morgen“, „ab Sa“, „ab 19. Dez.“.
     static func shortPhrase(_ day: String, today: String) -> String {
-        guard let offset = days(from: today, to: day), let date = date(day) else { return "ab \(day)" }
+        guard let offset = PlainDay.days(from: today, to: day), let date = date(day) else { return "ab \(day)" }
         switch offset {
         case ...0: return "ab heute"
         case 1: return "ab morgen"
@@ -459,9 +443,7 @@ nonisolated enum WatchChoreDay {
     }
 
     private static func date(_ string: String) -> Date? {
-        let parts = string.split(separator: "-").compactMap { Int($0) }
-        guard parts.count == 3 else { return nil }
-        return utc.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+        PlainDay.date(from: string, calendar: utc)
     }
 
     private static func style(_ month: Date.FormatStyle.Symbol.Month) -> Date.FormatStyle {
@@ -480,11 +462,7 @@ nonisolated enum WatchChoreDay {
 
     private static let locale = Locale(identifier: "de_DE")
 
-    private static let utc: Calendar = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC") ?? .gmt
-        return calendar
-    }()
+    private static var utc: Calendar { PlainDay.utc }
 }
 
 // MARK: - Warten auf das iPhone (Uhr)
@@ -603,7 +581,7 @@ nonisolated struct WatchChoreWaiting: Equatable, Sendable {
         for (task, ticks) in confirmedTicks {
             guard let item = items.first(where: { $0.id == task && $0.isOnDemand }) else { continue }
             let left = ticks.filter { tick in
-                WatchChoreDay.string(from: tick.at) == today && !(item.todayTicks ?? []).contains { $0.id == tick.id }
+                PlainDay.string(from: tick.at) == today && !(item.todayTicks ?? []).contains { $0.id == tick.id }
             }
             if !left.isEmpty { kept[task] = left }
         }

@@ -27,23 +27,13 @@ struct TodoListDetailView: View {
         allTasks.filter { $0.listID == list.id }
     }
 
-    /// Aufgaben mit Punkten bleiben immer offen; ihr Haken gilt nur der aktuellen Runde.
-    private var openTasks: [TodoTask] {
-        tasks
-            .filter { !$0.isCompleted || $0.isChore(in: list) }
-            .sorted(by: TodoTask.isInOpenOrder)
-    }
-
-    private var completedTasks: [TodoTask] {
-        tasks
-            .filter { $0.isCompleted && !$0.isChore(in: list) }
-            .sorted { ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast) }
-    }
-
     var body: some View {
         // Einmal je Darstellung: Erledigungen nach Aufgabe und die Einteilung.
-        let index = TaskCompletionIndex(completions)
-        let pointGroups = ChoreDayGroups(openTasks, in: list, index: index)
+        let content = TodoListContent(list: list, tasks: tasks, completions: completions)
+        let openTasks = content.open
+        // Hier zuletzt erledigte zuerst.
+        let completedTasks = content.completed
+            .sorted { ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast) }
         List {
             if list.countsPoints {
                 Section {
@@ -51,12 +41,12 @@ struct TodoListDetailView: View {
                 }
             }
 
-            if pointGroups.isSplit {
+            if content.groups.isSplit {
                 // Punkte-Liste: echte Abschnitte, gezählt werden „Heute dran“ und „Ohne Punkte“.
                 Section {
                     inlineTaskEntry
                 }
-                choreSections(pointGroups, index: index)
+                choreSections(content)
             } else {
                 Section("Offen (\(openTasks.count))") {
                     inlineTaskEntry
@@ -68,7 +58,7 @@ struct TodoListDetailView: View {
                             description: Text("Lege deine erste Aufgabe direkt oben an.")
                         )
                     } else {
-                        movableRows(openTasks, index: index)
+                        movableRows(openTasks, content: content)
                     }
                 }
             }
@@ -77,7 +67,7 @@ struct TodoListDetailView: View {
                 Section {
                     if completedTasksExpanded {
                         ForEach(completedTasks) { task in
-                            taskRow(task, index: index)
+                            taskRow(task, content: content)
                         }
                     }
                 } header: {
@@ -121,27 +111,19 @@ struct TodoListDetailView: View {
         }
         .sheet(item: $draft) { draft in
             TodoTaskEditorView(list: list, initialTitle: draft.title, onSaved: draft.onSaved)
-                .presentationDetents([.large])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
+                .vitaSheet([.large])
         }
         .sheet(isPresented: $showingNewTask) {
             TodoTaskEditorView(list: list)
-                .presentationDetents(list.countsPoints ? [.large] : [.medium, .large])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
+                .vitaSheet(list.countsPoints ? [.large] : [.medium, .large])
         }
         .sheet(item: $editingTask) { task in
             TodoTaskEditorView(list: list, task: task)
-                .presentationDetents([.medium, .large])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
+                .vitaSheet([.medium, .large])
         }
         .sheet(item: $historyTask) { request in
             ChoreHistoryView(list: list, task: request.task)
-                .presentationDetents([.medium, .large])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
+                .vitaSheet([.medium, .large])
         }
         .choreAlerts(actions: chores, pendingUndo: $pendingUndo)
         .choreUndoToast()
@@ -158,34 +140,32 @@ struct TodoListDetailView: View {
 
     /// Heute dran, Diese Woche, Diesen Monat, Später, Erledigt heute, Ohne Punkte.
     @ViewBuilder
-    private func choreSections(_ groups: ChoreDayGroups, index: TaskCompletionIndex) -> some View {
-        ForEach(ChoreSection.allCases) { section in
-            let rows = section.tasks(in: groups)
-            if section == .due || !rows.isEmpty {
-                Section {
-                    if section == .due, rows.isEmpty {
-                        Text("Heute ist nichts mehr dran.")
-                            .foregroundStyle(.secondary)
-                    }
-                    if section == .doneToday {
-                        ForEach(groups.ticks(index: index, me: ChoreNames.me)) {
-                            taskRow($0.task, index: index, section: section, tick: $0.completion)
-                        }
-                    } else if section == .other {
-                        movableRows(rows, index: index)
-                    } else {
-                        ForEach(rows) { taskRow($0, index: index, section: section) }
-                    }
-                } header: {
-                    ChoreSectionHeader(section: section, count: rows.count)
+    private func choreSections(_ content: TodoListContent) -> some View {
+        ForEach(content.visibleSections) { section in
+            let rows = section.tasks(in: content.groups)
+            Section {
+                if section == .due, rows.isEmpty {
+                    Text("Heute ist nichts mehr dran.")
+                        .foregroundStyle(.secondary)
                 }
+                if section == .doneToday {
+                    ForEach(content.ticks) {
+                        taskRow($0.task, content: content, section: section, tick: $0.completion)
+                    }
+                } else if section == .other {
+                    movableRows(rows, content: content)
+                } else {
+                    ForEach(rows) { taskRow($0, content: content, section: section) }
+                }
+            } header: {
+                ChoreSectionHeader(section: section, count: rows.count)
             }
         }
     }
 
-    private func movableRows(_ rows: [TodoTask], index: TaskCompletionIndex) -> some View {
+    private func movableRows(_ rows: [TodoTask], content: TodoListContent) -> some View {
         ForEach(rows) { task in
-            taskRow(task, index: index)
+            taskRow(task, content: content)
                 // Aufgaben mit Datum sortieren sich nach dem Datum und springen beim Ziehen zurück.
                 .moveDisabled(task.sortDate != nil)
         }
@@ -227,45 +207,31 @@ struct TodoListDetailView: View {
         }
 
         // Neue Aufgaben kommen ans Ende der Liste, wie überall sonst.
-        let next = (tasks.map(\.sortOrder).max() ?? -1) + 1
-        modelContext.insert(TodoTask(listID: list.id, title: trimmedTitle, sortOrder: next))
-        list.updatedAt = .now
-        if PersistenceErrorReporter.save(modelContext, operation: "To-do hinzufügen") {
+        if TodoListEditing.add(title: trimmedTitle, to: list, tasks: tasks, in: modelContext) {
             inlineTitle = ""
         }
         inlineTitleFocused = true
     }
 
     private func taskRow(
-        _ task: TodoTask, index: TaskCompletionIndex, section: ChoreSection? = nil, tick: TaskCompletion? = nil
+        _ task: TodoTask, content: TodoListContent, section: ChoreSection? = nil, tick: TaskCompletion? = nil
     ) -> some View {
-        let chore = task.isChore(in: list)
-            ? ChoreRowState.make(
-                for: task, completions: index[task.id], me: ChoreNames.me, isWorking: chores.working.contains(task.id),
-                skipping: SyncCoordinator.shared.skippingAvailable, section: section, tick: tick
-            )
-            : nil
+        let chore = content.chore(for: task, working: chores.working, section: section, tick: tick)
         return TodoTaskRow(
             task: task,
             showsDetails: true,
             chore: chore,
-            onToggle: { toggleCompletion(for: task, chore: chore) },
+            onToggle: {
+                TodoListEditing.toggle(task, chore: chore, in: list, actions: chores, context: modelContext) {
+                    pendingUndo = $0
+                }
+            },
             onEdit: { editingTask = task },
             onDelete: { pendingTaskDeletion = task },
             onUndo: { pendingUndo = chore?.undoable },
             onHistory: chore == nil ? nil : { historyTask = ChoreHistoryRequest(task: task) },
             onSkip: chore?.canSkip == true ? { Task { await chores.skip(task, in: modelContext) } } : nil
         )
-    }
-
-    private func toggleCompletion(for task: TodoTask, chore: ChoreRowState?) {
-        if let chore {
-            ChoreToggle.run(task: task, state: chore, actions: chores, context: modelContext) { pendingUndo = $0 }
-            return
-        }
-        task.update(isCompleted: !task.isCompleted)
-        list.updatedAt = .now
-        PersistenceErrorReporter.save(modelContext, operation: "To-do aktualisieren")
     }
 
     private func moveTasks(_ rows: [TodoTask], from source: IndexSet, to destination: Int) {

@@ -15,20 +15,12 @@ struct ShoppingListDetailView: View {
     @State private var pendingItemDeletion: ShoppingListItem?
 
     private var items: [ShoppingListItem] {
-        allItems
-            .filter { $0.listID == list.id }
-            .sorted(by: ShoppingListItem.isInDisplayOrder)
-    }
-
-    private var openItems: [ShoppingListItem] {
-        items.filter { !$0.isCompleted }
-    }
-
-    private var completedItems: [ShoppingListItem] {
-        items.filter(\.isCompleted)
+        allItems.filter { $0.listID == list.id }
     }
 
     var body: some View {
+        let items = items
+        let groups = ShoppingListGroups(items: items, history: history)
         List {
             let staples = ShoppingListEditing.missingStaples(listID: list.id, history: history, items: items)
             if !staples.isEmpty {
@@ -47,14 +39,10 @@ struct ShoppingListDetailView: View {
                     description: Text("Füge deine ersten Einkäufe hinzu.")
                 )
             } else {
-                ForEach(ShoppingCategory.allCases) { category in
-                    itemSection(
-                        category.title,
-                        icon: category.icon,
-                        items: openItems.filter { $0.category(history: history) == category }
-                    )
+                ForEach(groups.open, id: \.category) { group in
+                    itemSection(group.category.title, icon: group.category.icon, items: group.items)
                 }
-                itemSection("Erledigt", icon: "checkmark.circle", items: completedItems)
+                itemSection("Erledigt", icon: "checkmark.circle", items: groups.completed)
             }
         }
         .navigationTitle(list.name)
@@ -92,15 +80,11 @@ struct ShoppingListDetailView: View {
         }
         .sheet(isPresented: $showingAddItem) {
             ShoppingListItemEditorView(listID: list.id)
-                .presentationDetents([.medium, .large])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
+                .vitaSheet([.medium, .large])
         }
         .sheet(item: $editingItem) { item in
             ShoppingListItemEditorView(listID: list.id, item: item)
-                .presentationDetents([.medium, .large])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
+                .vitaSheet([.medium, .large])
         }
         .vitaDeleteConfirmation("Artikel löschen?", item: $pendingItemDeletion, style: .alert) { item in
             Text("\"\(item.name)\" wird dauerhaft aus dieser Liste entfernt.")
@@ -117,7 +101,7 @@ struct ShoppingListDetailView: View {
                     ShoppingItemRow(
                         item: item,
                         showsDetails: true,
-                        onToggle: { toggleCompletion(for: item) },
+                        onToggle: { ShoppingListEditing.toggle(item, in: list, context: modelContext) },
                         onEdit: { editingItem = item },
                         onDelete: { pendingItemDeletion = item }
                     )
@@ -128,26 +112,14 @@ struct ShoppingListDetailView: View {
         }
     }
 
-    private func toggleCompletion(for item: ShoppingListItem) {
-        item.update(isCompleted: !item.isCompleted)
-        list.updatedAt = .now
-        PersistenceErrorReporter.save(modelContext, operation: "Einkaufsartikel aktualisieren")
-    }
-
     private func delete(_ item: ShoppingListItem) {
         modelContext.delete(item)
         PersistenceErrorReporter.save(modelContext, operation: "Einkaufsartikel löschen")
     }
 
     private func removeCompletedItemsFromPreviousDays() {
-        let previousDayItems = allItems.filter {
-            $0.listID == list.id && $0.shouldBeRemoved(on: .now)
+        ShoppingListEditing.removeCompletedFromPreviousDays(items, in: modelContext) {
+            list.updatedAt = .now
         }
-
-        guard !previousDayItems.isEmpty else { return }
-
-        previousDayItems.forEach(modelContext.delete)
-        list.updatedAt = .now
-        PersistenceErrorReporter.save(modelContext, operation: "Erledigte Einkaufsartikel entfernen")
     }
 }

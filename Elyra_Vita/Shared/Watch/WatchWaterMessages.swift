@@ -82,56 +82,42 @@ nonisolated enum WatchWaterMessage {
     static let stateKey = "waterState"
 
     static func userInfo(for request: WatchWaterRequest) throws -> [String: Any] {
-        [entryKey: try encoder.encode(request)]
+        [entryKey: try coding.encode(request)]
     }
 
     static func userInfo(for reply: WatchWaterReply) throws -> [String: Any] {
-        [replyKey: try encoder.encode(reply)]
+        [replyKey: try coding.encode(reply)]
     }
 
     /// Schlüssel im User Info (Uhr zum iPhone) für „Rückgängig".
     static let undoKey = "waterUndo"
 
     static func userInfo(for undo: WatchWaterUndo) throws -> [String: Any] {
-        [undoKey: try encoder.encode(undo)]
+        [undoKey: try coding.encode(undo)]
     }
 
     static func undo(from userInfo: [String: Any]) -> WatchWaterUndo? {
-        decode(WatchWaterUndo.self, key: undoKey, from: userInfo)
+        coding.decode(WatchWaterUndo.self, key: undoKey, from: userInfo)
     }
 
     static func context(for state: WatchWaterState) throws -> [String: Any] {
-        [stateKey: try encoder.encode(state)]
+        [stateKey: try coding.encode(state)]
     }
 
     static func request(from userInfo: [String: Any]) -> WatchWaterRequest? {
-        decode(WatchWaterRequest.self, key: entryKey, from: userInfo)
+        coding.decode(WatchWaterRequest.self, key: entryKey, from: userInfo)
     }
 
     static func reply(from userInfo: [String: Any]) -> WatchWaterReply? {
-        decode(WatchWaterReply.self, key: replyKey, from: userInfo)
+        coding.decode(WatchWaterReply.self, key: replyKey, from: userInfo)
     }
 
     static func state(from context: [String: Any]) -> WatchWaterState? {
-        decode(WatchWaterState.self, key: stateKey, from: context)
+        coding.decode(WatchWaterState.self, key: stateKey, from: context)
     }
 
-    private static func decode<T: Decodable>(_ type: T.Type, key: String, from dictionary: [String: Any]) -> T? {
-        guard let data = dictionary[key] as? Data else { return nil }
-        return try? decoder.decode(type, from: data)
-    }
-
-    private static var encoder: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        return encoder
-    }
-
-    private static var decoder: JSONDecoder {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
-    }
+    /// Datumsformat dieser Nachrichten; nicht ändern (siehe `WatchCoding`).
+    private static let coding = WatchCoding.iso8601
 }
 
 // MARK: - Alter des Stands

@@ -82,27 +82,19 @@ struct PlanningView: View {
         }
         .sheet(isPresented: $showingNewList) {
             ShoppingListEditorView()
-                .presentationDetents([.medium])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
+                .vitaSheet([.medium])
         }
         .sheet(item: $editingList) { list in
             ShoppingListEditorView(list: list)
-                .presentationDetents([.medium])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
+                .vitaSheet([.medium])
         }
         .sheet(isPresented: $showingNewTodoList) {
             TodoListEditorView()
-                .presentationDetents([.medium])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
+                .vitaSheet([.medium])
         }
         .sheet(item: $editingTodoList) { list in
             TodoListEditorView(list: list)
-                .presentationDetents([.medium])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
+                .vitaSheet([.medium])
         }
         .navigationDestination(for: PlanningRoute.self) { route in
             switch route {
@@ -148,13 +140,6 @@ struct PlanningView: View {
     /// Zurückkehren in die App, auch wenn die Detailansicht nicht neu geladen
     /// wurde.
     private func removeCompletedShoppingItems() {
-        let itemsToRemove = shoppingItems.filter {
-            $0.shouldBeRemoved(on: .now)
-        }
-
-        guard !itemsToRemove.isEmpty else { return }
-
-        itemsToRemove.forEach(modelContext.delete)
-        PersistenceErrorReporter.save(modelContext, operation: "Erledigte Einkaufsartikel entfernen")
+        ShoppingListEditing.removeCompletedFromPreviousDays(shoppingItems, in: modelContext)
     }
 }

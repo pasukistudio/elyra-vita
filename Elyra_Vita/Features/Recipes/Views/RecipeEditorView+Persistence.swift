@@ -23,9 +23,8 @@ extension RecipeEditorView {
     }
 
     private func normalizedDrafts() -> (ingredients: [IngredientDraft], steps: [StepDraft]) {
-        let validIngredients = ingredients.enumerated().compactMap { index, draft -> IngredientDraft? in
-            guard !draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-            return draft.withPosition(index)
+        let validIngredients = ingredients.filter {
+            !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
         let validSteps = steps.map {
             StepDraft(

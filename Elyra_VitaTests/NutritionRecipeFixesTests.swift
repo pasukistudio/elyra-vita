@@ -205,13 +205,11 @@ final class NutritionRecipeFixesTests: XCTestCase {
 
     // MARK: Fund 11 – Kochen abschließen
 
-    func testFinishingBooksTheRecipeEvenWithScannedProducts() {
+    /// Gescannte Produkte buchen sich selbst; „Kochen abschließen“ bucht nur das Rezept.
+    func testFinishingBooksTheRecipeByPortions() {
         let recipe = Recipe(title: "Suppe", servings: 4)
         recipe.caloriesPerServing = 300
-        let scanned = [ScannedCookingProduct(
-            food: NutritionFood.localCatalog[0], matchedIngredient: "Apfel"
-        )]
-        let entries = CookingModeView.completionEntries(recipe: recipe, portions: 2, scannedProducts: scanned)
+        let entries = CookingModeView.completionEntries(recipe: recipe, portions: 2)
         XCTAssertEqual(entries.count, 1)
         XCTAssertEqual(entries.first?.source, "recipe")
         XCTAssertEqual(entries.first?.unit, "portion")
@@ -222,7 +220,7 @@ final class NutritionRecipeFixesTests: XCTestCase {
     func testFinishingWithoutScannedProductsBooksTheRecipe() {
         let recipe = Recipe(title: "Suppe")
         recipe.caloriesPerServing = 100
-        let entries = CookingModeView.completionEntries(recipe: recipe, portions: 1.5, scannedProducts: [])
+        let entries = CookingModeView.completionEntries(recipe: recipe, portions: 1.5)
         XCTAssertEqual(entries.count, 1)
         XCTAssertEqual(entries.first?.calories ?? 0, 150, accuracy: 0.001)
     }

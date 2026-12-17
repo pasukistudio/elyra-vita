@@ -123,15 +123,11 @@ struct HealthTrendView: View {
         }
         .sheet(item: $editingWaterEntry) { entry in
             AddWaterView(selectedDate: entry.date, entryToEdit: entry)
-                .presentationDetents([.medium, .large])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
+                .vitaSheet([.medium, .large])
         }
         .sheet(item: $editingWeightEntry) { entry in
             AddWeightView(selectedDate: entry.date, entryToEdit: entry)
-                .presentationDetents([.medium, .large])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
+                .vitaSheet([.medium, .large])
         }
     }
 }

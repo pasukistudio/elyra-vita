@@ -355,57 +355,42 @@ final class WCSessionWeightTransport: NSObject, WatchWeightTransport, WCSessionD
     }
 
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
-        if let request = WatchWeightMessage.request(from: userInfo) {
-            Task { @MainActor in self.onRequest?(request) }
-        }
-        if let request = WatchWaterMessage.request(from: userInfo) {
-            Task { @MainActor in self.onWaterRequest?(request) }
-        }
-        if let undo = WatchWaterMessage.undo(from: userInfo) {
-            Task { @MainActor in self.onWaterUndo?(undo) }
-        }
-        if let request = WatchHabitMessage.request(from: userInfo) {
-            Task { @MainActor in self.onHabitRequest?(request) }
-        }
-        if let request = WatchListMessage.request(from: userInfo) {
-            Task { @MainActor in self.onListRequest?(request) }
-        }
-        if let request = WatchListMessage.choreRequest(from: userInfo) {
-            Task { @MainActor in self.onChoreRequest?(request) }
-        }
-        if let undo = WatchListMessage.choreUndo(from: userInfo) {
-            Task { @MainActor in self.onChoreUndo?(undo) }
-        }
+        dispatch(userInfo)
     }
 
     nonisolated func session(
         _ session: WCSession,
         didReceiveMessage message: [String: Any]
     ) {
-        if let request = WatchWeightMessage.request(from: message) {
-            Task { @MainActor in self.onRequest?(request) }
-        }
-        if let request = WatchWaterMessage.request(from: message) {
-            Task { @MainActor in self.onWaterRequest?(request) }
-        }
-        if let undo = WatchWaterMessage.undo(from: message) {
-            Task { @MainActor in self.onWaterUndo?(undo) }
-        }
-        if let request = WatchHabitMessage.request(from: message) {
-            Task { @MainActor in self.onHabitRequest?(request) }
-        }
-        if let request = WatchListMessage.request(from: message) {
-            Task { @MainActor in self.onListRequest?(request) }
-        }
-        if let request = WatchListMessage.choreRequest(from: message) {
-            Task { @MainActor in self.onChoreRequest?(request) }
-        }
-        if let undo = WatchListMessage.choreUndo(from: message) {
-            Task { @MainActor in self.onChoreUndo?(undo) }
-        }
+        dispatch(message)
         if message[WatchHabitMessage.stateRequestKey] != nil {
             // Wie beim Koppeln: den ganzen Stand neu senden.
             Task { @MainActor in self.onReady?() }
+        }
+    }
+
+    /// Anfragen der Uhr kommen als Übertragung oder als Nachricht, beide gleich verteilt.
+    nonisolated private func dispatch(_ info: [String: Any]) {
+        if let request = WatchWeightMessage.request(from: info) {
+            Task { @MainActor in self.onRequest?(request) }
+        }
+        if let request = WatchWaterMessage.request(from: info) {
+            Task { @MainActor in self.onWaterRequest?(request) }
+        }
+        if let undo = WatchWaterMessage.undo(from: info) {
+            Task { @MainActor in self.onWaterUndo?(undo) }
+        }
+        if let request = WatchHabitMessage.request(from: info) {
+            Task { @MainActor in self.onHabitRequest?(request) }
+        }
+        if let request = WatchListMessage.request(from: info) {
+            Task { @MainActor in self.onListRequest?(request) }
+        }
+        if let request = WatchListMessage.choreRequest(from: info) {
+            Task { @MainActor in self.onChoreRequest?(request) }
+        }
+        if let undo = WatchListMessage.choreUndo(from: info) {
+            Task { @MainActor in self.onChoreUndo?(undo) }
         }
     }
 }

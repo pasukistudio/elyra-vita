@@ -160,9 +160,7 @@ struct NutritionView: View {
                 selectedDate: selectedDate,
                 entryToEdit: entry
             )
-            .presentationDetents([.medium, .large])
-            .vitaSheetBackground()
-            .presentationDragIndicator(.visible)
+            .vitaSheet([.medium, .large])
         }
         .sheet(
             isPresented: $showingRecipeEditor,
@@ -278,7 +276,7 @@ struct NutritionView: View {
 
     // MARK: - Änderungen
 
-    /// Prüft nur die ID: Jeder Weg in `nutritionFood(for:)` liefert ein
+    /// Prüft nur die ID: Jeder Weg in `NutritionFood.resolve` liefert ein
     /// Lebensmittel mit `NutritionFood.id(for:)`, der Grundkatalog muss
     /// dafür nicht geladen werden.
     func isFavorite(_ entry: NutritionEntry) -> Bool {
@@ -297,7 +295,7 @@ struct NutritionView: View {
 
     private func applyFavoriteToggle(_ entry: NutritionEntry) {
         guard entry.modelContext != nil else { return }
-        let food = nutritionFood(for: entry)
+        let food = NutritionFood.resolve(entry, favorites: favoriteFoods, customFoods: customFoods)
 
         if let favorite = favoriteFoods.first(where: { $0.id == food.id }) {
             modelContext.delete(favorite)
@@ -306,25 +304,6 @@ struct NutritionView: View {
         }
 
         PersistenceErrorReporter.save(modelContext, operation: "Favorit ändern") { favoriteErrorMessage = $0 }
-    }
-
-    /// Rekonstruiert die gemeinsame Lebensmittel-Darstellung aus dem Eintrag.
-    /// Für bekannte Lebensmittel bleiben vollständige Nährwerte und
-    /// Stückangaben erhalten; der Fallback deckt ältere Einträge ab.
-    private func nutritionFood(for entry: NutritionEntry) -> NutritionFood {
-        if let favorite = favoriteFoods.first(where: { $0.id == entry.externalFoodID }) {
-            return favorite.nutritionFood
-        }
-
-        if let customFood = customFoods.first(where: { $0.nutritionFood.id == entry.externalFoodID }) {
-            return customFood.nutritionFood
-        }
-
-        if let catalogFood = BLSFoodCatalog.shared.food(withID: entry.externalFoodID) {
-            return catalogFood
-        }
-
-        return NutritionFood.from(entry: entry)
     }
 
     func displayUnit(for unit: String) -> String {

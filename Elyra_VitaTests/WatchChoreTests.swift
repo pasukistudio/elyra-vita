@@ -109,7 +109,7 @@ final class WatchChoreTests: XCTestCase {
         XCTAssertEqual(WatchChoreDay.label(nextDue: "2027-01-02", today: today).text, "2. Jan.")
         XCTAssertEqual(WatchChoreDay.phrase("2026-12-17", today: today), "morgen")
         XCTAssertEqual(WatchChoreDay.phrase("2026-12-19", today: today), "Samstag")
-        XCTAssertEqual(WatchChoreDay.days(from: "2026-12-31", to: "2027-01-01"), 1)
+        XCTAssertEqual(PlainDay.days(from: "2026-12-31", to: "2027-01-01"), 1)
         XCTAssertTrue(WatchChoreDay.isDue("2026-12-15", today: today))
         XCTAssertFalse(WatchChoreDay.isDue("2026-12-17", today: today))
     }

@@ -14,6 +14,20 @@ struct NutritionUnitOption: Identifiable, Hashable {
     let baseAmount: Double
 }
 
+// MARK: - NutrientValues
+
+/// Die acht Nährwerte einer Menge, wie ein Tagebucheintrag sie speichert.
+struct NutrientValues: Equatable {
+    var calories: Double
+    var protein: Double
+    var carbohydrates: Double
+    var fat: Double
+    var sugar: Double
+    var fiber: Double
+    var saturatedFat: Double
+    var salt: Double
+}
+
 // MARK: - NutritionFood
 
 /// Ein Lebensmittel aus Katalog, Online-Suche oder eigener Sammlung.
@@ -93,7 +107,6 @@ struct NutritionFood: Identifiable, Hashable, Codable {
         self.unknownNutrients = unknownNutrients
     }
 
-    /// Rekonstruiert ein Lebensmittel aus dem gespeicherten Snapshot.
     /// ID des Lebensmittels, aus dem der Eintrag stammt, so wie
     /// `from(entry:)` und die Auflösung über Favoriten, eigene Lebensmittel
     /// und Katalog sie liefern.
@@ -103,6 +116,7 @@ struct NutritionFood: Identifiable, Hashable, Codable {
             : entry.externalFoodID
     }
 
+    /// Rekonstruiert ein Lebensmittel aus dem gespeicherten Snapshot.
     static func from(entry: NutritionEntry) -> NutritionFood {
         let isPieceEntry = entry.unit == "piece" && entry.pieceWeight > 0
         let amountFactor: Double
@@ -167,6 +181,11 @@ struct NutritionFood: Identifiable, Hashable, Codable {
 
     /// Liefert die Basis- und – falls sinnvoll – eine Stückeinheit.
     var unitOptions: [NutritionUnitOption] {
+        unitOptions(pieceWeight: pieceWeight)
+    }
+
+    /// Wie `unitOptions`, mit einem eingegebenen Stückgewicht (Gramm je Stück).
+    func unitOptions(pieceWeight: Double?) -> [NutritionUnitOption] {
         let baseUnit = unit == "piece" ? "g" : unit
         if baseUnit == "portion" {
             return [NutritionUnitOption(id: "portion", title: "Portion", symbol: "Portion", baseAmount: 1)]
@@ -174,8 +193,8 @@ struct NutritionFood: Identifiable, Hashable, Codable {
         var options = [
             NutritionUnitOption(
                 id: baseUnit,
-                title: baseUnit == "ml" ? "Milliliter" : "Gramm",
-                symbol: baseUnit,
+                title: NutritionUnitFormatter.title(for: baseUnit),
+                symbol: NutritionUnitFormatter.symbol(for: baseUnit),
                 baseAmount: 1
             ),
         ]
@@ -219,6 +238,27 @@ struct NutritionFood: Identifiable, Hashable, Codable {
         return amount * option.baseAmount
     }
 
+    /// Faktor auf die Werte je 100 g/ml für eine Menge in `unit`. Zuerst gilt
+    /// die Einheit aus `options` (sie kennt ein eingegebenes Stückgewicht).
+    func per100Factor(amount: Double, unit: String, options: [NutritionUnitOption]) -> Double {
+        options.first { $0.id == unit }.map { amount * $0.baseAmount / 100 }
+            ?? baseAmount(for: amount, unit: unit) / 100
+    }
+
+    /// Die Nährwerte je 100 g/ml mal `factor`.
+    func nutrients(scaledBy factor: Double) -> NutrientValues {
+        NutrientValues(
+            calories: caloriesPer100 * factor,
+            protein: proteinPer100 * factor,
+            carbohydrates: carbohydratesPer100 * factor,
+            fat: fatPer100 * factor,
+            sugar: sugarPer100 * factor,
+            fiber: fiberPer100 * factor,
+            saturatedFat: saturatedFatPer100 * factor,
+            salt: saltPer100 * factor
+        )
+    }
+
     // MARK: - Früherer Startkatalog
 
     /// Die bis zum BLS-Grundkatalog eingebauten Einträge. Gespeicherte Mahlzeiten
@@ -256,4 +296,26 @@ struct NutritionFood: Identifiable, Hashable, Codable {
                       caloriesPer100: 110, proteinPer100: 23.1, carbohydratesPer100: 0, fatPer100: 1.2,
                       sugarPer100: 0, fiberPer100: 0, saturatedFatPer100: 0.3, saltPer100: 0.15),
     ]
+}
+
+// MARK: - Lebensmittel eines Eintrags
+
+@MainActor
+extension NutritionFood {
+    /// Das Lebensmittel hinter einem Tagebucheintrag. Für bekannte Lebensmittel
+    /// bleiben vollständige Nährwerte und Stückangaben erhalten: zuerst Favorit,
+    /// dann eigenes Lebensmittel, dann Katalog; sonst aus dem Eintrag selbst
+    /// (ältere Einträge). Der Katalog sollte vorbereitet sein.
+    static func resolve(
+        _ entry: NutritionEntry, favorites: [FavoriteFood], customFoods: [CustomFood],
+        catalog: any FoodCatalog = BLSFoodCatalog.shared
+    ) -> NutritionFood {
+        if let favorite = favorites.first(where: { $0.id == entry.externalFoodID }) {
+            return favorite.nutritionFood
+        }
+        if let customFood = customFoods.first(where: { $0.nutritionFood.id == entry.externalFoodID }) {
+            return customFood.nutritionFood
+        }
+        return catalog.food(withID: entry.externalFoodID) ?? from(entry: entry)
+    }
 }

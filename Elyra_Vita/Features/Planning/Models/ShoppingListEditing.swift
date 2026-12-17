@@ -77,9 +77,59 @@ enum ShoppingSuggestions {
     }
 }
 
+// MARK: - ShoppingListGroups
+
+/// Offene Artikel nach Abteilung und die erledigten, gleich für den Abschnitt
+/// auf „Planen“ und die Listenansicht.
+struct ShoppingListGroups {
+    struct Group {
+        let category: ShoppingCategory
+        let items: [ShoppingListItem]
+    }
+
+    /// Nur Abteilungen mit offenen Artikeln, in fester Reihenfolge.
+    let open: [Group]
+    /// Erledigte in Anzeigereihenfolge.
+    let completed: [ShoppingListItem]
+
+    init(items: [ShoppingListItem], history: [ShoppingListItemHistory]) {
+        let sorted = items.sorted(by: ShoppingListItem.isInDisplayOrder)
+        let grouped = Dictionary(grouping: sorted.filter { !$0.isCompleted }) { $0.category(history: history) }
+        open = ShoppingCategory.allCases.compactMap { category in
+            guard let members = grouped[category], !members.isEmpty else { return nil }
+            return Group(category: category, items: members)
+        }
+        completed = sorted.filter(\.isCompleted)
+    }
+}
+
 // MARK: - ShoppingListEditing
 
 enum ShoppingListEditing {
+    /// Abhaken oder zurücknehmen. Die Liste gilt als geändert: Uhr und Rezepte
+    /// wählen die zuletzt geänderten Listen.
+    @MainActor
+    static func toggle(_ item: ShoppingListItem, in list: ShoppingList, context: ModelContext) {
+        item.update(isCompleted: !item.isCompleted)
+        list.updatedAt = .now
+        PersistenceErrorReporter.save(context, operation: "Einkaufsartikel aktualisieren")
+    }
+
+    /// Löscht Artikel, die an einem früheren Tag abgehakt wurden. `true`, wenn
+    /// etwas zu löschen war; gespeichert wird dann gleich.
+    @MainActor
+    @discardableResult
+    static func removeCompletedFromPreviousDays(
+        _ items: [ShoppingListItem], in context: ModelContext, now: Date = .now, beforeSaving: () -> Void = {}
+    ) -> Bool {
+        let outdated = items.filter { $0.shouldBeRemoved(on: now) }
+        guard !outdated.isEmpty else { return false }
+        outdated.forEach(context.delete)
+        beforeSaving()
+        PersistenceErrorReporter.save(context, operation: "Erledigte Einkaufsartikel entfernen")
+        return true
+    }
+
     /// Legt einen Artikel an. Steht derselbe Artikel schon offen auf der Liste
     /// und passen die Einheiten zusammen, werden die Mengen addiert.
     @discardableResult

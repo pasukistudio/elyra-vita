@@ -55,9 +55,7 @@ struct ChoreScoreCard: View {
         // Das Blatt hängt an der Karte selbst: An einem Abschnitt würde es jede Zeile einzeln anbieten.
         .sheet(isPresented: $showingScoreboard) {
             ChoreScoreboardView(list: list)
-                .presentationDetents([.medium, .large])
-                .vitaSheetBackground()
-                .presentationDragIndicator(.visible)
+                .vitaSheet([.medium, .large])
         }
         .task(id: list.id) {
             if HouseholdService.shared.households.isEmpty { await HouseholdService.shared.load() }

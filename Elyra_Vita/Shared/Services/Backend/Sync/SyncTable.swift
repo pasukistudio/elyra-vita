@@ -160,14 +160,14 @@ enum SyncLocalStore {
         switch table {
         case .shoppingLists:
             let model = try context.fetch(FetchDescriptor<ShoppingList>(predicate: #Predicate { $0.id == id })).first
-                ?? insert(ShoppingList(name: ""), id: id, into: context) { $0.id = id }
+                ?? insert(ShoppingList(name: ""), into: context) { $0.id = id }
             model.name = row.string("name") ?? ""
             model.isArchived = row.bool("is_archived") ?? false
             model.createdAt = created
             model.updatedAt = updated
         case .shoppingItems:
             let model = try context.fetch(FetchDescriptor<ShoppingListItem>(predicate: #Predicate { $0.id == id })).first
-                ?? insert(ShoppingListItem(listID: UUID(), name: ""), id: id, into: context) { $0.id = id }
+                ?? insert(ShoppingListItem(listID: UUID(), name: ""), into: context) { $0.id = id }
             model.listID = row.uuid("list_id") ?? model.listID
             model.name = row.string("name") ?? ""
             model.quantity = row.double("quantity") ?? 1
@@ -181,7 +181,7 @@ enum SyncLocalStore {
             model.updatedAt = updated
         case .shoppingHistory:
             let model = try context.fetch(FetchDescriptor<ShoppingListItemHistory>(predicate: #Predicate { $0.id == id })).first
-                ?? insert(ShoppingListItemHistory(listID: UUID(), name: ""), id: id, into: context) { $0.id = id }
+                ?? insert(ShoppingListItemHistory(listID: UUID(), name: ""), into: context) { $0.id = id }
             model.listID = row.uuid("list_id") ?? model.listID
             model.name = row.string("name") ?? ""
             model.categoryRawValue = row.string("category") ?? ""
@@ -193,7 +193,7 @@ enum SyncLocalStore {
             model.updatedAt = updated
         case .todoLists:
             let model = try context.fetch(FetchDescriptor<TodoList>(predicate: #Predicate { $0.id == id })).first
-                ?? insert(TodoList(name: ""), id: id, into: context) { $0.id = id }
+                ?? insert(TodoList(name: ""), into: context) { $0.id = id }
             model.name = row.string("name") ?? ""
             model.isArchived = row.bool("is_archived") ?? false
             model.createdAt = created
@@ -201,7 +201,7 @@ enum SyncLocalStore {
             applyPoints(row, to: model)
         case .todoTasks:
             let model = try context.fetch(FetchDescriptor<TodoTask>(predicate: #Predicate { $0.id == id })).first
-                ?? insert(TodoTask(listID: UUID(), title: ""), id: id, into: context) { $0.id = id }
+                ?? insert(TodoTask(listID: UUID(), title: ""), into: context) { $0.id = id }
             model.listID = row.uuid("list_id") ?? model.listID
             model.title = row.string("title") ?? ""
             model.note = row.string("note") ?? ""
@@ -359,7 +359,7 @@ enum SyncLocalStore {
     }
 
     private static func insert<Model: PersistentModel>(
-        _ model: Model, id _: UUID, into context: ModelContext, setID: (Model) -> Void
+        _ model: Model, into context: ModelContext, setID: (Model) -> Void
     ) -> Model {
         setID(model)
         context.insert(model)

@@ -80,14 +80,10 @@ enum HabitNotificationActionHandler {
     static func complete(habitID: UUID, in context: ModelContext, now: Date) throws -> Outcome {
         let habits = try context.fetch(FetchDescriptor<Habit>(predicate: #Predicate { $0.id == habitID }))
         guard let habit = habits.first, !habit.isArchived else { return .habitMissing }
-        let completions = try context.fetch(
-            FetchDescriptor<HabitCompletion>(predicate: #Predicate { $0.habitID == habitID })
-        )
-        let calendar = Calendar.current
-        if completions.contains(where: { calendar.isDate($0.day, inSameDayAs: now) }) {
+        let completions = try HabitCompletionStore.completions(of: habitID, in: context)
+        guard HabitCompletionStore.setDone(true, habit: habit, day: now, completions: completions, in: context) else {
             return .alreadyCompleted
         }
-        context.insert(HabitCompletion(habitID: habitID, day: now))
         try context.save()
         return .completed
     }

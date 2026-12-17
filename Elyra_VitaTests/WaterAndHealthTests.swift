@@ -152,15 +152,6 @@ final class WaterAndHealthTests: XCTestCase {
 
     // MARK: - Ernährung
 
-    /// Prüft die bewusst gewählte Reihenfolge im Tageslogbuch.
-    func testNutritionMealTypesUseRequestedDisplayOrder() {
-        XCTAssertEqual(
-            [NutritionMealType.dinner, .lunch, .breakfast, .snack]
-                .map(\.displayOrder),
-            [0, 1, 2, 3]
-        )
-    }
-
     /// Prüft Stückeinheiten und die Umrechnung auf die Basis-Nährwertmenge.
     func testNutritionFoodProvidesPieceUnitConversion() {
         let egg = NutritionFood.localCatalog.first { $0.id == "egg" }

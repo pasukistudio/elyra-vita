@@ -6,4 +6,11 @@ extension View {
     func vitaSheetBackground() -> some View {
         presentationBackground(Color(.systemGroupedBackground))
     }
+
+    /// Übliche Darstellung eines Blatts: Höhen, deckender Hintergrund, Griff sichtbar.
+    func vitaSheet(_ detents: Set<PresentationDetent>) -> some View {
+        presentationDetents(detents)
+            .vitaSheetBackground()
+            .presentationDragIndicator(.visible)
+    }
 }

@@ -11,9 +11,9 @@ enum WatchChoreDemo {
     }
 
     static func state(now: Date = .now) -> WatchListState {
-        let today = WatchChoreDay.string(from: now)
+        let today = PlainDay.string(from: now)
         func day(_ offset: Int) -> String {
-            WatchChoreDay.string(from: Calendar.current.date(byAdding: .day, value: offset, to: now) ?? now)
+            PlainDay.string(from: Calendar.current.date(byAdding: .day, value: offset, to: now) ?? now)
         }
         let chores = [
             WatchChoreItem(id: UUID(), title: "Clara gassi Mittags", nextDue: today, earliest: today, points: 3, isDone: false),

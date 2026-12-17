@@ -34,9 +34,8 @@ final class WatchWaterStore {
     private(set) var queue: [PendingWater] = []
     private(set) var undoQueue: [PendingWaterUndo] = []
     private(set) var state: WatchWaterState?
-    private(set) var lastSavedID: UUID?
-    private(set) var lastSavedConfirmed = false
-    var showsRejection = false
+    /// Rückmeldung zur zuletzt gespeicherten Menge.
+    private(set) var feedback = WatchSaveFeedback()
 
     init() {
         if let stored = WatchDefaults.load([PendingWater].self, key: Self.queueKey) {
@@ -70,10 +69,8 @@ final class WatchWaterStore {
     func save(milliliters: Int) {
         let request = WatchWaterRequest(milliliters: milliliters)
         guard request.isValid else { return }
-        showsRejection = false
+        feedback.saving(request.id)
         queue.append(PendingWater(request: request, sentAt: nil))
-        lastSavedID = request.id
-        lastSavedConfirmed = false
         persistQueue()
         flush()
     }
@@ -82,14 +79,12 @@ final class WatchWaterStore {
     /// Warteschlange, geht sie nie raus; ist sie schon unterwegs oder gebucht,
     /// schickt die Uhr „Rückgängig" mit derselben ID, bis das iPhone antwortet.
     func undoLastSaved() {
-        guard let id = lastSavedID else { return }
+        guard let id = feedback.lastSavedID else { return }
         queue.removeAll { $0.id == id }
         if !undoQueue.contains(where: { $0.id == id }) {
             undoQueue.append(PendingWaterUndo(undo: WatchWaterUndo(id: id), sentAt: nil))
         }
-        lastSavedID = nil
-        lastSavedConfirmed = false
-        showsRejection = false
+        feedback.reset()
         persistQueue()
         persistUndo()
         WKInterfaceDevice.current().play(.click)
@@ -121,18 +116,8 @@ final class WatchWaterStore {
             persistUndo()
             return
         }
-        guard queue.contains(where: { $0.id == reply.id }) else { return }
-        queue.removeAll { $0.id == reply.id }
-        persistQueue()
-        if reply.isAccepted {
-            if reply.id == lastSavedID {
-                lastSavedConfirmed = true
-                WKInterfaceDevice.current().play(.success)
-            }
-        } else {
-            if reply.id == lastSavedID { lastSavedID = nil }
-            showsRejection = true
-            WKInterfaceDevice.current().play(.failure)
+        if feedback.handle(reply: reply.id, accepted: reply.isAccepted, in: &queue) {
+            persistQueue()
         }
     }
 

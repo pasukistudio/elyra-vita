@@ -31,13 +31,18 @@ struct ShoppingListSection: View {
     }
 
     var body: some View {
+        let groups = ShoppingListGroups(items: items, history: history)
+        // Hier zuletzt abgehakte zuerst.
+        let completedItems = groups.completed.sorted {
+            ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast)
+        }
         Section {
             NavigationLink(value: PlanningRoute.shoppingList(list)) {
                 VitaListHeader(
                     title: list.name,
                     systemImage: "cart.fill",
                     color: VitaPalette.shopping,
-                    detail: headerDetail,
+                    detail: headerDetail(completed: completedItems.count),
                     listID: list.id,
                     progress: items.isEmpty ? nil : Double(completedItems.count) / Double(items.count)
                 )
@@ -95,7 +100,7 @@ struct ShoppingListSection: View {
                 }
             }
 
-            ForEach(groups, id: \.category) { group in
+            ForEach(groups.open, id: \.category) { group in
                 Label(group.category.title, systemImage: group.category.icon)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(VitaPalette.shopping.vitaReadable)
@@ -112,32 +117,15 @@ struct ShoppingListSection: View {
         }
     }
 
-    // MARK: - Gruppen
-
-    private var groups: [(category: ShoppingCategory, items: [ShoppingListItem])] {
-        let open = items.filter { !$0.isCompleted }
-        let grouped = Dictionary(grouping: open) { $0.category(history: history) }
-        return ShoppingCategory.allCases.compactMap { category in
-            guard let members = grouped[category], !members.isEmpty else { return nil }
-            return (category, members.sorted(by: ShoppingListItem.isInDisplayOrder))
-        }
-    }
-
     private var missingStaples: [ShoppingListItemHistory] {
         ShoppingListEditing.missingStaples(listID: list.id, history: history, items: items)
     }
 
     /// „3 offen“, „Alles im Wagen“ oder „Leer“.
-    private var headerDetail: String {
-        let open = items.count - completedItems.count
+    private func headerDetail(completed: Int) -> String {
+        let open = items.count - completed
         if items.isEmpty { return "Leer" }
         return open == 0 ? "Alles im Wagen" : "\(open) offen"
-    }
-
-    private var completedItems: [ShoppingListItem] {
-        items.filter(\.isCompleted).sorted {
-            ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast)
-        }
     }
 
     // MARK: - Zeile
@@ -145,15 +133,10 @@ struct ShoppingListSection: View {
     private func row(for item: ShoppingListItem) -> some View {
         ShoppingItemRow(
             item: item,
-            onToggle: { toggle(item) },
+            onToggle: { ShoppingListEditing.toggle(item, in: list, context: modelContext) },
             onEdit: { presenter.sheet = .editItem(item) },
             onDelete: { presenter.pendingItemDeletion = item }
         )
-    }
-
-    private func toggle(_ item: ShoppingListItem) {
-        item.update(isCompleted: !item.isCompleted)
-        PersistenceErrorReporter.save(modelContext, operation: "Einkaufsartikel aktualisieren")
     }
 
     private func add() {
