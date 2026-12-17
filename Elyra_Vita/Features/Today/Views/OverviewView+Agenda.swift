@@ -47,26 +47,11 @@ extension OverviewView {
     }
 
     private func isDone(_ habit: Habit) -> Bool {
-        habitCompletions.contains {
-            $0.habitID == habit.id && Calendar.current.isDate($0.day, inSameDayAs: selectedDate)
-        }
+        HabitDayToggle.isDone(habit, on: selectedDate, completions: habitCompletions)
     }
 
     private func toggle(_ habit: Habit) {
-        let matching = habitCompletions.filter {
-            $0.habitID == habit.id && Calendar.current.isDate($0.day, inSameDayAs: selectedDate)
-        }
-        withAnimation(.snappy) {
-            if matching.isEmpty {
-                modelContext.insert(HabitCompletion(habitID: habit.id, day: selectedDate))
-            } else {
-                matching.forEach(modelContext.delete)
-                habit.noteManualUncheck(on: selectedDate)
-            }
-        }
-        PersistenceErrorReporter.save(modelContext, operation: "Habit-Abschluss ändern")
-        // Sonst käme die Erinnerung für eine schon abgehakte Gewohnheit trotzdem.
-        Task { await HabitAutoCheckService.shared.reschedule(modelContext) }
+        HabitDayToggle.toggle(habit, on: selectedDate, completions: habitCompletions, in: modelContext)
     }
 
     // MARK: Aufgaben heute

@@ -70,7 +70,7 @@ struct AccountSection: View {
             }
             Button("Abbrechen", role: .cancel) {}
         } message: {
-            Text("Einkaufs- und To-do-Listen bleiben auf dem Server in deinem Konto. Behalten sie hier, werden sie nicht in ein anderes Konto übernommen.")
+            Text("Einkaufs- und Aufgabenlisten bleiben auf dem Server in deinem Konto. Behalten sie hier, werden sie nicht in ein anderes Konto übernommen.")
         }
         .confirmationDialog(
             "Viele Einträge löschen?", isPresented: deletionConfirmation, titleVisibility: .visible
@@ -174,7 +174,7 @@ struct AccountSection: View {
         } header: {
             Text("Konto")
         } footer: {
-            Text("Einkaufs- und To-do-Listen werden mit deinem Konto abgeglichen. Alles andere bleibt auf diesem Gerät.")
+            Text("Einkaufs- und Aufgabenlisten werden mit deinem Konto abgeglichen. Alles andere bleibt auf diesem Gerät.")
         }
     }
 

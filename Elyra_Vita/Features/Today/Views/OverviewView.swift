@@ -1,4 +1,5 @@
 import Combine
+import HealthKit
 import PasukiUI
 import SwiftData
 import SwiftUI
@@ -285,6 +286,10 @@ struct OverviewView: View {
     }
 
     private var healthStatusText: String {
+        // Sonst stünde nach „Verbinden“ dauerhaft „wird geladen“ (wie im Profil: nicht verfügbar).
+        if HealthKitService.isDisabledForCurrentProcess || !HKHealthStore.isHealthDataAvailable() {
+            return "Health · nicht verfügbar"
+        }
         if !healthIntroShown { return "Health · nicht verbunden" }
         if healthMetrics?.containsData == true {
             return "Health · geladen"

@@ -274,7 +274,14 @@ final class WatchListStore {
             return
         }
         guard !chore.isDone, !chore.isDoneToday, today >= item.earliest else {
-            WKInterfaceDevice.current().play(.directionDown)
+            // Sonst wüsste man nicht, warum nichts passiert.
+            if let from = chore.availableFrom {
+                refuse("„\(item.title)“ lässt sich erst \(from) abhaken.")
+            } else if chore.isDoneToday {
+                refuse("„\(item.title)“ ist heute schon erledigt.")
+            } else {
+                refuse("„\(item.title)“ ist für diesen Zeitraum schon erledigt.")
+            }
             return
         }
         let key = "\(item.id.uuidString)/\(item.nextDue)"
@@ -288,9 +295,10 @@ final class WatchListStore {
         flush()
     }
 
-    /// Antippen ohne Wirkung (schon erledigt): nur eine kurze Haptik.
-    func refuse() {
+    /// Antippen ohne Wirkung: kurze Haptik und ein Satz, warum.
+    func refuse(_ reason: String) {
         WKInterfaceDevice.current().play(.directionDown)
+        notice = reason
     }
 
     /// Antwort des iPhones. Nur „gespeichert“ hakt ab; sonst bleibt die Aufgabe

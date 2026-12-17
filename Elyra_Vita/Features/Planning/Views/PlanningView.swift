@@ -120,7 +120,7 @@ struct PlanningView: View {
         } delete: { list in
             delete(list)
         }
-        .vitaDeleteConfirmation("To-do-Liste löschen?", item: $pendingTodoListDeletion) { list in
+        .vitaDeleteConfirmation("Aufgabenliste löschen?", item: $pendingTodoListDeletion) { list in
             Text("\"\(list.name)\" und alle enthaltenen Aufgaben werden dauerhaft entfernt."
                 + (SharedLists.isShared(list.id) ? " Die Liste ist geteilt: Sie verschwindet damit für alle im Haushalt." : ""))
         } delete: { list in

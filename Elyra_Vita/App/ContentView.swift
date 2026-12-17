@@ -79,6 +79,13 @@ struct ContentView: View {
 
     /// Favorit, der aus „Erfassen“ mit Mengenabfrage gebucht wird.
     @State private var favoriteRequest: NutritionFood?
+
+    /// Blatt „Gewohnheiten“ aus „Erfassen“: abhaken, ohne die Seite zu wechseln.
+    @State private var showingHabitCheck = false
+
+    /// Aus dem Gewohnheiten-Blatt gewünscht: Planen › Gewohnheiten öffnen
+    /// (`true`: dort gleich eine neue anlegen). Läuft nach dem Schließen.
+    @State private var pendingHabitsPage: Bool?
     @State private var persistenceErrorMessage: String?
     @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \Habit.updatedAt, order: .reverse) var habits: [Habit]
@@ -89,6 +96,8 @@ struct ContentView: View {
 
     /// Gesundheitstrend, der im Analyse-Tab geöffnet ist.
     @State private var analysisMetric: HealthTrendMetric?
+    /// Zeitraum, mit dem der Verlauf aus der Analyse startet.
+    @State private var analysisTrendRange: HealthTrendRange = .week
     @State private var selectedHealthMetricDate = Date()
 
     // MARK: - Ansicht
@@ -180,12 +189,26 @@ struct ContentView: View {
             AddNutritionEntryView(
                 selectedDate: selectedDate,
                 initialMealType: request.mealType,
-                startWithScanner: request.scan
+                startWithScanner: request.scan,
+                startWithSearch: request.focusSearch
             )
-            .presentationDetents([.medium, .large])
+            // Mit Tastatur gleich groß, sonst springt das Blatt beim Fokus.
+            .presentationDetents(request.focusSearch ? [.large] : [.medium, .large])
             .vitaSheetBackground()
             .presentationDragIndicator(.visible)
             .environment(\.elyraAccentColor, selectedAccentColor)
+        }
+        .sheet(isPresented: $showingHabitCheck, onDismiss: runPendingHabitsPage) {
+            HabitCheckSheet(selectedDate: selectedDate) { createNew in
+                pendingHabitsPage = createNew
+                showingHabitCheck = false
+            }
+            .presentationDetents([.medium, .large])
+            .vitaSheetBackground()
+            .presentationDragIndicator(.visible)
+            .tint(selectedAccentTint)
+            .environment(\.elyraAccentColor, selectedAccentColor)
+            .preferredColorScheme(preferredColorScheme)
         }
         .sheet(item: $favoriteRequest) { food in
             FavoriteQuickAddView(
@@ -216,10 +239,11 @@ struct ContentView: View {
     }
 
     /// Zeigt einen Gesundheitstrend innerhalb des jeweiligen Tab-Verlaufs.
-    private func healthTrendView(for metric: HealthTrendMetric) -> some View {
+    private func healthTrendView(for metric: HealthTrendMetric, range: HealthTrendRange = .week) -> some View {
         HealthTrendView(
             metric: metric,
             referenceDate: selectedHealthMetricDate,
+            range: range,
             onAddWater: {
                 selectedDate = selectedHealthMetricDate
                 showingAddWater = true
@@ -267,10 +291,18 @@ struct ContentView: View {
         case .weight:
             showingAddWeight = true
         case .habits:
-            openPlanning(.habits)
+            showingHabitCheck = true
         case let .favorite(food):
             favoriteRequest = food
         }
+    }
+
+    /// Öffnet nach dem Gewohnheiten-Blatt die Seite, auf Wunsch mit neuer Gewohnheit.
+    private func runPendingHabitsPage() {
+        guard let createNew = pendingHabitsPage else { return }
+        pendingHabitsPage = nil
+        openPlanning(.habits)
+        if createNew { showingNewHabit = true }
     }
 
     /// Zeigt einen Bereich in Planen. Eine dort offene Liste wird geschlossen,
@@ -339,7 +371,7 @@ struct ContentView: View {
                             .accessibilityIdentifier("overview.greeting")
                         Spacer(minLength: VitaSpacing.small)
                         if !Calendar.current.isDateInToday(selectedDate) {
-                            Button("Zu heute") {
+                            Button("Heute") {
                                 withAnimation(.snappy) { selectedDate = .now }
                             }
                             .font(.subheadline.weight(.semibold))
@@ -362,6 +394,7 @@ struct ContentView: View {
                         .navigationTransition(.zoom(sourceID: metric, in: overviewZoom))
                 }
             }
+            .vitaUndoToast()
         }
     }
 
@@ -381,6 +414,9 @@ struct ContentView: View {
                             calorieGoal: userSettings.first?.calorieGoal ?? 1800,
                             onAddEntry: { mealType, scan in
                                 nutritionRequest = NutritionRequest(mealType: mealType, scan: scan)
+                            },
+                            onSearch: {
+                                nutritionRequest = NutritionRequest(mealType: .suggested(), scan: false, focusSearch: true)
                             }
                         )
                         .toolbar { dayToolbar }
@@ -402,6 +438,7 @@ struct ContentView: View {
                     }
                 }
             }
+            .vitaUndoToast()
             // „Gegessen“ aus einem Rezept bucht auf den im Tagebuch gewählten Tag.
             .environment(\.bookingDay, selectedDate)
         }
@@ -435,6 +472,7 @@ struct ContentView: View {
                 }
                 .toolbar { planningToolbar }
             }
+            .vitaUndoToast()
         }
     }
 
@@ -450,17 +488,19 @@ struct ContentView: View {
                     calorieGoal: userSettings.first?.calorieGoal ?? 1800,
                     waterGoal: userSettings.first?.waterGoalML ?? 2500,
                     zoomNamespace: analysisZoom,
-                    onOpenMetric: { metric in
+                    onOpenMetric: { metric, range in
+                        analysisTrendRange = HealthTrendRange(range)
                         analysisMetric = metric
                         selectedHealthMetricDate = .now
                     }
                 )
                 .toolbar { profileToolbar }
                 .navigationDestination(item: $analysisMetric) { metric in
-                    healthTrendView(for: metric)
+                    healthTrendView(for: metric, range: analysisTrendRange)
                         .navigationTransition(.zoom(sourceID: metric, in: analysisZoom))
                 }
             }
+            .vitaUndoToast()
         }
     }
 
@@ -593,6 +633,31 @@ struct ContentView: View {
         guard PersistenceErrorReporter.save(modelContext, operation: "Wassereintrag speichern") else { return }
         WaterHealthWriter.shared.scheduleWrite(entry)
         waterAddedCount += 1
+        let context = modelContext
+        // An einem anderen Tag als heute steht der Tag dabei („· Morgen“).
+        VitaUndoToast.shared.show(
+            BookingDayTitle.title("\(VitaFormat.water(amount)) hinzugefügt", for: day),
+            systemImage: "drop.fill",
+            color: VitaPalette.water,
+            announcement: "\(amount) Milliliter Wasser hinzugefügt"
+        ) {
+            WaterUndo.remove(entry, in: context)
+        }
+    }
+}
+
+// MARK: - WaterUndo
+
+/// Nimmt eine eben gebuchte Wassermenge zurück, auch in Apple Health.
+@MainActor
+enum WaterUndo {
+    static func remove(_ entry: WaterEntry, in context: ModelContext) {
+        // Inzwischen anderswo gelöscht: nichts zu tun.
+        guard entry.modelContext != nil, !entry.isDeleted else { return }
+        let id = entry.id
+        context.delete(entry)
+        guard PersistenceErrorReporter.save(context, operation: "Wassereintrag zurücknehmen") else { return }
+        WaterHealthWriter.shared.scheduleRemove(id: id)
     }
 }
 
@@ -603,4 +668,6 @@ struct NutritionRequest: Identifiable {
     let id = UUID()
     let mealType: NutritionMealType
     let scan: Bool
+    /// Über das Suchfeld geöffnet: die Suche im Blatt bekommt gleich den Fokus.
+    var focusSearch = false
 }

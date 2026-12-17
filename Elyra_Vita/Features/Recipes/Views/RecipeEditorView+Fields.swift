@@ -7,10 +7,18 @@ extension RecipeEditorView {
             && steps.contains { !$0.instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 
+    /// Hat der Nutzer schon etwas eingetragen? Vorher bleibt der Hinweis oben weg,
+    /// damit ein neues, leeres Rezept nicht gleich mahnt.
+    var hasRecipeInput: Bool {
+        !title.trimmingCharacters(in: .whitespaces).isEmpty
+            || ingredients.contains { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
+            || steps.contains { !$0.instruction.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+
     /// Pflichtangaben, die zum Speichern noch fehlen (für den Hinweis oben im Formular).
     var missingRequirements: [String] {
         var missing: [String] = []
-        if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { missing.append("Titel") }
+        if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { missing.append("Name") }
         if !ingredients.contains(where: { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
             missing.append("Zutat")
         }

@@ -49,4 +49,12 @@ nonisolated enum VitaFormat {
 
     /// Kilogramm mit einer Nachkommastelle („80,6 kg“).
     static func kilograms(_ value: Double) -> String { "\(decimal(value)) kg" }
+
+    /// „heute“, „gestern“ oder kurz das Datum („9. Dez.“), klein für den Satz.
+    static func relativeDay(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
+        if calendar.isDate(date, inSameDayAs: now) { return "heute" }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+           calendar.isDate(date, inSameDayAs: yesterday) { return "gestern" }
+        return date.formatted(.dateTime.day().month(.abbreviated).locale(locale))
+    }
 }

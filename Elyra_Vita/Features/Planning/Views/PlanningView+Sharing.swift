@@ -50,7 +50,7 @@ private struct HouseholdShareDialog: ViewModifier {
             .alert("Kein Haushalt", isPresented: $showsNoHousehold) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("Lege zuerst unter Einstellungen > Konto > Haushalt einen Haushalt an und lade jemanden ein.")
+                Text("Lege zuerst unter Profil › Haushalt und Konto einen Haushalt an und lade jemanden ein.")
             }
             .task(id: request) {
                 guard request != nil else { return }

@@ -96,6 +96,10 @@ enum VitaSpacing {
     static let cards: CGFloat = 14
     /// Luft zwischen Umschalter/Tagesstreifen und erster Karte.
     static let belowHeader: CGFloat = 6
+    /// Leere Seite ohne Liste: so weit rückt der Kopf ein, damit er genau dort
+    /// steht, wo ihn eine Liste (`vitaList`) hinsetzt. Sonst springt der
+    /// Umschalter in Planen beim Wechsel zwischen leeren und vollen Bereichen.
+    static let emptyPageTop: CGFloat = 17
 }
 
 // MARK: - Typografie

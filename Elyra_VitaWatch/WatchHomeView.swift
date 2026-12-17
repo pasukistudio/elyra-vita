@@ -19,7 +19,7 @@ struct WatchHomeView: View {
                 NavigationLink(value: WatchRoute.shopping) {
                     card(
                         title: "Einkauf",
-                        detail: "\(store.lists.openCount(.shopping)) offen",
+                        detail: listDetail(.shopping),
                         systemImage: "cart.fill",
                         tint: VitaPalette.shopping
                     )
@@ -28,7 +28,7 @@ struct WatchHomeView: View {
                 NavigationLink(value: WatchRoute.todos) {
                     card(
                         title: "Aufgaben",
-                        detail: "\(store.lists.openCount(.todo)) offen",
+                        detail: listDetail(.todo),
                         systemImage: "checklist",
                         tint: VitaPalette.tasks
                     )
@@ -104,6 +104,12 @@ struct WatchHomeView: View {
         if habits.isStale { return "Noch nicht geladen" }
         guard !habits.items.isEmpty else { return "Heute nichts fällig" }
         return "\(habits.doneCount) von \(habits.items.count)"
+    }
+
+    /// Ohne Stand vom iPhone kein „0 offen“, das wie „alles erledigt“ aussähe.
+    private func listDetail(_ kind: WatchListKind) -> String {
+        guard store.lists.state != nil else { return "Noch nicht geladen" }
+        return "\(store.lists.openCount(kind)) offen"
     }
 
     private var weightDetail: String {

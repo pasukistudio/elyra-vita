@@ -70,10 +70,13 @@ struct RecipeBookEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     let book: RecipeBook?
+    /// Meldet ein neu angelegtes Buch, z. B. damit der Rezept-Editor es gleich wählt.
+    var onCreated: (RecipeBook) -> Void = { _ in }
     @State private var name: String
 
-    init(book: RecipeBook? = nil) {
+    init(book: RecipeBook? = nil, onCreated: @escaping (RecipeBook) -> Void = { _ in }) {
         self.book = book
+        self.onCreated = onCreated
         _name = State(initialValue: book?.name ?? "")
     }
 
@@ -99,7 +102,13 @@ struct RecipeBookEditorView: View {
             book.name = trimmedName
             book.updatedAt = .now
         } else {
-            modelContext.insert(RecipeBook(name: trimmedName))
+            let created = RecipeBook(name: trimmedName)
+            modelContext.insert(created)
+            if PersistenceErrorReporter.save(modelContext, operation: "Rezeptbuch speichern") {
+                onCreated(created)
+                dismiss()
+            }
+            return
         }
         if PersistenceErrorReporter.save(modelContext, operation: "Rezeptbuch speichern") {
             dismiss()

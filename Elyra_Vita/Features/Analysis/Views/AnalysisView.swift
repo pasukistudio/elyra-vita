@@ -13,7 +13,8 @@ struct AnalysisView: View {
     let waterGoal: Int
     /// Für den Zoom-Übergang von der Karte in den Verlauf.
     var zoomNamespace: Namespace.ID?
-    let onOpenMetric: (HealthTrendMetric) -> Void
+    /// Öffnet den Verlauf; der gewählte Zeitraum geht mit.
+    let onOpenMetric: (HealthTrendMetric, AnalysisRange) -> Void
 
     @Query private var waterEntries: [WaterEntry]
     @Query private var nutritionEntries: [NutritionEntry]
@@ -253,15 +254,23 @@ struct AnalysisView: View {
             caption: "An \(AnalysisCalculator.loggedDayCount(habits)) von \(habits.count) Tagen mindestens eine Gewohnheit erledigt",
             metric: nil
         ) {
-            AnalysisBarChart(
-                title: "Gewohnheiten",
-                days: chartDays(habits, mode: .sum),
-                tint: VitaPalette.habits,
-                goal: nil,
-                unit: "",
-                isWeekly: isWeekly(habits)
-            )
-            weeklyNote(isWeekly(habits), "erledigte Gewohnheiten je Woche")
+            if completions.isEmpty {
+                // Statt eines leeren Diagramms: sagen, wo es losgeht.
+                Text("Noch keine Gewohnheit abgehakt. Gewohnheiten legst du unter Planen an.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                AnalysisBarChart(
+                    title: "Gewohnheiten",
+                    days: chartDays(habits, mode: .sum),
+                    tint: VitaPalette.habits,
+                    goal: nil,
+                    unit: "",
+                    isWeekly: isWeekly(habits)
+                )
+                weeklyNote(isWeekly(habits), "erledigte Gewohnheiten je Woche")
+            }
         }
     }
 
@@ -338,7 +347,7 @@ struct AnalysisView: View {
         .contentShape(Rectangle())
 
         if let metric {
-            Button { onOpenMetric(metric) } label: { content }
+            Button { onOpenMetric(metric, range) } label: { content }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .combine)
                 .accessibilityHint("Verlauf öffnen")

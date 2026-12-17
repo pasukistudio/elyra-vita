@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Verwaltet die Wasser-Favoriten: frei wählbare Mengen, die auch auf der Uhr
-/// als Schnellwahl erscheinen.
+/// Verwaltet die Wasser-Favoriten: frei wählbare Mengen, die auf Heute, in
+/// Erfassen, im Wasser-Blatt und auf der Uhr als Schnellwahl erscheinen.
 struct WaterFavoritesView: View {
     @State private var favorites = WaterFavorites.load()
     @State private var newAmount = 250
@@ -22,7 +22,7 @@ struct WaterFavoritesView: View {
                     persist()
                 }
             } footer: {
-                Text("Diese Mengen erscheinen auf der Uhr als Schnellwahl. Höchstens \(WaterFavorites.maxCount).")
+                Text("Diese Mengen erscheinen als Schnellwahl auf Heute, beim Erfassen von Wasser und auf der Uhr. Höchstens \(WaterFavorites.maxCount).")
             }
 
             Section {

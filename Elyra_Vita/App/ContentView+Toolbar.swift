@@ -85,7 +85,7 @@ extension ContentView {
         switch selectedPlanningArea {
         case .habits: "Neue Gewohnheit"
         case .shopping: "Neue Einkaufsliste"
-        case .todos: "Neue To-do-Liste"
+        case .todos: "Neue Aufgabenliste"
         }
     }
 

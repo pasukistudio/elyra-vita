@@ -25,6 +25,8 @@ struct NutritionView: View {
     let selectedDate: Date
     let calorieGoal: Int
     var onAddEntry: (NutritionMealType, Bool) -> Void = { _, _ in }
+    /// Suchfeld angetippt: „Mahlzeit“ öffnet mit dem Cursor in der Suche.
+    var onSearch: () -> Void = {}
 
     // MARK: - Zustand
 
@@ -54,7 +56,8 @@ struct NutritionView: View {
     init(
         selectedDate: Date = .now,
         calorieGoal: Int = 1800,
-        onAddEntry: @escaping (NutritionMealType, Bool) -> Void = { _, _ in }
+        onAddEntry: @escaping (NutritionMealType, Bool) -> Void = { _, _ in },
+        onSearch: @escaping () -> Void = {}
     ) {
         self.selectedDate = selectedDate
         let start = Calendar.current.startOfDay(for: selectedDate)
@@ -66,6 +69,7 @@ struct NutritionView: View {
         )
         self.calorieGoal = calorieGoal
         self.onAddEntry = onAddEntry
+        self.onSearch = onSearch
     }
 
     // MARK: - Ansicht
@@ -181,7 +185,7 @@ struct NutritionView: View {
 
     private var searchRow: some View {
         HStack(spacing: VitaSpacing.medium) {
-            Button { onAddEntry(.suggested(), false) } label: {
+            Button(action: onSearch) {
                 HStack(spacing: VitaSpacing.small) {
                     Image(systemName: "magnifyingglass")
                         .accessibilityHidden(true)

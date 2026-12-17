@@ -14,8 +14,8 @@ extension HabitsView {
             // Der Hinweis erscheint einmal, nicht bei jedem Öffnen.
             if !UserDefaults.standard.bool(forKey: hintKey) {
                 UserDefaults.standard.set(true, forKey: hintKey)
-                notificationMessage = "Benachrichtigungen sind deaktiviert. Aktiviere sie in den iPhone-"
-                    + "Einstellungen, damit Habit-Erinnerungen angezeigt werden."
+                notificationMessage = "Mitteilungen sind ausgeschaltet. Schalte sie in den iPhone-Einstellungen ein, "
+                    + "damit Erinnerungen an Gewohnheiten erscheinen."
             }
             return
         }
