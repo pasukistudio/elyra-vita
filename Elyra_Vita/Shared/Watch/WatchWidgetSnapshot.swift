@@ -70,6 +70,9 @@ nonisolated enum HabitAgenda {
     static let lookaheadMinutes = 30
     /// Ab dann gelten Gewohnheiten ohne Uhrzeit als dran.
     static let untimedMinutes = 18 * 60
+    /// So lange nach der Uhrzeit ist eine offene Gewohnheit frisch dran,
+    /// danach gilt sie als verpasst.
+    static let graceMinutes = 60
 
     enum Slot: Int, Comparable, Sendable {
         case now, later, done
@@ -129,6 +132,65 @@ nonisolated enum HabitAgenda {
     static func clockText(minutes: Int, calendar: Calendar = .current) -> String {
         let components = DateComponents(hour: minutes / 60, minute: minutes % 60)
         return calendar.date(from: components)?.formatted(date: .omitted, time: .shortened) ?? ""
+    }
+}
+
+// MARK: - Wichtigkeit im Smart-Stapel
+
+/// Wie wichtig das Gewohnheiten-Widget gerade ist.
+nonisolated enum HabitUrgency: Int, Comparable, Sendable {
+    case none, missed, due
+
+    static func < (lhs: HabitUrgency, rhs: HabitUrgency) -> Bool { lhs.rawValue < rhs.rawValue }
+
+    init(habits: WatchWidgetSnapshot.Habits?, at date: Date, calendar: Calendar = .current) {
+        let minute = HabitAgenda.minuteOfDay(date, calendar: calendar)
+        var urgency = HabitUrgency.none
+        for item in habits?.items ?? [] where !item.isDone {
+            // Ältere Stände ohne Uhrzeiten: offen, aber nicht zeitlich dringend.
+            guard habits?.hasTimes == true else {
+                urgency = max(urgency, .missed)
+                continue
+            }
+            if minute >= HabitAgenda.shownMinute(for: item.minutes) + HabitAgenda.graceMinutes {
+                urgency = max(urgency, .missed)
+            } else if minute >= HabitAgenda.startMinute(for: item.minutes) {
+                urgency = .due
+            }
+        }
+        self = urgency
+    }
+
+    /// Zeiträume, in denen eine offene Gewohnheit frisch dran ist (heute und,
+    /// mit dem mitgeschickten Plan, morgen). Verpasstes zählt nicht dazu, damit
+    /// das Widget nicht den ganzen Tag oben liegt.
+    static func dueIntervals(
+        for snapshot: WatchWidgetSnapshot,
+        after date: Date,
+        calendar: Calendar = .current
+    ) -> [DateInterval] {
+        let today = calendar.startOfDay(for: date)
+        guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) else { return [] }
+        var intervals: [DateInterval] = []
+        for day in [today, tomorrow] {
+            guard let habits = snapshot.habits(on: day, calendar: calendar), habits.hasTimes == true else { continue }
+            for item in habits.items where !item.isDone {
+                let end = HabitAgenda.shownMinute(for: item.minutes) + HabitAgenda.graceMinutes
+                if let from = calendar.date(
+                    byAdding: .minute, value: HabitAgenda.startMinute(for: item.minutes), to: day
+                ), let to = calendar.date(byAdding: .minute, value: end, to: day), to > date {
+                    intervals.append(DateInterval(start: from, end: to))
+                }
+            }
+        }
+        // Überlappendes zusammenfassen.
+        return intervals.sorted { $0.start < $1.start }.reduce(into: []) { merged, next in
+            if let last = merged.last, next.start <= last.end {
+                merged[merged.count - 1] = DateInterval(start: last.start, end: max(last.end, next.end))
+            } else {
+                merged.append(next)
+            }
+        }
     }
 }
 
@@ -203,8 +265,9 @@ nonisolated struct HabitGlance: Equatable, Sendable {
         self.total = total
     }
 
-    /// Zeitpunkte, zu denen sich die Anzeige ohne neuen Stand ändert: wenn eine
-    /// offene Gewohnheit dran wird, an Mitternacht und – mit dem Plan des
+    /// Zeitpunkte, zu denen sich Anzeige oder Wichtigkeit ohne neuen Stand
+    /// ändern: wenn eine offene Gewohnheit dran wird oder als verpasst gilt, an
+    /// Mitternacht und – mit dem Plan des
     /// Folgetags – auch an dessen Zeitpunkten. Nur nach `date`, aufsteigend.
     static func changeDates(
         for snapshot: WatchWidgetSnapshot,
@@ -217,10 +280,11 @@ nonisolated struct HabitGlance: Equatable, Sendable {
         for day in [today, tomorrow] {
             guard let habits = snapshot.habits(on: day, calendar: calendar), habits.hasTimes == true else { continue }
             for item in habits.items where !item.isDone {
-                if let start = calendar.date(
-                    byAdding: .minute, value: HabitAgenda.startMinute(for: item.minutes), to: day
-                ) {
-                    dates.insert(start)
+                let missed = HabitAgenda.shownMinute(for: item.minutes) + HabitAgenda.graceMinutes
+                for minute in [HabitAgenda.startMinute(for: item.minutes), missed] {
+                    if let change = calendar.date(byAdding: .minute, value: minute, to: day) {
+                        dates.insert(change)
+                    }
                 }
             }
         }

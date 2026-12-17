@@ -170,14 +170,41 @@ final class WatchWidgetSnapshotTests: XCTestCase {
         XCTAssertEqual(dates, [
             at(17, 30, in: calendar), // Dehnen
             at(18, in: calendar), // ohne Uhrzeit
+            at(19, in: calendar), // beide verpasst
             at(0, dayOffset: 1, in: calendar), // Mitternacht
             at(7, 30, dayOffset: 1, in: calendar), // Vitamine morgen
+            at(9, dayOffset: 1, in: calendar), // morgen verpasst
         ])
 
         // Ohne Plan für morgen bleibt nur Mitternacht.
         let empty = WatchWidgetSnapshot(habits: habits(calendar, []))
         XCTAssertEqual(HabitGlance.changeDates(for: empty, after: at(9, in: calendar), calendar: calendar),
                        [at(0, dayOffset: 1, in: calendar)])
+    }
+
+    func testUrgencyForSmartStack() {
+        let calendar = berlin()
+        let day = habits(calendar, [
+            .init(name: "Vitamine", isDone: false, minutes: 8 * 60),
+            .init(name: "Lesen", isDone: true, minutes: 12 * 60),
+        ])
+        func urgency(_ hour: Int, _ minute: Int = 0) -> HabitUrgency {
+            HabitUrgency(habits: day, at: at(hour, minute, in: calendar), calendar: calendar)
+        }
+        XCTAssertEqual(urgency(7, 29), .none)
+        XCTAssertEqual(urgency(7, 30), .due)
+        XCTAssertEqual(urgency(8, 59), .due)
+        XCTAssertEqual(urgency(9), .missed)
+        XCTAssertEqual(urgency(12), .missed) // Erledigtes zählt nicht.
+
+        XCTAssertEqual(
+            HabitUrgency.dueIntervals(for: WatchWidgetSnapshot(habits: day), after: at(6, in: calendar), calendar: calendar),
+            [DateInterval(start: at(7, 30, in: calendar), end: at(9, in: calendar))]
+        )
+        XCTAssertEqual(
+            HabitUrgency.dueIntervals(for: WatchWidgetSnapshot(habits: day), after: at(10, in: calendar), calendar: calendar),
+            []
+        )
     }
 
     func testSortingPutsNowFirstThenLaterThenDone() {
