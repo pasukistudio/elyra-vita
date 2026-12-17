@@ -2,10 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSCameraUsageDescription</key>
 	<string>Elyra Vita nutzt die Kamera, um Lebensmittel-Barcodes zu erkennen.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Elyra Vita liest deine Gesundheitsdaten, um deine Tageswerte in der Übersicht anzuzeigen.</string>
+	<string>Elyra Vita liest Schritte, Strecke, Energie und Gewicht, um deine Tageswerte und Verläufe anzuzeigen. Schaltest du es für eine Gewohnheit ein, liest die App auch Trainingsminuten oder Schlaf, um sie automatisch abzuhaken.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Elyra Vita schreibt dein Körpergewicht und deine Trinkmengen nach Apple Health, damit sie dort neben deinen anderen Werten stehen.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>

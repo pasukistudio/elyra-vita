@@ -1,0 +1,175 @@
+import CryptoKit
+import Foundation
+
+/// Was dieses Gerät vom Server weiß: der Stand des Änderungszählers und je
+/// Zeile ein Fingerabdruck des zuletzt abgeglichenen Inhalts.
+struct SyncState: Codable, Equatable {
+    /// Bis zu dieser Nummer ist alles heruntergeladen.
+    var cursor = 0
+    /// "Tabelle/ID" zum Fingerabdruck der Zeile beim letzten Abgleich.
+    var fingerprints: [String: String] = [:]
+    var lastSyncAt: Date?
+    /// "Tabelle/ID" eines Eintrags zur ID seiner Liste, solange er bekannt ist.
+    /// Damit weiß der Abgleich auch nach dem Löschen, zu welcher Liste er gehörte.
+    var parents: [String: String] = [:]
+    /// Zeilen, die zu einem anderen Konto gehören: bleiben hier, nichts davon
+    /// geht hoch.
+    var ignored: Set<String> = []
+    /// Stand des Änderungszählers je Haushalt (Haushalt-ID); persönlich steht in `cursor`.
+    var householdCursors: [String: Int] = [:]
+    /// "Tabelle/ID" zur ID des Haushalts, zu dem die Zeile gehört. Fehlt eine
+    /// Zeile hier, ist sie persönlich.
+    var householdOf: [String: String] = [:]
+    /// Stand der Fingerabdrücke: 0 = ohne die Spalten der Haushaltspunkte (frühere
+    /// Versionen, oder der Server kennt sie noch nicht), 1 = mit ihnen, 2 = dazu
+    /// mit den mehreren Wochentagen (`weekdays`), 3 = dazu mit der Anzahl je
+    /// Woche oder Monat (`times_per_period`), 4 = dazu mit dem Abstand bei
+    /// „bei Bedarf“ (`cooldown_minutes`).
+    var format = 0
+    /// Stand des Änderungszählers für die Erledigungen je Haushalt. Eigener
+    /// Zähler, weil sie später dazukamen und einmal ab 0 geladen werden.
+    var completionCursors: [String: Int] = [:]
+    /// Zeilen, die beim Umstieg auf Format 1 hier geändert und noch nicht
+    /// hochgeladen waren: Sie bekommen die Punkte-Spalten vom Server, bevor sie
+    /// hochgehen, damit sie dort keine Wiederholung überschreiben.
+    var pendingPointsMerge: Set<String> = []
+    /// Dasselbe beim Umstieg von Format 1 auf 2: Diese Zeilen bekommen die
+    /// Auswahl der Wochentage vom Server, bevor sie hochgehen.
+    var pendingWeekdaysMerge: Set<String> = []
+    /// Dasselbe beim Umstieg auf Format 3: Diese Zeilen bekommen die Anzahl
+    /// vom Server, bevor sie hochgehen.
+    var pendingTimesMerge: Set<String> = []
+    /// Dasselbe beim Umstieg auf Format 4: Diese Zeilen bekommen den Plan
+    /// „bei Bedarf“ vom Server, bevor sie hochgehen.
+    var pendingOnDemandMerge: Set<String> = []
+    /// Ob der Server das Auslassen einer Runde kennt (`skip_task`, Spalte
+    /// `task_completions.skipped`). Ändert keine Fingerabdrücke: Ausgelassene
+    /// Runden kommen als Erledigungen mit 0 Punkten.
+    var skippingAvailable = false
+
+    /// Aktueller Stand der Fingerabdrücke.
+    static let currentFormat = 4
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        cursor = try container.decodeIfPresent(Int.self, forKey: .cursor) ?? 0
+        fingerprints = try container.decodeIfPresent([String: String].self, forKey: .fingerprints) ?? [:]
+        lastSyncAt = try container.decodeIfPresent(Date.self, forKey: .lastSyncAt)
+        parents = try container.decodeIfPresent([String: String].self, forKey: .parents) ?? [:]
+        ignored = try container.decodeIfPresent(Set<String>.self, forKey: .ignored) ?? []
+        householdCursors = try container.decodeIfPresent([String: Int].self, forKey: .householdCursors) ?? [:]
+        householdOf = try container.decodeIfPresent([String: String].self, forKey: .householdOf) ?? [:]
+        format = try container.decodeIfPresent(Int.self, forKey: .format) ?? 0
+        completionCursors = try container.decodeIfPresent([String: Int].self, forKey: .completionCursors) ?? [:]
+        pendingPointsMerge = try container.decodeIfPresent(Set<String>.self, forKey: .pendingPointsMerge) ?? []
+        pendingWeekdaysMerge = try container.decodeIfPresent(Set<String>.self, forKey: .pendingWeekdaysMerge) ?? []
+        pendingTimesMerge = try container.decodeIfPresent(Set<String>.self, forKey: .pendingTimesMerge) ?? []
+        skippingAvailable = try container.decodeIfPresent(Bool.self, forKey: .skippingAvailable) ?? false
+        pendingOnDemandMerge = try container.decodeIfPresent(Set<String>.self, forKey: .pendingOnDemandMerge) ?? []
+    }
+
+    /// Ob die Fingerabdrücke die Spalten der Haushaltspunkte enthalten.
+    var includesPoints: Bool { format >= 1 }
+
+    /// Ob der Server mehrere Wochentage kennt und die Fingerabdrücke sie enthalten.
+    var includesWeekdays: Bool { format >= 2 }
+
+    /// Ob der Server die Anzahl je Woche oder Monat kennt und die Fingerabdrücke sie enthalten.
+    var includesTimes: Bool { format >= 3 }
+
+    /// Ob der Server „bei Bedarf“ kennt und die Fingerabdrücke den Abstand enthalten.
+    var includesOnDemand: Bool { format >= 4 }
+
+    static func key(_ table: SyncTable, _ id: String) -> String {
+        "\(table.rawValue)/\(id)"
+    }
+}
+
+/// Fingerabdruck einer Zeile: gleicher Inhalt, gleicher Wert.
+nonisolated enum SyncFingerprint {
+    /// Einmal angelegt statt je Zeile; dieselben Einstellungen wie bisher.
+    private static let encoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return encoder
+    }()
+    private static let hexDigits = Array("0123456789abcdef".utf8)
+
+    static func of(_ row: SyncRow) -> String {
+        let data = (try? encoder.encode(row)) ?? Data()
+        // Kleingeschriebenes Hex wie `String(format: "%02x")`, ohne Formatieren je Byte.
+        var hex: [UInt8] = []
+        hex.reserveCapacity(64)
+        for byte in SHA256.hash(data: data) {
+            hex.append(hexDigits[Int(byte >> 4)])
+            hex.append(hexDigits[Int(byte & 0x0f)])
+        }
+        return String(decoding: hex, as: UTF8.self)
+    }
+}
+
+/// Eine Datei je Konto, damit ein Kontowechsel nichts vermischt.
+struct SyncStateStore {
+    let url: URL
+    /// Wem die lokalen Daten zuletzt gehörten (eine Datei für das ganze Gerät).
+    let ownerURL: URL
+
+    init(user: UUID, directory: URL? = nil) {
+        let base = directory
+            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        url = base.appendingPathComponent("SyncState-\(SyncFormat.key(user)).json")
+        ownerURL = base.appendingPathComponent("SyncOwner.txt")
+    }
+
+    func owner() -> String? {
+        try? String(contentsOf: ownerURL, encoding: .utf8)
+    }
+
+    func saveOwner(_ user: UUID) throws {
+        try FileManager.default.createDirectory(
+            at: ownerURL.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        try Data(SyncFormat.key(user).utf8).write(to: ownerURL, options: .atomic)
+    }
+
+    func load() -> SyncState {
+        guard let data = try? Data(contentsOf: url),
+              let state = try? JSONDecoder().decode(SyncState.self, from: data) else { return SyncState() }
+        return state
+    }
+
+    func save(_ state: SyncState) throws {
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        try JSONEncoder().encode(state).write(to: url, options: .atomic)
+    }
+
+    /// Zeilen früherer Konten, die auch nach dem Löschen eines Kontos für alle
+    /// weiteren tabu bleiben.
+    private var foreignURL: URL {
+        ownerURL.deletingLastPathComponent().appendingPathComponent("SyncForeign.json")
+    }
+
+    func foreign() -> Set<String> {
+        guard let data = try? Data(contentsOf: foreignURL),
+              let keys = try? JSONDecoder().decode(Set<String>.self, from: data) else { return [] }
+        return keys
+    }
+
+    func saveForeign(_ keys: Set<String>) throws {
+        guard !keys.isEmpty else { return }
+        try FileManager.default.createDirectory(
+            at: foreignURL.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        try JSONEncoder().encode(foreign().union(keys)).write(to: foreignURL, options: .atomic)
+    }
+
+    /// Vergisst den Stand dieses Kontos und wem die lokalen Daten gehörten.
+    func remove() {
+        try? FileManager.default.removeItem(at: url)
+        try? FileManager.default.removeItem(at: ownerURL)
+    }
+}

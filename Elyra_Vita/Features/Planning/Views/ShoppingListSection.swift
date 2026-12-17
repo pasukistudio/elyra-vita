@@ -1,0 +1,273 @@
+import SwiftData
+import SwiftUI
+
+// MARK: - ShoppingListSection
+
+/// Eine Einkaufsliste direkt auf der Planungsseite, nach Abteilungen sortiert:
+/// abhaken und eintippen, ohne die Liste erst zu öffnen.
+struct ShoppingListSection: View {
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.elyraAccentColor) private var accentColor
+    @Query private var history: [ShoppingListItemHistory]
+
+    let list: ShoppingList
+    let items: [ShoppingListItem]
+    let presenter: PlanningPresenter
+    let onEdit: () -> Void
+    let onDelete: () -> Void
+    /// Nur wenn Teilen verfügbar ist (mit angemeldetem Konto).
+    var onShare: (() -> Void)?
+
+    @State private var newItem = ""
+    @FocusState private var fieldFocused: Bool
+
+    private var suggestions: [String] {
+        ShoppingSuggestions.names(matching: entryName, listID: list.id, history: history, items: items)
+    }
+
+    /// Der Name ohne vorangestellte Menge („500 g Tomaten“ → „Tomaten“).
+    private var entryName: String {
+        QuickShoppingEntry(newItem).name
+    }
+
+    var body: some View {
+        let groups = ShoppingListGroups(items: items, history: history)
+        // Hier zuletzt abgehakte zuerst.
+        let completedItems = groups.completed.sorted {
+            ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast)
+        }
+        Section {
+            NavigationLink(value: PlanningRoute.shoppingList(list)) {
+                VitaListHeader(
+                    title: list.name,
+                    systemImage: "cart.fill",
+                    color: VitaPalette.shopping,
+                    detail: headerDetail(completed: completedItems.count),
+                    listID: list.id,
+                    progress: items.isEmpty ? nil : Double(completedItems.count) / Double(items.count)
+                )
+            }
+            .swipeActions(allowsFullSwipe: false) {
+                Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
+                    .tint(.red)
+                Button("Bearbeiten", systemImage: "pencil", action: onEdit)
+                if let onShare, !SharedLists.isShared(list.id) {
+                    Button("Teilen", systemImage: "person.2", action: onShare).tint(.indigo)
+                }
+            }
+            .contextMenu {
+                Button("Bearbeiten", systemImage: "pencil", action: onEdit)
+                if let onShare, !SharedLists.isShared(list.id) {
+                    Button("Im Haushalt teilen", systemImage: "person.2", action: onShare)
+                }
+                Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
+            }
+
+            HStack {
+                TextField("Neuer Artikel, z. B. 500 g Tomaten", text: $newItem)
+                    .submitLabel(.done)
+                    .focused($fieldFocused)
+                    .autocorrectionDisabled()
+                    .onSubmit {
+                        add()
+                        fieldFocused = true
+                    }
+                Button(action: add) {
+                    Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(accentColor)
+                }
+                .buttonStyle(.borderless)
+                .disabled(entryName.isEmpty)
+                .accessibilityLabel("Artikel zu \(list.name) hinzufügen")
+            }
+
+            ForEach(suggestions, id: \.self) { suggestion in
+                Button {
+                    newItem = suggestion
+                } label: {
+                    Label(suggestion, systemImage: "clock.arrow.circlepath")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+            }
+
+            if !missingStaples.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Dauerartikel", systemImage: "pin.fill")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    ShoppingStapleBar(staples: missingStaples)
+                }
+            }
+
+            ForEach(groups.open, id: \.category) { group in
+                Label(group.category.title, systemImage: group.category.icon)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(VitaPalette.shopping.vitaReadable)
+                    .accessibilityAddTraits(.isHeader)
+                    .listRowSeparator(.hidden, edges: .bottom)
+                ForEach(group.items) { item in
+                    row(for: item)
+                }
+            }
+
+            ForEach(completedItems) { item in
+                row(for: item)
+            }
+        }
+    }
+
+    private var missingStaples: [ShoppingListItemHistory] {
+        ShoppingListEditing.missingStaples(listID: list.id, history: history, items: items)
+    }
+
+    /// „3 offen“, „Alles im Wagen“ oder „Leer“.
+    private func headerDetail(completed: Int) -> String {
+        let open = items.count - completed
+        if items.isEmpty { return "Leer" }
+        return open == 0 ? "Alles im Wagen" : "\(open) offen"
+    }
+
+    // MARK: - Zeile
+
+    private func row(for item: ShoppingListItem) -> some View {
+        ShoppingItemRow(
+            item: item,
+            onToggle: { ShoppingListEditing.toggle(item, in: list, context: modelContext) },
+            onEdit: { presenter.sheet = .editItem(item) },
+            onDelete: { presenter.pendingItemDeletion = item }
+        )
+    }
+
+    private func add() {
+        let entry = QuickShoppingEntry(newItem)
+        guard !entry.name.isEmpty else { return }
+
+        ShoppingListEditing.add(
+            name: entry.name,
+            quantity: entry.quantity,
+            unit: entry.unit,
+            to: list.id,
+            in: modelContext
+        )
+        list.updatedAt = .now
+        if PersistenceErrorReporter.save(modelContext, operation: "Einkaufsartikel speichern") {
+            newItem = ""
+        }
+    }
+}
+
+// MARK: - ShoppingCategoryMenu
+
+/// Lässt die erkannte Abteilung eines Artikels ändern; die Wahl gilt künftig
+/// auch für Artikel mit demselben Namen.
+struct ShoppingCategoryMenu: View {
+    @Environment(\.modelContext) private var modelContext
+    let item: ShoppingListItem
+
+    var body: some View {
+        Menu("Abteilung ändern", systemImage: "arrow.left.arrow.right") {
+            ForEach(ShoppingCategory.allCases) { category in
+                Button {
+                    set(category)
+                } label: {
+                    Label(category.title, systemImage: category.icon)
+                }
+            }
+            Divider()
+            Button("Automatisch erkennen", systemImage: "wand.and.stars") {
+                set(nil)
+            }
+        }
+    }
+
+    private func set(_ category: ShoppingCategory?) {
+        ShoppingListEditing.setCategory(category, for: item, in: modelContext)
+        PersistenceErrorReporter.save(modelContext, operation: "Abteilung ändern")
+    }
+}
+
+// MARK: - ShoppingStapleButton
+
+/// Merkt einen Artikel als Dauerartikel oder nimmt ihn wieder zurück.
+struct ShoppingStapleButton: View {
+    @Environment(\.modelContext) private var modelContext
+    @Query private var history: [ShoppingListItemHistory]
+    let item: ShoppingListItem
+
+    private var isStaple: Bool {
+        let key = ShoppingText.key(item.name)
+        return history.contains { $0.listID == item.listID && ShoppingText.key($0.name) == key && $0.isStaple }
+    }
+
+    var body: some View {
+        Button(
+            isStaple ? "Nicht mehr als Dauerartikel" : "Als Dauerartikel merken",
+            systemImage: isStaple ? "pin.slash" : "pin"
+        ) {
+            ShoppingListEditing.setStaple(!isStaple, for: item, in: modelContext)
+            PersistenceErrorReporter.save(modelContext, operation: "Dauerartikel ändern")
+        }
+    }
+}
+
+// MARK: - ShoppingStapleBar
+
+/// Dauerartikel, die gerade nicht auf der Liste stehen, zum Antippen.
+struct ShoppingStapleBar: View {
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.elyraAccentColor) private var accentColor
+    let staples: [ShoppingListItemHistory]
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(staples) { staple in
+                    Button {
+                        ShoppingListEditing.addStaple(staple, in: modelContext)
+                        PersistenceErrorReporter.save(modelContext, operation: "Dauerartikel hinzufügen")
+                    } label: {
+                        Label(staple.name, systemImage: "plus")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(accentColor.opacity(0.14), in: Capsule())
+                            .foregroundStyle(accentColor)
+                    }
+                    .buttonStyle(.borderless)
+                    .contextMenu {
+                        Button("Nicht mehr als Dauerartikel", systemImage: "pin.slash") {
+                            ShoppingListEditing.setStaple(false, on: staple, quantity: 1, unit: "Stück")
+                            PersistenceErrorReporter.save(modelContext, operation: "Dauerartikel ändern")
+                        }
+                    }
+                }
+            }
+            .padding(.vertical, 2)
+        }
+    }
+}
+
+// MARK: - QuickShoppingEntry
+
+/// Liest „500 g Tomaten“ oder „2 Zwiebeln“; ohne Zahl gilt ein Stück.
+struct QuickShoppingEntry {
+    let name: String
+    let quantity: Double
+    let unit: String
+
+    init(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pattern = /^(\d+(?:[.,]\d+)*)\s*(?:(g|kg|ml|l|Stück|Packung)\s+)?(.+)$/
+        if let match = trimmed.wholeMatch(of: pattern),
+           let value = NutritionNumberParser.parse(String(match.1)) {
+            quantity = value
+            unit = match.2.map(String.init) ?? "Stück"
+            name = String(match.3).trimmingCharacters(in: .whitespaces)
+        } else {
+            quantity = 1
+            unit = "Stück"
+            name = trimmed
+        }
+    }
+}

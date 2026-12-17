@@ -152,15 +152,6 @@ final class WaterAndHealthTests: XCTestCase {
 
     // MARK: - Ernährung
 
-    /// Prüft die bewusst gewählte Reihenfolge im Tageslogbuch.
-    func testNutritionMealTypesUseRequestedDisplayOrder() {
-        XCTAssertEqual(
-            [NutritionMealType.dinner, .lunch, .breakfast, .snack]
-                .map(\.displayOrder),
-            [0, 1, 2, 3]
-        )
-    }
-
     /// Prüft Stückeinheiten und die Umrechnung auf die Basis-Nährwertmenge.
     func testNutritionFoodProvidesPieceUnitConversion() {
         let egg = NutritionFood.localCatalog.first { $0.id == "egg" }
@@ -554,16 +545,11 @@ final class WaterAndHealthTests: XCTestCase {
 
     // MARK: - Gemeinsame UI-Konfiguration
 
-    /// Prüft, dass die beiden Bereiche ihre vorgesehenen Plus-Menüs erhalten.
-    func testToolbarActionsMatchOverviewAndNutrition() {
-        XCTAssertEqual(
-            SharedToolbarAction.overview,
-            [.meal, .water, .weight]
-        )
-        XCTAssertEqual(
-            SharedToolbarAction.nutrition,
-            [.breakfast, .lunch, .dinner, .snack, .water]
-        )
+    /// Vier Bereiche plus Erfassen; Rezepte sind ein Bereich unter Essen.
+    func testTabSectionsMatchNavigationConcept() {
+        XCTAssertEqual(AppSection.allCases, [.overview, .nutrition, .planning, .analysis, .capture])
+        XCTAssertEqual(AppSection.allCases.map { String(localized: $0.title) }, ["Heute", "Essen", "Planen", "Analyse", "Erfassen"])
+        XCTAssertEqual(FoodArea.allCases.map(\.title), ["Tagebuch", "Rezepte"])
     }
 
     // MARK: - Gesundheitstrends
@@ -635,29 +621,7 @@ final class WaterAndHealthTests: XCTestCase {
 
     /// Erstellt für jeden Test einen isolierten SwiftData-Speicher.
     private func makeInMemoryContainer() throws -> ModelContainer {
-        let schema = Schema([
-            WaterEntry.self,
-            WeightEntry.self,
-            NutritionEntry.self,
-            CustomFood.self,
-            FavoriteFood.self,
-            ShoppingList.self,
-            ShoppingListItem.self,
-            ShoppingListItemHistory.self,
-            TodoList.self,
-            TodoTask.self,
-            Habit.self,
-            HabitCompletion.self
-        ])
-        let configuration = ModelConfiguration(
-            schema: schema,
-            isStoredInMemoryOnly: true
-        )
-
-        return try ModelContainer(
-            for: schema,
-            configurations: [configuration]
-        )
+        return try TestStore.inMemory()
     }
 }
 

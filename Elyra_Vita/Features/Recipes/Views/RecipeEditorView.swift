@@ -1,0 +1,429 @@
+import SwiftData
+import SwiftUI
+
+struct RecipeEditorView: View {
+    @Environment(\.dismiss) var dismiss
+    @Environment(\.modelContext) var modelContext
+    @Query(sort: \RecipeBook.createdAt) private var recipeBooks: [RecipeBook]
+    @Query private var memberships: [RecipeBookMembership]
+    @Query var existingRecipes: [Recipe]
+    @Query(sort: \CustomFood.name) private var customFoods: [CustomFood]
+    @Query(sort: \FavoriteFood.updatedAt, order: .reverse) private var favoriteFoods: [FavoriteFood]
+
+    let recipe: Recipe?
+    @State var title: String
+    @FocusState var focusedField: EditorField?
+
+    enum EditorField: Hashable {
+        case importURL, title, category, note, imageURL, sourceURL
+        case ingredientAmount(UUID), ingredientUnit(UUID), ingredientName(UUID)
+    }
+    @State var note: String
+    @State var servings: Int
+    @State var prepMinutes: Int
+    @State var category: String
+    @State var imageURL: String
+    @State var sourceURL: String
+    @State var ingredients: [IngredientDraft]
+    @State var steps: [StepDraft]
+    @State var errorMessage: String?
+    @State private var importURL = ""
+    @State private var confirmsImport = false
+    @State private var isImporting = false
+    @State var selectedBookIDs = Set<UUID>()
+    /// „Neues Rezeptbuch“ direkt im Editor; das neue Buch ist gleich gewählt.
+    @State private var showingNewBook = false
+    @State var caloriesPerServingText = ""
+    @State var proteinPerServingText = ""
+    @State var carbohydratesPerServingText = ""
+    @State var fatPerServingText = ""
+    @State var nutritionMessage: String?
+    /// Stand beim Öffnen, damit Abbrechen nur bei echten Änderungen nachfragt.
+    @State private var initialSignature: String?
+
+    @MainActor init(
+        recipe: Recipe? = nil,
+        ingredients: [RecipeIngredient] = [],
+        steps: [RecipeStep] = [],
+        defaultTitle: String = "",
+        defaultServings: Int = 2,
+        prefilledNutrition: RecipeNutritionTotals? = nil
+    ) {
+        self.recipe = recipe
+        _title = State(initialValue: recipe?.title ?? defaultTitle)
+        _note = State(initialValue: recipe?.note ?? "")
+        _servings = State(initialValue: recipe?.servings ?? defaultServings)
+        _prepMinutes = State(initialValue: recipe?.prepMinutes ?? 0)
+        _category = State(initialValue: recipe?.category ?? "")
+        _imageURL = State(initialValue: recipe?.imageURL ?? "")
+        _sourceURL = State(initialValue: recipe?.sourceURL ?? "")
+        _caloriesPerServingText = State(
+            initialValue: recipe.map { Self.number($0.caloriesPerServing) }
+                ?? prefilledNutrition.map { Self.number($0.calories) }
+                ?? ""
+        )
+        _proteinPerServingText = State(
+            initialValue: recipe.map { Self.number($0.proteinPerServing) }
+                ?? prefilledNutrition.map { Self.number($0.protein) }
+                ?? ""
+        )
+        _carbohydratesPerServingText = State(
+            initialValue: recipe.map { Self.number($0.carbohydratesPerServing) }
+                ?? prefilledNutrition.map { Self.number($0.carbohydrates) }
+                ?? ""
+        )
+        _fatPerServingText = State(
+            initialValue: recipe.map { Self.number($0.fatPerServing) }
+                ?? prefilledNutrition.map { Self.number($0.fat) }
+                ?? ""
+        )
+        _ingredients = State(initialValue: ingredients.sorted { $0.position < $1.position }.map(IngredientDraft.init))
+        _steps = State(initialValue: steps.sorted { $0.position < $1.position }.map(StepDraft.init))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if !canSave, recipe != nil || hasRecipeInput {
+                    Section {
+                        Label {
+                            Text("Fehlt noch: \(missingRequirements.joined(separator: ", "))")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                        } icon: {
+                            Image(systemName: "exclamationmark.circle.fill")
+                                .foregroundStyle(VitaPalette.calories)
+                        }
+                        .accessibilityIdentifier("recipeEditor.missing")
+                    }
+                    .listRowBackground(VitaPalette.calories.opacity(0.14))
+                }
+
+                if recipe == nil { importSection }
+
+                Section {
+                    if !imageURL.trimmingCharacters(in: .whitespaces).isEmpty {
+                        RecipeImageView(imageURL: imageURL)
+                            .frame(height: 140)
+                            .listRowInsets(EdgeInsets())
+                    }
+                    TextField("Name", text: $title)
+                        .font(.headline)
+                        .focused($focusedField, equals: .title)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .category }
+                        .accessibilityIdentifier("recipeEditor.title")
+                    Stepper(value: $servings, in: 1 ... 50) {
+                        Label(servings == 1 ? "1 Portion" : "\(servings) Portionen", systemImage: "person.2")
+                            .monospacedDigit()
+                    }
+                    Stepper(value: $prepMinutes, in: 0 ... 600, step: 5) {
+                        Label(prepMinutes == 0 ? "Zeit offen" : "\(prepMinutes) Min.", systemImage: "clock")
+                            .monospacedDigit()
+                    }
+                    TextField("Kategorie (optional)", text: $category)
+                        .focused($focusedField, equals: .category)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .note }
+                    TextField("Notiz (optional)", text: $note, axis: .vertical)
+                        .focused($focusedField, equals: .note)
+                } header: {
+                    Text("Rezept")
+                }
+
+                recipeBookSection
+
+                Section {
+                    ForEach($ingredients) { $ingredient in
+                        ingredientRow($ingredient)
+                    }
+                    .onDelete { ingredients.remove(atOffsets: $0) }
+
+                    Button { addIngredient() } label: {
+                        Label("Zutat hinzufügen", systemImage: "plus.circle.fill")
+                    }
+                    .accessibilityIdentifier("recipeEditor.addIngredient")
+                } header: {
+                    Text("Zutaten")
+                } footer: {
+                    Text("Menge, Einheit und Lebensmittel, z. B. 200 g Rote Linsen.")
+                }
+
+                Section {
+                    ForEach($steps) { $step in
+                        stepRow(step: $step, number: (steps.firstIndex { $0.id == step.id } ?? 0) + 1)
+                    }
+                    .onDelete { steps.remove(atOffsets: $0) }
+
+                    Button { steps.append(StepDraft(position: steps.count)) } label: {
+                        Label("Schritt hinzufügen", systemImage: "plus.circle.fill")
+                    }
+                    .accessibilityIdentifier("recipeEditor.addStep")
+                } header: {
+                    Text("Zubereitung")
+                } footer: {
+                    if !canSave {
+                        Text("Zum Speichern braucht das Rezept einen Namen, mindestens eine Zutat und einen Schritt.")
+                    }
+                }
+
+                Section {
+                    nutrientTextField("Kalorien", text: $caloriesPerServingText, unit: "kcal", color: VitaPalette.calories)
+                    nutrientTextField("Eiweiß", text: $proteinPerServingText, unit: "g", color: VitaPalette.protein)
+                    nutrientTextField(
+                        "Kohlenhydrate", text: $carbohydratesPerServingText, unit: "g", color: VitaPalette.carbohydrates
+                    )
+                    nutrientTextField("Fett", text: $fatPerServingText, unit: "g", color: VitaPalette.fat)
+                    Button {
+                        calculateNutrition()
+                    } label: {
+                        Label("Aus Zutaten berechnen", systemImage: "wand.and.stars")
+                    }
+                    if let nutritionMessage {
+                        Text(nutritionMessage)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Nährwerte pro Portion (optional)")
+                }
+
+                Section {
+                    TextField("Bild-URL (optional)", text: $imageURL)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .focused($focusedField, equals: .imageURL)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .sourceURL }
+                    TextField("Quelle (URL, optional)", text: $sourceURL)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .focused($focusedField, equals: .sourceURL)
+                        .submitLabel(.done)
+                } header: {
+                    Text("Bild und Quelle")
+                }
+
+                if recipe != nil { importSection }
+            }
+            .navigationTitle("Rezept")
+            .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $showingNewBook) {
+                RecipeBookEditorView { book in selectedBookIDs.insert(book.id) }
+            }
+            .vitaGuardsUnsavedChanges(hasUnsavedChanges, message: "Das Rezept ist noch nicht gespeichert.") {
+                dismiss()
+            }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Speichern", action: save)
+                        .disabled(!canSave)
+                }
+            }
+            .vitaMessageAlert("Rezept konnte nicht gespeichert werden", message: $errorMessage, fallback: "Bitte versuche es erneut.")
+            .overlay {
+                if isImporting {
+                    SwiftUI.ProgressView("Rezept wird importiert…")
+                        .padding(24)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                }
+            }
+            .onAppear {
+                // Erst die Rezeptbücher laden, dann den Stand merken; sonst gälte
+                // ein Rezept in einem Buch sofort als geändert.
+                guard initialSignature == nil else { return }
+                if let recipe {
+                    selectedBookIDs = Set(memberships.filter { $0.recipeID == recipe.id }.map(\.bookID))
+                }
+                initialSignature = currentSignature
+            }
+        }
+    }
+
+    /// Alle Eingaben des Editors als ein Text, zum Vergleichen mit dem Stand beim Öffnen.
+    private var currentSignature: String {
+        [
+            title, note, String(servings), String(prepMinutes), category, imageURL, sourceURL,
+            caloriesPerServingText, proteinPerServingText, carbohydratesPerServingText, fatPerServingText,
+            ingredients.map { "\($0.amount)|\($0.unit)|\($0.name)" }.joined(separator: ";"),
+            steps.map { "\($0.instruction)|\($0.durationSeconds)" }.joined(separator: ";"),
+            selectedBookIDs.map(\.uuidString).sorted().joined(separator: ","),
+        ].joined(separator: "\u{1F}")
+    }
+
+    private var hasUnsavedChanges: Bool {
+        guard let initialSignature else { return false }
+        return currentSignature != initialSignature
+    }
+
+    func parsed(_ value: String) -> Double {
+        NutritionNumberParser.parse(value) ?? 0
+    }
+
+    private func calculateNutrition() {
+        // Aus dem großen Grundkatalog zählen nur die häufigen Lebensmittel und
+        // exakt gleich geschriebene Namen, sonst wird aus „Reis“ schnell „Reismehl“.
+        let catalog = BLSFoodCatalog.shared
+        var foods = catalog.ingredientFoods + customFoods.map(\.nutritionFood) + favoriteFoods.map(\.nutritionFood)
+        foods += ingredients.compactMap { catalog.food(named: $0.name) }
+        var seenIDs = Set<String>()
+        foods = foods.filter { seenIDs.insert($0.id).inserted }
+        let values = ingredients.map { RecipeIngredientValue(amount: $0.amount, unit: $0.unit, name: $0.name) }
+        let totals = RecipeNutritionCalculator().calculate(ingredients: values, foods: foods, servings: servings)
+        guard totals.recognizedIngredients > 0 else {
+            nutritionMessage = "Keine Zutat konnte automatisch zugeordnet werden."
+            return
+        }
+        caloriesPerServingText = Self.number(totals.calories)
+        proteinPerServingText = Self.number(totals.protein)
+        carbohydratesPerServingText = Self.number(totals.carbohydrates)
+        fatPerServingText = Self.number(totals.fat)
+        nutritionMessage = totals.unrecognizedIngredients == 0
+            ? "Alle Zutaten wurden berücksichtigt."
+            : "\(totals.unrecognizedIngredients) Zutat(en) konnten nicht zugeordnet werden und müssen geprüft werden."
+    }
+
+    private static func number(_ value: Double) -> String {
+        value == 0 ? "" : VitaFormat.amount(value)
+    }
+
+    /// Der Import ersetzt Name, Zutaten und Schritte: bei vorhandenen Eingaben vorher nachfragen.
+    private func requestImport() {
+        if hasRecipeInput { confirmsImport = true } else { importRecipe() }
+    }
+
+    private func importRecipe() {
+        isImporting = true
+        Task {
+            do {
+                let imported = try await RecipeImportService().importRecipe(from: importURL)
+                await MainActor.run {
+                    title = imported.title
+                    note = imported.note
+                    category = imported.category
+                    imageURL = imported.imageURL
+                    sourceURL = importURL.trimmingCharacters(in: .whitespacesAndNewlines)
+                    servings = imported.servings
+                    prepMinutes = imported.prepMinutes
+                    ingredients = imported.ingredients.map {
+                        IngredientDraft(amount: $0.amount, unit: $0.unit, name: $0.name)
+                    }
+                    steps = imported.steps.enumerated().map { StepDraft(instruction: $1, position: $0) }
+                    isImporting = false
+                }
+            } catch {
+                await MainActor.run {
+                    isImporting = false
+                    errorMessage = error.localizedDescription
+                }
+            }
+        }
+    }
+}
+
+private extension RecipeEditorView {
+    var importSection: some View {
+        Section {
+            HStack(spacing: VitaSpacing.small) {
+                Image(systemName: "link")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                TextField("Rezept-URL", text: $importURL)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .focused($focusedField, equals: .importURL)
+                    .submitLabel(.go)
+                    .onSubmit { if canImport { requestImport() } }
+                    .accessibilityIdentifier("recipeEditor.importURL")
+            }
+            Button {
+                requestImport()
+            } label: {
+                Label("Rezept aus URL importieren", systemImage: "square.and.arrow.down")
+            }
+            .disabled(!canImport)
+            .confirmationDialog("Rezept importieren?", isPresented: $confirmsImport, titleVisibility: .visible) {
+                Button("Importieren und ersetzen", role: .destructive) { importRecipe() }
+                Button("Abbrechen", role: .cancel) {}
+            } message: {
+                Text("Name, Zutaten und Schritte werden durch das importierte Rezept ersetzt.")
+            }
+        } header: {
+            Text(recipe == nil ? "Schnellstart" : "Neu importieren")
+        } footer: {
+            Text("Die importierten Angaben kannst du vor dem Speichern bearbeiten.")
+        }
+    }
+
+    var canImport: Bool {
+        !importURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isImporting
+    }
+
+    var recipeBookSection: some View {
+        Section("Rezeptbücher") {
+            if !recipeBooks.isEmpty {
+                ForEach(recipeBooks) { book in
+                    Button {
+                        if selectedBookIDs.contains(book.id) {
+                            selectedBookIDs.remove(book.id)
+                        } else {
+                            selectedBookIDs.insert(book.id)
+                        }
+                    } label: {
+                        HStack {
+                            Label(book.name, systemImage: "book")
+                            Spacer()
+                            VitaCheckmark(isOn: selectedBookIDs.contains(book.id), feedback: false)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Button { showingNewBook = true } label: {
+                Label("Neues Rezeptbuch", systemImage: "plus.circle.fill")
+            }
+            .accessibilityIdentifier("recipeEditor.newBook")
+        }
+    }
+}
+
+struct StepDraft: Identifiable {
+    let id = UUID()
+    var instruction = ""
+    var durationSeconds = 0
+    var position = 0
+
+    init(instruction: String = "", durationSeconds: Int = 0, position: Int = 0) {
+        self.instruction = instruction
+        self.durationSeconds = max(0, durationSeconds)
+        self.position = position
+    }
+
+    init(_ step: RecipeStep) {
+        instruction = step.instruction
+        durationSeconds = step.durationSeconds
+        position = step.position
+    }
+}
+
+struct IngredientDraft: Identifiable {
+    let id = UUID()
+    var amount = ""
+    var unit = ""
+    var name = ""
+
+    init(amount: String = "", unit: String = "", name: String = "") {
+        self.amount = amount
+        self.unit = unit
+        self.name = name
+    }
+
+    init(_ ingredient: RecipeIngredient) {
+        amount = ingredient.amount
+        unit = ingredient.unit
+        name = ingredient.name
+    }
+}

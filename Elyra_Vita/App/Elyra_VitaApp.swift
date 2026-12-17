@@ -1,125 +1,74 @@
-import SwiftUI
-import SwiftData
 import PasukiUI
+import SwiftData
+import SwiftUI
 
 // MARK: - Elyra_VitaApp
 
 /// Einstiegspunkt der App und Besitzer des gemeinsamen SwiftData-Containers.
 @main
 struct Elyra_VitaApp: App {
-
     // MARK: - StoreKit / Pro
 
     /// Produktzuordnung der App. Die ID muss in App Store Connect exakt
     /// dieselbe Schreibweise verwenden.
     private static let proConfiguration = PasukiProProductConfiguration(
         featureByProductIdentifier: [
-            "de.pasukistudio.elyra-vita.pro": .customAccentColor
+            "de.pasukistudio.elyra-vita.pro": .customAccentColor,
         ]
     )
 
     @StateObject private var proAccess: PasukiStoreKitProService
+    /// Geräte-Kennung und Pushes für die Haushaltspunkte.
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     // MARK: - Initialisierung
 
     init() {
+        HabitNotificationResponder.install()
         _proAccess = StateObject(
             wrappedValue: PasukiStoreKitProService(
                 configuration: Self.proConfiguration
             )
         )
-        _syncMonitor = StateObject(
-            wrappedValue: PasukiCloudKitSyncMonitor(
-                isEnabled: !Self.cloudKitIsDisabled
-            )
-        )
-    }
-
-    // MARK: - CloudKit
-
-    /// Der von Apple verwaltete private CloudKit-Container für SwiftData.
-    private static let cloudKitContainerIdentifier =
-        "iCloud.de.pasukistudio.elyra-vita"
-
-    /// Deaktiviert CloudKit ausschließlich für isolierte Xcode-Testläufe.
-    /// Geräte-Builds verwenden weiterhin immer den privaten CloudKit-Container.
-    private static var cloudKitIsDisabled: Bool {
-        let environment = ProcessInfo.processInfo.environment
-        return environment["XCTestConfigurationFilePath"] != nil ||
-            environment["XCInjectBundleInto"] != nil ||
-            environment["ELYRA_VITA_DISABLE_CLOUDKIT"] == "YES" ||
-            ProcessInfo.processInfo.arguments.contains("--disable-cloudkit") ||
-            environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
-    }
-
-    private static var cloudKitDatabase: ModelConfiguration.CloudKitDatabase {
-        if cloudKitIsDisabled {
-            return .none
+        // Sitzung zur Uhr und Speicher sofort, noch vor jeder Oberfläche: Weckt die
+        // Uhr das iPhone im Hintergrund, wird nie eine Szene gebaut.
+        if case let .success(container) = containerResult, !HealthKitService.isDisabledForCurrentProcess {
+            WatchSync.shared.start(container: container)
+            SyncCoordinator.shared.start(container: container)
         }
-
-        return .private(cloudKitContainerIdentifier)
+        #if DEBUG
+        ChoreDemo.seedIfRequested(containerResult)
+        HabitPauseDemo.seedIfRequested(containerResult)
+        #endif
     }
 
     // MARK: - Gemeinsamer ModelContainer
 
-    /// Der zentrale SwiftData-Container der App.
-    /// Er kennt alle Modelle und verwaltet den dauerhaften Speicher.
-    var sharedModelContainer: ModelContainer = {
-        // Das Schema beschreibt die Modelle, die SwiftData speichern darf.
-        let schema = Schema([
-            UserSettings.self,
-            WaterEntry.self,
-            WeightEntry.self,
-                NutritionEntry.self,
-                CustomFood.self,
-                FavoriteFood.self,
-                ShoppingList.self,
-                ShoppingListItem.self,
-                ShoppingListItemHistory.self,
-                TodoList.self,
-                TodoTask.self,
-                Habit.self,
-                HabitCompletion.self,
-                Recipe.self,
-                RecipeIngredient.self,
-                RecipeStep.self,
-                RecipeBook.self,
-                RecipeBookMembership.self
-        ])
-
-        // Die Daten bleiben auch nach dem Neustart der App erhalten.
-        // SwiftData übernimmt Synchronisierung, Offline-Pufferung und
-        // Konfliktverarbeitung über Apples NSPersistentCloudKitContainer.
-        let modelConfiguration = ModelConfiguration(
-            schema: schema,
-            isStoredInMemoryOnly: false,
-            cloudKitDatabase: cloudKitDatabase
-        )
-
-        do {
-            return try ModelContainer(for: schema, configurations: [modelConfiguration])
-        } catch {
-            // Ohne Container kann die App nicht mit SwiftData arbeiten.
-            fatalError("Could not create ModelContainer: \(error)")
-        }
-    }()
-
-    // MARK: - CloudKit-Status
-
-    @StateObject private var syncMonitor: PasukiCloudKitSyncMonitor
+    /// Der zentrale SwiftData-Container der App oder der Grund, warum er fehlt.
+    private let containerResult = AppModelContainer.sharedResult
 
     // MARK: - App-Szene
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .environmentObject(proAccess)
-                .environmentObject(syncMonitor)
-                .task {
-                    await proAccess.refresh()
-                }
+            switch containerResult {
+            case let .success(container):
+                ContentView()
+                    .environment(\.locale, Locale(identifier: "de_DE"))
+                    .environmentObject(proAccess)
+                    // Wischen in Listen und Formularen schließt die Tastatur.
+                    .scrollDismissesKeyboard(.interactively)
+                    .onAppear { KeyboardDismissal.install() }
+                    .syncsWithWatch()
+                    .modifier(AutoSyncModifier())
+                    .task {
+                        await proAccess.refresh()
+                    }
+                    // Macht den Container fuer alle untergeordneten Views verfuegbar.
+                    .modelContainer(container)
+            case let .failure(error):
+                DatabaseErrorView(message: error.localizedDescription)
+            }
         }
-        // Macht den Container fuer alle untergeordneten Views verfuegbar.
-        .modelContainer(sharedModelContainer)
     }
 }

@@ -20,3 +20,8 @@ Package.resolved
 # Local IDE and tooling files
 .vscode/
 .idea/
+.claude/
+Ablage/
+
+# BLS-Originaldateien (nur das Erzeugnis gehoert ins Repository)
+BLS_4_0*

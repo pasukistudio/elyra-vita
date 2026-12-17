@@ -1,21 +1,21 @@
-import SwiftData
-import OSLog
-import StoreKit
-import SwiftUI
-import UniformTypeIdentifiers
 import PasukiUI
+import StoreKit
+import SwiftData
+import SwiftUI
+import UserNotifications
 
 // MARK: - SettingsView
 
-/// Verwaltet Profil, Tagesziele, Darstellung und Support-Einstellungen.
+/// Profil und Einstellungen: Kopf mit Name, darunter Ziele, Darstellung,
+/// Erinnerungen, Konto und Haushalt, Verbindungen (Apple Health, Uhr) und Support.
 struct SettingsView: View {
     // MARK: - Abhängigkeiten und Zustand
 
-    @Environment(\.modelContext) private var modelContext
-    @EnvironmentObject private var proAccess: PasukiStoreKitProService
-    @EnvironmentObject private var syncMonitor: PasukiCloudKitSyncMonitor
+    @Environment(\.modelContext) var modelContext
+    @Environment(\.scenePhase) private var scenePhase
+    @EnvironmentObject var proAccess: PasukiStoreKitProService
 
-    private let configuration = PasukiSettingsConfiguration(
+    let configuration = PasukiSettingsConfiguration(
         appName: "Elyra Vita",
         supportURL: "mailto:support@pasukistudio.de?subject=Elyra%20Vita%20Support",
         privacyURL: "https://pasukistudio.de/datenschutz/",
@@ -25,38 +25,45 @@ struct SettingsView: View {
         customColorProMessage: "Eigene Farben sind Bestandteil von Elyra Vita Pro."
     )
 
-    @State private var draftName = ""
+    @State var draftName = ""
+    /// Der Name, wie er zuletzt geladen oder gespeichert wurde. Weicht der
+    /// Entwurf davon ab, tippt jemand gerade: dann wird er nicht überschrieben.
+    @State private var loadedName = ""
     @State private var saveErrorMessage: String?
-    @State private var storeErrorMessage: String?
-    @State private var isProcessingStoreAction = false
-
-    private let logger = Logger(
-        subsystem: "de.pasukistudio.elyra-vita",
-        category: "Settings"
-    )
+    @State var storeErrorMessage: String?
+    @State var isProcessingStoreAction = false
+    @State var reminderState: ReminderPermissionState = .unknown
+    @State var healthState: HealthConnectionState = .unavailable
+    @State var waterFavorites = WaterFavorites.load()
+    /// Push für Haushaltspunkte; die Einstellung erscheint erst, wenn es sie gibt.
+    @State var push = PushRegistration.shared
 
     // MARK: - Persistierte Profile
+
     @Query(
         sort: \UserSettings.updatedAt,
         order: .reverse
     )
-    private var profiles: [UserSettings]
+    var profiles: [UserSettings]
 
     // MARK: - Ansicht
 
     var body: some View {
-        Form {
-            profileSection
-            dailyGoalsSection
+        List {
+            profileHeader
+            goalsSection
             appearanceSection
-            accentColorSection
-            syncSection
+            remindersSection
+            healthSection
+            watchSection
+                accountSection
             proSection
             PasukiSupportSection(supportURL: url(configuration.supportURL))
             PasukiLegalSection(
                 privacyURL: url(configuration.privacyURL),
                 eulaURL: url(configuration.eulaURL)
             )
+            dataSourcesSection
             PasukiAboutSection(
                 appName: configuration.appName,
                 appVersion: appVersion,
@@ -64,12 +71,25 @@ struct SettingsView: View {
                 issuesURL: url(configuration.issuesURL)
             )
         }
-        .navigationTitle("Einstellungen")
-
+        .vitaList()
+        .scrollDismissesKeyboard(.interactively)
+        .navigationTitle("Profil")
         .navigationBarTitleDisplayMode(.inline)
-
         .task {
             createProfileIfNeeded()
+            await refreshPermissions()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // Nach einem Abstecher in die iPhone-Einstellungen neu prüfen.
+            if phase == .active {
+                Task { await refreshPermissions() }
+            } else if phase == .background {
+                // Ein Name ohne Return geht auch beim Wechsel in eine andere App nicht verloren.
+                saveName()
+            }
+        }
+        .onAppear {
+            waterFavorites = WaterFavorites.load()
         }
         .onChange(
             of: profiles.first?.updatedAt,
@@ -80,249 +100,21 @@ struct SettingsView: View {
         .onDisappear {
             saveName()
         }
-        .alert(
-            "Einstellungen konnten nicht gespeichert werden",
-            isPresented: Binding(
-                get: { saveErrorMessage != nil },
-                set: { isPresented in
-                    if !isPresented {
-                        saveErrorMessage = nil
-                    }
-                }
-            )
-        ) {
-            Button("OK") {
-                saveErrorMessage = nil
-            }
-        } message: {
-            Text(saveErrorMessage ?? "Unbekannter Fehler")
-        }
-        .alert(
-            "Pro konnte nicht aktiviert werden",
-            isPresented: Binding(
-                get: { storeErrorMessage != nil },
-                set: { isPresented in
-                    if !isPresented {
-                        storeErrorMessage = nil
-                    }
-                }
-            )
-        ) {
-            Button("OK") {
-                storeErrorMessage = nil
-            }
-        } message: {
-            Text(storeErrorMessage ?? "Unbekannter StoreKit-Fehler")
-        }
+        .vitaMessageAlert("Einstellungen konnten nicht gespeichert werden", message: $saveErrorMessage, fallback: "Unbekannter Fehler")
+        .vitaMessageAlert("Pro konnte nicht aktiviert werden", message: $storeErrorMessage, fallback: "Unbekannter StoreKit-Fehler")
     }
 
-    // MARK: - Tagesziele Sektion
+    // MARK: - Berechtigungen
 
-    // MARK: - Synchronisierung
-
-    private var syncSection: some View {
-        Section("Synchronisierung") {
-            PasukiCloudKitSyncStatusView(status: syncMonitor.status)
-        }
-    }
-
-    @ViewBuilder
-    private var dailyGoalsSection: some View {
-        Section("Tagesziele") {
-            if let profile = profiles.first {
-                Stepper(
-                    value: Binding(
-                        get: { profile.calorieGoal },
-                        set: { value in
-                            profile.calorieGoal = value
-                            profile.markUpdated()
-                            saveSettings()
-                        }
-                    ),
-                    in: 1_000...6_000,
-                    step: 100
-                ) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Kalorienziel")
-                            .font(.body.weight(.medium))
-
-                        Text("\(profile.calorieGoal.formatted(.number.locale(Locale(identifier: "de_DE")))) kcal pro Tag")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                Stepper(
-                    value: Binding(
-                        get: { profile.waterGoalML },
-                        set: { value in
-                            profile.waterGoalML = value
-                            profile.markUpdated()
-                            saveSettings()
-                        }
-                    ),
-                    in: 500...6_000,
-                    step: 250
-                ) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Wasserziel")
-                            .font(.body.weight(.medium))
-
-                        Text("\(profile.waterGoalML.formatted(.number.locale(Locale(identifier: "de_DE")))) ml pro Tag")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            } else {
-                ProgressView()
-            }
-        }
-    }
-
-    // MARK: - Profil Sektion
-
-    @ViewBuilder
-    private var profileSection: some View {
-        Section("Profil") {
-            if profiles.first != nil {
-                TextField(
-                    "Dein Name",
-                    text: $draftName
-                )
-                .textContentType(.name)
-
-                .submitLabel(.done)
-
-                .onSubmit {
-                    saveName()
-                }
-            } else {
-                ProgressView()
-            }
-        }
-    }
-
-    // MARK: - Erscheinungsbild Sektion
-
-    @ViewBuilder
-    private var appearanceSection: some View {
-        Section("Darstellung") {
-            if let profile = profiles.first {
-                Picker(
-                    "Erscheinungsbild",
-                    selection: Binding(
-                        get: {
-                            AppAppearance(
-                                rawValue: profile.appearanceRawValue
-                            ) ?? .system
-                        },
-                        set: { appearance in
-                            profile.appearanceRawValue =
-                            appearance.rawValue
-
-                            profile.markUpdated()
-                            saveSettings()
-                        }
-                    )
-                ) {
-                    ForEach(AppAppearance.allCases) { appearance in
-                        Label(
-                            appearance.title,
-                            systemImage: appearance.icon
-                        )
-                        .tag(appearance)
-                    }
-                }
-                .pickerStyle(.segmented)
-            }
-        }
-    }
-
-    // MARK: - Akzentfarbe Sektion
-
-    // MARK: - Pro Sektion
-
-    @ViewBuilder
-    private var proSection: some View {
-        Section("Elyra Vita Pro") {
-            if proAccess.hasAccess(to: .customAccentColor) {
-                Label("Pro ist aktiviert", systemImage: "checkmark.seal.fill")
-                    .foregroundStyle(.green)
-            } else if let product = proAccess.products.first {
-                Button {
-                    Task {
-                        await purchase(product)
-                    }
-                } label: {
-                    HStack {
-                        Label("Pro freischalten", systemImage: "star.fill")
-                        Spacer()
-                        Text(product.displayPrice)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .disabled(isProcessingStoreAction)
-            } else if proAccess.state == .loading {
-                HStack {
-                    ProgressView()
-                    Text("StoreKit wird geladen …")
-                }
-            } else {
-                Text("Pro ist derzeit nicht verfügbar.")
-                    .foregroundStyle(.secondary)
-            }
-
-            Button("Käufe wiederherstellen") {
-                Task {
-                    await restorePurchases()
-                }
-            }
-            .disabled(isProcessingStoreAction)
-        }
-    }
-
-    @ViewBuilder
-    private var accentColorSection: some View {
-        Section {
-            if let profile = profiles.first {
-                customColorRow(profile: profile)
-            }
-        } header: {
-            Text("Akzentfarbe")
-        } footer: {
-            Text(configuration.customColorProMessage)
-        }
-    }
-
-    private func customColorRow(
-        profile: UserSettings
-    ) -> some View {
-        PresetColorSelectionView(
-            selection: Binding(
-                get: { profile.customAccentHex },
-                set: { profile.customAccentHex = $0 }
-            ),
-            title: "Akzentfarbe",
-            onPresetSelected: { preset in
-                profile.customAccentHex = preset.hex
-                profile.accentColorRawValue =
-                AppAccentColor(rawValue: preset.rawValue).rawValue
-                profile.markUpdated()
-                saveSettings()
-            },
-            onCustomColorChanged: { hex in
-                profile.customAccentHex = hex
-                profile.accentColorRawValue = AppAccentColor.custom.rawValue
-                profile.markUpdated()
-                saveSettings()
-            },
-            proAccess: proAccess
-        )
+    func refreshPermissions() async {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        reminderState = ReminderPermissionState(settings.authorizationStatus)
+        healthState = HealthKitService.shared.connectionState()
     }
 
     // MARK: - StoreKit-Aktionen
 
-    private func purchase(_ product: Product) async {
+    func purchase(_ product: Product) async {
         isProcessingStoreAction = true
         defer { isProcessingStoreAction = false }
 
@@ -333,7 +125,7 @@ struct SettingsView: View {
         }
     }
 
-    private func restorePurchases() async {
+    func restorePurchases() async {
         isProcessingStoreAction = true
         defer { isProcessingStoreAction = false }
 
@@ -344,8 +136,7 @@ struct SettingsView: View {
         }
     }
 
-
-    private var appVersion: String {
+    var appVersion: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "–"
         return "\(version) (Build \(build))"
@@ -353,7 +144,7 @@ struct SettingsView: View {
 
     // MARK: - URL-Hilfen
 
-    private func url(_ string: String) -> URL? {
+    func url(_ string: String) -> URL? {
         URL(string: string)
     }
 
@@ -363,11 +154,15 @@ struct SettingsView: View {
         guard let profile = profiles.first else {
             return
         }
+        // Eine andere Einstellung hat das Profil gespeichert, während der Name
+        // noch ungespeichert im Feld steht: die Eingabe bleibt.
+        guard draftName == loadedName else { return }
 
         draftName = profile.name
+        loadedName = profile.name
     }
 
-    private func saveName() {
+    func saveName() {
         guard let profile = profiles.first else {
             return
         }
@@ -378,6 +173,7 @@ struct SettingsView: View {
             )
 
         guard profile.name != cleanedName else {
+            loadedName = draftName
             return
         }
 
@@ -385,6 +181,8 @@ struct SettingsView: View {
         profile.markUpdated()
 
         saveSettings()
+        draftName = cleanedName
+        loadedName = cleanedName
     }
 
     // MARK: - SwiftData
@@ -400,20 +198,13 @@ struct SettingsView: View {
         saveSettings()
     }
 
-    private func saveSettings() {
+    func saveSettings() {
         guard modelContext.hasChanges else {
             return
         }
 
-        do {
-            try modelContext.save()
-        } catch {
-            modelContext.rollback()
-            logger.error(
-                "UserSettings konnten nicht gespeichert werden: \(error.localizedDescription)"
-            )
-            saveErrorMessage =
-            "Die Einstellungen konnten nicht gespeichert werden."
+        PersistenceErrorReporter.save(modelContext, operation: "UserSettings speichern") { _ in
+            saveErrorMessage = "Die Einstellungen konnten nicht gespeichert werden."
         }
     }
 }

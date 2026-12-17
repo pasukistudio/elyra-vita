@@ -2,14 +2,16 @@ import SwiftUI
 
 // MARK: - AppSection
 
-/// Die vier Hauptbereiche der Tab-Navigation.
+/// Die vier Hauptbereiche der Tab-Navigation und der abgesetzte Erfassen-Tab.
 enum AppSection: String, CaseIterable, Identifiable {
     // MARK: - Tab-Bereiche
 
     case overview
     case nutrition
     case planning
-    case recipies
+    case analysis
+    /// Kein eigener Bereich: öffnet das Blatt „Erfassen“.
+    case capture
 
     // MARK: - Identifiable
 
@@ -22,16 +24,19 @@ enum AppSection: String, CaseIterable, Identifiable {
     var title: LocalizedStringResource {
         switch self {
         case .overview:
-            return "Übersicht"
+            return "Heute"
 
         case .nutrition:
-            return "Ernährung"
+            return "Essen"
 
         case .planning:
-            return "Planung"
+            return "Planen"
 
-        case .recipies:
-            return "Rezepte"
+        case .analysis:
+            return "Analyse"
+
+        case .capture:
+            return "Erfassen"
         }
     }
 
@@ -40,16 +45,38 @@ enum AppSection: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .overview:
-            return "house"
+            return "sun.max.fill"
 
         case .nutrition:
             return "fork.knife"
 
         case .planning:
-            return "calendar.badge.checkmark"
+            return "checklist"
 
-        case .recipies:
-            return "book.closed.fill"
+        case .analysis:
+            return "chart.xyaxis.line"
+
+        case .capture:
+            return "plus"
+        }
+    }
+}
+
+// MARK: - FoodArea
+
+/// Die beiden Bereiche im Tab „Essen“.
+enum FoodArea: String, CaseIterable, Identifiable {
+    case diary
+    case recipes
+
+    var id: Self {
+        self
+    }
+
+    var title: String {
+        switch self {
+        case .diary: "Tagebuch"
+        case .recipes: "Rezepte"
         }
     }
 }
