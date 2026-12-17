@@ -5,7 +5,7 @@ import WidgetKit
 /// Minuten), sonst ruhig die nächste mit Uhrzeit. Antippen öffnet die Liste.
 struct HabitsWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "de.pasukistudio.elyra-vita.habits", provider: SnapshotProvider()) { entry in
+        StaticConfiguration(kind: "de.pasukistudio.elyra-vita.habits", provider: SnapshotProvider(ranksHabits: true)) { entry in
             HabitsWidgetEntryView(entry: entry)
         }
         .configurationDisplayName("Gewohnheiten")

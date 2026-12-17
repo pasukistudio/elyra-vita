@@ -1,3 +1,4 @@
+import RelevanceKit
 import SwiftUI
 import WidgetKit
 
@@ -14,6 +15,8 @@ struct ElyraVitaWidgetBundle: WidgetBundle {
 struct SnapshotEntry: TimelineEntry {
     let date: Date
     let snapshot: WatchWidgetSnapshot
+    /// Gewicht im Smart-Stapel; `nil` lässt watchOS frei entscheiden.
+    var relevance: TimelineEntryRelevance? = nil
 }
 
 /// Ein Eintrag für jetzt, je einer für jeden Zeitpunkt, an dem eine
@@ -21,6 +24,9 @@ struct SnapshotEntry: TimelineEntry {
 /// Mitternacht samt den Zeitpunkten des Folgetags. Einträge kosten kein
 /// Budget; neue Stände lädt die Uhr-App.
 struct SnapshotProvider: TimelineProvider {
+    /// Nur das Gewohnheiten-Widget meldet dem Smart-Stapel, wann es wichtig ist.
+    var ranksHabits = false
+
     /// Beispielwerte für die Galerie der Zifferblätter.
     static var sample: WatchWidgetSnapshot {
         WatchWidgetSnapshot(
@@ -49,11 +55,31 @@ struct SnapshotProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<SnapshotEntry>) -> Void) {
-        completion(Self.timeline(for: WatchWidgetStorage.load(), now: Date()))
+        completion(Self.timeline(for: WatchWidgetStorage.load(), now: Date(), ranksHabits: ranksHabits))
     }
 
-    static func timeline(for snapshot: WatchWidgetSnapshot, now: Date) -> Timeline<SnapshotEntry> {
+    func relevance() async -> WidgetRelevance<Void> {
+        guard ranksHabits else { return WidgetRelevance([]) }
+        let intervals = HabitUrgency.dueIntervals(for: WatchWidgetStorage.load(), after: Date())
+        return WidgetRelevance(intervals.map {
+            WidgetRelevanceAttribute(context: .date(from: $0.start, to: $0.end))
+        })
+    }
+
+    static func timeline(for snapshot: WatchWidgetSnapshot, now: Date, ranksHabits: Bool) -> Timeline<SnapshotEntry> {
         let dates = [now] + HabitGlance.changeDates(for: snapshot, after: now)
-        return Timeline(entries: dates.map { SnapshotEntry(date: $0, snapshot: snapshot) }, policy: .atEnd)
+        let entries = dates.map { date in
+            SnapshotEntry(date: date, snapshot: snapshot,
+                          relevance: ranksHabits ? relevance(of: snapshot, at: date) : nil)
+        }
+        return Timeline(entries: entries, policy: .atEnd)
+    }
+
+    private static func relevance(of snapshot: WatchWidgetSnapshot, at date: Date) -> TimelineEntryRelevance {
+        switch HabitUrgency(habits: snapshot.habits(on: date), at: date) {
+        case .due: TimelineEntryRelevance(score: 100)
+        case .missed: TimelineEntryRelevance(score: 40)
+        case .none: TimelineEntryRelevance(score: 0)
+        }
     }
 }
