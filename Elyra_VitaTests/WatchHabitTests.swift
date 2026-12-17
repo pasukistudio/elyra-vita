@@ -23,6 +23,42 @@ final class WatchHabitTests: XCTestCase {
         XCTAssertEqual(state.items.first?.isDone, false)
     }
 
+    func testStateCarriesMinutesAndPlanForTomorrow() throws {
+        let context = try makeContext()
+        let calendar = Calendar.current
+        let now = calendar.date(bySettingHour: 10, minute: 0, second: 0, of: .now)!
+        let reading = Habit(name: "Lesen", recurrence: .daily, anchorDate: now.addingTimeInterval(-86400))
+        reading.timePreset = .evening
+        let journal = Habit(name: "Tagebuch", recurrence: .daily, anchorDate: now.addingTimeInterval(-86400))
+        journal.timePreset = .noReminder
+        [reading, journal].forEach(context.insert)
+        context.insert(HabitCompletion(habitID: reading.id, day: now))
+        try context.save()
+
+        let state = WatchHabitIntake.todayState(in: context, now: now)
+        XCTAssertEqual(state.items.map(\.minutes), [20 * 60, nil])
+        XCTAssertEqual(state.items.map(\.isDone), [true, false])
+        let tomorrow = try XCTUnwrap(state.nextState)
+        XCTAssertEqual(tomorrow.day, calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)))
+        // Morgen ist noch nichts erledigt.
+        XCTAssertEqual(tomorrow.items.map(\.isDone), [false, false])
+
+        let afterMidnight = try XCTUnwrap(calendar.date(byAdding: .hour, value: 16, to: now))
+        XCTAssertEqual(state.resolved(on: now), state)
+        XCTAssertEqual(state.resolved(on: afterMidnight), tomorrow)
+        XCTAssertNil(state.resolved(on: afterMidnight.addingTimeInterval(86400)))
+    }
+
+    func testOlderStateWithoutPlanStillDecodes() throws {
+        let json = #"{"day":"2027-01-08T00:00:00Z","items":[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"Lesen","isDone":false,"time":"08:00"}]}"#
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let state = try decoder.decode(WatchHabitState.self, from: Data(json.utf8))
+        XCTAssertNil(state.nextState)
+        XCTAssertNil(state.items.first?.minutes)
+        XCTAssertEqual(state.items.first?.clockMinutes, 8 * 60)
+    }
+
     func testApplyMarksDoneAndIsIdempotent() throws {
         let context = try makeContext()
         let habit = Habit(name: "Lesen", recurrence: .daily, anchorDate: .now.addingTimeInterval(-86400))

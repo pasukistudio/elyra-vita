@@ -2,12 +2,25 @@ import SwiftUI
 import UIKit
 
 /// Heute fällige Gewohnheiten: antippen zum Abhaken oder Zurücknehmen.
+/// Oben, was jetzt dran ist, darunter Späteres gedimmt, erledigte zuletzt
+/// (gleiche Regel wie das Widget).
 struct HabitsListView: View {
     @Environment(WatchWeightStore.self) private var store
 
     var body: some View {
+        // Jede Minute neu, damit Späteres rechtzeitig nach oben rückt.
+        TimelineView(.everyMinute) { context in
+            list(at: context.date)
+        }
+    }
+
+    private func list(at date: Date) -> some View {
         let habits = store.habits
-        List {
+        let minute = HabitAgenda.minuteOfDay(date)
+        let groups = Dictionary(grouping: HabitAgenda.sorted(
+            habits.items, atMinute: minute, isDone: \.isDone, minutes: \.clockMinutes
+        )) { HabitAgenda.slot(isDone: $0.isDone, minutes: $0.clockMinutes, atMinute: minute) }
+        return List {
             if habits.isStale {
                 Label("Noch nicht für heute geladen. Öffne Elyra Vita einmal auf dem iPhone.", systemImage: "iphone.gen3.radiowaves.left.and.right")
                     .font(.footnote)
@@ -18,9 +31,9 @@ struct HabitsListView: View {
                     .foregroundStyle(.secondary)
             } else {
                 progress
-                ForEach(habits.items) { item in
-                    row(item)
-                }
+                section("Jetzt dran", groups[.now])
+                section("Später", groups[.later], isLater: true)
+                section("Erledigt", groups[.done])
             }
             WatchStandLabel()
         }
@@ -48,6 +61,19 @@ struct HabitsListView: View {
         .listRowBackground(Color.clear)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(done) von \(total) erledigt")
+    }
+
+    @ViewBuilder
+    private func section(_ title: String, _ items: [WatchHabitItem]?, isLater: Bool = false) -> some View {
+        if let items, !items.isEmpty {
+            Section(title) {
+                ForEach(items) { item in
+                    row(item)
+                        // Später: sichtbar, aber zurückgenommen.
+                        .opacity(isLater ? 0.6 : 1)
+                }
+            }
+        }
     }
 
     private func row(_ item: WatchHabitItem) -> some View {

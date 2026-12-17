@@ -15,11 +15,19 @@ nonisolated struct WatchWidgetSnapshot: Codable, Equatable, Sendable {
     struct Habit: Codable, Equatable, Sendable {
         var name: String
         var isDone: Bool
+        /// Uhrzeit in Minuten ab Mitternacht; `nil` ohne Uhrzeit.
+        var minutes: Int? = nil
     }
 
     struct Habits: Codable, Equatable, Sendable {
         var day: Date
         var items: [Habit]
+        /// `true`, wenn die Einträge ihre Uhrzeit mitbringen. Stände älterer
+        /// Versionen kennen keine; dort gilt alles Offene als dran (wie früher).
+        var hasTimes: Bool? = nil
+        /// Plan des folgenden Tages, damit morgens nicht „Nicht geladen“ steht.
+        var nextDay: Date? = nil
+        var nextItems: [Habit]? = nil
 
         var doneCount: Int { items.filter(\.isDone).count }
         var openNames: [String] { items.filter { !$0.isDone }.map(\.name) }
@@ -40,10 +48,183 @@ nonisolated struct WatchWidgetSnapshot: Codable, Equatable, Sendable {
     }
 
     /// `nil`: für diesen Tag noch nicht geladen. Welche Gewohnheiten fällig
-    /// sind, weiß nur das iPhone.
+    /// sind, weiß nur das iPhone; am Folgetag gilt sein mitgeschickter Plan.
     func habits(on date: Date, calendar: Calendar = .current) -> Habits? {
-        guard let habits, calendar.isDate(habits.day, inSameDayAs: date) else { return nil }
-        return habits
+        guard let habits else { return nil }
+        if calendar.isDate(habits.day, inSameDayAs: date) { return habits }
+        if let nextDay = habits.nextDay, let nextItems = habits.nextItems,
+           calendar.isDate(nextDay, inSameDayAs: date) {
+            return Habits(day: nextDay, items: nextItems, hasTimes: habits.hasTimes)
+        }
+        return nil
+    }
+}
+
+// MARK: - Was jetzt dran ist
+
+/// Wann eine offene Gewohnheit „dran“ ist: ab 30 Minuten vor ihrer Uhrzeit
+/// (Überfälliges bleibt dran), ohne Uhrzeit ab 18 Uhr. Gilt für Widgets und
+/// die Heute-Seite der Uhr.
+nonisolated enum HabitAgenda {
+    /// So früh vor der Uhrzeit gilt eine Gewohnheit als dran.
+    static let lookaheadMinutes = 30
+    /// Ab dann gelten Gewohnheiten ohne Uhrzeit als dran.
+    static let untimedMinutes = 18 * 60
+
+    enum Slot: Int, Comparable, Sendable {
+        case now, later, done
+
+        static func < (lhs: Slot, rhs: Slot) -> Bool { lhs.rawValue < rhs.rawValue }
+    }
+
+    /// Minute des Tages, ab der eine offene Gewohnheit dran ist.
+    static func startMinute(for minutes: Int?) -> Int {
+        guard let minutes else { return untimedMinutes }
+        return max(minutes - lookaheadMinutes, 0)
+    }
+
+    /// Uhrzeit, die als „Nächste“ gezeigt wird; ohne eigene die 18 Uhr.
+    static func shownMinute(for minutes: Int?) -> Int {
+        minutes ?? untimedMinutes
+    }
+
+    static func slot(isDone: Bool, minutes: Int?, atMinute minute: Int) -> Slot {
+        if isDone { return .done }
+        return startMinute(for: minutes) <= minute ? .now : .later
+    }
+
+    static func minuteOfDay(_ date: Date, calendar: Calendar = .current) -> Int {
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+    }
+
+    /// Jetzt dran, dann später, dann erledigt; innerhalb nach Uhrzeit (ohne
+    /// Uhrzeit zuletzt), sonst in der gelieferten Reihenfolge.
+    static func sorted<Item>(
+        _ items: [Item],
+        atMinute minute: Int,
+        isDone: (Item) -> Bool,
+        minutes: (Item) -> Int?
+    ) -> [Item] {
+        items.enumerated()
+            .map { (offset: $0.offset, item: $0.element,
+                    slot: slot(isDone: isDone($0.element), minutes: minutes($0.element), atMinute: minute),
+                    time: minutes($0.element) ?? Int.max) }
+            .sorted { ($0.slot, $0.time, $0.offset) < ($1.slot, $1.time, $1.offset) }
+            .map(\.item)
+    }
+
+    /// Liest Uhrzeiten wie „08:00“, „8:00 PM“ oder „20.00 Uhr“ älterer Stände.
+    static func minutes(fromClockText text: String) -> Int? {
+        let numbers = text.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+        guard numbers.count >= 2, var hour = numbers.first, let minute = numbers.dropFirst().first,
+              (0 ... 23).contains(hour), (0 ... 59).contains(minute) else { return nil }
+        let lower = text.lowercased()
+        if lower.contains("pm") || lower.contains("p.m."), hour < 12 { hour += 12 }
+        if lower.contains("am") || lower.contains("a.m."), hour == 12 { hour = 0 }
+        return hour * 60 + minute
+    }
+
+    /// „18:00“ nach Einstellung des Geräts.
+    static func clockText(minutes: Int, calendar: Calendar = .current) -> String {
+        let components = DateComponents(hour: minutes / 60, minute: minutes % 60)
+        return calendar.date(from: components)?.formatted(date: .omitted, time: .shortened) ?? ""
+    }
+}
+
+/// Was das Gewohnheiten-Widget zu einem Zeitpunkt zeigt.
+nonisolated struct HabitGlance: Equatable, Sendable {
+    enum State: Equatable, Sendable {
+        /// Für diesen Tag noch kein Stand.
+        case notLoaded
+        /// Heute ist nichts fällig.
+        case nothingDue
+        /// Alles von heute erledigt.
+        case allDone
+        /// Offene, die jetzt dran sind (Überfälliges zuerst).
+        case now([WatchWidgetSnapshot.Habit])
+        /// Nichts dran: die nächste offene mit ihrer Uhrzeit.
+        case next(WatchWidgetSnapshot.Habit, minute: Int)
+    }
+
+    var state: State
+    var done: Int
+    var total: Int
+
+    var fraction: Double { total > 0 ? Double(done) / Double(total) : 0 }
+
+    /// Anzahl „jetzt dran“.
+    var nowCount: Int {
+        if case let .now(items) = state { return items.count }
+        return 0
+    }
+
+    init(habits: WatchWidgetSnapshot.Habits?, at date: Date, calendar: Calendar = .current) {
+        guard let habits else {
+            self.init(state: .notLoaded, done: 0, total: 0)
+            return
+        }
+        let done = habits.doneCount
+        let total = habits.items.count
+        let open = habits.items.filter { !$0.isDone }
+        guard total > 0 else {
+            self.init(state: .nothingDue, done: 0, total: 0)
+            return
+        }
+        guard !open.isEmpty else {
+            self.init(state: .allDone, done: done, total: total)
+            return
+        }
+        // Ältere Stände ohne Uhrzeiten: alles Offene ist dran, wie früher.
+        guard habits.hasTimes == true else {
+            self.init(state: .now(open), done: done, total: total)
+            return
+        }
+        let minute = HabitAgenda.minuteOfDay(date, calendar: calendar)
+        let sorted = HabitAgenda.sorted(open, atMinute: minute, isDone: \.isDone, minutes: \.minutes)
+        let current = sorted.filter {
+            HabitAgenda.slot(isDone: false, minutes: $0.minutes, atMinute: minute) == .now
+        }
+        if !current.isEmpty {
+            self.init(state: .now(current), done: done, total: total)
+            return
+        }
+        // Die früheste nach ihrer gezeigten Uhrzeit; bei Gleichstand die mit eigener Uhrzeit.
+        let next = sorted.min {
+            (HabitAgenda.shownMinute(for: $0.minutes), $0.minutes == nil ? 1 : 0)
+                < (HabitAgenda.shownMinute(for: $1.minutes), $1.minutes == nil ? 1 : 0)
+        }!
+        self.init(state: .next(next, minute: HabitAgenda.shownMinute(for: next.minutes)), done: done, total: total)
+    }
+
+    init(state: State, done: Int, total: Int) {
+        self.state = state
+        self.done = done
+        self.total = total
+    }
+
+    /// Zeitpunkte, zu denen sich die Anzeige ohne neuen Stand ändert: wenn eine
+    /// offene Gewohnheit dran wird, an Mitternacht und – mit dem Plan des
+    /// Folgetags – auch an dessen Zeitpunkten. Nur nach `date`, aufsteigend.
+    static func changeDates(
+        for snapshot: WatchWidgetSnapshot,
+        after date: Date,
+        calendar: Calendar = .current
+    ) -> [Date] {
+        let today = calendar.startOfDay(for: date)
+        guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) else { return [] }
+        var dates: Set<Date> = [tomorrow]
+        for day in [today, tomorrow] {
+            guard let habits = snapshot.habits(on: day, calendar: calendar), habits.hasTimes == true else { continue }
+            for item in habits.items where !item.isDone {
+                if let start = calendar.date(
+                    byAdding: .minute, value: HabitAgenda.startMinute(for: item.minutes), to: day
+                ) {
+                    dates.insert(start)
+                }
+            }
+        }
+        return dates.filter { $0 > date }.sorted()
     }
 }
 

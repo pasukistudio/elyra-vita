@@ -23,16 +23,21 @@ final class WatchHabitStore {
         publishWidgets()
     }
 
-    /// Der Stand fehlt oder ist von einem früheren Tag: "nichts fällig" wäre dann falsch.
+    /// Die Liste für heute: der Stand vom iPhone oder, nach Mitternacht, sein
+    /// mitgeschickter Plan für den neuen Tag.
+    private var currentState: WatchHabitState? {
+        state?.resolved(on: .now)
+    }
+
+    /// Kein Stand für heute: "nichts fällig" wäre dann falsch.
     var isStale: Bool {
-        guard let state else { return true }
-        return !Calendar.current.isDateInToday(state.day)
+        currentState == nil
     }
 
     /// Heutige Liste mit den eigenen, noch offenen Änderungen darüber.
     var items: [WatchHabitItem] {
-        guard let state, Calendar.current.isDateInToday(state.day) else { return [] }
-        return WatchHabitQueue.merged(state, with: queue)
+        guard let currentState else { return [] }
+        return WatchHabitQueue.merged(currentState, with: queue)
     }
 
     var doneCount: Int { items.filter(\.isDone).count }
@@ -80,12 +85,25 @@ final class WatchHabitStore {
         publishWidgets()
     }
 
+    /// Heute mit eigenen Änderungen, dazu der Plan des Folgetags, solange er
+    /// noch nicht selbst heute ist.
     private func publishWidgets() {
         guard let state else { return }
+        let base = state.resolved(on: .now) ?? state
+        let next = base.day == state.day ? state.nextState : nil
         WatchWidgetPublisher.update {
-            let shown = WatchHabitQueue.merged(state, with: queue)
-            $0.habits = .init(day: state.day, items: shown.map { .init(name: $0.name, isDone: $0.isDone) })
+            $0.habits = .init(
+                day: base.day,
+                items: Self.widgetItems(WatchHabitQueue.merged(base, with: queue)),
+                hasTimes: true,
+                nextDay: next?.day,
+                nextItems: next.map { Self.widgetItems(WatchHabitQueue.merged($0, with: queue)) }
+            )
         }
+    }
+
+    private static func widgetItems(_ items: [WatchHabitItem]) -> [WatchWidgetSnapshot.Habit] {
+        items.map { .init(name: $0.name, isDone: $0.isDone, minutes: $0.clockMinutes) }
     }
 
     private func persistQueue() {
