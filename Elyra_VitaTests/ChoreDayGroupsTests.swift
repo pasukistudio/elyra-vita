@@ -93,7 +93,8 @@ final class ChoreDayGroupsTests: XCTestCase {
     func testAbschnitteInFesterReihenfolge() {
         XCTAssertEqual(
             ChoreSection.allCases.map(\.title),
-            ["Heute dran", "Diese Woche", "Diesen Monat", "Bei Bedarf", "Später", "Erledigt heute", "Ohne Punkte"]
+            ["Heute dran", "Diese Woche", "Diesen Monat", "Einmalig", "Bei Bedarf", "Später", "Erledigt heute",
+             "Ohne Punkte"]
         )
     }
 

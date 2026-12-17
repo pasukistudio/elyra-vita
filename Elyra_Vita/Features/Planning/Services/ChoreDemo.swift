@@ -48,6 +48,18 @@ enum ChoreDemo {
         _ = chore("Pflanzen gießen", .perWeek, times: daysLeft, points: 1, due: nil, reminder: 19 * 60, order: 6)
         _ = chore("Kühlschrank auswischen", .perMonth, times: 1, points: 3, due: nil, order: 7)
         context.insert(TodoTask(listID: list.id, title: "Glühbirne im Flur kaufen", sortOrder: 8))
+        // Einmalig: ohne Datum, mit Datum in ein paar Tagen und heute von Ben erledigt.
+        func once(_ title: String, points: Int, inDays: Int?, order: Int) -> TodoTask {
+            let task = TodoTask(listID: list.id, title: title, sortOrder: order)
+            task.dueDate = inDays.flatMap { Calendar.current.date(byAdding: .day, value: $0, to: Calendar.current.startOfDay(for: .now)) }
+            task.updateSchedule(recurrence: .once, weekdays: 0, intervalDays: 1, points: points,
+                                reminderMinutes: inDays == nil ? nil : 10 * 60, today: today)
+            context.insert(task)
+            return task
+        }
+        _ = once("Schreibtisch aufbauen", points: 5, inDays: nil, order: 10)
+        _ = once("Regal anbringen", points: 3, inDays: 3, order: 11)
+        let lamp = once("Lampe im Flur aufhängen", points: 2, inDays: 0, order: 12)
 
         func done(_ task: TodoTask, by user: UUID, dueOn: String, hoursAgo: Double) {
             let completion = TaskCompletion(householdID: household, listID: list.id, taskID: task.id)
@@ -61,6 +73,7 @@ enum ChoreDemo {
             context.insert(completion)
         }
         done(trash, by: me, dueOn: today, hoursAgo: 0.5)
+        done(lamp, by: ben, dueOn: today, hoursAgo: 1)
         done(dishes, by: anna, dueOn: day(-1), hoursAgo: 20)
         done(washer, by: anna, dueOn: today, hoursAgo: 0.2)
         done(washer, by: me, dueOn: today, hoursAgo: 0.1)

@@ -58,6 +58,30 @@ final class FakeChoreBackend: ChoreBackend {
         let all = server.completionRows.values.filter { $0.uuid("task_id") == task && !$0.isDeleted }
         // Wie `complete_task`: Ausgelassene Runden zählen bei „ein Haken je Tag“ nicht.
         let mine = all.filter { $0.bool("skipped") != true }
+        if recurrence == .once {
+            // Wie `complete_task` bei „einmalig“: ein Haken, danach erledigt.
+            guard let start = row.string("next_due"), start == expectedDue else {
+                throw ServerError(message: "schedule changed")
+            }
+            if row.bool("is_completed") == true || mine.contains(where: { $0.string("due_on") == start }) {
+                throw ServerError(message: "already done")
+            }
+            let completion: SyncRow = [
+                "id": .string(key), "household_id": .string(SyncFormat.key(household)),
+                "list_id": row["list_id"] ?? .null, "task_id": .string(taskKey), "user_id": .string(SyncFormat.key(user)),
+                "title": row["title"] ?? .string(""), "points": row["points"] ?? .int(1),
+                "due_on": .string(start), "done_on": .string(doneOn), "next_due_set": .string(start),
+                "skipped": .bool(false),
+                "created_at": SyncFormat.timestamp(now), "change_seq": .int(server.nextSeq(household)), "deleted_at": .null,
+            ]
+            server.completionRows[key] = completion
+            var updated = row
+            updated["is_completed"] = .bool(true)
+            updated["completed_at"] = SyncFormat.timestamp(now)
+            updated["change_seq"] = .int(server.nextSeq(household))
+            server.tables[.todoTasks]?[taskKey] = updated
+            return completion
+        }
         if recurrence == .onDemand {
             // Wie `complete_task` bei „bei Bedarf“: ohne Abstand, jeder Haken zählt.
             guard let start = row.string("next_due"), start == expectedDue else {
@@ -195,6 +219,15 @@ final class FakeChoreBackend: ChoreBackend {
            || (completion.string("next_due_set") ?? "") > (completion.string("done_on") ?? ""),
            !(TodoRecurrence(rawValue: task.string("recurrence") ?? "none")?.isCount ?? false) {
             task["next_due"] = completion["due_on"]
+            task["change_seq"] = .int(server.nextSeq(household))
+            server.tables[.todoTasks]?[taskKey] = task
+        }
+        // Wie `undo_completion` bei „einmalig“: wieder offen.
+        if let taskKey = completion.string("task_id"), var task = server.tables[.todoTasks]?[taskKey],
+           task.string("recurrence") == "once", task.bool("is_completed") == true,
+           task["next_due"] == completion["due_on"], completion.bool("skipped") != true {
+            task["is_completed"] = .bool(false)
+            task["completed_at"] = .null
             task["change_seq"] = .int(server.nextSeq(household))
             server.tables[.todoTasks]?[taskKey] = task
         }
@@ -529,6 +562,9 @@ extension SyncLocalStore {
             copy.points = task.points
             copy.nextDue = task.nextDue
             copy.reminderMinutes = task.reminderMinutes
+            copy.dueDate = task.dueDate
+            copy.isCompleted = task.isCompleted
+            copy.completedAt = task.completedAt
             context.insert(copy)
             return try rows(of: .todoTasks, in: context)[SyncFormat.key(task.id)]
         default:

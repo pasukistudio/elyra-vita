@@ -30,6 +30,10 @@ protocol SyncBackend {
     /// `todo_tasks.cooldown_minutes`). Ohne Netz wirft die Abfrage; "nein"
     /// heißt: die Spalte fehlt dort noch.
     func supportsOnDemand() async throws -> Bool
+    /// Ob der Server einmalige Aufgaben mit Punkten kennt (Spalte
+    /// `todo_tasks.once`). Ohne Netz wirft die Abfrage; "nein" heißt: die
+    /// Spalte fehlt dort noch.
+    func supportsOnce() async throws -> Bool
     /// Erledigungen eines Haushalts mit `after < change_seq <= upTo`, auch
     /// zurückgenommene. Sie haben keinen `owner_id` und brauchen deshalb eine
     /// eigene Abfrage.
@@ -121,6 +125,19 @@ struct SupabaseSyncBackend: SyncBackend {
         } catch {
             // Wie bei `weekdays`: PostgREST nennt die fehlende Spalte beim Namen.
             if error.localizedDescription.contains("cooldown_minutes") { return false }
+            throw error
+        }
+    }
+
+    func supportsOnce() async throws -> Bool {
+        do {
+            _ = try await client.from("todo_tasks").select("once").limit(1).execute()
+            return true
+        } catch {
+            // Wie bei `weekdays`: PostgREST nennt die fehlende Spalte beim Namen.
+            // „once“ steckt auch in anderen Wörtern, daher mit „column“.
+            let message = error.localizedDescription
+            if message.contains("once"), message.contains("column") { return false }
             throw error
         }
     }

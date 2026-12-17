@@ -154,7 +154,8 @@ struct TodoTaskRow: View {
                 .monospacedDigit()
                 .lineLimit(1)
         } else if showsDetails || chore.last == nil {
-            Text("\(Image(systemName: "arrow.trianglehead.2.clockwise")) \(ChoreFormat.schedule(of: task)) · \(ChoreFormat.points(task.points))")
+            let icon = chore.isOnce ? "1.circle" : "arrow.trianglehead.2.clockwise"
+            Text("\(Image(systemName: icon)) \(ChoreFormat.schedule(of: task)) · \(ChoreFormat.points(task.points))")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
@@ -181,7 +182,8 @@ struct TodoTaskRow: View {
         } else if let count = chore?.count {
             countLabel(count)
         } else if let chore {
-            if !chore.isDoneForCurrentDue, let due = task.nextDueDate {
+            // Einmalig: das Datum der Aufgabe (ohne Datum nichts), sonst die nächste Runde.
+            if !chore.isDoneForCurrentDue, let due = task.choreDueDate {
                 dueLabel(TodoDue.label(for: due))
             }
         } else if let due = task.dueDate, !task.isCompleted {

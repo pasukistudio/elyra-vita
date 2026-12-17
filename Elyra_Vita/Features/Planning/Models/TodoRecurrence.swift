@@ -54,7 +54,7 @@ nonisolated enum WeekdayMask {
 
 /// Wie sich eine Aufgabe im Haushalt wiederholt.
 nonisolated enum TodoRecurrence: String, CaseIterable, Identifiable {
-    /// Einmalig: eine gewöhnliche Aufgabe ohne Punkte.
+    /// Gewöhnliche Aufgabe ohne Punkte (in Punkte-Listen früher „Einmalig“).
     case none
     /// An festen Wochentagen („jeden Samstag Wäsche“, „Mo, Do und Sa“).
     case weekly
@@ -67,6 +67,9 @@ nonisolated enum TodoRecurrence: String, CaseIterable, Identifiable {
     /// Bei Bedarf: ohne Fälligkeit, abhaken, wann immer es anfällt
     /// (Waschmaschine, Spülmaschine), auch mehrmals am Tag.
     case onDemand = "on_demand"
+    /// Einmalig mit Punkten (Schreibtisch aufbauen): optional mit Datum,
+    /// abgehakt genau einmal, danach erledigt.
+    case once
 
     var id: String { rawValue }
 
@@ -78,6 +81,7 @@ nonisolated enum TodoRecurrence: String, CaseIterable, Identifiable {
         case .perWeek: "Pro Woche"
         case .perMonth: "Pro Monat"
         case .onDemand: "Bei Bedarf"
+        case .once: "Einmalig"
         }
     }
 
@@ -196,7 +200,35 @@ extension TodoTask {
         set { recurrenceRawValue = newValue.rawValue }
     }
 
-    var isRecurring: Bool { recurrence != .none }
+    /// Wiederholt sich (alles außer gewöhnlich und einmalig).
+    var isRecurring: Bool { recurrence != .none && recurrence != .once }
+
+    /// Hat einen Plan mit Punkten: wiederkehrend oder einmalig.
+    var hasPointsPlan: Bool { recurrence != .none }
+
+    /// Einmalig mit Punkten ist erledigt: laut Server (`is_completed`) oder
+    /// weil der Haken schon hier ist und der Abgleich noch fehlt. Bei anderen
+    /// Arten immer false.
+    func isOnceDone(completions: [TaskCompletion]) -> Bool {
+        guard recurrence == .once else { return false }
+        return isCompleted || completions.contains { $0.taskID == id && !$0.isSkipped && $0.dueOn == nextDue }
+    }
+
+    /// Der Tag, an dem eine einmalige Aufgabe dran ist ("2026-12-19"); nil ohne Datum.
+    func onceDay(calendar: Calendar = .current) -> String? {
+        guard recurrence == .once, let dueDate else { return nil }
+        return PlainDay.string(from: dueDate, calendar: calendar)
+    }
+
+    /// Fälligkeit, wie die Zeile mit Punkten sie zeigt: bei „einmalig“ das
+    /// Datum der Aufgabe, bei „bei Bedarf“ keine, sonst die nächste Runde.
+    var choreDueDate: Date? {
+        switch recurrence {
+        case .once: dueDate.map { Calendar.current.startOfDay(for: $0) }
+        case .onDemand: nil
+        default: nextDueDate
+        }
+    }
 
     /// Wie oft im Zeitraum bei „x-mal pro Woche/Monat“ (mindestens 1), sonst 0.
     var times: Int {
@@ -222,10 +254,11 @@ extension TodoTask {
         return weekday.map(WeekdayMask.bit) ?? 0
     }
 
-    /// Eine Aufgabe mit Punkten: wiederkehrend in einer Liste, die Punkte zählt.
-    /// Sie wird über den Server abgehakt und bleibt immer offen.
+    /// Eine Aufgabe mit Punkten: wiederkehrend oder einmalig in einer Liste,
+    /// die Punkte zählt. Sie wird über den Server abgehakt; wiederkehrende
+    /// bleiben immer offen.
     func isChore(in list: TodoList?) -> Bool {
-        isRecurring && list?.countsPoints == true
+        hasPointsPlan && list?.countsPoints == true
     }
 
     /// Fälligkeit als Datum (Beginn des Tages auf diesem Gerät).
@@ -267,10 +300,19 @@ extension TodoTask {
         // Bei "weekly" bleibt der Abstand stehen; die Datenbank verlangt nur 1…365.
         if recurrence == .interval { self.intervalDays = interval }
         self.points = min(max(points, 1), 5)
-        // „Bei Bedarf“ ist nie fällig und erinnert deshalb nie.
-        self.reminderMinutes = recurrence == .onDemand ? nil : reminderMinutes.map { min(max($0, 0), 1439) }
+        // „Bei Bedarf“ ist nie fällig und erinnert deshalb nie; „einmalig“ nur mit Datum.
+        let remindsAtAll = recurrence != .onDemand && (recurrence != .once || dueDate != nil)
+        self.reminderMinutes = remindsAtAll ? reminderMinutes.map { min(max($0, 0), 1439) } : nil
         if recurrence == .none {
             nextDue = nil
+        } else if recurrence == .once {
+            // Einmalig: Datum und „erledigt“ führt die Aufgabe selbst. Erledigt
+            // setzt nur der Server; ein neuer Plan beginnt offen.
+            if changed {
+                nextDue = TodoRecurrenceRules.firstDue(recurrence: recurrence, weekdays: mask, today: today)
+                isCompleted = false
+                completedAt = nil
+            }
         } else {
             if changed {
                 nextDue = TodoRecurrenceRules.firstDue(recurrence: recurrence, weekdays: mask, today: today)
@@ -299,7 +341,7 @@ nonisolated enum TodoRecurrenceRules {
     static func firstDue(recurrence: TodoRecurrence, weekdays: Int, today: String) -> String? {
         switch recurrence {
         case .none: return nil
-        case .interval, .onDemand: return today
+        case .interval, .onDemand, .once: return today
         case .weekly: return WeekdayMask.next(onOrAfter: today, in: weekdays)
         case .perWeek, .perMonth: return ChorePeriod.start(of: today, recurrence: recurrence)
         }
@@ -321,7 +363,7 @@ nonisolated enum TodoRecurrenceRules {
         let early = switch recurrence {
         case .interval: intervalDays < 3 ? 0 : 1
         case .weekly: WeekdayMask.contains(weekdays, day: dayBefore) ? 0 : 1
-        case .none, .perWeek, .perMonth, .onDemand: 0
+        case .none, .perWeek, .perMonth, .onDemand, .once: 0
         }
         guard let earliest = PlainDay.adding(-early, to: nextDue) else { return nil }
         guard let lastDoneOn, let dayAfter = PlainDay.adding(1, to: lastDoneOn) else { return earliest }
@@ -332,11 +374,13 @@ nonisolated enum TodoRecurrenceRules {
         recurrence: TodoRecurrence, intervalDays: Int, weekdays: Int, nextDue: String?, today: String,
         lastDoneOn: String? = nil
     ) -> Bool {
-        guard recurrence != .none, let nextDue,
-              let earliest = earliestDay(
-                  recurrence: recurrence, intervalDays: intervalDays, weekdays: weekdays, nextDue: nextDue,
-                  lastDoneOn: lastDoneOn
-              ) else {
+        guard recurrence != .none, let nextDue else { return false }
+        // Einmalig: jederzeit, solange nicht erledigt (das prüft der Aufrufer).
+        if recurrence == .once { return true }
+        guard let earliest = earliestDay(
+            recurrence: recurrence, intervalDays: intervalDays, weekdays: weekdays, nextDue: nextDue,
+            lastDoneOn: lastDoneOn
+        ) else {
             return false
         }
         return today >= earliest
@@ -355,7 +399,7 @@ nonisolated enum TodoRecurrenceRules {
         switch recurrence {
         case .none: return nil
         // Abhaken ändert den Plan nicht.
-        case .perWeek, .perMonth, .onDemand: return nextDue
+        case .perWeek, .perMonth, .onDemand, .once: return nextDue
         case .interval: return PlainDay.adding(intervalDays, to: doneOn)
         case .weekly:
             guard let dayAfter = PlainDay.adding(1, to: max(doneOn, nextDue)) else { return nil }
@@ -388,7 +432,7 @@ nonisolated enum TodoRecurrenceRules {
         case .weekly:
             guard let dayAfter = PlainDay.adding(1, to: nextDue) else { return nil }
             return WeekdayMask.next(onOrAfter: max(dayAfter, today), in: weekdays)
-        case .none, .perWeek, .perMonth, .onDemand:
+        case .none, .perWeek, .perMonth, .onDemand, .once:
             return nil
         }
     }
@@ -438,6 +482,14 @@ nonisolated enum TodoRecurrenceRules {
                   row["times_per_period"] == nil || row["times_per_period"] == .null,
                   row["reminder_minutes"] == .null else { return false }
         } else if let entry = row["cooldown_minutes"], entry != .null {
+            return false
+        }
+        // Einmalig: Nur ein Server, der die Art kennt, bekommt das Kennzeichen.
+        // Dort gibt es keinen Wochentag.
+        if recurrence == .once {
+            guard row.bool("once") == true, row["weekday"] == .null,
+                  row["weekdays"] == nil || row["weekdays"] == .null else { return false }
+        } else if let entry = row["once"], entry != .null {
             return false
         }
         // Nur mit Server, der mehrere Tage kennt: weekday ist der erste gewählte Tag.
@@ -530,8 +582,8 @@ struct TaskCompletionIndex {
 }
 
 /// Offene Aufgaben einer Punkte-Liste, getrennt nach dem, was heute dran ist.
-/// Reihenfolge der Trennungen: Heute dran, Diese Woche, Diesen Monat, Bei
-/// Bedarf, Später, Ohne Punkte. Aufgaben mit Anzahl lassen sich an jedem Tag
+/// Reihenfolge der Trennungen: Heute dran, Diese Woche, Diesen Monat,
+/// Einmalig, Bei Bedarf, Später, Ohne Punkte. Aufgaben mit Anzahl lassen sich an jedem Tag
 /// abhaken und stehen deshalb vor den kommenden Runden.
 struct ChoreDayGroups {
     /// Fällige und überfällige Aufgaben mit Punkten, dazu Aufgaben mit Anzahl,
@@ -541,6 +593,9 @@ struct ChoreDayGroups {
     var thisWeek: [TodoTask] = []
     /// x-mal pro Monat, noch nicht knapp; erreichte zuletzt.
     var thisMonth: [TodoTask] = []
+    /// Einmalig ohne Datum, noch offen: nie fällig, zählt nicht bei „offen“.
+    /// Mit Datum stehen sie ab dem Tag unter „Heute dran“, vorher unter „Später“.
+    var once: [TodoTask] = []
     /// Bei Bedarf: immer da, nie fällig, zählt nicht bei „offen“. Heute
     /// abgehakte stehen zusätzlich bei „Erledigt heute“.
     var onDemand: [TodoTask] = []
@@ -555,8 +610,8 @@ struct ChoreDayGroups {
 
     /// Nur mit Aufgaben mit Punkten lohnt sich die Trennung.
     var isSplit: Bool {
-        !due.isEmpty || !thisWeek.isEmpty || !thisMonth.isEmpty || !onDemand.isEmpty || !later.isEmpty
-            || !doneToday.isEmpty
+        !due.isEmpty || !thisWeek.isEmpty || !thisMonth.isEmpty || !once.isEmpty || !onDemand.isEmpty
+            || !later.isEmpty || !doneToday.isEmpty
     }
 
     /// Was bei „x offen“ zählt: Heute dran und alles ohne Punkte.
@@ -615,6 +670,20 @@ struct ChoreDayGroups {
                 continue
             }
             let completions = index[task.id]
+            if task.recurrence == .once {
+                // Erledigt: am Tag des Hakens unter „Erledigt heute“, danach
+                // nicht mehr unter den offenen (sondern bei den erledigten).
+                if task.isOnceDone(completions: completions) {
+                    if completions.contains(where: { $0.doneOn == today && !$0.isSkipped && $0.dueOn == task.nextDue }) {
+                        doneToday.append(task)
+                    }
+                } else if let day = task.onceDay() {
+                    if day <= today { due.append(task) } else { later.append(task) }
+                } else {
+                    once.append(task)
+                }
+                continue
+            }
             if task.recurrence == .onDemand {
                 onDemand.append(task)
                 if completions.contains(where: { $0.taskID == task.id && $0.doneOn == today && !$0.isSkipped }) {
