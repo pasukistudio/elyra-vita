@@ -90,6 +90,21 @@ nonisolated struct WatchChoreItem: Codable, Equatable, Identifiable, Sendable {
     var isOnDemand: Bool { onDemand == true }
 }
 
+/// Reihenfolge unter „Erledigt heute“, gemeinsam für iPhone und Uhr: erst die
+/// eigenen, dann die der anderen je Person nach Namen (wie die Rangliste),
+/// jeweils der neueste zuerst.
+nonisolated enum DoneTodayOrder {
+    typealias Key = (isOwn: Bool, name: String, at: Date)
+
+    static func precedes(_ left: Key, _ right: Key) -> Bool {
+        if left.isOwn != right.isOwn { return left.isOwn }
+        if left.name != right.name {
+            return left.name.localizedStandardCompare(right.name) == .orderedAscending
+        }
+        return left.at > right.at
+    }
+}
+
 /// Ein Haken von heute bei „bei Bedarf“: wann, von wem, ob die Uhr ihn
 /// zurücknehmen darf (nur eigene, wie in der App).
 nonisolated struct WatchChoreTick: Codable, Equatable, Identifiable, Sendable {
@@ -101,13 +116,29 @@ nonisolated struct WatchChoreTick: Codable, Equatable, Identifiable, Sendable {
     var points: Int
     var canUndo: Bool
 
-    /// Reihenfolge unter „Erledigt heute“: erst die eigenen, dann je Name,
-    /// jeweils der neueste zuerst.
+    /// Reihenfolge unter „Erledigt heute“, wie auf dem iPhone (`DoneTodayOrder`).
     static func precedes(_ left: WatchChoreTick, _ right: WatchChoreTick) -> Bool {
-        let own = "Du"
-        if (left.name == own) != (right.name == own) { return left.name == own }
-        if left.name != right.name { return left.name < right.name }
-        return left.at > right.at
+        DoneTodayOrder.precedes(
+            (isOwn: left.name == "Du", name: left.name, at: left.at),
+            (isOwn: right.name == "Du", name: right.name, at: right.at)
+        )
+    }
+
+    /// Die Haken von `today`: laut Stand des iPhones (`known`) und von dieser
+    /// Uhr bestätigt (`own`), ohne zurückgenommene, der neueste zuerst. Auch
+    /// die bekannten zählen nur an ihrem Tag: Nach Mitternacht stünden sonst
+    /// die von gestern unter „Erledigt heute“, bis ein neuer Stand kommt.
+    static func shown(
+        known: [WatchChoreTick], own: [WatchChoreTick], undone: Set<UUID>, today: String,
+        calendar: Calendar = .current
+    ) -> [WatchChoreTick] {
+        let ofToday = known.filter { WatchChoreDay.string(from: $0.at, calendar: calendar) == today }
+        let mine = own.filter { tick in
+            WatchChoreDay.string(from: tick.at, calendar: calendar) == today && !known.contains { $0.id == tick.id }
+        }
+        return (ofToday + mine)
+            .filter { !undone.contains($0.id) }
+            .sorted { $0.at > $1.at }
     }
 }
 
@@ -164,6 +195,20 @@ nonisolated struct WatchChoreSections<Chore> {
 nonisolated struct WatchListState: Codable, Equatable, Sendable {
     var shopping: [WatchListGroup]
     var todos: [WatchListGroup]
+    /// Zuletzt bearbeitete Änderungen der Uhr (`WatchListToggle.id`), auch
+    /// verworfene. Ohne sie bliebe ein verworfener Haken auf der Uhr stehen,
+    /// denn der Stand zeigt dann nie den Wert der Uhr. Fehlt bei älteren iPhones.
+    var handled: [UUID]?
+
+    /// Eine wartende Änderung der Uhr ist erledigt: Das iPhone hat sie
+    /// bearbeitet, der Stand zeigt ihren Wert, oder den Eintrag gibt es nicht mehr.
+    func settles(_ toggle: WatchListToggle) -> Bool {
+        if handled?.contains(toggle.id) == true { return true }
+        guard let item = (shopping + todos).lazy.flatMap(\.items).first(where: { $0.id == toggle.itemID }) else {
+            return true
+        }
+        return item.isDone == toggle.isDone
+    }
 }
 
 nonisolated enum WatchListKind: String, Codable, Sendable {

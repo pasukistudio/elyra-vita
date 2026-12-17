@@ -61,8 +61,10 @@ struct HabitPauseAllView: View {
             }
             .navigationTitle("Alle pausieren")
             .navigationBarTitleDisplayMode(.inline)
+            .vitaGuardsUnsavedChanges(tracking: [AnyHashable(start), AnyHashable(hasEnd), AnyHashable(end)]) {
+                dismiss()
+            }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Pausieren", action: save)
                         .disabled(habits.isEmpty)

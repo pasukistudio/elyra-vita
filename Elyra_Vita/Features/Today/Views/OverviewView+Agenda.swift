@@ -71,27 +71,35 @@ extension OverviewView {
 
     // MARK: Aufgaben heute
 
-    /// Fällige und überfällige Aufgaben aus allen Listen. Ohne Listen bleibt die Karte weg.
+    /// Fällige und überfällige Aufgaben aus allen Listen, dazu heute die
+    /// Aufgaben mit Punkten, die dran sind. Ohne Listen bleibt die Karte weg.
     @ViewBuilder
     var tasksCard: some View {
         let activeLists = todoLists.filter { !$0.isArchived }
         if !activeLists.isEmpty {
             let due = TodayAgenda.dueTasks(todoTasks, lists: activeLists, on: selectedDate)
+            // Punkte gibt es nur für heute: Abhaken zählt immer für den heutigen Tag.
+            let chores = Calendar.current.isDateInToday(selectedDate)
+                ? TodayAgenda.dueChores(todoTasks, lists: activeLists, completions: taskCompletions)
+                : []
             let names = Dictionary(activeLists.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+            let total = due.count + chores.count
+            let doneCount = due.filter(\.isCompleted).count + chores.filter(\.isDone).count
             VStack(alignment: .leading, spacing: VitaSpacing.xxSmall) {
                 VitaSectionHeader(
                     title: "Aufgaben heute",
-                    detail: due.isEmpty ? nil : "\(due.filter(\.isCompleted).count) von \(due.count)",
+                    detail: total == 0 ? nil : "\(doneCount) von \(total)",
                     systemImage: TodayCard.tasks.systemImage,
                     color: VitaPalette.tasks
                 )
                 .padding(.bottom, VitaSpacing.xSmall)
-                if due.isEmpty {
+                if total == 0 {
                     Label("Alles erledigt für heute", systemImage: "checkmark.circle")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .frame(minHeight: 44)
                 } else {
+                    ForEach(chores.filter { !$0.isDone }) { choreRow($0, listCount: activeLists.count) }
                     ForEach(due) { task in
                         agendaRow(
                             title: task.title,
@@ -100,9 +108,35 @@ extension OverviewView {
                             isWarning: TodayAgenda.isOverdue(task, on: selectedDate)
                         ) { toggle(task) }
                     }
+                    ForEach(chores.filter(\.isDone)) { choreRow($0, listCount: activeLists.count) }
                 }
             }
             .vitaCard()
+        }
+    }
+
+    /// Eine Aufgabe mit Punkten: Abhaken und Zurücknehmen wie in Planen.
+    private func choreRow(_ chore: TodayAgenda.Chore, listCount: Int) -> some View {
+        let state = ChoreRowState.make(
+            for: chore.task, completions: taskCompletions, me: ChoreNames.me,
+            isWorking: choreActions.working.contains(chore.task.id),
+            section: chore.isDone ? .doneToday : .due
+        )
+        var parts: [String] = []
+        if listCount > 1 { parts.append(chore.list.name) }
+        if state.isOverdue, let due = chore.task.nextDueDate {
+            parts.append(due.formatted(.dateTime.day().month(.abbreviated).locale(VitaFormat.locale)))
+        }
+        parts.append(chore.task.points == 1 ? "1 Punkt" : "\(chore.task.points) Punkte")
+        return agendaRow(
+            title: chore.task.title,
+            detail: parts.joined(separator: " · "),
+            isDone: chore.isDone,
+            isWarning: state.isOverdue
+        ) {
+            ChoreToggle.run(task: chore.task, state: state, actions: choreActions, context: modelContext) {
+                pendingChoreUndo = $0
+            }
         }
     }
 

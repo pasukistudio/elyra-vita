@@ -155,10 +155,8 @@ struct AddCustomFoodView: View {
             }
             .navigationTitle("Lebensmittel")
             .navigationBarTitleDisplayMode(.inline)
+            .vitaGuardsUnsavedChanges(tracking: [name, brand, unit, pieceWeight, calories, protein, carbohydrates, fat, sugar, fiber, saturatedFat, salt]) { dismiss() }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Abbrechen") { dismiss() }
-                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Speichern", action: save)
                         .disabled(!canSave)

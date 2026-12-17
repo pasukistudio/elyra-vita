@@ -6,6 +6,8 @@ struct CookingModeView: View {
     @Environment(\.elyraAccentColor) var accentColor
     @Environment(\.dismiss) var dismiss
     @Environment(\.modelContext) var modelContext
+    /// Der im Essen-Tab gewählte Tag; gebucht wird darauf wie bei „Gegessen“.
+    @Environment(\.bookingDay) var bookingDay
     let recipe: Recipe
     let ingredients: [RecipeIngredient]
     let steps: [RecipeStep]
@@ -118,7 +120,8 @@ struct CookingModeView: View {
             .sheet(isPresented: $completionSheetPresented) {
                 CookingCompletionSheet(
                     defaultServings: recipe.servings,
-                    loggedScanCount: scannedProducts.filter(\.isLogged).count
+                    loggedScanCount: scannedProducts.filter(\.isLogged).count,
+                    day: bookingDay ?? .now
                 ) { portions in
                     finishCooking(portions: portions)
                 }

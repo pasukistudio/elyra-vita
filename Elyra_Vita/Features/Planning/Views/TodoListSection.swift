@@ -202,8 +202,12 @@ struct TodoListSection: View {
         let title = newTask.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
         if list.countsPoints {
-            presenter.sheet = .newTask(list, TodoTaskDraft(title: title))
-            newTask = ""
+            // Geleert wird erst nach dem Speichern; verworfen bleibt der Text im Feld.
+            presenter.sheet = .newTask(list, TodoTaskDraft(title: title) { [$newTask] in
+                if $newTask.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines) == title {
+                    $newTask.wrappedValue = ""
+                }
+            })
             return
         }
         let next = (tasks.map(\.sortOrder).max() ?? -1) + 1

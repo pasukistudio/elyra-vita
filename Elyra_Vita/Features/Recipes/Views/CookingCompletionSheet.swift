@@ -5,12 +5,15 @@ struct CookingCompletionSheet: View {
     let defaultServings: Int
     /// Schon als gegessen eingetragene gescannte Produkte: Sie sind in den Portionen nicht enthalten.
     var loggedScanCount = 0
+    /// Tag der Buchung, für den Titel.
+    var day: Date = .now
     let onComplete: (Double) -> Void
     @State private var portionsText: String
 
-    init(defaultServings: Int, loggedScanCount: Int = 0, onComplete: @escaping (Double) -> Void) {
+    init(defaultServings: Int, loggedScanCount: Int = 0, day: Date = .now, onComplete: @escaping (Double) -> Void) {
         self.defaultServings = defaultServings
         self.loggedScanCount = loggedScanCount
+        self.day = day
         self.onComplete = onComplete
         _portionsText = State(initialValue: "1")
     }
@@ -32,7 +35,7 @@ struct CookingCompletionSheet: View {
                     }
                 }
             }
-            .navigationTitle("Fertig")
+            .navigationTitle(BookingDayTitle.title("Fertig", for: day))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

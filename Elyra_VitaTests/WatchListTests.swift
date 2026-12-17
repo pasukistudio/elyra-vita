@@ -53,3 +53,56 @@ final class WatchListTests: XCTestCase {
         XCTAssertFalse(WatchListIntake.apply(WatchListToggle(kind: .todo, itemID: UUID(), isDone: true), in: context))
     }
 }
+
+// MARK: - Verworfene Haken und Tageswechsel
+
+@MainActor
+final class WatchListSettlingTests: XCTestCase {
+    /// Das iPhone verwirft einen Haken, der nach dem Tippen anders geändert
+    /// wurde. Der Stand zeigt dann nie den Wert der Uhr; erst die bearbeitete
+    /// ID beendet das Warten auf der Uhr.
+    func testRejectedToggleIsSettledByHandledID() async throws {
+        let context = ModelContext(try TestStore.inMemory())
+        let list = ShoppingList(name: "Einkauf")
+        let milk = ShoppingListItem(listID: list.id, name: "Milch")
+        context.insert(list)
+        context.insert(milk)
+        try context.save()
+        // Auf der Uhr um 10:00 abgehakt, auf dem iPhone danach umbenannt.
+        let toggle = WatchListToggle(kind: .shopping, itemID: milk.id, isDone: true, changedAt: .now.addingTimeInterval(-60))
+        milk.updatedAt = .now
+        try context.save()
+
+        let transport = FakeWatchTransport()
+        let connector = WatchConnector(transport: transport, syncLists: {})
+        connector.attach(context: context)
+        await connector.process(toggle)
+
+        XCTAssertFalse(milk.isCompleted, "die neuere Änderung auf dem iPhone gilt")
+        let sent = try XCTUnwrap(transport.contexts.last.flatMap(WatchListMessage.state(from:)))
+        XCTAssertEqual(sent.handled, [toggle.id])
+        XCTAssertTrue(sent.settles(toggle), "die Uhr nimmt den verworfenen Haken zurück")
+
+        // Ohne bearbeitete ID (älteres iPhone) wartet er weiter wie bisher.
+        var old = sent
+        old.handled = nil
+        XCTAssertFalse(old.settles(toggle))
+    }
+
+    /// Nach Mitternacht stehen die Haken von gestern nicht mehr unter „Erledigt heute“.
+    func testTicksOfYesterdayAreNotShownToday() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let today = calendar.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 0, minute: 5))!
+        let yesterday = today.addingTimeInterval(-20 * 60)
+        let old = WatchChoreTick(id: UUID(), at: yesterday, name: "Du", points: 1, canUndo: true)
+        let fresh = WatchChoreTick(id: UUID(), at: today, name: "Anna", points: 1, canUndo: false)
+        let own = WatchChoreTick(id: UUID(), at: today.addingTimeInterval(60), name: "Du", points: 1, canUndo: true)
+        let undone = WatchChoreTick(id: UUID(), at: today, name: "Du", points: 1, canUndo: true)
+
+        let shown = WatchChoreTick.shown(
+            known: [old, fresh, undone], own: [own, fresh], undone: [undone.id], today: "2026-12-17", calendar: calendar
+        )
+        XCTAssertEqual(shown.map(\.id), [own.id, fresh.id])
+    }
+}

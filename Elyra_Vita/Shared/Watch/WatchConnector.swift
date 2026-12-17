@@ -50,6 +50,8 @@ final class WatchConnector {
     private var lastSentWaterState: WatchWaterState?
     private var lastSentHabitState: WatchHabitState?
     private var lastSentListState: WatchListState?
+    /// Zuletzt bearbeitete Listen-Haken der Uhr, für `WatchListState.handled`.
+    private var handledListToggles: [UUID] = []
     private let pendingDefaults: UserDefaults
     /// Gleicht die Listen mit dem Server ab. Läuft in der Hintergrundaufgabe
     /// der Uhrnachricht, damit der Haken auch bei gesperrtem iPhone gleich
@@ -138,6 +140,11 @@ final class WatchConnector {
     func process(_ request: WatchListToggle) async {
         guard let context else { return }
         let changed = WatchListIntake.apply(request, in: context)
+        // Auch ein verworfener Haken kommt in den Stand: Sonst bliebe er auf
+        // der Uhr stehen und ginge immer wieder raus.
+        handledListToggles.removeAll { $0 == request.id }
+        handledListToggles.append(request.id)
+        handledListToggles = Array(handledListToggles.suffix(20))
         pushState(force: false)
         if changed { await syncLists() }
     }
@@ -255,7 +262,8 @@ final class WatchConnector {
         let state = WatchWeightIntake.latestState(in: context)
         let waterState = WatchWaterIntake.todayState(in: context)
         let habitState = WatchHabitIntake.todayState(in: context)
-        let listState = WatchListIntake.state(in: context)
+        var listState = WatchListIntake.state(in: context)
+        listState.handled = handledListToggles.isEmpty ? nil : handledListToggles
         if !force, state == lastSentState, waterState == lastSentWaterState,
            habitState == lastSentHabitState, listState == lastSentListState { return }
         do {

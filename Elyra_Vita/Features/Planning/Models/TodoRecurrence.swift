@@ -629,10 +629,12 @@ struct ChoreDayGroups {
                 .map { ChoreTick(task: task, completion: $0) }
         }
         .sorted { left, right in
+            // Gleiche Regel wie auf der Uhr: die anderen nach Namen, nicht nach Konto-ID.
             let (a, b) = (left.completion, right.completion)
-            if (a.userID == me) != (b.userID == me) { return a.userID == me }
-            if a.userID != b.userID { return (a.userID?.uuidString ?? "") < (b.userID?.uuidString ?? "") }
-            return a.createdAt > b.createdAt
+            return DoneTodayOrder.precedes(
+                (isOwn: a.userID == me, name: ChoreNames.name(for: a.userID, me: me), at: a.createdAt),
+                (isOwn: b.userID == me, name: ChoreNames.name(for: b.userID, me: me), at: b.createdAt)
+            )
         }
     }
 

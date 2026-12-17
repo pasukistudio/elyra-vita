@@ -97,15 +97,17 @@ final class WatchWaterStore {
     }
 
     /// Schickt alles, was noch nicht raus ist oder zu lange ohne Antwort.
-    func flush() {
+    /// `resendingAll`: Das iPhone ist gerade wieder erreichbar, alles Offene geht sofort raus.
+    func flush(resendingAll: Bool = false) {
         guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
         let now = Date()
+        let reachable = WCSession.default.isReachable
         undoQueue.removeAll { now.timeIntervalSince($0.createdAt) >= Self.undoLifetime }
-        WatchOutbox.send(&undoQueue, now: now, userInfo: {
+        WatchOutbox.send(&undoQueue, now: now, reachable: reachable, isDue: resendingAll ? { _ in true } : nil, userInfo: {
             try WatchWaterMessage.userInfo(for: $0.undo)
         }, deliver: WCSession.default.deliver)
         persistUndo()
-        WatchOutbox.send(&queue, now: now, userInfo: {
+        WatchOutbox.send(&queue, now: now, reachable: reachable, isDue: resendingAll ? { _ in true } : nil, userInfo: {
             try WatchWaterMessage.userInfo(for: $0.request)
         }, deliver: WCSession.default.deliver)
         persistQueue()

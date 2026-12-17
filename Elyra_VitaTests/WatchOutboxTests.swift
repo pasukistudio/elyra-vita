@@ -63,4 +63,29 @@ final class WatchOutboxTests: XCTestCase {
         WatchDefaults.save(queue, key: "kopie", to: defaults)
         XCTAssertEqual(WatchDefaults.load([PendingHabit].self, key: "kopie", from: defaults), queue)
     }
+
+    /// Ist das iPhone erreichbar, wartet eine Zeile nicht fünf Minuten auf den
+    /// nächsten Versuch: Die Nachricht weckt die App dort sofort.
+    func testReachablePhoneGetsQuickerRetry() {
+        var queue = [Entry(name: "eben", sentAt: now.addingTimeInterval(-10)), Entry(name: "vorhin", sentAt: now.addingTimeInterval(-31))]
+        var delivered: [String] = []
+        WatchOutbox.send(&queue, now: now, reachable: true, userInfo: { ["name": $0.name] }) {
+            delivered.append($0["name"] as? String ?? "")
+        }
+        XCTAssertEqual(delivered, ["vorhin"])
+        XCTAssertFalse(WatchOutbox.isDue(Entry(name: "x", sentAt: now.addingTimeInterval(-31)), now: now))
+    }
+
+    /// Liegt dieselbe Übertragung noch beim System, kommt keine Kopie dazu.
+    func testOutstandingTransferIsRecognized() throws {
+        let request = WatchChoreRequest(id: UUID(), taskID: UUID(), expectedDue: "2026-12-17", doneOn: "2026-12-17")
+        let info = try WatchListMessage.userInfo(for: request)
+        let again = try WatchListMessage.userInfo(for: request)
+        let other = try WatchListMessage.userInfo(
+            for: WatchChoreRequest(id: UUID(), taskID: request.taskID, expectedDue: "2026-12-17", doneOn: "2026-12-17")
+        )
+        XCTAssertTrue(WatchOutbox.isOutstanding(again, in: [other, info]))
+        XCTAssertFalse(WatchOutbox.isOutstanding(other, in: [info]))
+        XCTAssertFalse(WatchOutbox.isOutstanding(info, in: []))
+    }
 }

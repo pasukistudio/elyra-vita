@@ -9,11 +9,7 @@ extension RecipesView {
     }
 
     func delete(_ recipe: Recipe) {
-        ingredients.filter { $0.recipeID == recipe.id }.forEach { modelContext.delete($0) }
-        steps.filter { $0.recipeID == recipe.id }.forEach { modelContext.delete($0) }
-        memberships.filter { $0.recipeID == recipe.id }.forEach { modelContext.delete($0) }
-        modelContext.delete(recipe)
-        if PersistenceErrorReporter.save(modelContext, operation: "Rezept löschen") {
+        if RecipeStore.delete(recipe, in: modelContext) {
             deletingRecipe = nil
         }
     }

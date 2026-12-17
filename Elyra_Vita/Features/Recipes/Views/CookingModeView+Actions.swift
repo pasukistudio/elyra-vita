@@ -110,6 +110,7 @@ extension CookingModeView {
                 fiberGrams: product.food.fiberPer100 * factor,
                 saturatedFatGrams: product.food.saturatedFatPer100 * factor,
                 saltGrams: product.food.saltPer100 * factor,
+                date: BookingDay.timestamp(on: bookingDay ?? .now),
                 source: product.food.source,
                 externalFoodID: product.food.id
             ))
@@ -124,10 +125,12 @@ extension CookingModeView {
 
     /// „Kochen abschließen“ bucht immer das Rezept nach Portionen. Gescannte
     /// Produkte tragen sich über ihre eigene Schaltfläche ein.
+    /// `date`: Zeitpunkt der Buchung, wie bei „Gegessen“ im gewählten Tag.
     static func completionEntries(
         recipe: Recipe,
         portions: Double,
-        scannedProducts _: [ScannedCookingProduct]
+        scannedProducts _: [ScannedCookingProduct],
+        date: Date = .now
     ) -> [NutritionEntry] {
         let multiplier = max(portions, 0)
         return [NutritionEntry(
@@ -139,6 +142,7 @@ extension CookingModeView {
             proteinGrams: recipe.proteinPerServing * multiplier,
             carbohydratesGrams: recipe.carbohydratesPerServing * multiplier,
             fatGrams: recipe.fatPerServing * multiplier,
+            date: date,
             source: "recipe",
             externalFoodID: recipe.id.uuidString
         )]
@@ -149,12 +153,16 @@ extension CookingModeView {
         min(max(step, 0), max(stepCount - 1, 0))
     }
 
+    /// Bucht auf den gewählten Tag wie „Gegessen“ in der Detailansicht und
+    /// schließt nur, wenn das Speichern geklappt hat (sonst kommt die Meldung).
     func finishCooking(portions: Double) {
-        for entry in Self.completionEntries(recipe: recipe, portions: portions, scannedProducts: scannedProducts) {
+        let date = BookingDay.timestamp(on: bookingDay ?? .now)
+        for entry in Self.completionEntries(recipe: recipe, portions: portions, scannedProducts: scannedProducts, date: date) {
             modelContext.insert(entry)
         }
-        _ = PersistenceErrorReporter.save(modelContext, operation: "Rezept kochen abschließen")
-        dismiss()
+        if PersistenceErrorReporter.save(modelContext, operation: "Rezept kochen abschließen") {
+            dismiss()
+        }
     }
 
     private func bestIngredientMatch(for food: NutritionFood) -> RecipeIngredient? {

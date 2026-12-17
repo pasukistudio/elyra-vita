@@ -92,10 +92,8 @@ struct ChorePrizeEditorView: View {
             }
             .navigationTitle("Preis")
             .navigationBarTitleDisplayMode(.inline)
+            .vitaGuardsUnsavedChanges(tracking: [month, text]) { dismiss() }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Abbrechen") { dismiss() }
-                }
                 ToolbarItem(placement: .confirmationAction) {
                     if prizes.isSaving {
                         ProgressView()

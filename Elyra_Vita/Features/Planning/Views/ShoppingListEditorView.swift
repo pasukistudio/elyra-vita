@@ -27,10 +27,8 @@ struct ShoppingListEditorView: View {
             .navigationTitle(list == nil ? "Neue Einkaufsliste" : "Einkaufsliste")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear { nameFocused = list == nil }
+            .vitaGuardsUnsavedChanges(tracking: name) { dismiss() }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Abbrechen") { dismiss() }
-                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Speichern") { save() }
                         .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

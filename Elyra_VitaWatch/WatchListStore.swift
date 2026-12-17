@@ -206,13 +206,9 @@ final class WatchListStore {
     /// Die Haken von heute: laut iPhone und von dieser Uhr bestätigt, ohne
     /// zurückgenommene, der neueste zuerst.
     private func ticks(for item: WatchChoreItem, today: String) -> [WatchChoreTick] {
-        let known = item.todayTicks ?? []
-        let own = (confirmedTicks[item.id] ?? []).filter { tick in
-            WatchChoreDay.string(from: tick.at) == today && !known.contains { $0.id == tick.id }
-        }
-        return (known + own)
-            .filter { !undoneTicks.contains($0.id) }
-            .sorted { $0.at > $1.at }
+        WatchChoreTick.shown(
+            known: item.todayTicks ?? [], own: confirmedTicks[item.id] ?? [], undone: undoneTicks, today: today
+        )
     }
 
     /// Das Zurücknehmen dieses Hakens wartet noch aufs iPhone.
@@ -400,19 +396,26 @@ final class WatchListStore {
         flush()
     }
 
-    func flush() {
-        let now = Date()
+    /// Etwas wartet noch aufs iPhone.
+    var hasWaiting: Bool {
+        !queue.isEmpty || !choreQueue.isEmpty || !undoQueue.isEmpty
+    }
+
+    /// Beendet zu lange wartende Zeilen und schickt, was fällig ist.
+    /// `resendingAll`: Das iPhone ist gerade wieder erreichbar, alles Offene geht sofort raus.
+    func flush(now: Date = .now, resendingAll: Bool = false) {
         expireChores(now: now)
         giveUpWaiting(now: now)
         guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
-        WatchOutbox.send(&queue, now: now, userInfo: {
+        let reachable = WCSession.default.isReachable
+        WatchOutbox.send(&queue, now: now, reachable: reachable, isDue: resendingAll ? { _ in true } : nil, userInfo: {
             try WatchListMessage.userInfo(for: $0.request)
         }, deliver: WCSession.default.deliver)
         persistQueue()
-        WatchOutbox.send(&choreQueue, now: now, userInfo: {
+        WatchOutbox.send(&choreQueue, now: now, reachable: reachable, isDue: resendingAll ? { _ in true } : nil, userInfo: {
             try WatchListMessage.userInfo(for: $0.request)
         }, deliver: WCSession.default.deliver)
-        WatchOutbox.send(&undoQueue, now: now, userInfo: {
+        WatchOutbox.send(&undoQueue, now: now, reachable: reachable, isDue: resendingAll ? { _ in true } : nil, userInfo: {
             try WatchListMessage.userInfo(for: $0.undo)
         }, deliver: WCSession.default.deliver)
         persistChores()
@@ -424,11 +427,8 @@ final class WatchListStore {
     /// Einträge, die es nicht mehr gibt, auch.
     func apply(state received: WatchListState) {
         state = received
-        let all = (received.shopping + received.todos).flatMap(\.items)
-        queue.removeAll { pending in
-            guard let item = all.first(where: { $0.id == pending.request.itemID }) else { return true }
-            return item.isDone == pending.request.isDone
-        }
+        // Auch verworfene Haken enden: Dann gilt wieder der Stand des iPhones.
+        queue.removeAll { received.settles($0.request) }
         WatchDefaults.save(received, key: Self.stateKey)
         persistQueue()
         var waiting = self.waiting

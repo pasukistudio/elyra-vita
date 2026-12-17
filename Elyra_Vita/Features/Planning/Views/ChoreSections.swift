@@ -158,7 +158,10 @@ extension View {
 
 /// Eingetippter Titel einer neuen Aufgabe in einer Punkte-Liste: Der Editor
 /// öffnet sich damit, um Plan und Punkte festzulegen.
+/// Das Feld in der Liste wird erst geleert, wenn die Aufgabe gespeichert ist
+/// (`onSaved`); wer den Editor verwirft, findet den Text noch im Feld.
 struct TodoTaskDraft: Identifiable {
     let id = UUID()
     let title: String
+    var onSaved: () -> Void = {}
 }
