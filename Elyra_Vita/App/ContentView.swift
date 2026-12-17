@@ -106,11 +106,10 @@ struct ContentView: View {
         .preferredColorScheme(preferredColorScheme)
         // Das Einklappen beim Scrollen kam laut Test nicht zuverlässig zurück; die Leiste bleibt stehen.
         .tabBarMinimizeBehavior(.never)
-        .onReceive(NotificationCenter.default.publisher(for: HabitNotificationAction.openHabitsNotification)) { _ in
-            openPlanning(.habits)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: HabitNotificationAction.openTasksNotification)) { _ in
-            openPlanning(.todos)
+        // Kaltstart über eine Mitteilung: der Wunsch kam vor dieser Ansicht an.
+        .onAppear(perform: openRequestedPlanning)
+        .onReceive(NotificationCenter.default.publisher(for: HabitNotificationAction.openPlanningNotification)) { _ in
+            openRequestedPlanning()
         }
         .sensoryFeedback(.selection, trigger: selectedDate)
         .sensoryFeedback(.increase, trigger: waterAddedCount)
@@ -276,6 +275,10 @@ struct ContentView: View {
 
     /// Zeigt einen Bereich in Planen. Eine dort offene Liste wird geschlossen,
     /// sonst bliebe sie vorn und der Bereich wäre nicht zu sehen.
+    private func openRequestedPlanning() {
+        if let area = NotificationRoute.take() { openPlanning(area) }
+    }
+
     private func openPlanning(_ area: PlanningArea) {
         selectedSection = .planning
         selectedPlanningArea = area
