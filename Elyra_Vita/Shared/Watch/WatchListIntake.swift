@@ -178,6 +178,18 @@ enum WatchListIntake {
                     todayTicks: todayTicks(task)
                 )
             }
+            if task.recurrence == .once {
+                // Einmalig: jederzeit abhakbar, bis erledigt; erledigt nur am Tag des Hakens.
+                guard let start = task.nextDue else { return nil }
+                let done = task.isOnceDone(completions: completions)
+                let doneToday = completions.contains { $0.doneOn == today && $0.dueOn == start }
+                if done, !doneToday { return nil }
+                return WatchChoreItem(
+                    id: task.id, title: task.title, nextDue: task.onceDay() ?? WatchChoreItem.onDemandDue,
+                    earliest: min(start, today), points: task.points, isDone: done, lastDoneOn: shownDoneOn,
+                    todayTicks: todayTicks(task), once: true
+                )
+            }
             if let count = task.count(completions: completions, today: today) {
                 var item = countItem(task, count: count, lastDoneOn: shownDoneOn)
                 item.todayTicks = todayTicks(task)

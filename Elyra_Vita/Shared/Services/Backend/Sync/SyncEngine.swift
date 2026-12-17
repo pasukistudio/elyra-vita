@@ -57,6 +57,7 @@ struct SyncEngine {
             && report == SyncReport()
             && state.pendingPointsMerge.isEmpty && state.pendingWeekdaysMerge.isEmpty
             && state.pendingTimesMerge.isEmpty && state.pendingOnDemandMerge.isEmpty
+            && state.pendingOnceMerge.isEmpty
         try await run(scope: scope, household: nil, state: &state, context: context, report: &report, force: force,
                       uploadOnlyAfterReceiving: uploadOnlyAfterReceiving)
         for household in households {
@@ -70,6 +71,7 @@ struct SyncEngine {
         state.pendingWeekdaysMerge = []
         state.pendingTimesMerge = []
         state.pendingOnDemandMerge = []
+        state.pendingOnceMerge = []
         state.lastSyncAt = .now
         try store.save(state)
         return report
@@ -135,15 +137,23 @@ struct SyncEngine {
         if !weekdays { weekdays = try await backend.supportsMultipleWeekdays() }
         if weekdays {
             // Die Migrationen kommen der Reihe nach: Anzahl nur mit mehreren
-            // Wochentagen, „bei Bedarf“ nur mit der Anzahl.
+            // Wochentagen, „bei Bedarf“ nur mit der Anzahl, „einmalig“ nur mit
+            // „bei Bedarf“.
             var times = state.includesTimes
             if !times { times = try await backend.supportsTimesPerPeriod() }
-            target = times ? (try await backend.supportsOnDemand() ? 4 : 3) : 2
+            if times {
+                var onDemand = state.includesOnDemand
+                if !onDemand { onDemand = try await backend.supportsOnDemand() }
+                target = onDemand ? (try await backend.supportsOnce() ? 5 : 4) : 3
+            } else {
+                target = 2
+            }
         }
         let from = state.format
         guard target > from else { return }
         let tables = Set(SyncLocalStore.pointsColumns.keys).union(SyncLocalStore.weekdaysColumns.keys)
             .union(SyncLocalStore.timesColumns.keys).union(SyncLocalStore.onDemandColumns.keys)
+            .union(SyncLocalStore.onceColumns.keys)
         for table in tables {
             let local = try SyncLocalStore.rows(of: table, in: context, format: target)
             let prefix = "\(table.rawValue)/"
@@ -158,8 +168,12 @@ struct SyncEngine {
                     state.pendingWeekdaysMerge.insert(key)
                 } else if from == 2 {
                     state.pendingTimesMerge.insert(key)
-                } else {
+                } else if from == 3 {
                     state.pendingOnDemandMerge.insert(key)
+                    // Von 3 gleich auf 5: Auch „einmalig“ kannte die App bis eben nicht.
+                    if target >= 5 { state.pendingOnceMerge.insert(key) }
+                } else {
+                    state.pendingOnceMerge.insert(key)
                 }
             }
         }
@@ -308,6 +322,9 @@ struct SyncEngine {
                     }
                     if state.pendingOnDemandMerge.remove(key) != nil {
                         try SyncLocalStore.applyOnDemand(row, to: table, in: context)
+                    }
+                    if state.pendingOnceMerge.remove(key) != nil {
+                        try SyncLocalStore.applyOnce(row, to: table, in: context)
                     }
                     continue
                 }

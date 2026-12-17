@@ -129,6 +129,7 @@ private struct ItemRows: View {
             }
             choreSection("Diese Woche", sections.week)
             choreSection("Diesen Monat", sections.month)
+            choreSection("Einmalig", sections.once)
             choreSection("Bei Bedarf", sections.onDemand)
             doneTodaySection(sections.doneToday)
             choreSection("Später", sections.later)

@@ -9,10 +9,12 @@ import SwiftUI
 @MainActor
 struct TodoListContent {
     let list: TodoList
-    /// Offen in Listenreihenfolge. Aufgaben mit Punkten bleiben immer offen;
-    /// ihr Haken gilt nur der aktuellen Runde.
+    /// Offen in Listenreihenfolge. Wiederkehrende Aufgaben mit Punkten bleiben
+    /// immer offen; ihr Haken gilt nur der aktuellen Runde. Einmalige stehen
+    /// am Tag des Hakens noch hier (unter „Erledigt heute“).
     let open: [TodoTask]
-    /// Erledigte ohne Punkte, in der Reihenfolge von `tasks`.
+    /// Erledigte ohne Punkte und erledigte einmalige (nach dem Tag des Hakens),
+    /// in der Reihenfolge von `tasks`.
     let completed: [TodoTask]
     /// Erledigungen nach Aufgabe.
     let index: TaskCompletionIndex
@@ -21,10 +23,23 @@ struct TodoListContent {
     /// `tasks`: die Aufgaben dieser Liste.
     init(list: TodoList, tasks: [TodoTask], completions: [TaskCompletion]) {
         self.list = list
-        open = tasks.filter { !$0.isCompleted || $0.isChore(in: list) }.sorted(by: TodoTask.isInOpenOrder)
-        completed = tasks.filter { $0.isCompleted && !$0.isChore(in: list) }
-        index = TaskCompletionIndex(completions)
-        groups = ChoreDayGroups(open, in: list, index: index)
+        let index = TaskCompletionIndex(completions)
+        let today = PlainDay.string(from: .now)
+        let isFinished = { (task: TodoTask) -> Bool in
+            guard task.isChore(in: list) else { return task.isCompleted }
+            return TodoListContent.isFinishedOnce(task, completions: index[task.id], today: today)
+        }
+        open = tasks.filter { !isFinished($0) }.sorted(by: TodoTask.isInOpenOrder)
+        completed = tasks.filter(isFinished)
+        self.index = index
+        groups = ChoreDayGroups(open, in: list, index: index, today: today)
+    }
+
+    /// Eine einmalige Aufgabe mit Punkten, die erledigt ist und nicht heute
+    /// abgehakt wurde: Sie gehört zu den erledigten, nicht mehr zu den offenen.
+    static func isFinishedOnce(_ task: TodoTask, completions: [TaskCompletion], today: String) -> Bool {
+        guard task.isOnceDone(completions: completions) else { return false }
+        return !completions.contains { $0.taskID == task.id && !$0.isSkipped && $0.doneOn == today && $0.dueOn == task.nextDue }
     }
 
     /// Die Abschnitte, die zu sehen sind: „Heute dran“ immer, die anderen nur mit Inhalt.

@@ -168,7 +168,9 @@ final class WatchListStore {
                     text: progress, urgency: open ? .today : .upcoming,
                     accessibilityText: open ? "\(progress), wird knapp" : progress
                 )
-            } ?? WatchChoreDay.label(nextDue: item.nextDue, today: today)
+            } ?? (item.isUndatedOnce
+                ? WatchChoreDay.Label(text: "Einmalig", urgency: .upcoming, accessibilityText: "Einmalig")
+                : WatchChoreDay.label(nextDue: item.nextDue, today: today))
             return ShownChore(
                 item: item, isDone: done, isPending: pending, label: label, countsAsOpen: open,
                 isDoneToday: doneToday && !pending,
@@ -279,6 +281,8 @@ final class WatchListStore {
                 refuse("„\(item.title)“ lässt sich erst \(from) abhaken.")
             } else if chore.isDoneToday {
                 refuse("„\(item.title)“ ist heute schon erledigt.")
+            } else if item.isOnce {
+                refuse("„\(item.title)“ ist schon erledigt.")
             } else {
                 refuse("„\(item.title)“ ist für diesen Zeitraum schon erledigt.")
             }

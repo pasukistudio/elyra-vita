@@ -428,7 +428,7 @@ final class OnDemandSyncTests: XCTestCase {
 
         let first = try await b.sync()
         XCTAssertEqual(first.uploaded, 0, "Beim Umstieg darf nichts hochgehen")
-        XCTAssertEqual(b.engine.store.load().format, 4)
+        XCTAssertTrue(b.engine.store.load().includesOnDemand)
         let mine = try XCTUnwrap(b.tasks().first)
         mine.updateSchedule(recurrence: .onDemand, weekdays: 0, intervalDays: 1, points: 1, reminderMinutes: nil,
                             today: today)

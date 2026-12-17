@@ -49,11 +49,15 @@ enum TodayAgenda {
         calendar: Calendar = .current
     ) -> [TodoTask] {
         let activeLists = Set(lists.filter { !$0.isArchived }.map(\.id))
+        // Einmalige mit Punkten haben ein Datum, gehören aber zu den Aufgaben mit
+        // Punkten (`dueChores`) und werden über den Server abgehakt.
+        let pointLists = Set(lists.filter(\.countsPoints).map(\.id))
         let dayStart = calendar.startOfDay(for: date)
         guard let dayEnd = calendar.date(byAdding: .day, value: 1, to: dayStart) else { return [] }
 
         let relevant = tasks.filter { task in
             guard activeLists.contains(task.listID), let due = task.dueDate, due < dayEnd else { return false }
+            if task.hasPointsPlan, pointLists.contains(task.listID) { return false }
             if task.isCompleted {
                 guard let completedAt = task.completedAt else { return false }
                 return calendar.isDate(completedAt, inSameDayAs: date)
@@ -99,7 +103,8 @@ enum TodayAgenda {
             let groups = ChoreDayGroups(chores, in: list, index: index, today: today)
             open += groups.due.map { Chore(task: $0, list: list, isDone: false) }
             done += groups.doneToday
-                .filter { $0.recurrence != .onDemand }
+                // Einmalige ohne Datum sind wie „Bei Bedarf“ nie dran.
+                .filter { $0.recurrence != .onDemand && !($0.recurrence == .once && $0.dueDate == nil) }
                 .map { Chore(task: $0, list: list, isDone: true) }
         }
         return open + done
