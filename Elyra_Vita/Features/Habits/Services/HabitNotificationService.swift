@@ -105,9 +105,12 @@ enum HabitNotificationService {
             calendar: calendar
         )
         let availableSlots = max(0, 64 - nonHabitRequestCount)
-        let candidates = requests.sorted(by: { $0.date < $1.date })
+        let candidates = prioritized(requests, limit: availableSlots)
+        if candidates.count < requests.count {
+            logger.warning("\(requests.count - candidates.count) Erinnerungen passen nicht unter die Grenze von 64")
+        }
         let failedCount = await add(
-            candidates.prefix(availableSlots),
+            candidates[...],
             to: center,
             generation: generation
         )
@@ -115,6 +118,18 @@ enum HabitNotificationService {
             return ScheduleResult(failedCount: failedCount)
         }
         return ScheduleResult(failedCount: failedCount)
+    }
+
+    /// iOS merkt sich höchstens 64 Mitteilungen. Wiederkehrende
+    /// (`distantFuture`) gehen vor, weil sie ohne App-Start weiterlaufen; von
+    /// den einzelnen bleiben die nächsten.
+    static func prioritized(
+        _ requests: [(date: Date, request: UNNotificationRequest)],
+        limit: Int
+    ) -> [(date: Date, request: UNNotificationRequest)] {
+        let recurring = requests.filter { $0.date == .distantFuture }
+        let single = requests.filter { $0.date != .distantFuture }.sorted { $0.date < $1.date }
+        return Array((recurring + single).prefix(limit))
     }
 
     /// Eine "In 10 Minuten"-Erinnerung gilt nicht mehr, wenn die Gewohnheit heute schon erledigt ist.

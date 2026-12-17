@@ -258,7 +258,9 @@ struct QuickShoppingEntry {
 
     init(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let pattern = /^(\d+(?:[.,]\d+)*)\s*(?:(g|kg|ml|l|Stück|Packung)\s+)?(.+)$/
+        // Ohne Leerzeichen nach der Zahl nur mit Einheit („500g Mehl“), damit
+        // Namen wie „7up“ oder „100% Orangensaft“ ganz bleiben.
+        let pattern = /^(\d+(?:[.,]\d+)*)(?:\s*(g|kg|ml|l|Stück|Packung)\s+|\s+)(.+)$/
         if let match = trimmed.wholeMatch(of: pattern),
            let value = NutritionNumberParser.parse(String(match.1)) {
             quantity = value

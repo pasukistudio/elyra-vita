@@ -68,7 +68,7 @@ struct AddWeightView: View {
                 }
             }
             .vitaDeleteConfirmation("Gewichtseintrag löschen?", item: $entryToDelete, confirmTitle: "Eintrag löschen") { _ in
-                Text("Diese Messung wird aus deinem Logbuch und aus der Synchronisierung entfernt.")
+                Text("Diese Messung wird aus deinem Logbuch entfernt, auch in Apple Health, wenn Vita sie dort eingetragen hat.")
             } delete: { _ in
                 deleteSelectedEntry()
             }
