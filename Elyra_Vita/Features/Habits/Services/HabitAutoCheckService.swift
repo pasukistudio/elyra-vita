@@ -82,8 +82,8 @@ extension HealthKitService: HabitHealthReading {
 // MARK: - Auswertung beim Öffnen
 
 /// Liest beim Öffnen der App, beim Zurückkehren und beim Laden von Heute und
-/// Planen die heutigen Health-Werte und hakt erreichte Ziele ab. Keine
-/// Hintergrund-Zustellung: Ohne geöffnete App passiert nichts.
+/// Planen die heutigen Health-Werte und hakt erreichte Ziele ab. Bei
+/// geschlossener App stößt `HabitHealthBackgroundDelivery` dieselbe Auswertung an.
 @MainActor
 @Observable
 final class HabitAutoCheckService {
