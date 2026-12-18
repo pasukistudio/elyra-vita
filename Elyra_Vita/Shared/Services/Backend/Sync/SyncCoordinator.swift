@@ -40,6 +40,8 @@ final class SyncCoordinator {
     private(set) var recipesAvailable = false
     /// Rezepte und Rezeptbücher im Haushalt: ID zum Haushalt (nach dem letzten Abgleich).
     private(set) var recipeHouseholds: [UUID: UUID] = [:]
+    /// Warum Rezepte oder Bücher nur auf diesem Gerät bleiben (Grenzen); nil, wenn alles abgeglichen ist.
+    private(set) var keptLocalMessage: String?
     var errorMessage: String?
     /// Gesetzt, wenn der Abgleich wegen vieler Löschungen angehalten hat und
     /// eine Bestätigung braucht.
@@ -184,6 +186,7 @@ final class SyncCoordinator {
     private func applyRecipes(_ state: SyncState) {
         recipesAvailable = state.recipesAvailable
         recipeHouseholds = Self.sharedRecipes(in: state)
+        keptLocalMessage = SyncKeptLocal.message(for: state.keptLocal)
     }
 
     /// Rezepte und Rezeptbücher, die in einem Haushalt liegen.
@@ -282,6 +285,7 @@ final class SyncCoordinator {
         onceAvailable = false
         recipesAvailable = false
         recipeHouseholds = [:]
+        keptLocalMessage = nil
         // Preise gehören zum Konto; ohne Anmeldung bleibt keiner auf dem Gerät.
         ChorePrizes.shared.clear()
     }

@@ -159,6 +159,11 @@ struct AccountSection: View {
             if let message = sync.errorMessage {
                 Text(message).font(.footnote).foregroundStyle(.red)
             }
+            if let message = sync.keptLocalMessage {
+                Label(message, systemImage: "exclamationmark.triangle")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
             #if DEBUG
                 if sync.errorMessage == nil, let report = sync.lastReport {
                     Text("Hochgeladen: \(report.uploaded), empfangen: \(report.received), gelöscht: \(report.deletedOnServer + report.removedLocally)")
@@ -179,7 +184,9 @@ struct AccountSection: View {
         } header: {
             Text("Konto")
         } footer: {
-            Text("Einkaufs- und Aufgabenlisten werden mit deinem Konto abgeglichen. Alles andere bleibt auf diesem Gerät.")
+            Text(sync.recipesAvailable
+                ? "Einkaufs- und Aufgabenlisten, Rezepte und Rezeptbücher werden mit deinem Konto abgeglichen. Alles andere bleibt auf diesem Gerät."
+                : "Einkaufs- und Aufgabenlisten werden mit deinem Konto abgeglichen. Alles andere bleibt auf diesem Gerät.")
         }
     }
 

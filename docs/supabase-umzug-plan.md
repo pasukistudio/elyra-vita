@@ -202,6 +202,18 @@ Token: Migration `20261212100000_home_assistant_access.sql`, Vertrag und
 Einrichtung in [home-assistant.md](home-assistant.md). Lokal geprüft
 (`sh supabase/checks/lokal/pruefen.sh`), inzwischen im Projekt eingespielt.
 
+## Rezepte (Issue #26, Stufe 2, 18.12.2026)
+
+Rezepte, Rezeptbücher und Bucheinträge gleichen ab, sobald der Server die
+Migration `20261224100000_recipes.sql` kennt; Rezeptbücher lassen sich mit
+`20261225100000_share_recipe_book.sql` im Haushalt teilen. Zutaten und Schritte
+stehen als JSON im Rezept, eigene Fotos gibt es nicht (nur die Bild-Adresse).
+Beim ersten Abgleich je Gerät werden gleiche Rezepte eins. Einzelheiten,
+Entwürfe für Datenschutzerklärung, Nutzungsbedingungen und
+App-Datenschutzangaben sowie die Reihenfolge beim Einspielen:
+[rezepte.md](rezepte.md). Beide Migrationen sind lokal geprüft, aber noch nicht
+im Projekt eingespielt.
+
 ## Gestaltung
 
 Die App darf grundlegend überarbeitet werden, auch das Design. Elyra Budget

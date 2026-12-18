@@ -44,13 +44,8 @@ struct RecipeDetailView: View {
                 actionButtons
                 ingredientsCard
                 stepsCard
-                if let source = URL(string: recipe.sourceURL), !recipe.sourceURL.isEmpty,
-                   source.scheme?.hasPrefix("http") == true {
-                    Link(destination: source) {
-                        Label("Originalrezept öffnen", systemImage: "safari")
-                            .font(.subheadline)
-                    }
-                    .padding(.horizontal, VitaSpacing.xxSmall)
+                if let source = RecipeSource(recipe.sourceURL) {
+                    sourceLink(source)
                 }
             }
             .padding(.horizontal, VitaSpacing.page)
@@ -177,6 +172,25 @@ struct RecipeDetailView: View {
         nutrient(VitaFormat.grams(recipe.proteinPerServing), "Eiweiß", VitaPalette.protein)
         nutrient(VitaFormat.grams(recipe.carbohydratesPerServing), "Kohlenhydrate", VitaPalette.carbohydrates)
         nutrient(VitaFormat.grams(recipe.fatPerServing), "Fett", VitaPalette.fat)
+    }
+
+    /// Woher das Rezept stammt, mit Verweis auf das Original.
+    private func sourceLink(_ source: RecipeSource) -> some View {
+        Link(destination: source.url) {
+            Label {
+                VStack(alignment: .leading, spacing: VitaSpacing.xxSmall) {
+                    Text("Quelle: \(source.name)")
+                    Text("Originalrezept öffnen")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            } icon: {
+                Image(systemName: "safari")
+            }
+            .font(.subheadline)
+        }
+        .padding(.horizontal, VitaSpacing.xxSmall)
+        .accessibilityHint("Öffnet das Originalrezept im Browser")
     }
 
     @ViewBuilder
@@ -400,5 +414,20 @@ struct RecipeDetailView: View {
         if PersistenceErrorReporter.save(modelContext, operation: "Rezeptzutaten zur Einkaufsliste hinzufügen") {
             confirmationMessage = "Die Zutaten wurden zur Liste „\(list.name)“ hinzugefügt."
         }
+    }
+}
+
+/// Quelle eines Rezepts: Web-Adresse und kurzer Name (die Website ohne „www.“).
+struct RecipeSource: Equatable {
+    let url: URL
+    let name: String
+
+    init?(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https", let host = url.host(), !host.isEmpty else { return nil }
+        self.url = url
+        let lower = host.lowercased()
+        name = lower.hasPrefix("www.") ? String(lower.dropFirst(4)) : lower
     }
 }
