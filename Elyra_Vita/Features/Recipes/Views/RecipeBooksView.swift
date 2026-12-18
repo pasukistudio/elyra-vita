@@ -10,6 +10,7 @@ struct RecipeBooksView: View {
     @State private var showingEditor = false
     @State private var editingBook: RecipeBook?
     @State private var deletingBook: RecipeBook?
+    @State private var sharingRequest: RecipeBookShareRequest?
 
     var body: some View {
         NavigationStack {
@@ -24,6 +25,7 @@ struct RecipeBooksView: View {
                     ForEach(books) { book in
                         HStack {
                             Label(book.name, systemImage: "book")
+                            SharedRecipeBookBadge(bookID: book.id)
                             Spacer()
                             Text("\(memberships.filter { $0.bookID == book.id }.count)")
                                 .foregroundStyle(.secondary)
@@ -35,6 +37,17 @@ struct RecipeBooksView: View {
                                 .tint(.red)
                             Button("Bearbeiten") { editingBook = book }
                                 .tint(accentColor)
+                        }
+                        .swipeActions(edge: .leading) {
+                            if SharedRecipes.canShare, !SharedRecipes.isShared(book.id) {
+                                Button("Teilen", systemImage: "person.2") { share(book) }
+                                    .tint(.blue)
+                            }
+                        }
+                        .contextMenu {
+                            if SharedRecipes.canShare, !SharedRecipes.isShared(book.id) {
+                                Button("Im Haushalt teilen", systemImage: "person.2") { share(book) }
+                            }
                         }
                     }
                 }
@@ -50,11 +63,21 @@ struct RecipeBooksView: View {
             .sheet(isPresented: $showingEditor) { RecipeBookEditorView() }
             .sheet(item: $editingBook) { RecipeBookEditorView(book: $0) }
             .vitaDeleteConfirmation("Rezeptbuch löschen?", item: $deletingBook, style: .alert) { book in
-                Text("\"\(book.name)\" wird gelöscht. Die Rezepte bleiben erhalten.")
+                Text("\"\(book.name)\" wird gelöscht. Die Rezepte bleiben erhalten."
+                    + SharedRecipes.deletionNote(for: book.id, kind: "Das Buch"))
             } delete: { book in
                 delete(book)
             }
+            .recipeBookShareDialog(request: $sharingRequest)
         }
+    }
+
+    private func share(_ book: RecipeBook) {
+        sharingRequest = RecipeBookShareRequest(
+            id: book.id, name: book.name,
+            recipeCount: memberships.filter { $0.bookID == book.id }.count,
+            alsoElsewhere: RecipeBookScopes.recipesAlsoElsewhere(book: book.id, memberships: memberships)
+        )
     }
 
     private func delete(_ book: RecipeBook) {

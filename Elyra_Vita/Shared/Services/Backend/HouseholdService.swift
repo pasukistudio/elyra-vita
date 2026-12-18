@@ -265,6 +265,23 @@ final class HouseholdService {
         return shared
     }
 
+    /// Teilt ein persönliches Rezeptbuch samt seiner Rezepte in den Haushalt
+    /// (`share_recipe_book`). Vorher wird abgeglichen, damit der Server den
+    /// aktuellen Inhalt kopiert.
+    func shareRecipeBook(_ bookID: UUID, into household: UUID) async -> Bool {
+        await SyncCoordinator.shared.syncIfSignedIn()
+        var shared = false
+        await run {
+            let _: UUID = try await self.client.rpc("share_recipe_book", params: [
+                "source_book": bookID.uuidString.lowercased(),
+                "target_household": household.uuidString.lowercased(),
+            ]).execute().value
+            shared = true
+        }
+        if shared { await SyncCoordinator.shared.syncIfSignedIn() }
+        return shared
+    }
+
     // MARK: -
 
     private func run(_ work: @escaping () async throws -> Void) async {
@@ -283,7 +300,16 @@ final class HouseholdService {
         let text = error.localizedDescription
         if text.contains("too many failed attempts") { return "Zu viele falsche Codes. Bitte in 15 Minuten noch einmal." }
         if text.contains("account required") { return "Dafür brauchst du ein Konto. Melde dich zuerst an." }
+        if text.contains("recipe book not found") {
+            return "Das Rezeptbuch ist noch nicht abgeglichen, nicht mehr da oder schon geteilt."
+        }
         if text.contains("list not found") { return "Die Liste ist nicht mehr da oder schon geteilt." }
+        if text.contains("too many recipe books") {
+            return "Im Haushalt ist kein Platz mehr: Es sind höchstens 200 Rezeptbücher möglich."
+        }
+        if text.contains("too many recipes") {
+            return "Im Haushalt ist kein Platz mehr: Es sind höchstens 5.000 Rezepte möglich."
+        }
         return text
     }
 }

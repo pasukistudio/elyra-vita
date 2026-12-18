@@ -40,6 +40,15 @@ struct RecipeBookDetailView: View {
         }
         .navigationTitle(book.name)
         .navigationBarTitleDisplayMode(.large)
+        .toolbar {
+            if SharedRecipes.isShared(book.id) {
+                ToolbarItem(placement: .primaryAction) {
+                    Image(systemName: "person.2.fill")
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Geteilt mit deinem Haushalt")
+                }
+            }
+        }
         .appBackground()
     }
 
