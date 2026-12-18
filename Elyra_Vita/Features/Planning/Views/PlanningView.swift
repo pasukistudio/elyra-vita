@@ -122,6 +122,16 @@ struct PlanningView: View {
         .task {
             removeCompletedShoppingItems()
         }
+        // Erstes Öffnen der Aufgaben ohne Liste: Standardliste anlegen. Mit
+        // Konto erst nach einem Abgleich, daher auch bei jedem fertigen Lauf.
+        .task(id: "\(selectedArea.rawValue)-\(SyncCoordinator.shared.lastSyncAt?.timeIntervalSince1970 ?? 0)") {
+            guard selectedArea == .todos else { return }
+            TodoDefaultList.createIfNeeded(
+                in: modelContext,
+                isSignedIn: BackendClient.isConfigured && BackendClient.isSignedIn,
+                hasSynced: SyncCoordinator.shared.lastSyncAt != nil
+            )
+        }
         // Erlaubnis für Mitteilungen erst, wenn sie etwas bringt: geteilte
         // Punkteliste und ein Server, der Push kennt. Höchstens einmal.
         .task(id: "\(selectedArea.rawValue)-\(PushRegistration.shared.isOffered)") {

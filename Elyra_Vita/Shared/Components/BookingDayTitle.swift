@@ -22,10 +22,37 @@ extension EnvironmentValues {
     @Entry var bookingDay: Date?
 }
 
-/// Zeitpunkt einer Buchung: der gewählte Tag mit der aktuellen Uhrzeit.
+/// Grenze für Buchungen (Wasser, Gewicht, Essen, Gewohnheiten abhaken):
+/// höchstens heute, nie in der Zukunft. Es gilt die Uhr des Geräts, auf
+/// Reisen also die Zeitzone vor Ort. Fälligkeiten und Pläne (Aufgaben,
+/// Pausen, Beginn) sind keine Buchungen und dürfen in der Zukunft liegen.
+enum BookingLimit {
+    /// Spielraum nach vorn für Zeitpunkte, etwa von der Uhr mit leicht
+    /// vorgehender Zeit, damit „jetzt“ nie abgewiesen wird.
+    static let tolerance: TimeInterval = 5 * 60
+
+    /// Ob auf diesen Tag gebucht werden darf: heute oder früher.
+    static func allows(day: Date, now: Date = .now, calendar: Calendar = .current) -> Bool {
+        calendar.startOfDay(for: day) <= calendar.startOfDay(for: now)
+    }
+
+    /// Der Tag selbst, oder `now`, wenn er in der Zukunft liegt.
+    static func clamped(day: Date, now: Date = .now, calendar: Calendar = .current) -> Date {
+        allows(day: day, now: now, calendar: calendar) ? day : now
+    }
+
+    /// Zeitpunkt höchstens `now` plus Spielraum; sonst `now`.
+    static func clamped(timestamp: Date, now: Date = .now) -> Date {
+        timestamp <= now.addingTimeInterval(tolerance) ? timestamp : now
+    }
+}
+
+/// Zeitpunkt einer Buchung: der gewählte Tag mit der aktuellen Uhrzeit. Ein
+/// Tag in der Zukunft wird zu heute (`BookingLimit`).
 enum BookingDay {
     static func timestamp(on day: Date, now: Date = .now, calendar: Calendar = .current) -> Date {
-        calendar.date(
+        let day = BookingLimit.clamped(day: day, now: now, calendar: calendar)
+        return calendar.date(
             bySettingHour: calendar.component(.hour, from: now),
             minute: calendar.component(.minute, from: now),
             second: calendar.component(.second, from: now),

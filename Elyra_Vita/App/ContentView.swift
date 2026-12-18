@@ -122,6 +122,10 @@ struct ContentView: View {
             openRequestedPlanning()
         }
         .sensoryFeedback(.selection, trigger: selectedDate)
+        // Auffangnetz: Auf den gewählten Tag wird gebucht, er liegt nie nach heute.
+        .onChange(of: selectedDate) { _, newDate in
+            if !BookingLimit.allows(day: newDate) { selectedDate = .now }
+        }
         .sensoryFeedback(.increase, trigger: waterAddedCount)
         .sheet(isPresented: $showingSettings) {
             NavigationStack {
@@ -154,7 +158,8 @@ struct ContentView: View {
             PasukiDatePickerSheet(
                 selectedDate: $selectedDate,
                 title: "Datum auswählen",
-                confirmationTitle: "Fertig"
+                confirmationTitle: "Fertig",
+                latestDate: .now
             )
             .tint(selectedAccentTint)
             .environment(\.elyraAccentColor, selectedAccentColor)
@@ -622,7 +627,8 @@ struct ContentView: View {
     }
 
     /// Verschiebt das ausgewaehlte Datum um eine Anzahl von Tagen.
-    /// Negative Werte gehen zurueck, positive Werte gehen voraus.
+    /// Negative Werte gehen zurueck, positive Werte hoechstens bis heute:
+    /// Auf diesen Tag wird gebucht, und Buchungen in der Zukunft gibt es nicht.
     func moveSelectedDate(by days: Int) {
         guard let newDate = Calendar.current.date(
             byAdding: .day,
@@ -632,7 +638,7 @@ struct ContentView: View {
             return
         }
 
-        selectedDate = newDate
+        selectedDate = BookingLimit.clamped(day: newDate)
     }
 
     // MARK: - Wasser speichern
@@ -643,16 +649,8 @@ struct ContentView: View {
             return
         }
 
-        let now = Date()
-        let calendar = Calendar.current
-        let entryDate = calendar.date(
-            bySettingHour: calendar.component(.hour, from: now),
-            minute: calendar.component(.minute, from: now),
-            second: calendar.component(.second, from: now),
-            of: day
-        ) ?? day
-
-        let entry = WaterEntry(date: entryDate, amount: amount)
+        // Nie in der Zukunft (`BookingLimit`): ein späterer Tag bucht auf heute.
+        let entry = WaterEntry(date: BookingDay.timestamp(on: day), amount: amount)
         modelContext.insert(entry)
 
         // Nach einem Fehler ist der Eintrag zurückgerollt: kein Health-Eintrag, keine Haptik.

@@ -18,6 +18,8 @@ public struct PasukiDatePickerSheet: View {
     public let title: String
     public let confirmationTitle: String
     public let dismissOnSelection: Bool
+    /// Spätester wählbarer Tag; `nil` ohne Grenze.
+    public let latestDate: Date?
 
     // MARK: - Initialisierung
 
@@ -25,23 +27,30 @@ public struct PasukiDatePickerSheet: View {
         selectedDate: Binding<Date>,
         title: String = "Select date",
         confirmationTitle: String = "Done",
-        dismissOnSelection: Bool = true
+        dismissOnSelection: Bool = true,
+        latestDate: Date? = nil
     ) {
         self._selectedDate = selectedDate
         self.title = title
         self.confirmationTitle = confirmationTitle
         self.dismissOnSelection = dismissOnSelection
+        self.latestDate = latestDate
     }
 
     // MARK: - Ansicht
 
+    @ViewBuilder
+    private var datePicker: some View {
+        if let latestDate {
+            DatePicker("", selection: $selectedDate, in: ...latestDate, displayedComponents: .date)
+        } else {
+            DatePicker("", selection: $selectedDate, displayedComponents: .date)
+        }
+    }
+
     public var body: some View {
         NavigationStack {
-            DatePicker(
-                "",
-                selection: $selectedDate,
-                displayedComponents: .date
-            )
+            datePicker
             .datePickerStyle(.graphical)
             .onChange(of: selectedDate) { _, _ in
                 guard dismissOnSelection else { return }

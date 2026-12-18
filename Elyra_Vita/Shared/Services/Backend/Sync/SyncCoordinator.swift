@@ -309,6 +309,9 @@ final class SyncCoordinator {
             skippingAvailable = state.skippingAvailable
             onDemandAvailable = state.includesOnDemand
             onceAvailable = state.includesOnce
+            // Zwei Geräte mit je einer unberührten Standardliste: eine geht wieder.
+            let shared = sharedListIDs
+            TodoDefaultList.removeRedundant(in: context, isShared: { shared.contains($0) })
             ChorePrizes.shared.keep(lists: sharedListIDs)
             await ChoreReminders.refresh(in: context)
             let forceHouseholds = reloadHouseholdsNow

@@ -257,7 +257,7 @@ struct FavoriteQuickAddView: View {
         }
         let entry = NutritionEntry.eaten(
             food, mealType: selectedMealType, amount: amount, unit: selectedUnit,
-            pieceWeight: pieceWeight ?? 0, factor: factor, date: selectedDate
+            pieceWeight: pieceWeight ?? 0, factor: factor, date: BookingLimit.clamped(day: selectedDate)
         )
         modelContext.insert(entry)
 

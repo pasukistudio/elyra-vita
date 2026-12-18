@@ -40,6 +40,8 @@ public struct PasukiDateNavigationControl: View {
     public let onPrevious: () -> Void
     public let onSelect: () -> Void
     public let onNext: () -> Void
+    /// Ob „weiter“ möglich ist (zum Beispiel nicht über heute hinaus).
+    public let canGoNext: Bool
 
     // MARK: - Initialisierung
 
@@ -48,13 +50,15 @@ public struct PasukiDateNavigationControl: View {
         labels: PasukiDateNavigationLabels = .init(),
         onPrevious: @escaping () -> Void,
         onSelect: @escaping () -> Void,
-        onNext: @escaping () -> Void
+        onNext: @escaping () -> Void,
+        canGoNext: Bool = true
     ) {
         self.title = title
         self.labels = labels
         self.onPrevious = onPrevious
         self.onSelect = onSelect
         self.onNext = onNext
+        self.canGoNext = canGoNext
     }
 
     // MARK: - Ansicht
@@ -82,6 +86,8 @@ public struct PasukiDateNavigationControl: View {
                 accessibilityLabel: labels.next,
                 action: onNext
             )
+            .disabled(!canGoNext)
+            .opacity(canGoNext ? 1 : 0.3)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)

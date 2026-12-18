@@ -51,7 +51,7 @@ extension AddNutritionEntryView {
                 fiberGrams: values[5],
                 saturatedFatGrams: values[6],
                 saltGrams: values[7],
-                date: selectedDate,
+                date: BookingLimit.clamped(day: selectedDate),
                 source: selectedFood.source,
                 externalFoodID: selectedFood.id
             ))

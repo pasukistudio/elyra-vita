@@ -6,6 +6,8 @@ import SwiftUI
 /// Tagesstreifen unter dem Titel: die Woche des gewählten Tages zum Antippen,
 /// Wischen wechselt die Woche. Bei sehr großer Schrift passen sieben Tage nicht
 /// nebeneinander; dann erscheint die schmale Navigation „‹ Tag ›“.
+/// Auf den gewählten Tag wird gebucht; Tage nach heute sind deshalb zu sehen,
+/// aber nicht wählbar (`BookingLimit`).
 struct DayStrip: View {
     @Binding var selectedDate: Date
     /// Kurzer Name des gewählten Tags („Heute“, „Gestern“ …) für die schmale Form.
@@ -39,7 +41,8 @@ struct DayStrip: View {
                 ),
                 onPrevious: { move(by: -1) },
                 onSelect: onPickDate,
-                onNext: { move(by: 1) }
+                onNext: { move(by: 1) },
+                canGoNext: !calendar.isDateInToday(selectedDate) && BookingLimit.allows(day: selectedDate)
             )
             .frame(maxWidth: .infinity)
         } else {
@@ -66,6 +69,7 @@ struct DayStrip: View {
     private func dayButton(_ day: Date) -> some View {
         let isSelected = calendar.isDate(day, inSameDayAs: selectedDate)
         let isToday = calendar.isDateInToday(day)
+        let isSelectable = BookingLimit.allows(day: day, calendar: calendar)
         let weekday = day.formatted(.dateTime.weekday(.abbreviated).locale(Self.locale))
             .replacingOccurrences(of: ".", with: "")
 
@@ -93,6 +97,8 @@ struct DayStrip: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(!isSelectable)
+        .opacity(isSelectable ? 1 : 0.35)
         .accessibilityLabel(accessibilityName(for: day, isToday: isToday))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -112,8 +118,11 @@ struct DayStrip: View {
         move(by: difference)
     }
 
+    /// Nach vorn höchstens bis heute: Wischen zur nächsten Woche landet auf heute.
     private func move(by days: Int) {
-        guard days != 0, let date = calendar.date(byAdding: .day, value: days, to: selectedDate) else { return }
+        guard days != 0, let next = calendar.date(byAdding: .day, value: days, to: selectedDate) else { return }
+        let date = BookingLimit.clamped(day: next, calendar: calendar)
+        guard !calendar.isDate(date, inSameDayAs: selectedDate) else { return }
         withAnimation(.snappy) {
             selectedDate = date
         }
