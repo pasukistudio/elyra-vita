@@ -218,6 +218,20 @@ final class WatchListStore {
         undoQueue.contains { $0.id == tick.id }
     }
 
+    /// Kreis oder Knopf eines Hakens angetippt: beim eigenen erst fragen, sonst
+    /// sagen, warum es nicht geht.
+    func askUndo(_ tick: WatchChoreTick, of chore: ShownChore) {
+        if tick.canUndo, !isUndoing(tick) {
+            askingUndo = ChoreUndoQuestion(tick: tick, taskID: chore.id, title: chore.item.title)
+        } else if isUndoing(tick) {
+            refuse("Das iPhone nimmt den Haken gerade zurück.")
+        } else if tick.name != "Du" {
+            refuse("Zurücknehmen kann nur, wer abgehakt hat.")
+        } else {
+            refuse("Zurücknehmen geht nur in den ersten 48 Stunden.")
+        }
+    }
+
     /// Nimmt einen eigenen Haken zurück. Erst die Antwort des iPhones nimmt ihn
     /// aus „Erledigt heute“; bis dahin zeigt die Zeile, dass es wartet.
     func undo(_ question: ChoreUndoQuestion) {

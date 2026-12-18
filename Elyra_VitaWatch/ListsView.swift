@@ -73,6 +73,10 @@ private struct GroupList: View {
 /// Was ein Tipp auf eine Zeile öffnet.
 enum ListDetailRoute: Hashable {
     case item(UUID)
+    /// Aufgabe mit Punkten; `inDoneToday`: aus „Erledigt heute“ geöffnet.
+    case chore(UUID, inDoneToday: Bool)
+    /// Ein Haken unter „Erledigt heute“.
+    case tick(UUID)
 }
 
 /// Meldungen zum Abhaken mit Punkten (nicht gespeichert, noch nicht fällig …).
@@ -143,7 +147,7 @@ private struct ItemRows: View {
                         .foregroundStyle(.secondary)
                         .listRowBackground(Color.clear)
                 }
-                ForEach(sections.due) { ChoreRow(chore: $0) }
+                ForEach(sections.due) { ChoreRow(chore: $0, opened: $opened) }
             } header: {
                 SectionTitle(text: sections.due.isEmpty ? "Heute" : "Heute · \(sections.due.count)", highlighted: !sections.due.isEmpty)
                     .accessibilityLabel(sections.due.isEmpty ? "Heute, nichts mehr dran" : "Heute, \(sections.due.count) dran")
@@ -169,7 +173,7 @@ private struct ItemRows: View {
         if !rows.isEmpty {
             Section {
                 ForEach(rows) {
-                    ChoreRow(chore: $0, inDoneToday: doneToday,
+                    ChoreRow(chore: $0, opened: $opened, inDoneToday: doneToday,
                              periodInSection: title == "Diese Woche" || title == "Diesen Monat")
                 }
             } header: {
@@ -187,8 +191,8 @@ private struct ItemRows: View {
                 let entries = rows
                     .flatMap { chore in chore.ticks.map { (chore: chore, tick: $0) } }
                     .sorted { WatchChoreTick.precedes($0.tick, $1.tick) }
-                ForEach(entries, id: \.tick.id) { TickRow(chore: $0.chore, tick: $0.tick) }
-                ForEach(rows.filter(\.ticks.isEmpty)) { ChoreRow(chore: $0, inDoneToday: true) }
+                ForEach(entries, id: \.tick.id) { TickRow(chore: $0.chore, tick: $0.tick, opened: $opened) }
+                ForEach(rows.filter(\.ticks.isEmpty)) { ChoreRow(chore: $0, opened: $opened, inDoneToday: true) }
             } header: {
                 SectionTitle(text: "Erledigt heute")
             }
@@ -231,7 +235,26 @@ private struct ListDetailView: View {
             } else {
                 gone
             }
+        case .chore(let id, let inDoneToday):
+            if let chore = allChores.first(where: { $0.id == id }) {
+                ChoreDetail(chore: chore, inDoneToday: inDoneToday)
+            } else {
+                gone
+            }
+        case .tick(let id):
+            if let chore = allChores.first(where: { $0.ticks.contains { $0.id == id } }),
+               let tick = chore.ticks.first(where: { $0.id == id }) {
+                TickDetail(chore: chore, tick: tick)
+            } else {
+                Text("Dieser Haken ist zurückgenommen.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
         }
+    }
+
+    private var allChores: [ShownChore] {
+        store.lists.groups(kind).flatMap { store.lists.chores(in: $0) }
     }
 
     private func itemDetail(_ item: WatchListItem) -> some View {
@@ -281,13 +304,15 @@ private struct SectionTitle: View {
     }
 }
 
-/// Eine Aufgabe mit Punkten: Fälligkeit (überfällig rot) und Punkte. Noch nicht
-/// Abhakbares steht gedimmt mit „ab So“ da; solange das iPhone nicht
-/// geantwortet hat, zeigt die Zeile „Wartet aufs iPhone“ statt eines Hakens.
+/// Eine Aufgabe mit Punkten: Fälligkeit (überfällig rot) und Punkte. Der Kreis
+/// hakt ab, die Zeile öffnet das Detail. Noch nicht Abhakbares steht gedimmt
+/// mit „ab So“ da; solange das iPhone nicht geantwortet hat, zeigt die Zeile
+/// „Wartet aufs iPhone“ statt des Kreises.
 /// Bei Bedarf: unter „Bei Bedarf“ immer offen, unter „Erledigt heute“ abgehakt.
 private struct ChoreRow: View {
     @Environment(WatchWeightStore.self) private var store
     let chore: ShownChore
+    @Binding var opened: ListDetailRoute?
     /// Die Zeile steht unter „Erledigt heute“.
     var inDoneToday = false
     /// Der Abschnitt nennt den Zeitraum schon („Diese Woche“): dann reicht „1/2“.
@@ -307,47 +332,32 @@ private struct ChoreRow: View {
     private var celebrates: Bool { store.lists.justConfirmed == chore.id && !(chore.isOnDemand && inDoneToday) }
 
     var body: some View {
-        Button {
-            if chore.isOnDemand, inDoneToday {
-                store.lists.refuse("„\(chore.item.title)“ ist heute schon erledigt.")
-            } else {
-                store.lists.complete(chore)
+        WatchCheckRow(
+            check: WatchCheckButton(
+                isDone: showsCheck, title: chore.item.title, isDimmed: chore.availableFrom != nil,
+                isWaiting: chore.isPending, verb: "Abhaken", action: check
+            ),
+            accessibilityValue: accessibilityValue,
+            open: { opened = .chore(chore.id, inDoneToday: inDoneToday) }
+        ) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(chore.item.title)
+                    .foregroundStyle(showsCheck || isDimmed ? .secondary : .primary)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.85)
+                detail
+                    .font(.caption2)
+                    .lineLimit(2)
             }
-        } label: {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(chore.item.title)
-                        .foregroundStyle(showsCheck || isDimmed ? .secondary : .primary)
-                        .lineLimit(3)
-                        .minimumScaleFactor(0.85)
-                    detail
-                        .font(.caption2)
-                        .lineLimit(2)
-                }
-                Spacer(minLength: 0)
-                // Warten steht an der Stelle des Kreises, gleich breit: die Zeile springt nicht.
-                Group {
-                    if chore.isPending {
-                        Image(systemName: "iphone.radiowaves.left.and.right")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .symbolEffect(.pulse)
-                    } else {
-                        WatchCheckmark(isDone: showsCheck)
-                            .symbolEffect(.bounce, value: showsCheck)
-                            .opacity(chore.availableFrom != nil ? 0.5 : 1)
-                    }
-                }
-                .frame(width: 22)
-            }
-            .overlay(alignment: .topTrailing) {
-                if celebrates {
-                    Text("+\(chore.item.points)")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(Color.accentColor)
-                        .offset(y: -12)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
+        }
+        .overlay(alignment: .topTrailing) {
+            if celebrates {
+                Text("+\(chore.item.points)")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Color.accentColor)
+                    .offset(y: -12)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .accessibilityHidden(true)
             }
         }
         .watchCard()
@@ -357,8 +367,15 @@ private struct ChoreRow: View {
             try? await Task.sleep(for: .seconds(1.6))
             if store.lists.justConfirmed == chore.id { store.lists.justConfirmed = nil }
         }
-        .accessibilityLabel(chore.item.title)
-        .accessibilityValue(accessibilityValue)
+    }
+
+    /// Kreis angetippt: abhaken, oder sagen, warum nicht (das prüft `complete`).
+    private func check() {
+        if chore.isOnDemand, inDoneToday {
+            store.lists.refuse("„\(chore.item.title)“ ist heute schon erledigt.")
+        } else {
+            store.lists.complete(chore)
+        }
     }
 
     @ViewBuilder
@@ -408,64 +425,145 @@ private struct ChoreRow: View {
 }
 
 /// Ein Haken „bei Bedarf“ von heute: wer, wann, Punkte. Den eigenen nimmt
-/// Antippen nach einer Rückfrage zurück.
+/// der Kreis nach einer Rückfrage zurück; die Zeile öffnet das Detail.
 private struct TickRow: View {
     @Environment(WatchWeightStore.self) private var store
     let chore: ShownChore
     let tick: WatchChoreTick
+    @Binding var opened: ListDetailRoute?
 
     private var time: String { tick.at.formatted(date: .omitted, time: .shortened) }
     private var undoing: Bool { store.lists.isUndoing(tick) }
 
     var body: some View {
-        Button {
-            if tick.canUndo, !undoing {
-                store.lists.askingUndo = ChoreUndoQuestion(tick: tick, taskID: chore.id, title: chore.item.title)
-            } else if undoing {
-                store.lists.refuse("Das iPhone nimmt den Haken gerade zurück.")
-            } else if tick.name != "Du" {
-                store.lists.refuse("Zurücknehmen kann nur, wer abgehakt hat.")
-            } else {
-                store.lists.refuse("Zurücknehmen geht nur in den ersten 48 Stunden.")
-            }
-        } label: {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(chore.item.title)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(3)
-                        .minimumScaleFactor(0.85)
-                    Group {
-                        if undoing {
-                            Text("Wartet aufs iPhone").foregroundStyle(.secondary)
-                        } else {
-                            Text("\(tick.name) · \(time) · \(Text("+\(tick.points)").foregroundStyle(Color.accentColor))")
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
-                        }
-                    }
-                    .font(.caption2)
-                    .lineLimit(2)
-                }
-                Spacer(minLength: 0)
+        WatchCheckRow(
+            check: WatchCheckButton(
+                isDone: true, title: chore.item.title, isWaiting: undoing, verb: "Zurücknehmen"
+            ) { store.lists.askUndo(tick, of: chore) },
+            accessibilityValue: undoing
+                ? "wird zurückgenommen, wartet aufs iPhone"
+                : "erledigt von \(tick.name == "Du" ? "dir" : tick.name) um \(time), plus \(tick.points)",
+            open: { opened = .tick(tick.id) }
+        ) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(chore.item.title)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.85)
                 Group {
                     if undoing {
-                        Image(systemName: "iphone.radiowaves.left.and.right")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .symbolEffect(.pulse)
+                        Text("Wartet aufs iPhone").foregroundStyle(.secondary)
                     } else {
-                        WatchCheckmark(isDone: true)
+                        Text("\(tick.name) · \(time) · \(Text("+\(tick.points)").foregroundStyle(Color.accentColor))")
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
                     }
                 }
-                .frame(width: 22)
+                .font(.caption2)
+                .lineLimit(2)
             }
         }
         .watchCard()
-        .accessibilityLabel(chore.item.title)
-        .accessibilityValue(undoing
-            ? "wird zurückgenommen, wartet aufs iPhone"
-            : "erledigt von \(tick.name == "Du" ? "dir" : tick.name) um \(time), plus \(tick.points)")
-        .accessibilityHint(tick.canUndo && !undoing ? "Haken zurücknehmen" : "")
+    }
+}
+
+/// Eine Aufgabe mit Punkten groß: Fälligkeit, Punkte, heutige Haken und der
+/// große Knopf. Was der Kreis nur mit einem Hinweis beantworten würde, steht
+/// hier als gesperrter Knopf.
+private struct ChoreDetail: View {
+    @Environment(WatchWeightStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let chore: ShownChore
+    let inDoneToday: Bool
+
+    private var button: WatchChoreDetailButton {
+        .forChore(
+            isPending: chore.isPending, availableFrom: chore.availableFrom, isDone: chore.isDone,
+            isDoneToday: chore.isDoneToday, isOnDemand: chore.isOnDemand, inDoneToday: inDoneToday
+        )
+    }
+
+    /// Fortschritt im Zeitraum, „Bei Bedarf“, „Einmalig“ oder die Fälligkeit.
+    private var when: String {
+        if let progress = chore.item.progress { return progress }
+        if chore.isOnDemand || chore.item.isUndatedOnce { return chore.label.text }
+        return "Fällig: \(chore.label.text)"
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(chore.item.title)
+                    .font(.headline)
+                    .lineLimit(5)
+                    .minimumScaleFactor(0.8)
+                Text(when)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Text(chore.item.points == 1 ? "1 Punkt" : "\(chore.item.points) Punkte")
+                    .font(.footnote)
+                    .foregroundStyle(Color.accentColor)
+                if chore.isDoneToday, chore.ticks.isEmpty, !(chore.isOnDemand && !inDoneToday) {
+                    Text("Heute erledigt")
+                        .font(.footnote)
+                        .foregroundStyle(Color.accentColor)
+                }
+                ForEach(chore.ticks) { tick in
+                    Text("Erledigt von \(tick.name == "Du" ? "dir" : tick.name) um \(tick.at.formatted(date: .omitted, time: .shortened))")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                WatchDetailCheckButton(title: button.title, isDone: button.isUndo, isDisabled: !button.isEnabled) {
+                    store.lists.complete(chore)
+                    dismiss()
+                }
+                .padding(.top, 4)
+            }
+        }
+        .navigationTitle("Aufgabe")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Ein Haken unter „Erledigt heute“ groß: wer, wann, Punkte. Den eigenen nimmt
+/// der Knopf nach der Rückfrage zurück; die Ansicht zeigt dann das Warten.
+private struct TickDetail: View {
+    @Environment(WatchWeightStore.self) private var store
+    let chore: ShownChore
+    let tick: WatchChoreTick
+
+    private var button: WatchChoreDetailButton {
+        .forTick(tick, isUndoing: store.lists.isUndoing(tick))
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(chore.item.title)
+                    .font(.headline)
+                    .lineLimit(5)
+                    .minimumScaleFactor(0.8)
+                Text("Erledigt von \(tick.name == "Du" ? "dir" : tick.name) um \(tick.at.formatted(date: .omitted, time: .shortened))")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Text(tick.points == 1 ? "1 Punkt" : "\(tick.points) Punkte")
+                    .font(.footnote)
+                    .foregroundStyle(Color.accentColor)
+                // Geht es grundsätzlich nicht, steht nur der Grund da statt eines gesperrten Knopfs.
+                if let reason = button.reason {
+                    Text(reason)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 4)
+                } else {
+                    WatchDetailCheckButton(title: button.title, isDone: button.isUndo, isDisabled: !button.isEnabled) {
+                        store.lists.askUndo(tick, of: chore)
+                    }
+                    .padding(.top, 4)
+                }
+            }
+        }
+        .navigationTitle("Haken")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

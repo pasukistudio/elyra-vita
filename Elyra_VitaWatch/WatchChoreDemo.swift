@@ -27,9 +27,13 @@ enum WatchChoreDemo {
             WatchChoreItem(id: UUID(), title: "Bad putzen", nextDue: day(4), earliest: day(4), points: 4, isDone: false),
             WatchChoreItem(id: UUID(), title: "Spülmaschine ausräumen", nextDue: WatchChoreItem.onDemandDue,
                            earliest: today, points: 1, isDone: false, onDemand: true),
+            // Heute zweimal: der eigene Haken lässt sich zurücknehmen, der fremde nicht.
             WatchChoreItem(id: UUID(), title: "Waschmaschine ausräumen", nextDue: WatchChoreItem.onDemandDue,
                            earliest: today, points: 2, isDone: false, lastDoneOn: today, onDemand: true,
-                           lastDoneAt: now.addingTimeInterval(-12 * 60)),
+                           lastDoneAt: now.addingTimeInterval(-12 * 60), todayTicks: [
+                               WatchChoreTick(id: UUID(), at: now.addingTimeInterval(-12 * 60), name: "Du", points: 2, canUndo: true),
+                               WatchChoreTick(id: UUID(), at: now.addingTimeInterval(-3 * 3600), name: "Partner", points: 2, canUndo: false),
+                           ]),
             WatchChoreItem(id: UUID(), title: "Schreibtisch aufbauen", nextDue: WatchChoreItem.onDemandDue,
                            earliest: today, points: 5, isDone: false, once: true),
             WatchChoreItem(id: UUID(), title: "Regal anbringen", nextDue: day(3), earliest: today, points: 3,
