@@ -252,14 +252,8 @@ struct AddWeightView: View {
             return
         }
 
-        let now = Date()
-        let calendar = Calendar.current
-        let entryDate = calendar.date(
-            bySettingHour: calendar.component(.hour, from: now),
-            minute: calendar.component(.minute, from: now),
-            second: calendar.component(.second, from: now),
-            of: selectedDate
-        ) ?? selectedDate
+        // Nie in der Zukunft (`BookingLimit`): ein späterer Tag bucht auf heute.
+        let entryDate = BookingDay.timestamp(on: selectedDate)
 
         let newEntry = WeightEntry(date: entryDate, weightKilograms: parsedWeight)
         modelContext.insert(newEntry)

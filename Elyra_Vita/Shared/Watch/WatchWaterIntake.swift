@@ -27,7 +27,10 @@ enum WatchWaterIntake {
         )) ?? 0
         if existing > 0 { return (reply(.duplicate), nil) }
 
-        let entry = WaterEntry(id: request.id, date: request.createdAt, amount: request.milliliters)
+        // Geht die Uhr weit vor, zählt die Zeit des iPhones (keine Buchung in der Zukunft).
+        let entry = WaterEntry(
+            id: request.id, date: BookingLimit.clamped(timestamp: request.createdAt), amount: request.milliliters
+        )
         context.insert(entry)
         do {
             try context.save()

@@ -24,9 +24,11 @@ enum WatchWeightIntake {
         )) ?? 0
         if existing > 0 { return (reply(.duplicate), nil) }
 
+        // Geht die Uhr weit vor, zählt die Zeit des iPhones (keine Messung in der Zukunft).
+        let date = BookingLimit.clamped(timestamp: request.createdAt)
         // Eine Messung pro Tag, wie auf dem iPhone: die neuere ersetzt die ältere.
-        let start = Calendar.current.startOfDay(for: request.createdAt)
-        let end = Calendar.current.date(byAdding: .day, value: 1, to: start) ?? request.createdAt
+        let start = Calendar.current.startOfDay(for: date)
+        let end = Calendar.current.date(byAdding: .day, value: 1, to: start) ?? date
         var sameDay = FetchDescriptor<WeightEntry>(
             predicate: #Predicate { $0.date >= start && $0.date < end },
             sortBy: [SortDescriptor(\.date, order: .reverse)]
@@ -34,13 +36,13 @@ enum WatchWeightIntake {
         sameDay.fetchLimit = 1
         let entry: WeightEntry
         if let current = (try? context.fetch(sameDay))?.first {
-            guard request.createdAt > current.date else { return (reply(.duplicate), nil) }
-            current.update(date: request.createdAt, weightKilograms: request.kilograms)
+            guard date > current.date else { return (reply(.duplicate), nil) }
+            current.update(date: date, weightKilograms: request.kilograms)
             entry = current
         } else {
             entry = WeightEntry(
                 id: request.id,
-                date: request.createdAt,
+                date: date,
                 weightKilograms: request.kilograms
             )
             context.insert(entry)

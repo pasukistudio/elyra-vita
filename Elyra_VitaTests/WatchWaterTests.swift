@@ -68,9 +68,10 @@ final class WatchWaterTests: XCTestCase {
 
     // MARK: Annahme und Doppelte
 
+    /// Zeitpunkt in der Vergangenheit: Zukünftige Zeiten setzt das iPhone auf jetzt (`BookingLimit`).
     func testBookingUsesIDAndTimeOfTheWatch() throws {
         let context = try makeContext()
-        let request = WatchWaterRequest(milliliters: 300, createdAt: Date(timeIntervalSince1970: 1_800_000_000))
+        let request = WatchWaterRequest(milliliters: 300, createdAt: Date(timeIntervalSince1970: 1_760_000_000))
         let result = WatchWaterIntake.book(request, in: context)
 
         XCTAssertEqual(result.reply, WatchWaterReply(id: request.id, outcome: .booked))

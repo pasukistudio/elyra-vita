@@ -402,14 +402,19 @@ enum HabitCompletionStore {
     /// Abschlüsse des Tages und merkt es sich, damit die Health-Automatik nicht
     /// gleich wieder abhakt. `completions` dürfen auch andere Gewohnheiten und Tage
     /// enthalten. Speichert nicht; `true`, wenn sich etwas geändert hat.
+    /// Abhaken geht höchstens für heute (`BookingLimit`, mit Spielraum für eine
+    /// leicht vorgehende Uhr); Zurücknehmen geht immer, auch für alte Einträge
+    /// in der Zukunft.
     @discardableResult
     static func setDone(
         _ done: Bool, habit: Habit, day: Date, completions: [HabitCompletion],
-        in context: ModelContext, calendar: Calendar = .current
+        in context: ModelContext, calendar: Calendar = .current, now: Date = .now
     ) -> Bool {
         let matching = completions.filter { $0.habitID == habit.id && $0.isOn(day, calendar: calendar) }
         if done {
-            guard matching.isEmpty else { return false }
+            guard matching.isEmpty,
+                  BookingLimit.allows(day: day, now: now.addingTimeInterval(BookingLimit.tolerance), calendar: calendar)
+            else { return false }
             context.insert(HabitCompletion(habitID: habit.id, day: day))
         } else {
             guard !matching.isEmpty else { return false }
