@@ -81,7 +81,8 @@ struct HabitsListView: View {
     private func row(_ item: WatchHabitItem) -> some View {
         WatchCheckRow(
             check: WatchCheckButton(isDone: item.isDone, title: item.name) { store.habits.toggle(item) },
-            accessibilityValue: item.isDone ? "erledigt" : "offen",
+            accessibilityValue: [item.isDone ? "erledigt" : "offen", item.time.map { "\($0) Uhr" }]
+                .compactMap { $0 }.joined(separator: ", "),
             open: { opened = item.id }
         ) {
             HStack(spacing: 6) {
@@ -139,8 +140,7 @@ private struct HabitDetailView: View {
                     .padding(.top, 4)
                 }
             }
-            .navigationTitle("Gewohnheit")
-            .navigationBarTitleDisplayMode(.inline)
+            // Ohne Titel: „Gewohnheit“ würde bei großer Schrift abgeschnitten, der Name steht groß darunter.
         } else {
             Text("Diese Gewohnheit ist heute nicht mehr fällig.")
                 .font(.footnote)
