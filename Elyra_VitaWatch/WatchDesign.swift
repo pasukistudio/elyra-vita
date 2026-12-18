@@ -160,8 +160,11 @@ struct WatchCheckRow<Label: View>: View {
             .accessibilityLabel(check.title)
             .accessibilityValue(accessibilityValue)
             .accessibilityHint("Öffnet die Details")
-            .accessibilityAction(named: check.verbText) {
-                if !check.isWaiting { check.action() }
+            // Solange es aufs iPhone wartet, gibt es nichts abzuhaken.
+            .accessibilityActions {
+                if !check.isWaiting {
+                    Button(check.verbText, action: check.action)
+                }
             }
             check
         }
