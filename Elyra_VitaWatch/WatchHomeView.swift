@@ -34,6 +34,8 @@ struct WatchHomeView: View {
                     )
                 }
                 .watchCard()
+                // Haushaltspunkte (#228). Ausblenden: `WatchScoreFeature`.
+                if WatchScoreFeature.isEnabled { WatchScoreCardRow() }
                 NavigationLink(value: WatchRoute.weight) {
                     card(title: "Gewicht", detail: weightDetail, systemImage: "scalemass.fill", tint: VitaPalette.weight)
                 }

@@ -32,6 +32,7 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
     let water = WatchWaterStore()
     let habits = WatchHabitStore()
     let lists = WatchListStore()
+    let score = WatchScoreStore()
 
     override init() {
         super.init()
@@ -160,7 +161,9 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
         let receivedWater = WatchWaterMessage.state(from: session.receivedApplicationContext)
         let receivedHabits = WatchHabitMessage.state(from: session.receivedApplicationContext)
         let receivedLists = WatchListMessage.state(from: session.receivedApplicationContext)
+        let receivedScore = WatchScoreMessage.state(from: session.receivedApplicationContext)
         Task { @MainActor in
+            if let receivedScore { self.score.apply(state: receivedScore) }
             if let received { self.apply(state: received) }
             if let receivedWater { self.water.apply(state: receivedWater) }
             if let receivedHabits { self.habits.apply(state: receivedHabits) }
@@ -226,6 +229,9 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
         }
         if let received = WatchListMessage.state(from: applicationContext) {
             Task { @MainActor in self.lists.apply(state: received) }
+        }
+        if let received = WatchScoreMessage.state(from: applicationContext) {
+            Task { @MainActor in self.score.apply(state: received) }
         }
     }
 }
