@@ -35,6 +35,9 @@ struct Elyra_VitaApp: App {
         if case let .success(container) = containerResult, !HealthKitService.isDisabledForCurrentProcess {
             WatchSync.shared.start(container: container)
             SyncCoordinator.shared.start(container: container)
+            // Health-Beobachtungen gelten nur im laufenden Prozess und müssen
+            // bei jedem Start sofort stehen, auch wenn HealthKit die App weckt.
+            HabitHealthBackgroundDelivery.shared.start(context: container.mainContext)
         }
         #if DEBUG
         ChoreDemo.seedIfRequested(containerResult)
