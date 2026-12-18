@@ -87,6 +87,8 @@ struct ContentView: View {
     /// (`true`: dort gleich eine neue anlegen). Läuft nach dem Schließen.
     @State private var pendingHabitsPage: Bool?
     @State private var persistenceErrorMessage: String?
+    /// Einladung aus einem Link; das Blatt fragt vor dem Beitreten nach.
+    @State private var invitationRequest: InvitationRequest?
     @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \Habit.updatedAt, order: .reverse) var habits: [Habit]
 
@@ -205,6 +207,26 @@ struct ContentView: View {
             .vitaSheet([.large])
             .environment(\.elyraAccentColor, selectedAccentColor)
         }
+        .sheet(item: $invitationRequest) { request in
+            InvitationJoinView(code: request.code)
+                .tint(selectedAccentTint)
+                .environment(\.elyraAccentColor, selectedAccentColor)
+                .preferredColorScheme(preferredColorScheme)
+        }
+        // Einladungslinks (Universal Link). Fremde Links werden still übergangen.
+        .onOpenURL(perform: openInvitation)
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+            if let url = activity.webpageURL { openInvitation(url) }
+        }
+        #if DEBUG
+        // Ohne Associated Domains kommt im Simulator kein Universal Link an:
+        // -debugInvitationLink <Link> beim Start spielt ihn nach.
+        .task {
+            if let link = UserDefaults.standard.string(forKey: "debugInvitationLink"), let url = URL(string: link) {
+                openInvitation(url)
+            }
+        }
+        #endif
         .onReceive(NotificationCenter.default.publisher(for: .persistenceError)) { notification in
             persistenceErrorMessage = notification.object as? String
         }
@@ -294,6 +316,31 @@ struct ContentView: View {
     /// sonst bliebe sie vorn und der Bereich wäre nicht zu sehen.
     private func openRequestedPlanning() {
         if let area = NotificationRoute.take() { openPlanning(area) }
+    }
+
+    /// Zeigt die Einladung aus einem Link. Offene Blätter schließen zuerst,
+    /// sonst kann SwiftUI kein weiteres zeigen. Der Code wird nicht protokolliert.
+    private func openInvitation(_ url: URL) {
+        guard let code = InvitationLink.code(from: url) else { return }
+        let sheetWasOpen = showingSettings || showingCapture || showingDatePicker || showingAddWater
+            || showingAddWeight || nutritionRequest != nil || showingHabitCheck || favoriteRequest != nil
+            || showingTodayCards || invitationRequest != nil
+        showingSettings = false
+        showingCapture = false
+        showingDatePicker = false
+        showingAddWater = false
+        showingAddWeight = false
+        nutritionRequest = nil
+        showingHabitCheck = false
+        favoriteRequest = nil
+        showingTodayCards = false
+        invitationRequest = nil
+        Task {
+            // Beim Kaltstart kommt der Link, bevor das Fenster steht; ein sofort
+            // gezeigtes Blatt ginge verloren. Ein offenes Blatt braucht länger.
+            try? await Task.sleep(for: .milliseconds(sheetWasOpen ? 700 : 400))
+            invitationRequest = InvitationRequest(code: code)
+        }
     }
 
     private func openPlanning(_ area: PlanningArea) {
