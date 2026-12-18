@@ -3,10 +3,14 @@ import UIKit
 
 /// Heute fällige Gewohnheiten: der Kreis hakt ab oder nimmt zurück, die Zeile
 /// öffnet das Detail. Oben, was jetzt dran ist, darunter Späteres gedimmt,
-/// erledigte zuletzt (gleiche Regel wie das Widget).
+/// erledigte zuletzt (gleiche Regel wie das Widget). Eine eben abgehakte
+/// Gewohnheit bleibt kurz an ihrem Platz, bevor sie zu „Erledigt“ rückt.
 struct HabitsListView: View {
     @Environment(WatchWeightStore.self) private var store
     @State private var opened: UUID?
+    /// Eben abgehakt, steht noch an ihrem Platz (Wert unbenutzt: Der Abschnitt
+    /// ergibt sich aus der Uhrzeit).
+    @State private var hold = WatchCheckHold<Bool>()
 
     var body: some View {
         // Jede Minute neu, damit Späteres rechtzeitig nach oben rückt.
@@ -18,9 +22,11 @@ struct HabitsListView: View {
     private func list(at date: Date) -> some View {
         let habits = store.habits
         let minute = HabitAgenda.minuteOfDay(date)
+        // Gehalten: einsortiert, als wäre sie noch offen.
+        let placedDone = { (item: WatchHabitItem) in hold.placed(item.isDone, id: item.id, isDone: item.isDone) { _, _ in false } }
         let groups = Dictionary(grouping: HabitAgenda.sorted(
-            habits.items, atMinute: minute, isDone: \.isDone, minutes: \.clockMinutes
-        )) { HabitAgenda.slot(isDone: $0.isDone, minutes: $0.clockMinutes, atMinute: minute) }
+            habits.items, atMinute: minute, isDone: placedDone, minutes: \.clockMinutes
+        )) { HabitAgenda.slot(isDone: placedDone($0), minutes: $0.clockMinutes, atMinute: minute) }
         return List {
             if habits.isStale {
                 Label("Noch nicht für heute geladen. Öffne Elyra Vita einmal auf dem iPhone.", systemImage: "iphone.gen3.radiowaves.left.and.right")
@@ -42,6 +48,19 @@ struct HabitsListView: View {
         .navigationTitle("Heute")
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $opened) { HabitDetailView(habitID: $0) }
+        .watchCheckHold($hold)
+    }
+
+    /// Kreis angetippt: abhaken und kurz stehen lassen, oder zurücknehmen.
+    private func check(_ item: WatchHabitItem) {
+        guard hold.acceptsTap(now: .now) else { return }
+        store.habits.toggle(item)
+        if item.isDone {
+            hold.release(item.id)
+        } else {
+            hold.hold(item.id, at: true, now: .now)
+            WatchCheckAnnouncement.checked(item.name)
+        }
     }
 
     private var progress: some View {
@@ -80,7 +99,7 @@ struct HabitsListView: View {
 
     private func row(_ item: WatchHabitItem) -> some View {
         WatchCheckRow(
-            check: WatchCheckButton(isDone: item.isDone, title: item.name) { store.habits.toggle(item) },
+            check: WatchCheckButton(isDone: item.isDone, title: item.name) { check(item) },
             accessibilityValue: [item.isDone ? "erledigt" : "offen", item.time.map { "\($0) Uhr" }]
                 .compactMap { $0 }.joined(separator: ", "),
             open: { opened = item.id }

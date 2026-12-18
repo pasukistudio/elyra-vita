@@ -204,6 +204,108 @@ nonisolated struct WatchChoreSections<Chore> {
     }
 }
 
+/// Wie in Apples Erinnerungen: Eine gerade abgehakte Zeile bleibt kurz, wo sie
+/// war, und zeigt sich dort schon als erledigt. Erst danach rückt sie zu den
+/// erledigten. In der Zeit nimmt ein zweiter Tipp auf den Kreis den Haken
+/// zurück. Abgehakt ist sofort (gespeichert, gesendet, gezählt); nur die
+/// Ansicht wartet.
+///
+/// Alle gehaltenen Zeilen rücken gemeinsam weiter: Jeder neue Haken verlängert
+/// die Zeit, damit die Liste beim schnellen Abhaken nicht unter dem Finger
+/// springt. `Place` merkt sich, wo die Zeile vor dem Haken stand (Abschnitt,
+/// Platz in der Liste …).
+nonisolated struct WatchCheckHold<Place> {
+    /// So lange bleibt eine abgehakte Zeile stehen.
+    static var duration: TimeInterval { 2 }
+    /// So lange nach dem Weiterrücken zählt kein Tipp auf einen Kreis: Wer den
+    /// Haken gerade zurücknehmen wollte, trifft sonst die nachgerückte Zeile.
+    static var settleTime: TimeInterval { 0.5 }
+
+    /// Gehaltene Zeilen und wo sie vor dem Haken standen.
+    private(set) var places: [UUID: Place] = [:]
+    /// Ab dann rücken alle gehaltenen Zeilen weiter. Nil: nichts gehalten.
+    private(set) var until: Date?
+    /// Wann zuletzt Zeilen weitergerückt sind.
+    private(set) var movedAt: Date?
+
+    init() {}
+
+    var isEmpty: Bool { places.isEmpty }
+
+    /// Zählt ein Tipp auf einen Kreis? Nicht gleich nach dem Weiterrücken.
+    func acceptsTap(now: Date) -> Bool {
+        guard let movedAt else { return true }
+        return now.timeIntervalSince(movedAt) >= Self.settleTime
+    }
+
+    /// Wo die Zeile vor dem Haken stand, solange sie gehalten wird.
+    func place(of id: UUID) -> Place? { places[id] }
+
+    /// Gerade abgehakt: Die Zeile bleibt, wo sie war. Wird sie schon gehalten,
+    /// bleibt der alte Platz; die Zeit beginnt für alle neu.
+    mutating func hold(_ id: UUID, at place: Place, now: Date) {
+        if places[id] == nil { places[id] = place }
+        until = now.addingTimeInterval(Self.duration)
+    }
+
+    /// Die Zeit beginnt neu, etwa wenn das iPhone einen Haken bestätigt.
+    mutating func extend(now: Date) {
+        guard !places.isEmpty else { return }
+        until = now.addingTimeInterval(Self.duration)
+    }
+
+    /// Haken zurückgenommen: Die Zeile ist wieder offen und steht ohnehin an
+    /// ihrem Platz. Die Zeit der anderen läuft weiter.
+    mutating func release(_ id: UUID) {
+        places[id] = nil
+        if places.isEmpty { until = nil }
+    }
+
+    /// Ansicht verlassen oder Uhr abgelegt: Alles rückt sofort an seinen Platz.
+    mutating func releaseAll() {
+        places = [:]
+        until = nil
+    }
+
+    /// Zeit um: Alle gehaltenen Zeilen rücken weiter, außer denen in `keeping`
+    /// (Haken mit Punkten, die noch aufs iPhone warten). Für die beginnt die
+    /// Zeit neu. Gibt zurück, ob sich etwas geändert hat.
+    @discardableResult
+    mutating func expire(now: Date, keeping: Set<UUID> = []) -> Bool {
+        guard let until, now >= until else { return false }
+        let before = places.count
+        places = places.filter { keeping.contains($0.key) }
+        self.until = places.isEmpty ? nil : now.addingTimeInterval(Self.duration)
+        guard places.count != before else { return false }
+        movedAt = now
+        return true
+    }
+
+    /// Wie die Zeile gezeigt wird: Gehalten und noch erledigt steht sie, wo sie
+    /// vor dem Haken war. Hat der Stand vom iPhone den Haken inzwischen
+    /// zurückgenommen, gilt wieder der aktuelle Stand.
+    func placed<Row>(_ row: Row, id: UUID, isDone: Bool, place: (Row, Place) -> Row) -> Row {
+        guard isDone, let held = places[id] else { return row }
+        return place(row, held)
+    }
+
+    /// Offene Zeilen in ihrer Reihenfolge, gehaltene an ihrem alten Platz
+    /// (`index`) dazwischen, dann die erledigten.
+    func arranged<Row>(
+        _ rows: [Row], id: (Row) -> UUID, isDone: (Row) -> Bool, index: (Place) -> Int
+    ) -> [Row] {
+        var open = rows.filter { !isDone($0) }
+        let held = rows
+            .compactMap { row in isDone(row) ? places[id(row)].map { (row: row, index: index($0)) } : nil }
+            .sorted { $0.index < $1.index }
+        for entry in held {
+            open.insert(entry.row, at: min(max(entry.index, 0), open.count))
+        }
+        let done = rows.filter { isDone($0) && places[id($0)] == nil }
+        return open + done
+    }
+}
+
 /// Einkaufslisten und To-do-Listen vom iPhone.
 nonisolated struct WatchListState: Codable, Equatable, Sendable {
     var shopping: [WatchListGroup]

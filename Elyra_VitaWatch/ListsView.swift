@@ -6,6 +6,7 @@ struct ListsView: View {
     @Environment(WatchWeightStore.self) private var store
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var opened: ListDetailRoute?
+    @State private var hold = ListHold()
     let kind: WatchListKind
 
     private var title: String { kind == .shopping ? "Einkauf" : "Aufgaben" }
@@ -23,7 +24,7 @@ struct ListsView: View {
                     .foregroundStyle(.secondary)
             } else if groups.count == 1, let only = groups.first {
                 // Eine einzige Liste: Der Name stünde nur doppelt über den Einträgen.
-                ItemRows(group: only, kind: kind, opened: $opened)
+                ItemRows(group: only, kind: kind, opened: $opened, hold: $hold)
             } else {
                 ForEach(groups) { group in
                     NavigationLink {
@@ -50,6 +51,7 @@ struct ListsView: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $opened) { ListDetailView(route: $0, kind: kind) }
+        .listHold($hold)
     }
 }
 
@@ -58,15 +60,53 @@ private struct GroupList: View {
     let group: WatchListGroup
     let kind: WatchListKind
     @State private var opened: ListDetailRoute?
+    @State private var hold = ListHold()
 
     var body: some View {
         List {
-            ItemRows(group: group, kind: kind, opened: $opened)
+            ItemRows(group: group, kind: kind, opened: $opened, hold: $hold)
             WatchStandLabel()
         }
         .navigationTitle(group.name)
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $opened) { ListDetailView(route: $0, kind: kind) }
+        .listHold($hold)
+    }
+}
+
+/// Wo eine eben abgehakte Zeile stand: Platz in der Liste und, bei Aufgaben
+/// mit Punkten, wie sie vor dem Haken aussah (für den Abschnitt).
+struct ListHoldPlace {
+    var index: Int
+    var chore: ShownChore?
+}
+
+typealias ListHold = WatchCheckHold<ListHoldPlace>
+
+/// Zeitgeber der Liste; Haken mit Punkten bleiben stehen, solange sie aufs
+/// iPhone warten, und die Zeit beginnt neu, wenn es bestätigt.
+private struct ListHoldModifier: ViewModifier {
+    @Environment(WatchWeightStore.self) private var store
+    @Binding var hold: ListHold
+
+    func body(content: Content) -> some View {
+        content
+            .watchCheckHold($hold) {
+                Set(store.lists.choreQueue.map(\.request.taskID) + store.lists.undoQueue.map(\.undo.taskID))
+            }
+            .onChange(of: store.lists.justConfirmed) { _, id in
+                guard let id, let place = hold.place(of: id) else { return }
+                hold.extend(now: .now)
+                if let title = place.chore?.item.title {
+                    WatchCheckAnnouncement.checked(title)
+                }
+            }
+    }
+}
+
+extension View {
+    fileprivate func listHold(_ hold: Binding<ListHold>) -> some View {
+        modifier(ListHoldModifier(hold: hold))
     }
 }
 
@@ -123,20 +163,25 @@ private struct ItemRows: View {
     let group: WatchListGroup
     let kind: WatchListKind
     @Binding var opened: ListDetailRoute?
+    /// Eben abgehakt, stehen noch an ihrem Platz.
+    @Binding var hold: ListHold
 
     var body: some View {
-        let current = store.lists.groups(kind).first(where: { $0.id == group.id }) ?? group
-        let chores = store.lists.chores(in: current)
+        let current = self.current
+        let chores = self.chores
         let sections = WatchChoreSections(
-            chores, item: \.item, isDone: \.isDone, isOpen: \.countsAsOpen, isDoneToday: \.isDoneToday
+            chores, item: \.item, isDone: { placed($0).isDone }, isOpen: { placed($0).countsAsOpen },
+            isDoneToday: { placed($0).isDoneToday }
         )
-        let items = current.items.filter { !$0.isDone } + current.items.filter(\.isDone)
+        let items = hold.arranged(
+            current.items.filter { !$0.isDone } + current.items.filter(\.isDone), id: \.id, isDone: \.isDone, index: \.index
+        )
         if current.items.isEmpty, chores.isEmpty {
             Text("Die Liste ist leer.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         } else if chores.isEmpty {
-            ForEach(items) { itemRow($0) }
+            ForEach(Array(items.enumerated()), id: \.element.id) { itemRow($0.element, index: $0.offset) }
         } else {
             // Echte Abschnitte statt eigener Trennzeilen: Die Kopfzeilen sind
             // klein und lassen keine Lücke über der ersten Aufgabe.
@@ -147,7 +192,7 @@ private struct ItemRows: View {
                         .foregroundStyle(.secondary)
                         .listRowBackground(Color.clear)
                 }
-                ForEach(sections.due) { ChoreRow(chore: $0, opened: $opened) }
+                ForEach(sections.due) { choreRow($0) }
             } header: {
                 SectionTitle(text: sections.due.isEmpty ? "Heute" : "Heute · \(sections.due.count)", highlighted: !sections.due.isEmpty)
                     .accessibilityLabel(sections.due.isEmpty ? "Heute, nichts mehr dran" : "Heute, \(sections.due.count) dran")
@@ -160,7 +205,7 @@ private struct ItemRows: View {
             choreSection("Später", sections.later)
             if !items.isEmpty {
                 Section {
-                    ForEach(items) { itemRow($0) }
+                    ForEach(Array(items.enumerated()), id: \.element.id) { itemRow($0.element, index: $0.offset) }
                 } header: {
                     SectionTitle(text: "Ohne Punkte")
                 }
@@ -173,7 +218,7 @@ private struct ItemRows: View {
         if !rows.isEmpty {
             Section {
                 ForEach(rows) {
-                    ChoreRow(chore: $0, opened: $opened, inDoneToday: doneToday,
+                    choreRow($0, inDoneToday: doneToday,
                              periodInSection: title == "Diese Woche" || title == "Diesen Monat")
                 }
             } header: {
@@ -199,9 +244,55 @@ private struct ItemRows: View {
         }
     }
 
-    private func itemRow(_ item: WatchListItem) -> some View {
+    /// Wie die Aufgabe einsortiert wird: gehalten wie vor dem Haken (bis das
+    /// iPhone antwortet und kurz danach), sonst nach dem aktuellen Stand.
+    private func placed(_ chore: ShownChore) -> ShownChore {
+        guard !chore.isOnDemand else { return chore }
+        return hold.placed(chore, id: chore.id, isDone: chore.isPending || chore.isDone || chore.isDoneToday) { row, place in
+            place.chore ?? row
+        }
+    }
+
+    private var current: WatchListGroup {
+        store.lists.groups(kind).first(where: { $0.id == group.id }) ?? group
+    }
+
+    /// Gehaltene an ihrem alten Platz. Bei Bedarf rückt ohnehin nie weg.
+    private var chores: [ShownChore] {
+        hold.arranged(
+            store.lists.chores(in: current), id: \.id,
+            isDone: { $0.isDone || ($0.isDoneToday && !$0.isOnDemand) }, index: \.index
+        )
+    }
+
+    private func choreRow(
+        _ chore: ShownChore, inDoneToday: Bool = false, periodInSection: Bool = false
+    ) -> some View {
+        ChoreRow(
+            chore: chore, opened: $opened, inDoneToday: inDoneToday, periodInSection: periodInSection,
+            isHeld: hold.place(of: chore.id) != nil, acceptsTap: { hold.acceptsTap(now: .now) }
+        ) { checked in
+            if checked {
+                let index = chores.firstIndex { $0.id == chore.id } ?? 0
+                hold.hold(chore.id, at: ListHoldPlace(index: index, chore: chore), now: .now)
+            } else {
+                hold.extend(now: .now)
+            }
+        }
+    }
+
+    private func itemRow(_ item: WatchListItem, index: Int) -> some View {
         WatchCheckRow(
-            check: WatchCheckButton(isDone: item.isDone, title: item.title) { store.lists.toggle(item, kind: kind) },
+            check: WatchCheckButton(isDone: item.isDone, title: item.title) {
+                guard hold.acceptsTap(now: .now) else { return }
+                store.lists.toggle(item, kind: kind)
+                if item.isDone {
+                    hold.release(item.id)
+                } else {
+                    hold.hold(item.id, at: ListHoldPlace(index: index), now: .now)
+                    WatchCheckAnnouncement.checked(item.title)
+                }
+            },
             accessibilityValue: item.isDone ? "erledigt" : item.detail.map { "offen, \($0)" } ?? "offen",
             open: { opened = .item(item.id) }
         ) {
@@ -317,6 +408,13 @@ private struct ChoreRow: View {
     var inDoneToday = false
     /// Der Abschnitt nennt den Zeitraum schon („Diese Woche“): dann reicht „1/2“.
     var periodInSection = false
+    /// Eben abgehakt, die Zeile steht noch an ihrem Platz.
+    var isHeld = false
+    /// Gleich nach dem Weiterrücken zählt kein Tipp (siehe `WatchCheckHold.settleTime`).
+    var acceptsTap: () -> Bool = { true }
+    /// Nach dem Tipp auf den Kreis: `true` abgehakt (wartet aufs iPhone),
+    /// `false` schnell zurückgenommen.
+    var onCheck: (Bool) -> Void = { _ in }
     private var points: String {
         chore.item.points == 1 ? "1 Punkt" : "\(chore.item.points) Punkte"
     }
@@ -328,14 +426,23 @@ private struct ChoreRow: View {
     private var isDimmed: Bool {
         chore.availableFrom != nil || (chore.isDone && !doneToday)
     }
-    private var showsCheck: Bool { chore.isDone || doneToday }
+    /// Die Zeile steht noch und der eigene Haken ist bestätigt: Der Kreis nimmt
+    /// ohne Rückfrage zurück (nicht unter „Erledigt heute“, dort fragt der Haken).
+    private var undoesRecent: Bool {
+        isHeld && !inDoneToday && (chore.isDone || chore.isDoneToday) && store.lists.canUndoRecent(chore)
+    }
+    private var isUndoingRecent: Bool { isHeld && !inDoneToday && store.lists.isUndoingRecent(chore) }
+    /// Bei Bedarf bleibt offen; nur solange die Zeile gehalten wird, zeigt der
+    /// Kreis kurz den Haken.
+    private var showsCheck: Bool { chore.isDone || doneToday || (chore.isOnDemand && undoesRecent) }
     private var celebrates: Bool { store.lists.justConfirmed == chore.id && !(chore.isOnDemand && inDoneToday) }
 
     var body: some View {
         WatchCheckRow(
             check: WatchCheckButton(
                 isDone: showsCheck, title: chore.item.title, isDimmed: chore.availableFrom != nil,
-                isWaiting: chore.isPending, verb: "Abhaken", action: check
+                isWaiting: chore.isPending || isUndoingRecent, verb: undoesRecent ? "Zurücknehmen" : "Abhaken",
+                action: check
             ),
             accessibilityValue: accessibilityValue,
             open: { opened = .chore(chore.id, inDoneToday: inDoneToday) }
@@ -371,18 +478,24 @@ private struct ChoreRow: View {
 
     /// Kreis angetippt: abhaken, oder sagen, warum nicht (das prüft `complete`).
     private func check() {
-        if chore.isOnDemand, inDoneToday {
+        guard acceptsTap() else { return }
+        if undoesRecent {
+            store.lists.undoRecent(chore)
+            onCheck(false)
+        } else if chore.isOnDemand, inDoneToday {
             store.lists.refuse("„\(chore.item.title)“ ist heute schon erledigt.")
         } else {
             store.lists.complete(chore)
+            // Nur was jetzt aufs iPhone wartet, ist abgehakt; sonst kam ein Hinweis.
+            if store.lists.choreQueue.contains(where: { $0.request.taskID == chore.id }) { onCheck(true) }
         }
     }
 
     @ViewBuilder
     private var detail: some View {
-        if chore.isPending {
+        if chore.isPending || isUndoingRecent {
             Text("Wartet aufs iPhone").foregroundStyle(.secondary)
-        } else if doneToday {
+        } else if doneToday || showsCheck && chore.isOnDemand {
             Text("Erledigt · \(shortPoints)").foregroundStyle(Color.accentColor)
         } else if chore.isOnDemand {
             Text(shortPoints).foregroundStyle(.secondary)
@@ -416,6 +529,8 @@ private struct ChoreRow: View {
 
     private var accessibilityValue: String {
         if chore.isPending { return "wartet aufs iPhone" }
+        if isUndoingRecent { return "wird zurückgenommen, wartet aufs iPhone" }
+        if chore.isOnDemand, showsCheck, !inDoneToday { return "eben abgehakt, Zurücknehmen möglich, \(points)" }
         if doneToday { return "heute erledigt, \(points)" }
         if chore.isOnDemand { return "bei Bedarf, \(points)" }
         if chore.isDone { return "erledigt" }
