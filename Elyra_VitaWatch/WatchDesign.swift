@@ -190,3 +190,54 @@ struct WatchDetailCheckButton: View {
         .disabled(isDisabled)
     }
 }
+
+// MARK: - Abgehakt kurz stehen lassen
+
+/// Ansagen für VoiceOver, solange eine abgehakte Zeile noch steht.
+enum WatchCheckAnnouncement {
+    /// Gleich nach dem Haken: Die Zeile steht noch, ein Tipp nimmt zurück.
+    static func checked(_ title: String) {
+        AccessibilityNotification.Announcement("„\(title)“ abgehakt. Zurücknehmen möglich.").post()
+    }
+}
+
+/// Lässt gehaltene Zeilen (`WatchCheckHold`) nach Ablauf der Zeit weiterrücken.
+/// Ansicht verlassen (auch ins Detail) oder Uhr abgelegt: Alles steht sofort
+/// an seinem Platz; abgehakt bleibt abgehakt.
+private struct WatchCheckHoldTimer<Place>: ViewModifier {
+    @Binding var hold: WatchCheckHold<Place>
+    /// Zeilen, die noch aufs iPhone warten: Sie bleiben stehen, bis es antwortet.
+    let keeping: () -> Set<UUID>
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: hold.until) {
+                guard let until = hold.until else { return }
+                // Etwas Luft, damit die Zeit sicher um ist.
+                let wait = until.timeIntervalSinceNow + 0.05
+                if wait > 0 {
+                    do { try await Task.sleep(for: .seconds(wait)) } catch { return }
+                }
+                // Weniger Bewegung: Die Zeilen springen, statt zu gleiten.
+                withAnimation(reduceMotion ? nil : .snappy) {
+                    _ = hold.expire(now: .now, keeping: keeping())
+                }
+            }
+            .onDisappear { hold.releaseAll() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active { hold.releaseAll() }
+            }
+    }
+}
+
+extension View {
+    /// Zeitgeber für kurz stehen bleibende abgehakte Zeilen. An die Liste
+    /// hängen, nicht an Zeilen (die verschwinden schon beim Blättern).
+    func watchCheckHold<Place>(
+        _ hold: Binding<WatchCheckHold<Place>>, keeping: @escaping () -> Set<UUID> = { [] }
+    ) -> some View {
+        modifier(WatchCheckHoldTimer(hold: hold, keeping: keeping))
+    }
+}
