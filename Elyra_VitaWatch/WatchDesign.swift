@@ -96,9 +96,17 @@ struct WatchCheckButton: View {
     var isDimmed = false
     /// Wartet aufs iPhone: Statt des Kreises pulsiert das iPhone, Tippen tut nichts.
     var isWaiting = false
+    /// Was der Kreis tut, wenn es nicht aus `isDone` folgt (Haushalt: immer „Abhaken“).
+    var verb: String?
     let action: () -> Void
 
+    /// „Abhaken“ oder „Zurücknehmen“, für VoiceOver.
+    var verbText: String { verb ?? (isDone ? "Zurücknehmen" : "Abhaken") }
+
     static let hitSize: CGFloat = 44
+    /// So weit ragt die Fläche in den Kartenrand: Der Kreis bleibt, wo er war,
+    /// und der Titel verliert auf kleinen Uhren weniger Platz.
+    static let overhang: CGFloat = 12
 
     var body: some View {
         Button {
@@ -116,7 +124,9 @@ struct WatchCheckButton: View {
                         .opacity(isDimmed ? 0.5 : 1)
                 }
             }
-            // Rechts bündig wie bisher; die Fläche reicht nach links und in die Höhe.
+            // Rechts bündig wie bisher; die Fläche reicht nach links, in die Höhe
+            // und ein Stück in den Kartenrand.
+            .padding(.trailing, Self.overhang)
             .frame(width: Self.hitSize, alignment: .trailing)
             .frame(minHeight: Self.hitSize)
             .frame(maxHeight: .infinity)
@@ -124,7 +134,8 @@ struct WatchCheckButton: View {
         }
         // Schlichter Stil: Sonst macht die Liste die ganze Zeile zum Knopf.
         .buttonStyle(.plain)
-        .accessibilityLabel(isWaiting ? "Wartet aufs iPhone, \(title)" : "\(isDone ? "Zurücknehmen" : "Abhaken"), \(title)")
+        .padding(.trailing, -Self.overhang)
+        .accessibilityLabel(isWaiting ? "Wartet aufs iPhone, \(title)" : "\(verbText), \(title)")
     }
 }
 
@@ -149,7 +160,7 @@ struct WatchCheckRow<Label: View>: View {
             .accessibilityLabel(check.title)
             .accessibilityValue(accessibilityValue)
             .accessibilityHint("Öffnet die Details")
-            .accessibilityAction(named: check.isDone ? "Zurücknehmen" : "Abhaken") {
+            .accessibilityAction(named: check.verbText) {
                 if !check.isWaiting { check.action() }
             }
             check

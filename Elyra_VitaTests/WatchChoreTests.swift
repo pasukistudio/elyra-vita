@@ -411,4 +411,44 @@ final class WatchChoreUndoTicksTests: XCTestCase {
     }
 }
 
+/// Der große Knopf im Detail einer Aufgabe mit Punkten auf der Uhr.
+final class WatchChoreDetailButtonTests: XCTestCase {
+    func testDetailButtonForChore() {
+        func state(pending: Bool = false, from: String? = nil, done: Bool = false, doneToday: Bool = false,
+                   onDemand: Bool = false, inDoneToday: Bool = false) -> WatchChoreDetailButton {
+            .forChore(isPending: pending, availableFrom: from, isDone: done, isDoneToday: doneToday,
+                      isOnDemand: onDemand, inDoneToday: inDoneToday)
+        }
+        XCTAssertEqual(state(), .complete)
+        XCTAssertEqual(state().title, "Abhaken")
+        XCTAssertTrue(state().isEnabled)
+        XCTAssertEqual(state(pending: true), .waiting)
+        XCTAssertEqual(state(pending: true).title, "Wartet aufs iPhone")
+        XCTAssertFalse(state(pending: true).isEnabled)
+        XCTAssertEqual(state(from: "ab So").title, "Geht erst ab So")
+        XCTAssertFalse(state(from: "ab So").isEnabled)
+        XCTAssertEqual(state(done: true), .done)
+        XCTAssertEqual(state(doneToday: true).title, "Schon erledigt")
+        // Bei Bedarf: unter „Bei Bedarf“ immer abhakbar, auch wenn heute schon erledigt.
+        XCTAssertEqual(state(doneToday: true, onDemand: true), .complete)
+        XCTAssertEqual(state(doneToday: true, onDemand: true, inDoneToday: true), .done)
+        XCTAssertEqual(state(pending: true, onDemand: true), .waiting)
+    }
+
+    func testDetailButtonForTick() {
+        let own = WatchChoreTick(id: UUID(), at: .now, name: "Du", points: 2, canUndo: true)
+        XCTAssertEqual(WatchChoreDetailButton.forTick(own, isUndoing: false), .undo)
+        XCTAssertTrue(WatchChoreDetailButton.forTick(own, isUndoing: false).isEnabled)
+        XCTAssertEqual(WatchChoreDetailButton.forTick(own, isUndoing: true).title, "Wartet aufs iPhone")
+        var old = own
+        old.canUndo = false
+        XCTAssertEqual(WatchChoreDetailButton.forTick(old, isUndoing: false), .tooOld)
+        XCTAssertEqual(WatchChoreDetailButton.forTick(old, isUndoing: false).reason,
+                       "Zurücknehmen geht nur in den ersten 48 Stunden.")
+        let other = WatchChoreTick(id: UUID(), at: .now, name: "Partner", points: 1, canUndo: false)
+        XCTAssertEqual(WatchChoreDetailButton.forTick(other, isUndoing: false), .notOwn)
+        XCTAssertFalse(WatchChoreDetailButton.forTick(other, isUndoing: false).isEnabled)
+    }
+}
+
 #endif

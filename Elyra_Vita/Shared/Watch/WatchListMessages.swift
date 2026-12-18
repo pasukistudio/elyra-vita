@@ -604,3 +604,66 @@ nonisolated struct WatchChoreWaiting: Equatable, Sendable {
         undoneTicks = undoneTicks.intersection(shownTicks)
     }
 }
+
+// MARK: - Großer Knopf im Detail (Uhr)
+
+/// Was der große Knopf im Detail einer Aufgabe mit Punkten auf der Uhr zeigt.
+/// Gesperrt, wo der Kreis in der Zeile nur einen Hinweis gäbe; der Grund steht darunter.
+nonisolated enum WatchChoreDetailButton: Equatable, Sendable {
+    case complete
+    case waiting
+    case locked(from: String)
+    case done
+    case undo
+    case undoWaiting
+    case notOwn
+    case tooOld
+
+    /// Eine Aufgabe; `inDoneToday`: geöffnet aus „Erledigt heute“ (Bei Bedarf).
+    static func forChore(
+        isPending: Bool, availableFrom: String?, isDone: Bool, isDoneToday: Bool,
+        isOnDemand: Bool, inDoneToday: Bool
+    ) -> Self {
+        if isPending { return .waiting }
+        if isOnDemand { return inDoneToday ? .done : .complete }
+        if let availableFrom { return .locked(from: availableFrom) }
+        if isDone || isDoneToday { return .done }
+        return .complete
+    }
+
+    /// Ein Haken unter „Erledigt heute“: nur der eigene, in den ersten 48 Stunden.
+    static func forTick(_ tick: WatchChoreTick, isUndoing: Bool) -> Self {
+        if isUndoing { return .undoWaiting }
+        if tick.canUndo { return .undo }
+        return tick.name == "Du" ? .tooOld : .notOwn
+    }
+
+    var title: String {
+        switch self {
+        case .complete: "Abhaken"
+        case .waiting, .undoWaiting: "Wartet aufs iPhone"
+        case .locked(let from): "Geht erst \(from)"
+        case .done: "Schon erledigt"
+        case .undo, .notOwn, .tooOld: "Zurücknehmen"
+        }
+    }
+
+    var isEnabled: Bool { self == .complete || self == .undo }
+
+    /// Zurücknehmen statt Abhaken (Symbol und Farbe des Knopfs).
+    var isUndo: Bool {
+        switch self {
+        case .undo, .undoWaiting, .notOwn, .tooOld: true
+        default: false
+        }
+    }
+
+    /// Erklärung unter einem gesperrten Knopf.
+    var reason: String? {
+        switch self {
+        case .notOwn: "Zurücknehmen kann nur, wer abgehakt hat."
+        case .tooOld: "Zurücknehmen geht nur in den ersten 48 Stunden."
+        default: nil
+        }
+    }
+}
