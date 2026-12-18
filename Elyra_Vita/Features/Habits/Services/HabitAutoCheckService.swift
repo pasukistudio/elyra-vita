@@ -6,16 +6,8 @@ import SwiftData
 
 // MARK: - Zugriff auf Apple Health
 
-/// Stand der Leseberechtigung für eine Kennzahl. HealthKit verrät nicht, ob
-/// Lesen erlaubt wurde, nur ob schon gefragt wurde.
-enum HabitHealthAccess: Equatable {
-    /// Apple Health gibt es hier nicht (oder es ist im Test aus).
-    case unavailable
-    /// Noch nicht gefragt.
-    case notRequested
-    /// Gefragt; ob erlaubt, zeigt sich erst an den Daten.
-    case requested
-}
+/// Stand der Leseberechtigung einer Kennzahl (siehe `HealthReadAccess`).
+typealias HabitHealthAccess = HealthReadAccess
 
 /// Schnittstelle zu Apple Health für die Automatik, damit die Auswertung ohne
 /// HealthKit getestet werden kann.
@@ -43,20 +35,15 @@ extension HabitAutoMetric {
 
 extension HealthKitService: HabitHealthReading {
     func access(for metric: HabitAutoMetric) async -> HabitHealthAccess {
-        guard !Self.isDisabledForCurrentProcess, HKHealthStore.isHealthDataAvailable(),
-              let type = metric.healthObjectType
-        else { return .unavailable }
-        let status = try? await healthStore.statusForAuthorizationRequest(toShare: [], read: [type])
-        return status == .unnecessary ? .requested : .notRequested
+        guard let type = metric.healthObjectType else { return .unavailable }
+        return await readAccess(for: [type])
     }
 
     /// Fragt nur das Leserecht der einen Kennzahl an, keine Schreibrechte.
     func requestReadAccess(for metric: HabitAutoMetric) async throws {
         guard !Self.isDisabledForCurrentProcess else { return }
-        guard HKHealthStore.isHealthDataAvailable(), let type = metric.healthObjectType else {
-            throw HealthKitError.unavailable
-        }
-        try await healthStore.requestAuthorization(toShare: [], read: [type])
+        guard let type = metric.healthObjectType else { throw HealthKitError.unavailable }
+        try await requestReadAccess(for: [type])
     }
 
     func values(for metrics: Set<HabitAutoMetric>, on day: Date) async -> [HabitAutoMetric: Double] {
@@ -85,30 +72,8 @@ extension HealthKitService: HabitHealthReading {
 
     /// Schlaf der Nacht, die an diesem Morgen endet; nil ohne Einträge.
     private func sleepHours(on day: Date) async throws -> Double? {
-        guard let type = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) else { return nil }
         let window = HabitSleep.window(for: day)
-        let predicate = HKQuery.predicateForSamples(withStart: window.start, end: window.end, options: [])
-        let asleep = Set(HKCategoryValueSleepAnalysis.allAsleepValues.map(\.rawValue))
-
-        let intervals: [DateInterval] = try await withCheckedThrowingContinuation { continuation in
-            let query = HKSampleQuery(
-                sampleType: type,
-                predicate: predicate,
-                limit: HKObjectQueryNoLimit,
-                sortDescriptors: nil
-            ) { _, samples, error in
-                if let error {
-                    continuation.resume(throwing: error)
-                    return
-                }
-                let intervals = (samples ?? [])
-                    .compactMap { $0 as? HKCategorySample }
-                    .filter { asleep.contains($0.value) && $0.endDate > $0.startDate }
-                    .map { DateInterval(start: $0.startDate, end: $0.endDate) }
-                continuation.resume(returning: intervals)
-            }
-            self.healthStore.execute(query)
-        }
+        let intervals = try await asleepIntervals(from: window.start, to: window.end)
         guard !intervals.isEmpty else { return nil }
         return HabitSleep.asleepHours(intervals, within: window)
     }

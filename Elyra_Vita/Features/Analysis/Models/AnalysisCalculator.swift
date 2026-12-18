@@ -84,10 +84,22 @@ enum AnalysisCalculator {
             guard day >= start, day <= today else { continue }
             totals[day, default: 0] += sample.value
         }
+        return filledDays(totals, from: start, now: now, calendar: calendar)
+    }
+
+    /// Jeder Tag vom Starttag bis heute mit seinem Wert (Schlüssel: Tagesbeginn),
+    /// fehlende Tage mit 0.
+    static func filledDays(
+        _ values: [Date: Double],
+        from start: Date,
+        now: Date,
+        calendar: Calendar = .current
+    ) -> [AnalysisDay] {
+        let today = calendar.startOfDay(for: now)
         var result: [AnalysisDay] = []
-        var day = start
+        var day = calendar.startOfDay(for: start)
         while day <= today {
-            result.append(AnalysisDay(day: day, value: totals[day] ?? 0))
+            result.append(AnalysisDay(day: day, value: values[day] ?? 0))
             guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
             day = next
         }

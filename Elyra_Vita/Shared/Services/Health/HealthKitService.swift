@@ -219,7 +219,7 @@ extension HealthKitService {
     // MARK: - Mengenabfragen
 
     /// Liefert kumulierte Werte je Kalendertag für einen kompletten Zeitraum.
-    private func dailyCumulativeValues(
+    func dailyCumulativeValues(
         _ identifier: HKQuantityTypeIdentifier,
         unit: HKUnit,
         from start: Date,
