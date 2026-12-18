@@ -1,9 +1,11 @@
 import SwiftUI
 
-/// Einkaufslisten oder To-do-Listen: Liste wählen, dann Einträge abhaken.
+/// Einkaufslisten oder To-do-Listen: Liste wählen, dann Einträge über den
+/// Kreis abhaken. Ein Tipp auf die Zeile öffnet das Detail.
 struct ListsView: View {
     @Environment(WatchWeightStore.self) private var store
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var opened: ListDetailRoute?
     let kind: WatchListKind
 
     private var title: String { kind == .shopping ? "Einkauf" : "Aufgaben" }
@@ -21,16 +23,11 @@ struct ListsView: View {
                     .foregroundStyle(.secondary)
             } else if groups.count == 1, let only = groups.first {
                 // Eine einzige Liste: Der Name stünde nur doppelt über den Einträgen.
-                ItemRows(group: only, kind: kind)
+                ItemRows(group: only, kind: kind, opened: $opened)
             } else {
                 ForEach(groups) { group in
                     NavigationLink {
-                        List {
-                            ItemRows(group: group, kind: kind)
-                            WatchStandLabel()
-                        }
-                        .navigationTitle(group.name)
-                        .navigationBarTitleDisplayMode(.inline)
+                        GroupList(group: group, kind: kind)
                     } label: {
                         HStack(spacing: 8) {
                             WatchIconTile(
@@ -52,7 +49,30 @@ struct ListsView: View {
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(item: $opened) { ListDetailView(route: $0, kind: kind) }
     }
+}
+
+/// Eine von mehreren Listen, mit eigenem Detail.
+private struct GroupList: View {
+    let group: WatchListGroup
+    let kind: WatchListKind
+    @State private var opened: ListDetailRoute?
+
+    var body: some View {
+        List {
+            ItemRows(group: group, kind: kind, opened: $opened)
+            WatchStandLabel()
+        }
+        .navigationTitle(group.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(item: $opened) { ListDetailView(route: $0, kind: kind) }
+    }
+}
+
+/// Was ein Tipp auf eine Zeile öffnet.
+enum ListDetailRoute: Hashable {
+    case item(UUID)
 }
 
 /// Meldungen zum Abhaken mit Punkten (nicht gespeichert, noch nicht fällig …).
@@ -98,6 +118,7 @@ private struct ItemRows: View {
     @Environment(WatchWeightStore.self) private var store
     let group: WatchListGroup
     let kind: WatchListKind
+    @Binding var opened: ListDetailRoute?
 
     var body: some View {
         let current = store.lists.groups(kind).first(where: { $0.id == group.id }) ?? group
@@ -175,24 +196,74 @@ private struct ItemRows: View {
     }
 
     private func itemRow(_ item: WatchListItem) -> some View {
-        Button { store.lists.toggle(item, kind: kind) } label: {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(item.title)
-                        .strikethrough(item.isDone)
-                        .foregroundStyle(item.isDone ? .secondary : .primary)
-                        .lineLimit(3)
-                        .minimumScaleFactor(0.85)
-                    if let detail = item.detail, !item.isDone {
-                        Text(detail).font(.caption2).foregroundStyle(.secondary)
-                    }
+        WatchCheckRow(
+            check: WatchCheckButton(isDone: item.isDone, title: item.title) { store.lists.toggle(item, kind: kind) },
+            accessibilityValue: item.isDone ? "erledigt" : item.detail.map { "offen, \($0)" } ?? "offen",
+            open: { opened = .item(item.id) }
+        ) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(item.title)
+                    .strikethrough(item.isDone)
+                    .foregroundStyle(item.isDone ? .secondary : .primary)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.85)
+                if let detail = item.detail, !item.isDone {
+                    Text(detail).font(.caption2).foregroundStyle(.secondary)
                 }
-                Spacer(minLength: 0)
-                WatchCheckmark(isDone: item.isDone)
             }
         }
         .watchCard()
-        .accessibilityValue(item.isDone ? "erledigt" : "offen")
+    }
+}
+
+/// Ein Eintrag groß, mit Zusatzinfo und großem Knopf. Danach zurück zur Liste.
+private struct ListDetailView: View {
+    @Environment(WatchWeightStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let route: ListDetailRoute
+    let kind: WatchListKind
+
+    var body: some View {
+        switch route {
+        case .item(let id):
+            if let item = store.lists.groups(kind).lazy.flatMap(\.items).first(where: { $0.id == id }) {
+                itemDetail(item)
+            } else {
+                gone
+            }
+        }
+    }
+
+    private func itemDetail(_ item: WatchListItem) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(item.title)
+                    .font(.headline)
+                    .lineLimit(5)
+                    .minimumScaleFactor(0.8)
+                if let detail = item.detail {
+                    Text(detail)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Text(item.isDone ? "Erledigt" : "Offen")
+                    .font(.footnote)
+                    .foregroundStyle(item.isDone ? Color.accentColor : .secondary)
+                WatchDetailCheckButton(title: item.isDone ? "Zurücknehmen" : "Abhaken", isDone: item.isDone) {
+                    store.lists.toggle(item, kind: kind)
+                    dismiss()
+                }
+                .padding(.top, 4)
+            }
+        }
+        .navigationTitle(kind == .shopping ? "Einkauf" : "Aufgabe")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var gone: some View {
+        Text("Diesen Eintrag gibt es nicht mehr.")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
     }
 }
 

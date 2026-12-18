@@ -37,10 +37,22 @@ enum WatchChoreDemo {
         ]
         let list = WatchListGroup(
             id: UUID(), name: "Haushalt",
-            items: [WatchListItem(id: UUID(), title: "Glühbirne kaufen", detail: nil, isDone: false)],
+            items: [
+                WatchListItem(id: UUID(), title: "Glühbirne kaufen", detail: "E27, warmweiß", isDone: false),
+                WatchListItem(id: UUID(), title: "Fenster putzen", detail: nil, isDone: true),
+            ],
             chores: chores
         )
-        return WatchListState(shopping: [], todos: [list])
+        let shopping = WatchListGroup(id: UUID(), name: "Wocheneinkauf", items: [
+            WatchListItem(id: UUID(), title: "Milch", detail: "2 l", isDone: false),
+            WatchListItem(id: UUID(), title: "Haferflocken", detail: nil, isDone: false),
+            WatchListItem(id: UUID(), title: "Äpfel", detail: "1 kg", isDone: true),
+        ])
+        // Zwei Einkaufslisten: Die Uhr zeigt erst die Auswahl.
+        let drugstore = WatchListGroup(id: UUID(), name: "Drogerie", items: [
+            WatchListItem(id: UUID(), title: "Zahnpasta", detail: nil, isDone: false),
+        ])
+        return WatchListState(shopping: [shopping, drugstore], todos: [list])
     }
 
     /// Gewohnheiten von heute: offen mit und ohne Uhrzeit, eine erledigt, ein langer Name.
