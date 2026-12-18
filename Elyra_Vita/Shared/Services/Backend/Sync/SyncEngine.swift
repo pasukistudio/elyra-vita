@@ -267,6 +267,7 @@ struct SyncEngine {
             }
         }
         for household in left {
+            state.keptLocal = state.keptLocal.filter { !$0.key.hasPrefix("\(household)/") }
             state.householdCursors[household] = nil
             state.completionCursors[household] = nil
             state.forgetGroupCursors(household: household)
@@ -471,6 +472,10 @@ struct SyncEngine {
             throw SyncError.tooManyDeletions(count: counted)
         }
 
+        // Was hier bleiben muss, zählt neu für diesen Bereich.
+        let scopeKey = household ?? SyncState.personalScope
+        state.keptLocal = state.keptLocal.filter { !$0.key.hasPrefix("\(scopeKey)/") }
+
         for table in tables {
             let local = localByTable[table] ?? [:]
 
@@ -485,13 +490,20 @@ struct SyncEngine {
                                        state: state) { continue }
                 // Was die Datenbank ablehnen würde, hielte den ganzen Abgleich an; es bleibt hier.
                 if table == .todoTasks, !TodoRecurrenceRules.isValidTaskRow(row) { continue }
-                if !RecipeSyncRules.isValid(row, in: table) { continue }
+                if !RecipeSyncRules.isValid(row, in: table) {
+                    state.keptLocal[SyncKeptLocal.key(scope: scopeKey, table: table, reason: .invalid), default: 0] += 1
+                    continue
+                }
                 let fingerprint = SyncFingerprint.of(row)
                 if state.fingerprints[key] != fingerprint { changed.append((id, row, fingerprint)) }
             }
             changed.sort { $0.id < $1.id }
             if let limit = table.rowLimit {
+                let all = changed.count
                 changed = withinLimit(changed, limit: limit, table: table, household: household, state: state)
+                if changed.count < all {
+                    state.keptLocal[SyncKeptLocal.key(scope: scopeKey, table: table, reason: .limit)] = all - changed.count
+                }
             }
 
             for start in stride(from: 0, to: changed.count, by: 200) {

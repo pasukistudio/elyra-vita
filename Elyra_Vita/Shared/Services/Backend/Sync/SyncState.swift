@@ -61,6 +61,10 @@ struct SyncState: Codable, Equatable {
     /// Ob der erste Abgleich der Rezepte ohne Duplikate (`RecipeFirstMerge`)
     /// für dieses Konto auf diesem Gerät gelaufen ist.
     var recipesMerged = false
+    /// Rezepte und Bücher, die beim letzten Hochladen hier bleiben mussten:
+    /// "Bereich/Tabelle/Grund" zur Anzahl (`SyncKeptLocal`). Für die Meldung
+    /// in den Einstellungen.
+    var keptLocal: [String: Int] = [:]
 
     /// Aktueller Stand der Fingerabdrücke.
     static let currentFormat = 5
@@ -89,6 +93,7 @@ struct SyncState: Codable, Equatable {
         groupCursors = try container.decodeIfPresent([String: Int].self, forKey: .groupCursors) ?? [:]
         recipesAvailable = try container.decodeIfPresent(Bool.self, forKey: .recipesAvailable) ?? false
         recipesMerged = try container.decodeIfPresent(Bool.self, forKey: .recipesMerged) ?? false
+        keptLocal = try container.decodeIfPresent([String: Int].self, forKey: .keptLocal) ?? [:]
     }
 
     // MARK: Gruppen
