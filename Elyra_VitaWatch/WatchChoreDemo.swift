@@ -1,8 +1,8 @@
 #if DEBUG
 import Foundation
 
-/// Beispielliste „Haushalt“ für Bildschirmfotos im Simulator, ohne iPhone.
-/// Nur mit `--demo-household-points`; in Release-Builds gibt es das nicht.
+/// Beispielliste „Haushalt“ und Gewohnheiten für Bildschirmfotos im Simulator,
+/// ohne iPhone. Nur mit `--demo-household-points`; in Release-Builds gibt es das nicht.
 enum WatchChoreDemo {
     static let launchArgument = "--demo-household-points"
 
@@ -41,6 +41,19 @@ enum WatchChoreDemo {
             chores: chores
         )
         return WatchListState(shopping: [], todos: [list])
+    }
+
+    /// Gewohnheiten von heute: offen mit und ohne Uhrzeit, eine erledigt, ein langer Name.
+    static func habitState(now: Date = .now) -> WatchHabitState {
+        WatchHabitState(day: Calendar.current.startOfDay(for: now), items: [
+            WatchHabitItem(id: UUID(), name: "Wiegen", isDone: false, time: "07:00",
+                           symbolName: "scalemass.fill", minutes: 7 * 60),
+            WatchHabitItem(id: UUID(), name: "Vitamine nehmen", isDone: true, time: "08:00",
+                           symbolName: "pills.fill", minutes: 8 * 60),
+            WatchHabitItem(id: UUID(), name: "Abends zehn Minuten spazieren gehen", isDone: false, time: "21:30",
+                           symbolName: "figure.walk", minutes: 21 * 60 + 30),
+            WatchHabitItem(id: UUID(), name: "Lesen", isDone: false, symbolName: "book.fill"),
+        ])
     }
 }
 #endif
