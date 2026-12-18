@@ -9,8 +9,10 @@ struct SyncState: Codable, Equatable {
     /// "Tabelle/ID" zum Fingerabdruck der Zeile beim letzten Abgleich.
     var fingerprints: [String: String] = [:]
     var lastSyncAt: Date?
-    /// "Tabelle/ID" eines Eintrags zur ID seiner Liste, solange er bekannt ist.
-    /// Damit weiß der Abgleich auch nach dem Löschen, zu welcher Liste er gehörte.
+    /// "Tabelle/ID" eines Eintrags zur ID seiner Liste (des ersten Elternteils),
+    /// solange er bekannt ist. Damit weiß der Abgleich auch nach dem Löschen, zu
+    /// welcher Liste er gehörte. Weitere Eltern stehen unter
+    /// "Tabelle/ID|Spalte" (siehe `parentKey`).
     var parents: [String: String] = [:]
     /// Zeilen, die zu einem anderen Konto gehören: bleiben hier, nichts davon
     /// geht hoch.
@@ -50,9 +52,17 @@ struct SyncState: Codable, Equatable {
     /// `task_completions.skipped`). Ändert keine Fingerabdrücke: Ausgelassene
     /// Runden kommen als Erledigungen mit 0 Punkten.
     var skippingAvailable = false
+    /// Stand des Änderungszählers je Tabellengruppe außer den Listen:
+    /// "Gruppe/Bereich" zur Nummer, Bereich ist die Haushalt-ID oder
+    /// `personalScope`. Fehlt ein Eintrag, beginnt die Gruppe bei 0.
+    var groupCursors: [String: Int] = [:]
+    /// Ob der Server Rezepte und Rezeptbücher kennt. Einmal bekannt, bleibt es so.
+    var recipesAvailable = false
 
     /// Aktueller Stand der Fingerabdrücke.
     static let currentFormat = 5
+    /// Bereich der persönlichen Zeilen in `groupCursors`.
+    static let personalScope = "personal"
 
     init() {}
 
@@ -73,6 +83,94 @@ struct SyncState: Codable, Equatable {
         skippingAvailable = try container.decodeIfPresent(Bool.self, forKey: .skippingAvailable) ?? false
         pendingOnDemandMerge = try container.decodeIfPresent(Set<String>.self, forKey: .pendingOnDemandMerge) ?? []
         pendingOnceMerge = try container.decodeIfPresent(Set<String>.self, forKey: .pendingOnceMerge) ?? []
+        groupCursors = try container.decodeIfPresent([String: Int].self, forKey: .groupCursors) ?? [:]
+        recipesAvailable = try container.decodeIfPresent(Bool.self, forKey: .recipesAvailable) ?? false
+    }
+
+    // MARK: Gruppen
+
+    /// Gruppen, die dieses Gerät mit dem Server abgleicht. Die Listen immer,
+    /// die übrigen erst, wenn der Server sie kennt.
+    var syncedGroups: [SyncTableGroup] {
+        SyncTableGroup.allCases.filter(isSynced)
+    }
+
+    func isSynced(_ group: SyncTableGroup) -> Bool {
+        switch group {
+        case .lists: true
+        case .recipes: recipesAvailable
+        }
+    }
+
+    /// Bis zu dieser Nummer sind die Zeilen der Gruppe im Bereich geladen
+    /// (`household` nil: persönlich).
+    func cursor(of group: SyncTableGroup, household: String?) -> Int {
+        switch group {
+        case .lists: household.map { householdCursors[$0] ?? 0 } ?? cursor
+        default: groupCursors[Self.groupCursorKey(group, household)] ?? 0
+        }
+    }
+
+    mutating func setCursor(_ value: Int, of group: SyncTableGroup, household: String?) {
+        switch group {
+        case .lists:
+            if let household { householdCursors[household] = value } else { cursor = value }
+        default:
+            groupCursors[Self.groupCursorKey(group, household)] = value
+        }
+    }
+
+    /// Haushalte, für die ein Zählerstand einer Gruppe gespeichert ist.
+    var householdsWithGroupCursors: Set<String> {
+        Set(groupCursors.keys.compactMap { key in
+            let parts = key.split(separator: "/", maxSplits: 1).map(String.init)
+            return parts.count == 2 && parts[1] != Self.personalScope ? parts[1] : nil
+        })
+    }
+
+    /// Vergisst die Zählerstände aller Gruppen für einen Haushalt.
+    mutating func forgetGroupCursors(household: String) {
+        for group in SyncTableGroup.allCases {
+            groupCursors[Self.groupCursorKey(group, household)] = nil
+        }
+    }
+
+    private static func groupCursorKey(_ group: SyncTableGroup, _ household: String?) -> String {
+        "\(group.rawValue)/\(household ?? personalScope)"
+    }
+
+    // MARK: Eltern
+
+    /// Wo die ID eines Elternteils steht: das erste unter dem Schlüssel des
+    /// Eintrags selbst (wie bisher bei den Listen), weitere mit der Spalte dahinter.
+    static func parentKey(_ key: String, _ parent: SyncParent, of table: SyncTable) -> String {
+        table.parents.first == parent ? key : "\(key)|\(parent.column)"
+    }
+
+    /// Merkt sich die Eltern einer Zeile, soweit sie in ihr stehen.
+    mutating func rememberParents(of table: SyncTable, id: String, row: SyncRow) {
+        let key = Self.key(table, id)
+        for parent in table.parents {
+            if let value = row.uuid(parent.column) {
+                parents[Self.parentKey(key, parent, of: table)] = SyncFormat.key(value)
+            }
+        }
+    }
+
+    /// Die gemerkten Eltern eines Eintrags (auch nach dem Löschen hier).
+    func rememberedParents(of table: SyncTable, id: String) -> [(table: SyncTable, id: String)] {
+        let key = Self.key(table, id)
+        return table.parents.compactMap { parent in
+            parents[Self.parentKey(key, parent, of: table)].map { (parent.table, $0) }
+        }
+    }
+
+    mutating func forgetParents(of table: SyncTable, id: String) {
+        let key = Self.key(table, id)
+        parents[key] = nil
+        for parent in table.parents {
+            parents[Self.parentKey(key, parent, of: table)] = nil
+        }
     }
 
     /// Ob die Fingerabdrücke die Spalten der Haushaltspunkte enthalten.

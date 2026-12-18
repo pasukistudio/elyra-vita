@@ -90,10 +90,14 @@ struct SyncEngine {
         // kommt beim nächsten Mal.
         let upTo = try await backend.sequence(of: scope)
         var deletedRemotely: Set<String> = []
-        let cursor = household.map { state.householdCursors[$0] ?? 0 } ?? state.cursor
+        var serverHadNews = false
 
-        if upTo > cursor {
-            for table in SyncTable.allCases {
+        // Jede Gruppe ab ihrem eigenen Zählerstand (siehe `SyncTableGroup`).
+        for group in state.syncedGroups {
+            let cursor = state.cursor(of: group, household: household)
+            guard upTo > cursor else { continue }
+            serverHadNews = true
+            for table in group.tables {
                 let rows = try await backend.rows(table, scope: scope, after: cursor, upTo: upTo)
                 try receive(rows, table: table, household: household, state: &state, context: context,
                             report: &report, deletedRemotely: &deletedRemotely)
@@ -101,7 +105,7 @@ struct SyncEngine {
                 // später abbricht. Der Zählerstand folgt erst am Ende.
                 try store.save(state)
             }
-            if let household { state.householdCursors[household] = upTo } else { state.cursor = upTo }
+            state.setCursor(upTo, of: group, household: household)
             try store.save(state)
         }
         if let household {
@@ -110,7 +114,7 @@ struct SyncEngine {
 
         // Nichts geändert, hier wie dort: Das Lesen und Vergleichen aller
         // lokalen Zeilen entfällt.
-        if uploadOnlyAfterReceiving, upTo <= cursor { return }
+        if uploadOnlyAfterReceiving, !serverHadNews { return }
 
         try await upload(household: household, state: &state, context: context, report: &report,
                          deletedRemotely: deletedRemotely, force: force)
@@ -222,7 +226,7 @@ struct SyncEngine {
         let removedCompletions = try SyncLocalStore.removeCompletions(keeping: current, in: context)
         if removedCompletions > 0 { try context.save() }
         let left = Set(state.householdOf.values).union(state.householdCursors.keys)
-            .union(state.completionCursors.keys).subtracting(current)
+            .union(state.completionCursors.keys).union(state.householdsWithGroupCursors).subtracting(current)
         guard !left.isEmpty else { return }
         // Einträge vor Listen löschen ist nicht nötig: `delete` nimmt Einträge mit der Liste mit.
         for table in SyncTable.allCases {
@@ -235,23 +239,24 @@ struct SyncEngine {
                 let key = SyncState.key(table, id)
                 state.householdOf[key] = nil
                 state.fingerprints[key] = nil
-                state.parents[key] = nil
+                state.forgetParents(of: table, id: id)
             }
         }
         for household in left {
             state.householdCursors[household] = nil
             state.completionCursors[household] = nil
+            state.forgetGroupCursors(household: household)
         }
         try context.save()
         try store.save(state)
     }
 
     /// Zu welchem Haushalt gehört eine lokale Zeile? nil heißt persönlich.
-    /// Neue Einträge gehören dorthin, wo ihre Liste liegt.
+    /// Neue Einträge gehören dorthin, wo ihr erstes Elternteil (die Liste) liegt.
     private func household(of table: SyncTable, id: String, row: SyncRow, state: SyncState) -> String? {
         if let known = state.householdOf[SyncState.key(table, id)] { return known }
-        if let parent = table.parent, let list = row.uuid("list_id") {
-            return state.householdOf[SyncState.key(parent, SyncFormat.key(list))]
+        if let parent = table.parents.first, let parentID = row.uuid(parent.column) {
+            return state.householdOf[SyncState.key(parent.table, SyncFormat.key(parentID))]
         }
         return nil
     }
@@ -299,7 +304,7 @@ struct SyncEngine {
             if row.isDeleted {
                 if local[id] != nil { toRemove.append(id) }
                 state.fingerprints[key] = nil
-                state.parents[key] = nil
+                state.forgetParents(of: table, id: id)
                 state.householdOf[key] = nil
                 state.ignored.remove(key)
                 deletedRemotely.insert(key)
@@ -349,7 +354,7 @@ struct SyncEngine {
             state.fingerprints[key] = after
             state.householdOf[key] = household
             state.ignored.remove(key)
-            if table.parent != nil, let list = row.uuid("list_id") { state.parents[key] = SyncFormat.key(list) }
+            state.rememberParents(of: table, id: id, row: row)
             // Die eigenen Änderungen kommen noch einmal zurück: sie zählen nicht.
             if after != before { report.received += 1 }
         }
@@ -363,9 +368,11 @@ struct SyncEngine {
         deletedRemotely: Set<String>, force: Bool
     ) async throws {
         // Alle lokalen Zeilen, auch die anderer Bereiche: ob eine Liste noch da
-        // ist, hängt nicht vom Bereich ab. Hochgeladen wird nur der eigene Bereich.
+        // ist, hängt nicht vom Bereich ab. Hochgeladen wird nur der eigene Bereich,
+        // und nur Tabellen, die der Server kennt.
+        let tables = state.syncedGroups.flatMap(\.tables)
         var localByTable: [SyncTable: [String: SyncRow]] = [:]
-        for table in SyncTable.allCases {
+        for table in tables {
             localByTable[table] = try SyncLocalStore.rows(of: table, in: context, format: state.format)
         }
         func inScope(_ table: SyncTable, _ id: String, _ row: SyncRow) -> Bool {
@@ -373,48 +380,48 @@ struct SyncEngine {
         }
 
         // Fremdes, das nicht mehr da ist, muss nicht mehr gemerkt werden.
+        // Tabellen, die gerade nicht abgeglichen werden, bleiben, wie sie sind.
         state.ignored = state.ignored.filter { key in
-            SyncTable.allCases.contains { table in
-                key.hasPrefix("\(table.rawValue)/")
-                    && localByTable[table]?[String(key.dropFirst(table.rawValue.count + 1))] != nil
-            }
+            guard let table = tables.first(where: { key.hasPrefix("\($0.rawValue)/") }) else { return true }
+            return localByTable[table]?[String(key.dropFirst(table.rawValue.count + 1))] != nil
         }
 
         // Schutz: nicht viele Einträge auf einmal auf dem Server löschen.
-        // Einträge, die mit ihrer Liste weggehen, zählen nicht mit.
+        // Einträge, die mit einem ihrer Eltern (der Liste) weggehen, zählen nicht mit.
         var deletions: [SyncTable: [String]] = [:]
         var known = 0
         var counted = 0
-        for table in SyncTable.allCases {
+        for table in tables {
             let prefix = "\(table.rawValue)/"
             let ids = state.fingerprints.keys.filter { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }
                 .filter { state.householdOf[SyncState.key(table, $0)] == household }
             let gone = ids.filter { localByTable[table]?[$0] == nil }
             deletions[table] = gone
-            let goneWithList = gone.filter { id in
-                guard let parent = table.parent, let list = state.parents[SyncState.key(table, id)] else { return false }
-                return localByTable[parent]?[list] == nil && state.fingerprints[SyncState.key(parent, list)] != nil
+            let goneWithParent = gone.filter { id in
+                state.rememberedParents(of: table, id: id).contains { parent in
+                    localByTable[parent.table]?[parent.id] == nil
+                        && state.fingerprints[SyncState.key(parent.table, parent.id)] != nil
+                }
             }
-            known += ids.count - goneWithList.count
-            counted += gone.count - goneWithList.count
+            known += ids.count - goneWithParent.count
+            counted += gone.count - goneWithParent.count
         }
         if !force, counted > deletionLimit, counted * 2 > known {
             throw SyncError.tooManyDeletions(count: counted)
         }
 
-        for table in SyncTable.allCases {
+        for table in tables {
             let local = localByTable[table] ?? [:]
-            let parentIDs = table.parent.flatMap { localByTable[$0] }.map { Set($0.keys) }
 
             var changed: [(id: String, row: SyncRow, fingerprint: String)] = []
             for (id, row) in local {
                 let key = SyncState.key(table, id)
                 if deletedRemotely.contains(key) || state.ignored.contains(key) { continue }
                 if !inScope(table, id, row) { continue }
-                // Ohne Liste lässt der Server den Eintrag nicht zu; er bleibt hier.
-                if let parentIDs, let parent = row.uuid("list_id"), !parentIDs.contains(SyncFormat.key(parent)) { continue }
-                if let parentTable = table.parent, let parent = row.uuid("list_id"),
-                   state.ignored.contains(SyncState.key(parentTable, SyncFormat.key(parent))) { continue }
+                // Ohne seine Eltern im selben Bereich lässt der Server den Eintrag
+                // nicht zu; er bleibt hier.
+                if !parentsAllowUpload(table: table, row: row, household: household, localByTable: localByTable,
+                                       state: state) { continue }
                 // Was die Datenbank ablehnen würde, hielte den ganzen Abgleich an; es bleibt hier.
                 if table == .todoTasks, !TodoRecurrenceRules.isValidTaskRow(row) { continue }
                 let fingerprint = SyncFingerprint.of(row)
@@ -436,7 +443,7 @@ struct SyncEngine {
                     let key = SyncState.key(table, item.id)
                     state.fingerprints[key] = item.fingerprint
                     state.householdOf[key] = household
-                    if table.parent != nil, let list = item.row.uuid("list_id") { state.parents[key] = SyncFormat.key(list) }
+                    state.rememberParents(of: table, id: item.id, row: item.row)
                 }
                 report.uploaded += batch.count
                 try store.save(state)
@@ -446,12 +453,29 @@ struct SyncEngine {
                 try await backend.markDeleted(ids, in: table)
                 for id in ids {
                     state.fingerprints[SyncState.key(table, id)] = nil
-                    state.parents[SyncState.key(table, id)] = nil
+                    state.forgetParents(of: table, id: id)
                     state.householdOf[SyncState.key(table, id)] = nil
                 }
                 report.deletedOnServer += ids.count
                 try store.save(state)
             }
         }
+    }
+
+    /// Ob ein Eintrag hochgehen darf: Jedes Elternteil liegt hier vor, gehört
+    /// keinem anderen Konto und liegt im selben Bereich. Sonst bliebe der
+    /// Eintrag beim Server hängen und hielte den ganzen Abgleich an.
+    private func parentsAllowUpload(
+        table: SyncTable, row: SyncRow, household: String?, localByTable: [SyncTable: [String: SyncRow]],
+        state: SyncState
+    ) -> Bool {
+        for parent in table.parents {
+            guard let parentID = row.uuid(parent.column).map(SyncFormat.key) else { continue }
+            let key = SyncState.key(parent.table, parentID)
+            guard localByTable[parent.table]?[parentID] != nil, !state.ignored.contains(key) else { return false }
+            // Ohne Haushalt ist ein Elternteil persönlich, auch ein neues.
+            if state.householdOf[key] != household { return false }
+        }
+        return true
     }
 }
