@@ -37,7 +37,7 @@ struct CaptureSummary: Equatable {
         let due = TodayAgenda.progressHabits(habits, completions: completions, on: date, calendar: calendar)
         let doneIDs = Set(
             completions
-                .filter { calendar.isDate($0.day, inSameDayAs: date) }
+                .filter { $0.isOn(date, calendar: calendar) }
                 .map(\.habitID)
         )
         let done = due.filter { doneIDs.contains($0.id) }.count

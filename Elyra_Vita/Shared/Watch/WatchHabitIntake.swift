@@ -65,7 +65,7 @@ enum WatchHabitIntake {
         calendar: Calendar
     ) -> [WatchHabitItem] {
         let doneIDs = Set(
-            completions.filter { calendar.isDate($0.day, inSameDayAs: date) }.map(\.habitID)
+            completions.filter { $0.isOn(date, calendar: calendar) }.map(\.habitID)
         )
         return TodayAgenda
             .progressHabits(habits, completions: completions, on: date, calendar: calendar)

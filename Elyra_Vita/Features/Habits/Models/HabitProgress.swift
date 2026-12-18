@@ -109,8 +109,9 @@ struct HabitCompletionIndex {
         var days: [UUID: Set<Date>] = [:]
         var done = Set<UUID>()
         for completion in completions {
-            days[completion.habitID, default: []].insert(calendar.startOfDay(for: completion.day))
-            if calendar.isDate(completion.day, inSameDayAs: day) {
+            let completionDay = completion.calendarDay(in: calendar)
+            days[completion.habitID, default: []].insert(completionDay)
+            if calendar.isDate(completionDay, inSameDayAs: day) {
                 done.insert(completion.habitID)
             }
         }
