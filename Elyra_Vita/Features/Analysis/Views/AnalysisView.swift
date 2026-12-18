@@ -5,8 +5,9 @@ import SwiftUI
 
 // MARK: - AnalysisView
 
-/// Verlauf auf einen Blick: Wochenrückblick, Wasser, Kalorien, Gewicht und
-/// Gewohnheiten für 7, 30, 90 Tage oder alles.
+/// Verlauf auf einen Blick: Wochenrückblick, Wasser, Kalorien mit Makroanteilen,
+/// Gewicht, Gewohnheiten sowie Schritte und Schlaf aus Apple Health für 7, 30,
+/// 90 Tage oder alles.
 struct AnalysisView: View {
     @Environment(\.elyraAccentColor) private var accentColor
     let calorieGoal: Int
@@ -21,22 +22,52 @@ struct AnalysisView: View {
     @Query private var weightEntries: [WeightEntry]
     @Query private var completions: [HabitCompletion]
 
-    @State private var range: AnalysisRange = .week
+    @State var range: AnalysisRange = .week
+
+    // Apple Health (siehe AnalysisView+Health)
+    @AppStorage("health.introShown") var healthIntroShown = false
+    @State var healthAccess: [AnalysisHealthKind: HealthReadAccess] = [:]
+    @State var healthSteps: [AnalysisDay]?
+    @State var healthSleep: [AnalysisDay]?
+    @State var isRequestingHealth = false
+    /// Austauschbar für Vorschauen und Bildschirmfotos.
+    var healthReader: any AnalysisHealthReading = AnalysisView.defaultHealthReader
 
     private var hasNoData: Bool {
         waterEntries.isEmpty && nutritionEntries.isEmpty && weightEntries.isEmpty && completions.isEmpty
     }
 
     /// Lange Zeiträume werden wochenweise gezeichnet.
-    private func isWeekly(_ days: [AnalysisDay]) -> Bool {
+    func isWeekly(_ days: [AnalysisDay]) -> Bool {
         days.count > AnalysisCalculator.weeklyThreshold
     }
 
-    private func chartDays(_ days: [AnalysisDay], mode: AnalysisCalculator.WeekMode) -> [AnalysisDay] {
+    func chartDays(_ days: [AnalysisDay], mode: AnalysisCalculator.WeekMode) -> [AnalysisDay] {
         isWeekly(days) ? AnalysisCalculator.weekly(days, mode: mode) : days
     }
 
     private var now: Date { .now }
+
+    /// Erster Tag des gewählten Zeitraums; bei „Alles“ der Tag des frühesten Eintrags.
+    var analysisStartDay: Date {
+        let earliest = [
+            waterEntries.map(\.date).min(),
+            nutritionEntries.map(\.date).min(),
+            weightEntries.map(\.date).min(),
+            completions.map { $0.calendarDay() }.min(),
+        ].compactMap { $0 }.min()
+        return AnalysisCalculator.startDay(for: range, earliest: earliest, now: now)
+    }
+
+    private var macroShares: AnalysisMacroShares? {
+        AnalysisMacroShares.make(
+            nutritionEntries.map {
+                .init(date: $0.date, protein: $0.proteinGrams, carbohydrates: $0.carbohydratesGrams, fat: $0.fatGrams)
+            },
+            from: analysisStartDay,
+            now: now
+        )
+    }
 
     private var waterSamples: [(date: Date, value: Double)] {
         waterEntries.map { ($0.date, Double($0.amount)) }
@@ -100,6 +131,7 @@ struct AnalysisView: View {
                         caloriesCard
                         weightCard
                         habitsCard
+                        healthCards
                     }
                     .padding(.horizontal, VitaSpacing.page)
                     .padding(.top, VitaSpacing.belowHeader)
@@ -110,6 +142,7 @@ struct AnalysisView: View {
         }
         .appBackground()
         .vitaTabHeader("Analyse")
+        .task(id: healthLoadKey) { await loadHealth() }
     }
 
     // MARK: - Zeitraum
@@ -220,7 +253,35 @@ struct AnalysisView: View {
                 isWeekly: isWeekly(calories)
             )
             weeklyNote(isWeekly(calories), "Schnitt je Tag")
+            if let macroShares {
+                macroRow(macroShares)
+            }
         }
+    }
+
+    /// Anteil von Eiweiß, Kohlenhydraten und Fett an der Energie im Zeitraum.
+    /// Die App kennt keine Makroziele, deshalb nur der Anteil, kein Ziel.
+    private func macroRow(_ shares: AnalysisMacroShares) -> some View {
+        let items = {
+            Group {
+                VitaMacroBar(title: "Eiweiß", value: shares.proteinGrams, share: shares.protein, color: VitaPalette.protein)
+                VitaMacroBar(title: "Kohlenh.", value: shares.carbohydratesGrams, share: shares.carbohydrates, color: VitaPalette.carbohydrates)
+                VitaMacroBar(title: "Fett", value: shares.fatGrams, share: shares.fat, color: VitaPalette.fat)
+            }
+        }
+        return VStack(alignment: .leading, spacing: VitaSpacing.xSmall) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 14) { items() }
+                VStack(spacing: VitaSpacing.medium) { items() }
+            }
+            Text("Makros: Schnitt je Tag mit Einträgen · Anteil an der Energie")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, VitaSpacing.xSmall)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("analysis.macros")
     }
 
     private var weightCard: some View {
@@ -285,7 +346,7 @@ struct AnalysisView: View {
     // MARK: - Bausteine
 
     /// Kopf und Kopfwert öffnen den Verlauf; das Diagramm bleibt für Antippen und Ziehen frei.
-    private func card(
+    func card(
         title: String,
         symbol: String,
         tint: Color,
@@ -374,7 +435,7 @@ struct AnalysisView: View {
     }
 
     @ViewBuilder
-    private func weeklyNote(_ show: Bool, _ detail: String) -> some View {
+    func weeklyNote(_ show: Bool, _ detail: String) -> some View {
         if show {
             Text("Ein Balken pro Woche · \(detail)")
                 .font(.caption2)

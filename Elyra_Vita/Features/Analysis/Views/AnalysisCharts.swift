@@ -12,6 +12,8 @@ struct AnalysisBarChart: View {
     let unit: String
     /// Jeder Balken ist eine Woche statt eines Tages.
     var isWeekly = false
+    /// Nachkommastellen in Blase und VoiceOver (Schlaf: 7,5 Std.).
+    var fractionDigits = 0
 
     @State private var selectedDate: Date?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -30,6 +32,8 @@ struct AnalysisBarChart: View {
                     .foregroundStyle(tint.gradient)
                     .clipShape(Capsule())
                     .opacity(selectedDay == nil || selectedDay?.id == point.id ? 1 : 0.4)
+                    .accessibilityLabel(barLabel(point.day))
+                    .accessibilityValue(valueText(point.value))
             }
             if let goal {
                 RuleMark(y: .value("Ziel", goal))
@@ -102,8 +106,14 @@ struct AnalysisBarChart: View {
         !isWeekly && days.count <= 7 && !dynamicTypeSize.isAccessibilitySize
     }
 
+    /// VoiceOver je Balken: Datum statt „00 Uhr bis 00 Uhr“.
+    private func barLabel(_ day: Date) -> String {
+        let date = day.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(VitaFormat.locale))
+        return isWeekly ? "Woche ab \(date)" : date
+    }
+
     private func valueText(_ value: Double) -> String {
-        let number = VitaFormat.number(value)
+        let number = fractionDigits > 0 ? VitaFormat.decimal(value, digits: fractionDigits) : VitaFormat.number(value)
         return unit.isEmpty ? number : "\(number) \(unit)"
     }
 
