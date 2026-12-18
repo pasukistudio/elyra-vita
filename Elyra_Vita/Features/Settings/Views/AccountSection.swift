@@ -66,16 +66,16 @@ struct AccountSection: View {
                 }
             }
         }
-        .confirmationDialog("Listen auf diesem Gerät behalten?", isPresented: $askAboutSignOut, titleVisibility: .visible) {
-            Button("Listen behalten") {
+        .confirmationDialog("Listen und Rezepte auf diesem Gerät behalten?", isPresented: $askAboutSignOut, titleVisibility: .visible) {
+            Button("Behalten") {
                 Task { await signOut(keepingLocalData: true) }
             }
-            Button("Listen von diesem Gerät löschen", role: .destructive) {
+            Button("Von diesem Gerät löschen", role: .destructive) {
                 Task { await signOut(keepingLocalData: false) }
             }
             Button("Abbrechen", role: .cancel) {}
         } message: {
-            Text("Einkaufs- und Aufgabenlisten bleiben auf dem Server in deinem Konto. Behalten sie hier, werden sie nicht in ein anderes Konto übernommen.")
+            Text("Einkaufs- und Aufgabenlisten und abgeglichene Rezepte bleiben auf dem Server in deinem Konto. Behältst du sie hier, werden sie nicht in ein anderes Konto übernommen. Rezepte, die noch nicht abgeglichen sind, bleiben in jedem Fall auf diesem Gerät.")
         }
         .confirmationDialog(
             "Viele Einträge löschen?", isPresented: deletionConfirmation, titleVisibility: .visible

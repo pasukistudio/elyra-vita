@@ -42,10 +42,12 @@ struct SyncEngine {
         var state = store.load()
         var report = SyncReport()
         let formatBefore = state.format
+        let recipesBefore = state.recipesAvailable
         let ownerBefore = store.owner()
         try claimLocalData(for: scope, state: &state, context: context)
         try await upgradeFormatIfPossible(state: &state, context: context)
         try await detectSkippingIfPossible(state: &state)
+        try await detectRecipesIfPossible(state: &state)
 
         // Erst das Persönliche, dann jeder Haushalt, in dem die Person Mitglied ist.
         let households = try await backend.households()
@@ -53,7 +55,8 @@ struct SyncEngine {
         // Hochladen darf nur entfallen, wenn sich weder hier noch am Abgleich
         // selbst etwas geändert hat (Konto, Format, offene Übernahmen, Haushalte).
         let uploadOnlyAfterReceiving = !force && !localChanges
-            && state.format == formatBefore && ownerBefore == SyncFormat.key(scope)
+            && state.format == formatBefore && state.recipesAvailable == recipesBefore
+            && ownerBefore == SyncFormat.key(scope)
             && report == SyncReport()
             && state.pendingPointsMerge.isEmpty && state.pendingWeekdaysMerge.isEmpty
             && state.pendingTimesMerge.isEmpty && state.pendingOnDemandMerge.isEmpty
@@ -198,6 +201,17 @@ struct SyncEngine {
         try store.save(state)
     }
 
+    /// Kennt der Server Rezepte, gleicht die App sie ab, beim ersten Mal mit
+    /// eigenem Zählerstand ab 0 (siehe `SyncTableGroup`). Vorher bleiben sie
+    /// wie bisher nur auf dem Gerät. Einmal bekannt, bleibt es so.
+    @MainActor
+    private func detectRecipesIfPossible(state: inout SyncState) async throws {
+        guard !state.recipesAvailable else { return }
+        guard try await backend.supportsRecipes() else { return }
+        state.recipesAvailable = true
+        try store.save(state)
+    }
+
     /// Erledigungen eines Haushalts. Nur lesen: Geschrieben werden sie über
     /// `complete_task` und `undo_completion`. Eigener Zählerstand, beim ersten Mal ab 0.
     @MainActor
@@ -294,6 +308,7 @@ struct SyncEngine {
         guard !rows.isEmpty else { return }
         var local = try SyncLocalStore.rows(of: table, in: context, format: state.format)
         var toRemove: [String] = []
+        var toApply: [SyncRow] = []
         // ID zum Fingerabdruck davor (leer, wenn die Zeile neu ist).
         var applied: [String: String] = [:]
 
@@ -302,6 +317,15 @@ struct SyncEngine {
             let key = SyncState.key(table, id)
 
             if row.isDeleted {
+                // Feste ID (Bucheintrag), hier neu oder wieder angelegt, ohne dass
+                // dieses Gerät die Zeile auf dem Server als gültig kannte: Das
+                // gilt, auch gegen die eigene Löschung, die gerade zurückkommt.
+                // Es geht danach wieder hoch.
+                if table.isRevivable, local[id] != nil, state.fingerprints[key] == nil, !state.ignored.contains(key) {
+                    state.forgetParents(of: table, id: id)
+                    state.householdOf[key] = nil
+                    continue
+                }
                 if local[id] != nil { toRemove.append(id) }
                 state.fingerprints[key] = nil
                 state.forgetParents(of: table, id: id)
@@ -337,16 +361,21 @@ struct SyncEngine {
                 // Hier gelöscht, noch nicht gemeldet: das Löschen gewinnt.
                 continue
             }
-            try SyncLocalStore.apply(row, to: table, in: context)
+            toApply.append(row)
             applied[id] = local[id].map(SyncFingerprint.of) ?? ""
         }
 
+        let changedLocally = try SyncLocalStore.apply(toApply, to: table, in: context)
         try SyncLocalStore.delete(ids: toRemove, from: table, in: context)
         report.removedLocally += toRemove.count
         try context.save()
 
-        // Fingerabdruck des Stands, wie er jetzt lokal liegt.
-        local = try SyncLocalStore.rows(of: table, in: context, format: state.format)
+        // Fingerabdruck des Stands, wie er jetzt lokal liegt. Hat das Übernehmen
+        // nichts geändert (die eigenen Zeilen kamen zurück), ist das der Stand
+        // von vorhin; das erneute Lesen aller Zeilen entfällt.
+        if changedLocally?.isEmpty != true {
+            local = try SyncLocalStore.rows(of: table, in: context, format: state.format)
+        }
         for (id, before) in applied {
             guard let row = local[id] else { continue }
             let after = SyncFingerprint.of(row)
@@ -424,18 +453,24 @@ struct SyncEngine {
                                        state: state) { continue }
                 // Was die Datenbank ablehnen würde, hielte den ganzen Abgleich an; es bleibt hier.
                 if table == .todoTasks, !TodoRecurrenceRules.isValidTaskRow(row) { continue }
+                if !RecipeSyncRules.isValid(row, in: table) { continue }
                 let fingerprint = SyncFingerprint.of(row)
                 if state.fingerprints[key] != fingerprint { changed.append((id, row, fingerprint)) }
             }
             changed.sort { $0.id < $1.id }
+            if let limit = table.rowLimit {
+                changed = withinLimit(changed, limit: limit, table: table, household: household, state: state)
+            }
 
             for start in stride(from: 0, to: changed.count, by: 200) {
                 let batch = Array(changed[start ..< min(start + 200, changed.count)])
                 // Im Haushalt trägt jede Zeile den Haushalt mit (der Server braucht ihn beim Anlegen).
                 let payload = batch.map { item -> SyncRow in
-                    guard let household else { return item.row }
                     var row = item.row
-                    row["household_id"] = .string(household)
+                    if let household { row["household_id"] = .string(household) }
+                    // Gilt wieder, falls der Server die Zeile als gelöscht kennt
+                    // (Rezept wieder ins Buch gelegt).
+                    if table.isRevivable { row["deleted_at"] = .null }
                     return row
                 }
                 try await backend.upsert(payload, into: table)
@@ -462,9 +497,27 @@ struct SyncEngine {
         }
     }
 
-    /// Ob ein Eintrag hochgehen darf: Jedes Elternteil liegt hier vor, gehört
-    /// keinem anderen Konto und liegt im selben Bereich. Sonst bliebe der
-    /// Eintrag beim Server hängen und hielte den ganzen Abgleich an.
+    /// Neue Zeilen nur, solange der Bereich auf dem Server unter der Grenze
+    /// bleibt; weitere bleiben hier. Änderungen bekannter Zeilen gehen immer.
+    private func withinLimit(
+        _ changed: [(id: String, row: SyncRow, fingerprint: String)], limit: Int, table: SyncTable,
+        household: String?, state: SyncState
+    ) -> [(id: String, row: SyncRow, fingerprint: String)] {
+        let prefix = "\(table.rawValue)/"
+        let known = state.fingerprints.keys.filter { $0.hasPrefix(prefix) && state.householdOf[$0] == household }.count
+        var free = max(0, limit - known)
+        return changed.filter { item in
+            guard state.fingerprints[SyncState.key(table, item.id)] == nil else { return true }
+            guard free > 0 else { return false }
+            free -= 1
+            return true
+        }
+    }
+
+    /// Ob ein Eintrag hochgehen darf: Jedes Elternteil liegt hier vor, ist auf
+    /// dem Server (Eltern gehen im selben Lauf vorher hoch), gehört keinem
+    /// anderen Konto und liegt im selben Bereich. Sonst bliebe der Eintrag
+    /// beim Server hängen und hielte den ganzen Abgleich an.
     private func parentsAllowUpload(
         table: SyncTable, row: SyncRow, household: String?, localByTable: [SyncTable: [String: SyncRow]],
         state: SyncState
@@ -472,7 +525,8 @@ struct SyncEngine {
         for parent in table.parents {
             guard let parentID = row.uuid(parent.column).map(SyncFormat.key) else { continue }
             let key = SyncState.key(parent.table, parentID)
-            guard localByTable[parent.table]?[parentID] != nil, !state.ignored.contains(key) else { return false }
+            guard localByTable[parent.table]?[parentID] != nil, !state.ignored.contains(key),
+                  state.fingerprints[key] != nil else { return false }
             // Ohne Haushalt ist ein Elternteil persönlich, auch ein neues.
             if state.householdOf[key] != household { return false }
         }

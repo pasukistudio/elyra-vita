@@ -1,13 +1,17 @@
 import Foundation
 import SwiftData
 
-/// Die abgeglichenen Tabellen, Listen vor ihren Einträgen.
+/// Die abgeglichenen Tabellen, Listen vor ihren Einträgen, Rezepte und
+/// Bücher vor den Bucheinträgen.
 enum SyncTable: String, CaseIterable, Codable {
     case shoppingLists = "shopping_lists"
     case shoppingItems = "shopping_list_items"
     case shoppingHistory = "shopping_list_history"
     case todoLists = "todo_lists"
     case todoTasks = "todo_tasks"
+    case recipes = "recipes"
+    case recipeBooks = "recipe_books"
+    case recipeBookEntries = "recipe_book_entries"
 
     /// Wovon ein Eintrag abhängt (die Liste, zu der er gehört); Listen haben
     /// keine Eltern. Ein Eintrag geht erst hoch, wenn alle Eltern da sind, und
@@ -17,7 +21,10 @@ enum SyncTable: String, CaseIterable, Codable {
         switch self {
         case .shoppingItems, .shoppingHistory: [SyncParent(column: "list_id", table: .shoppingLists)]
         case .todoTasks: [SyncParent(column: "list_id", table: .todoLists)]
-        case .shoppingLists, .todoLists: []
+        // Ein Bucheintrag liegt dort, wo sein Buch liegt.
+        case .recipeBookEntries: [SyncParent(column: "book_id", table: .recipeBooks),
+                                  SyncParent(column: "recipe_id", table: .recipes)]
+        case .shoppingLists, .todoLists, .recipes, .recipeBooks: []
         }
     }
 
@@ -25,7 +32,25 @@ enum SyncTable: String, CaseIterable, Codable {
     var group: SyncTableGroup {
         switch self {
         case .shoppingLists, .shoppingItems, .shoppingHistory, .todoLists, .todoTasks: .lists
+        case .recipes, .recipeBooks, .recipeBookEntries: .recipes
         }
+    }
+
+    /// Höchstens so viele lebende Zeilen je Bereich nimmt der Server an
+    /// (`within_limit`). Weitere neue bleiben hier, statt den Abgleich anzuhalten.
+    var rowLimit: Int? {
+        switch self {
+        case .recipes: 5000
+        case .recipeBooks: 200
+        default: nil
+        }
+    }
+
+    /// Ob ein Gerät eine auf dem Server gelöschte Zeile wieder anlegen darf
+    /// (`stamp_change('revivable')`). Bucheinträge haben eine feste ID aus Buch
+    /// und Rezept: Kommt ein Rezept wieder in ein Buch, ist es dieselbe Zeile.
+    var isRevivable: Bool {
+        self == .recipeBookEntries
     }
 }
 
@@ -190,8 +215,25 @@ enum SyncLocalStore {
                     "reminder_minutes": model.reminderMinutes.map(SyncFormat.value) ?? .null,
                 ]
             }
+        case .recipes, .recipeBooks, .recipeBookEntries:
+            return try recipeRows(of: table, in: context)
         }
         return result
+    }
+
+    /// Legt die Zeilen an oder überschreibt den lokalen Stand mit ihnen.
+    /// Liefert die IDs der Zeilen, die sich dabei geändert haben, oder nil,
+    /// wenn die Tabelle das nicht verfolgt.
+    @discardableResult
+    static func apply(_ rows: [SyncRow], to table: SyncTable, in context: ModelContext) throws -> Set<String>? {
+        guard !rows.isEmpty else { return [] }
+        switch table {
+        case .recipes, .recipeBooks, .recipeBookEntries:
+            return try applyRecipeRows(rows, to: table, in: context)
+        default:
+            for row in rows { try apply(row, to: table, in: context) }
+            return nil
+        }
     }
 
     /// Legt die Zeile an oder überschreibt den lokalen Stand mit ihr.
@@ -257,6 +299,8 @@ enum SyncLocalStore {
             model.createdAt = created
             model.updatedAt = updated
             applyPoints(row, to: model)
+        case .recipes, .recipeBooks, .recipeBookEntries:
+            try applyRecipeRows([row], to: table, in: context)
         }
     }
 
@@ -430,7 +474,8 @@ enum SyncLocalStore {
         return model
     }
 
-    /// Entfernt alle abgeglichenen Daten von diesem Gerät.
+    /// Entfernt alle abgeglichenen Listen von diesem Gerät. Rezepte gehen
+    /// gesondert (`removeSyncedRecipes`), nur soweit der Server sie hat.
     static func removeAll(in context: ModelContext) throws {
         try context.fetch(FetchDescriptor<ShoppingListItem>()).forEach(context.delete)
         try context.fetch(FetchDescriptor<ShoppingListItemHistory>()).forEach(context.delete)
@@ -470,6 +515,8 @@ enum SyncLocalStore {
         case .todoTasks:
             try context.fetch(FetchDescriptor<TodoTask>()).filter { uuids.contains($0.id) }
                 .forEach(context.delete)
+        case .recipes, .recipeBooks, .recipeBookEntries:
+            try deleteRecipeRows(ids: uuids, from: table, in: context)
         }
     }
 }
