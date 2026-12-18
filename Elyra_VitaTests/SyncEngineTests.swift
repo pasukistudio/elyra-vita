@@ -195,6 +195,8 @@ final class FakeSyncBackend {
         }
 
         func rows(_ table: SyncTable, scope: UUID, after: Int, upTo: Int) async throws -> [SyncRow] {
+            // Ohne Migration gibt es die Rezept-Tabellen nicht.
+            if table.group == .recipes, !server.supportsRecipes { throw UnknownColumn() }
             if server.failRowsOnce == table {
                 server.failRowsOnce = nil
                 throw Offline()
@@ -208,6 +210,10 @@ final class FakeSyncBackend {
             .filter { ($0.int("change_seq") ?? 0) > after && ($0.int("change_seq") ?? 0) <= upTo }
             .sorted { ($0.int("change_seq") ?? 0) < ($1.int("change_seq") ?? 0) }
             .map { row in
+                // Wie PostgREST: als JSON übertragen (jsonb mit eigener Schlüsselreihenfolge).
+                if table.group == .recipes {
+                    return (try? JSONDecoder().decode(SyncRow.self, from: JSONEncoder().encode(row))) ?? row
+                }
                 // Ohne Migration gibt es die Spalten nicht, mit ihr haben sie Standardwerte.
                 guard let defaults = FakeSyncBackend.pointsDefaults[table] else { return row }
                 guard server.supportsPoints else {
@@ -239,6 +245,7 @@ final class FakeSyncBackend {
         }
 
         func upsert(_ rows: [SyncRow], into table: SyncTable) async throws {
+            if table.group == .recipes, !server.supportsRecipes { throw UnknownColumn() }
             for row in rows {
                 if let limit = server.failAfterUpserts, server.upsertedRows >= limit { throw Offline() }
                 guard let id = row.string("id") else { continue }
@@ -341,8 +348,25 @@ final class FakeSyncBackend {
                    stored["times_per_period"] == before["times_per_period"] {
                     stored["next_due"] = before["next_due"]
                 }
-                // Gelöscht bleibt gelöscht.
-                if case .string = stored["deleted_at"] {} else { stored["deleted_at"] = .null }
+                // Wie `within_limit`: Neue Zeilen nur unter der Grenze des Bereichs.
+                if before.isEmpty, let limit = table.rowLimit {
+                    let live = (server.tables[table] ?? [:]).filter { key, existing in
+                        guard let owner = server.owners["\(table.rawValue)/\(key)"] else { return false }
+                        return !existing.isDeleted && server.scope(of: existing, owner: owner) == scope
+                    }.count
+                    if live >= limit { throw Forbidden() }
+                }
+                // Wie die feste ID in der Datenbank.
+                if table == .recipeBookEntries {
+                    guard let book = row.uuid("book_id"), let recipe = row.uuid("recipe_id"),
+                          SyncFormat.key(SyncLocalStore.entryID(book: book, recipe: recipe)) == id else { throw Forbidden() }
+                }
+                // Gelöscht bleibt gelöscht, außer eine Tabelle erlaubt das
+                // Wiederanlegen und das Gerät schickt die Zeile ausdrücklich ohne
+                // Markierung (`stamp_change('revivable')`).
+                if case .string = before["deleted_at"], !(table.isRevivable && row["deleted_at"] == .null) {
+                    stored["deleted_at"] = before["deleted_at"]
+                } else if case .string = stored["deleted_at"] {} else { stored["deleted_at"] = .null }
                 server.counters[scope, default: 0] += 1
                 stored["change_seq"] = .int(server.counters[scope, default: 0])
                 stored["updated_at"] = SyncFormat.timestamp(.now)

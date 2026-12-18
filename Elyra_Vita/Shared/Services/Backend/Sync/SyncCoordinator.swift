@@ -187,7 +187,8 @@ final class SyncCoordinator {
         return Dictionary(pairs, uniquingKeysWith: { first, _ in first })
     }
 
-    /// Löscht den lokalen Abgleichstand und, wenn gewünscht, die Listendaten dieses Geräts.
+    /// Löscht den lokalen Abgleichstand und, wenn gewünscht, die Listen und die
+    /// abgeglichenen Rezepte dieses Geräts.
     func prepareSignOut(keepingLocalData: Bool, context: ModelContext) async {
         await ChoreReminders.removeAll()
         // Solange die Sitzung noch gilt: keine Pushes dieses Kontos mehr hierher.
@@ -214,8 +215,13 @@ final class SyncCoordinator {
             return
         }
         do {
+            let user = try? await BackendClient.shared.auth.session.user.id
+            // Rezepte nur, soweit der Server sie hat; was nur hier liegt, bleibt.
+            if let user {
+                try SyncLocalStore.removeSyncedRecipes(known: SyncStateStore(user: user).load(), in: context)
+            }
             try SyncLocalStore.removeAll(in: context)
-            if let user = try? await BackendClient.shared.auth.session.user.id {
+            if let user {
                 SyncStateStore(user: user).remove()
             }
             forgetDisplayState()
