@@ -217,15 +217,26 @@ nonisolated struct WatchChoreSections<Chore> {
 nonisolated struct WatchCheckHold<Place> {
     /// So lange bleibt eine abgehakte Zeile stehen.
     static var duration: TimeInterval { 2 }
+    /// So lange nach dem Weiterrücken zählt kein Tipp auf einen Kreis: Wer den
+    /// Haken gerade zurücknehmen wollte, trifft sonst die nachgerückte Zeile.
+    static var settleTime: TimeInterval { 0.5 }
 
     /// Gehaltene Zeilen und wo sie vor dem Haken standen.
     private(set) var places: [UUID: Place] = [:]
     /// Ab dann rücken alle gehaltenen Zeilen weiter. Nil: nichts gehalten.
     private(set) var until: Date?
+    /// Wann zuletzt Zeilen weitergerückt sind.
+    private(set) var movedAt: Date?
 
     init() {}
 
     var isEmpty: Bool { places.isEmpty }
+
+    /// Zählt ein Tipp auf einen Kreis? Nicht gleich nach dem Weiterrücken.
+    func acceptsTap(now: Date) -> Bool {
+        guard let movedAt else { return true }
+        return now.timeIntervalSince(movedAt) >= Self.settleTime
+    }
 
     /// Wo die Zeile vor dem Haken stand, solange sie gehalten wird.
     func place(of id: UUID) -> Place? { places[id] }
@@ -265,7 +276,9 @@ nonisolated struct WatchCheckHold<Place> {
         let before = places.count
         places = places.filter { keeping.contains($0.key) }
         self.until = places.isEmpty ? nil : now.addingTimeInterval(Self.duration)
-        return places.count != before
+        guard places.count != before else { return false }
+        movedAt = now
+        return true
     }
 
     /// Wie die Zeile gezeigt wird: Gehalten und noch erledigt steht sie, wo sie

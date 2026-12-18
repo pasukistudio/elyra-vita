@@ -53,6 +53,7 @@ struct HabitsListView: View {
 
     /// Kreis angetippt: abhaken und kurz stehen lassen, oder zurücknehmen.
     private func check(_ item: WatchHabitItem) {
+        guard hold.acceptsTap(now: .now) else { return }
         store.habits.toggle(item)
         if item.isDone {
             hold.release(item.id)

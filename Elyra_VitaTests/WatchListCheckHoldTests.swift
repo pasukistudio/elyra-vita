@@ -160,3 +160,28 @@ final class WatchListCheckHoldTests: XCTestCase {
         XCTAssertEqual(hold.arranged([only], id: \.id, isDone: \.isDone) { $0 }.map(\.name), ["Milch"])
     }
 }
+
+extension WatchListCheckHoldTests {
+    func testTapsRightAfterMovingAreIgnored() {
+        var hold = WatchCheckHold<Int>()
+        XCTAssertTrue(hold.acceptsTap(now: start))
+        hold.hold(UUID(), at: 0, now: start)
+        XCTAssertTrue(hold.acceptsTap(now: start.addingTimeInterval(1)))
+
+        let moved = start.addingTimeInterval(duration)
+        hold.expire(now: moved)
+
+        XCTAssertFalse(hold.acceptsTap(now: moved.addingTimeInterval(0.2)))
+        XCTAssertTrue(hold.acceptsTap(now: moved.addingTimeInterval(WatchCheckHold<Int>.settleTime)))
+    }
+
+    func testNothingMovedKeepsTapsOn() {
+        var hold = WatchCheckHold<Int>()
+        let id = UUID()
+        hold.hold(id, at: 0, now: start)
+        hold.release(id)
+        // Zurückgenommen, die Zeile stand schon an ihrem Platz: keine Sperre.
+        XCTAssertFalse(hold.expire(now: start.addingTimeInterval(duration)))
+        XCTAssertTrue(hold.acceptsTap(now: start.addingTimeInterval(duration)))
+    }
+}

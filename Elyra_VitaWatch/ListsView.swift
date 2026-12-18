@@ -270,7 +270,7 @@ private struct ItemRows: View {
     ) -> some View {
         ChoreRow(
             chore: chore, opened: $opened, inDoneToday: inDoneToday, periodInSection: periodInSection,
-            isHeld: hold.place(of: chore.id) != nil
+            isHeld: hold.place(of: chore.id) != nil, acceptsTap: { hold.acceptsTap(now: .now) }
         ) { checked in
             if checked {
                 let index = chores.firstIndex { $0.id == chore.id } ?? 0
@@ -284,6 +284,7 @@ private struct ItemRows: View {
     private func itemRow(_ item: WatchListItem, index: Int) -> some View {
         WatchCheckRow(
             check: WatchCheckButton(isDone: item.isDone, title: item.title) {
+                guard hold.acceptsTap(now: .now) else { return }
                 store.lists.toggle(item, kind: kind)
                 if item.isDone {
                     hold.release(item.id)
@@ -409,6 +410,8 @@ private struct ChoreRow: View {
     var periodInSection = false
     /// Eben abgehakt, die Zeile steht noch an ihrem Platz.
     var isHeld = false
+    /// Gleich nach dem Weiterrücken zählt kein Tipp (siehe `WatchCheckHold.settleTime`).
+    var acceptsTap: () -> Bool = { true }
     /// Nach dem Tipp auf den Kreis: `true` abgehakt (wartet aufs iPhone),
     /// `false` schnell zurückgenommen.
     var onCheck: (Bool) -> Void = { _ in }
@@ -475,6 +478,7 @@ private struct ChoreRow: View {
 
     /// Kreis angetippt: abhaken, oder sagen, warum nicht (das prüft `complete`).
     private func check() {
+        guard acceptsTap() else { return }
         if undoesRecent {
             store.lists.undoRecent(chore)
             onCheck(false)
@@ -526,6 +530,7 @@ private struct ChoreRow: View {
     private var accessibilityValue: String {
         if chore.isPending { return "wartet aufs iPhone" }
         if isUndoingRecent { return "wird zurückgenommen, wartet aufs iPhone" }
+        if chore.isOnDemand, showsCheck, !inDoneToday { return "eben abgehakt, Zurücknehmen möglich, \(points)" }
         if doneToday { return "heute erledigt, \(points)" }
         if chore.isOnDemand { return "bei Bedarf, \(points)" }
         if chore.isDone { return "erledigt" }
