@@ -316,16 +316,19 @@ struct OverviewView: View {
             return
         }
 
+        let requestedDate = selectedDate
         do {
             let service = HealthKitService.shared
             try await service.requestAuthorization()
-            let metrics = try await service.metrics(for: selectedDate)
-            // Ein überholter Lauf darf keine Werte eines anderen Tages setzen.
-            guard !Task.isCancelled else { return }
+            let metrics = try await service.metrics(for: requestedDate)
+            // Ein überholter Lauf darf keine Werte eines anderen Tages setzen. Läufe
+            // ohne eigene Aufgabe (App aktiv, Health verbinden) werden nie abgebrochen:
+            // Dort entscheidet, ob der Tag noch derselbe ist.
+            guard !Task.isCancelled, Calendar.current.isDate(requestedDate, inSameDayAs: selectedDate) else { return }
             healthMetrics = metrics
         } catch {
             // Ein abgebrochener Lauf (schneller Tageswechsel) lässt den Stand in Ruhe.
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, Calendar.current.isDate(requestedDate, inSameDayAs: selectedDate) else { return }
             healthMetrics = nil
             healthErrorMessage = error.localizedDescription
         }
