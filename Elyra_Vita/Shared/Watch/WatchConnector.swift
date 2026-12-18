@@ -50,6 +50,7 @@ final class WatchConnector {
     private var lastSentWaterState: WatchWaterState?
     private var lastSentHabitState: WatchHabitState?
     private var lastSentListState: WatchListState?
+    private var lastSentScoreState: WatchScoreState?
     /// Zuletzt bearbeitete Listen-Haken der Uhr, für `WatchListState.handled`.
     private var handledListToggles: [UUID] = []
     private let pendingDefaults: UserDefaults
@@ -262,8 +263,10 @@ final class WatchConnector {
         let habitState = WatchHabitIntake.todayState(in: context)
         var listState = WatchListIntake.state(in: context)
         listState.handled = handledListToggles.isEmpty ? nil : handledListToggles
+        let scoreState = WatchScoreIntake.state(in: context)
         if !force, state == lastSentState, waterState == lastSentWaterState,
-           habitState == lastSentHabitState, listState == lastSentListState { return }
+           habitState == lastSentHabitState, listState == lastSentListState,
+           !Self.scoreChanged(scoreState, since: lastSentScoreState) { return }
         do {
             // Der Application Context ersetzt den früheren ganz: beide
             // Stände gehören in dieselbe Nachricht.
@@ -271,14 +274,25 @@ final class WatchConnector {
             info.merge(try WatchWaterMessage.context(for: waterState)) { first, _ in first }
             info.merge(try WatchHabitMessage.context(for: habitState)) { first, _ in first }
             info.merge(try WatchListMessage.context(for: listState)) { first, _ in first }
+            info.merge(try WatchScoreMessage.context(for: scoreState)) { first, _ in first }
             try transport.send(context: info)
             lastSentListState = listState
+            lastSentScoreState = scoreState
             lastSentState = state
             lastSentWaterState = waterState
             lastSentHabitState = habitState
         } catch {
             logger.error("Stand nicht an die Uhr gesendet: \(error.localizedDescription)")
         }
+    }
+}
+
+extension WatchConnector {
+    /// Neu senden, wenn sich die Wertung geändert hat oder der letzte Stand
+    /// älter als 6 Stunden ist (sonst stünde auf der Uhr bald „Stand: gestern“).
+    static func scoreChanged(_ state: WatchScoreState, since last: WatchScoreState?) -> Bool {
+        guard let last else { return true }
+        return state.boards != last.boards || state.builtAt.timeIntervalSince(last.builtAt) > 6 * 3600
     }
 }
 
