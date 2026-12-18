@@ -36,6 +36,10 @@ final class SyncCoordinator {
     /// Ob der Server einmalige Aufgaben mit Punkten kennt. Vorher ist „Einmalig“
     /// im Editor wie bisher eine Aufgabe ohne Punkte.
     private(set) var onceAvailable = false
+    /// Ob der Server Rezepte kennt; erst dann lassen sich Rezeptbücher teilen.
+    private(set) var recipesAvailable = false
+    /// Rezepte und Rezeptbücher im Haushalt: ID zum Haushalt (nach dem letzten Abgleich).
+    private(set) var recipeHouseholds: [UUID: UUID] = [:]
     var errorMessage: String?
     /// Gesetzt, wenn der Abgleich wegen vieler Löschungen angehalten hat und
     /// eine Bestätigung braucht.
@@ -152,6 +156,7 @@ final class SyncCoordinator {
         skippingAvailable = state.skippingAvailable
         onDemandAvailable = state.includesOnDemand
         onceAvailable = state.includesOnce
+        applyRecipes(state)
     }
 
     /// Gleicht jetzt ab; läuft schon einer, gleich danach noch einmal. Für
@@ -174,6 +179,23 @@ final class SyncCoordinator {
     private func apply(listHouseholds lists: [UUID: UUID]) {
         listHouseholds = lists
         sharedListIDs = Set(lists.keys)
+    }
+
+    private func applyRecipes(_ state: SyncState) {
+        recipesAvailable = state.recipesAvailable
+        recipeHouseholds = Self.sharedRecipes(in: state)
+    }
+
+    /// Rezepte und Rezeptbücher, die in einem Haushalt liegen.
+    nonisolated static func sharedRecipes(in state: SyncState) -> [UUID: UUID] {
+        let prefixes = [SyncTable.recipes, SyncTable.recipeBooks].map { "\($0.rawValue)/" }
+        let pairs: [(UUID, UUID)] = state.householdOf.compactMap { key, household in
+            guard let prefix = prefixes.first(where: key.hasPrefix),
+                  let id = UUID(uuidString: String(key.dropFirst(prefix.count))),
+                  let household = UUID(uuidString: household) else { return nil }
+            return (id, household)
+        }
+        return Dictionary(pairs, uniquingKeysWith: { first, _ in first })
     }
 
     private static func sharedLists(in state: SyncState) -> [UUID: UUID] {
@@ -258,6 +280,8 @@ final class SyncCoordinator {
         skippingAvailable = false
         onDemandAvailable = false
         onceAvailable = false
+        recipesAvailable = false
+        recipeHouseholds = [:]
         // Preise gehören zum Konto; ohne Anmeldung bleibt keiner auf dem Gerät.
         ChorePrizes.shared.clear()
     }
@@ -315,6 +339,7 @@ final class SyncCoordinator {
             skippingAvailable = state.skippingAvailable
             onDemandAvailable = state.includesOnDemand
             onceAvailable = state.includesOnce
+            applyRecipes(state)
             // Zwei Geräte mit je einer unberührten Standardliste: eine geht wieder.
             let shared = sharedListIDs
             TodoDefaultList.removeRedundant(in: context, isShared: { shared.contains($0) })

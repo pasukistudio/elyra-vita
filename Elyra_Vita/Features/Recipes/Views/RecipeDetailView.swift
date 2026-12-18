@@ -91,7 +91,8 @@ struct RecipeDetailView: View {
             Button("Löschen", role: .destructive) { deleteRecipe() }
             Button("Abbrechen", role: .cancel) {}
         } message: {
-            Text("\"\(recipe.title)\" wird dauerhaft entfernt.")
+            Text("\"\(recipe.title)\" wird dauerhaft entfernt."
+                + SharedRecipes.deletionNote(for: recipe.id, kind: "Das Rezept"))
         }
         .fullScreenCover(isPresented: $cookingModePresented) {
             CookingModeView(recipe: recipe, ingredients: ingredients, steps: steps)

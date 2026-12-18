@@ -277,12 +277,33 @@ struct SyncEngine {
 
     /// Zu welchem Haushalt gehört eine lokale Zeile? nil heißt persönlich.
     /// Neue Einträge gehören dorthin, wo ihr erstes Elternteil (die Liste) liegt.
-    private func household(of table: SyncTable, id: String, row: SyncRow, state: SyncState) -> String? {
+    /// Ein neues Rezept gehört in den Haushalt seines Buchs (`recipeHouseholds`).
+    private func household(
+        of table: SyncTable, id: String, row: SyncRow, state: SyncState, recipeHouseholds: [String: String]
+    ) -> String? {
         if let known = state.householdOf[SyncState.key(table, id)] { return known }
+        if table == .recipes { return recipeHouseholds[id] }
         if let parent = table.parents.first, let parentID = row.uuid(parent.column) {
             return state.householdOf[SyncState.key(parent.table, SyncFormat.key(parentID))]
         }
         return nil
+    }
+
+    /// Neue Rezepte in einem Buch eines Haushalts: Rezept-ID zum Haushalt.
+    /// Ein Haushaltsbuch enthält nur Rezepte des Haushalts; liegt ein neues
+    /// Rezept in Büchern mehrerer Haushalte, gilt der erste nach ID. Seine
+    /// Einträge in anderen Büchern bleiben dann hier (der Editor lässt das
+    /// nicht zu, siehe `RecipeBookScopes`).
+    static func recipeHouseholds(entries: [String: SyncRow], state: SyncState) -> [String: String] {
+        var result: [String: String] = [:]
+        for entry in entries.values {
+            guard let book = entry.uuid("book_id"), let recipe = entry.uuid("recipe_id"),
+                  let household = state.householdOf[SyncState.key(.recipeBooks, SyncFormat.key(book))] else { continue }
+            let key = SyncFormat.key(recipe)
+            if let existing = result[key], existing <= household { continue }
+            result[key] = household
+        }
+        return result
     }
 
     /// Gehören die lokalen Daten einem anderen Konto, bleiben sie hier liegen
@@ -414,8 +435,9 @@ struct SyncEngine {
         for table in tables {
             localByTable[table] = try SyncLocalStore.rows(of: table, in: context, format: state.format)
         }
+        let recipeHouseholds = Self.recipeHouseholds(entries: localByTable[.recipeBookEntries] ?? [:], state: state)
         func inScope(_ table: SyncTable, _ id: String, _ row: SyncRow) -> Bool {
-            self.household(of: table, id: id, row: row, state: state) == household
+            self.household(of: table, id: id, row: row, state: state, recipeHouseholds: recipeHouseholds) == household
         }
 
         // Fremdes, das nicht mehr da ist, muss nicht mehr gemerkt werden.

@@ -121,7 +121,8 @@ struct RecipesView: View {
             )
         }
         .vitaDeleteConfirmation("Rezept löschen?", item: $deletingRecipe) { recipe in
-            Text("\"\(recipe.title)\" wird dauerhaft entfernt.")
+            Text("\"\(recipe.title)\" wird dauerhaft entfernt."
+                + SharedRecipes.deletionNote(for: recipe.id, kind: "Das Rezept"))
         } delete: { recipe in
             delete(recipe)
         }

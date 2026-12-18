@@ -211,7 +211,13 @@ struct RecipeEditorView: View {
             .navigationTitle("Rezept")
             .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $showingNewBook) {
-                RecipeBookEditorView { book in selectedBookIDs.insert(book.id) }
+                RecipeBookEditorView { book in
+                    // Ein neues Buch ist persönlich; ein Rezept des Haushalts kommt nicht hinein.
+                    if recipe.map({ SharedRecipes.household(of: $0.id) == nil }) ?? true {
+                        selectedBookIDs = RecipeBookScopes.toggling(book.id, in: selectedBookIDs,
+                                                                    household: SharedRecipes.household(of:))
+                    }
+                }
             }
             .vitaGuardsUnsavedChanges(hasUnsavedChanges, message: "Das Rezept ist noch nicht gespeichert.") {
                 dismiss()
@@ -362,19 +368,22 @@ private extension RecipeEditorView {
         !importURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isImporting
     }
 
+    /// Bücher, die zum Rezept passen (siehe `RecipeBookScopes`).
+    private var selectableBooks: [RecipeBook] {
+        RecipeBookScopes.selectable(recipeBooks, recipe: recipe?.id, household: SharedRecipes.household(of:))
+    }
+
     var recipeBookSection: some View {
-        Section("Rezeptbücher") {
-            if !recipeBooks.isEmpty {
-                ForEach(recipeBooks) { book in
+        Section {
+            if !selectableBooks.isEmpty {
+                ForEach(selectableBooks) { book in
                     Button {
-                        if selectedBookIDs.contains(book.id) {
-                            selectedBookIDs.remove(book.id)
-                        } else {
-                            selectedBookIDs.insert(book.id)
-                        }
+                        selectedBookIDs = RecipeBookScopes.toggling(book.id, in: selectedBookIDs,
+                                                                    household: SharedRecipes.household(of:))
                     } label: {
                         HStack {
                             Label(book.name, systemImage: "book")
+                            SharedRecipeBookBadge(bookID: book.id)
                             Spacer()
                             VitaCheckmark(isOn: selectedBookIDs.contains(book.id), feedback: false)
                         }
@@ -386,7 +395,24 @@ private extension RecipeEditorView {
                 Label("Neues Rezeptbuch", systemImage: "plus.circle.fill")
             }
             .accessibilityIdentifier("recipeEditor.newBook")
+        } header: {
+            Text("Rezeptbücher")
+        } footer: {
+            if recipeBooks.contains(where: { SharedRecipes.isShared($0.id) }) {
+                Text(recipeBookFooter)
+            }
         }
+    }
+
+    private var recipeBookFooter: String {
+        if let recipe, SharedRecipes.isShared(recipe.id) {
+            return "Das Rezept gehört deinem Haushalt und liegt nur in Büchern des Haushalts."
+        }
+        if recipe != nil {
+            return "Um ein Rezept mit dem Haushalt zu teilen, teile sein Buch unter Bücher."
+        }
+        return "In einem geteilten Buch gehört das Rezept dem ganzen Haushalt. Es liegt entweder in deinen "
+            + "Büchern oder in denen des Haushalts."
     }
 }
 
