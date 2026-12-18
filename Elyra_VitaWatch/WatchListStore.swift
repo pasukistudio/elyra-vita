@@ -168,7 +168,9 @@ final class WatchListStore {
                     text: progress, urgency: open ? .today : .upcoming,
                     accessibilityText: open ? "\(progress), wird knapp" : progress
                 )
-            } ?? WatchChoreDay.label(nextDue: item.nextDue, today: today)
+            } ?? (item.isUndatedOnce
+                ? WatchChoreDay.Label(text: "Einmalig", urgency: .upcoming, accessibilityText: "Einmalig")
+                : WatchChoreDay.label(nextDue: item.nextDue, today: today))
             return ShownChore(
                 item: item, isDone: done, isPending: pending, label: label, countsAsOpen: open,
                 isDoneToday: doneToday && !pending,
@@ -214,6 +216,20 @@ final class WatchListStore {
     /// Das Zurücknehmen dieses Hakens wartet noch aufs iPhone.
     func isUndoing(_ tick: WatchChoreTick) -> Bool {
         undoQueue.contains { $0.id == tick.id }
+    }
+
+    /// Kreis oder Knopf eines Hakens angetippt: beim eigenen erst fragen, sonst
+    /// sagen, warum es nicht geht.
+    func askUndo(_ tick: WatchChoreTick, of chore: ShownChore) {
+        if tick.canUndo, !isUndoing(tick) {
+            askingUndo = ChoreUndoQuestion(tick: tick, taskID: chore.id, title: chore.item.title)
+        } else if isUndoing(tick) {
+            refuse("Das iPhone nimmt den Haken gerade zurück.")
+        } else if tick.name != "Du" {
+            refuse("Zurücknehmen kann nur, wer abgehakt hat.")
+        } else {
+            refuse("Zurücknehmen geht nur in den ersten 48 Stunden.")
+        }
     }
 
     /// Nimmt einen eigenen Haken zurück. Erst die Antwort des iPhones nimmt ihn
@@ -279,6 +295,8 @@ final class WatchListStore {
                 refuse("„\(item.title)“ lässt sich erst \(from) abhaken.")
             } else if chore.isDoneToday {
                 refuse("„\(item.title)“ ist heute schon erledigt.")
+            } else if item.isOnce {
+                refuse("„\(item.title)“ ist schon erledigt.")
             } else {
                 refuse("„\(item.title)“ ist für diesen Zeitraum schon erledigt.")
             }

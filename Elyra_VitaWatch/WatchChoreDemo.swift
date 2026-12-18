@@ -1,8 +1,8 @@
 #if DEBUG
 import Foundation
 
-/// Beispielliste „Haushalt“ für Bildschirmfotos im Simulator, ohne iPhone.
-/// Nur mit `--demo-household-points`; in Release-Builds gibt es das nicht.
+/// Beispielliste „Haushalt“ und Gewohnheiten für Bildschirmfotos im Simulator,
+/// ohne iPhone. Nur mit `--demo-household-points`; in Release-Builds gibt es das nicht.
 enum WatchChoreDemo {
     static let launchArgument = "--demo-household-points"
 
@@ -27,16 +27,49 @@ enum WatchChoreDemo {
             WatchChoreItem(id: UUID(), title: "Bad putzen", nextDue: day(4), earliest: day(4), points: 4, isDone: false),
             WatchChoreItem(id: UUID(), title: "Spülmaschine ausräumen", nextDue: WatchChoreItem.onDemandDue,
                            earliest: today, points: 1, isDone: false, onDemand: true),
+            // Heute zweimal: der eigene Haken lässt sich zurücknehmen, der fremde nicht.
             WatchChoreItem(id: UUID(), title: "Waschmaschine ausräumen", nextDue: WatchChoreItem.onDemandDue,
                            earliest: today, points: 2, isDone: false, lastDoneOn: today, onDemand: true,
-                           lastDoneAt: now.addingTimeInterval(-12 * 60)),
+                           lastDoneAt: now.addingTimeInterval(-12 * 60), todayTicks: [
+                               WatchChoreTick(id: UUID(), at: now.addingTimeInterval(-12 * 60), name: "Du", points: 2, canUndo: true),
+                               WatchChoreTick(id: UUID(), at: now.addingTimeInterval(-3 * 3600), name: "Partner", points: 2, canUndo: false),
+                           ]),
+            WatchChoreItem(id: UUID(), title: "Schreibtisch aufbauen", nextDue: WatchChoreItem.onDemandDue,
+                           earliest: today, points: 5, isDone: false, once: true),
+            WatchChoreItem(id: UUID(), title: "Regal anbringen", nextDue: day(3), earliest: today, points: 3,
+                           isDone: false, once: true),
         ]
         let list = WatchListGroup(
             id: UUID(), name: "Haushalt",
-            items: [WatchListItem(id: UUID(), title: "Glühbirne kaufen", detail: nil, isDone: false)],
+            items: [
+                WatchListItem(id: UUID(), title: "Glühbirne kaufen", detail: "E27, warmweiß", isDone: false),
+                WatchListItem(id: UUID(), title: "Fenster putzen", detail: nil, isDone: true),
+            ],
             chores: chores
         )
-        return WatchListState(shopping: [], todos: [list])
+        let shopping = WatchListGroup(id: UUID(), name: "Wocheneinkauf", items: [
+            WatchListItem(id: UUID(), title: "Milch", detail: "2 l", isDone: false),
+            WatchListItem(id: UUID(), title: "Haferflocken", detail: nil, isDone: false),
+            WatchListItem(id: UUID(), title: "Äpfel", detail: "1 kg", isDone: true),
+        ])
+        // Zwei Einkaufslisten: Die Uhr zeigt erst die Auswahl.
+        let drugstore = WatchListGroup(id: UUID(), name: "Drogerie", items: [
+            WatchListItem(id: UUID(), title: "Zahnpasta", detail: nil, isDone: false),
+        ])
+        return WatchListState(shopping: [shopping, drugstore], todos: [list])
+    }
+
+    /// Gewohnheiten von heute: offen mit und ohne Uhrzeit, eine erledigt, ein langer Name.
+    static func habitState(now: Date = .now) -> WatchHabitState {
+        WatchHabitState(day: Calendar.current.startOfDay(for: now), items: [
+            WatchHabitItem(id: UUID(), name: "Wiegen", isDone: false, time: "07:00",
+                           symbolName: "scalemass.fill", minutes: 7 * 60),
+            WatchHabitItem(id: UUID(), name: "Vitamine nehmen", isDone: true, time: "08:00",
+                           symbolName: "pills.fill", minutes: 8 * 60),
+            WatchHabitItem(id: UUID(), name: "Abends zehn Minuten spazieren gehen", isDone: false, time: "21:30",
+                           symbolName: "figure.walk", minutes: 21 * 60 + 30),
+            WatchHabitItem(id: UUID(), name: "Lesen", isDone: false, symbolName: "book.fill"),
+        ])
     }
 }
 #endif

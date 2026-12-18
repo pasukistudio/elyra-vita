@@ -47,6 +47,10 @@ enum ChoreReminders {
             // Bei Bedarf ist nie etwas fällig: keine Erinnerung.
             if task.recurrence == .onDemand { return [] }
             let completions = index[task.id]
+            if task.recurrence == .once {
+                guard let list = pointLists[task.listID], task.isChore(in: list) else { return [] }
+                return onceReminder(task, list: list, completions: completions, now: now, calendar: calendar)
+            }
             if task.recurrence.isCount {
                 guard let list = pointLists[task.listID], task.isChore(in: list) else { return [] }
                 return countReminders(task, list: list, completions: completions, today: today, now: now, calendar: calendar)
@@ -72,6 +76,28 @@ enum ChoreReminders {
             }
         }
         return Array(planned.sorted { $0.date < $1.date }.prefix(limit))
+    }
+
+    /// Einmalig: am Datum der Aufgabe zur eingestellten Uhrzeit, solange sie
+    /// offen ist. Ohne Datum keine. Die Kennung trägt den Beginn des Plans
+    /// (`nextDue`), denn den nennt auch der Haken (`due_on`), mit dem ein Push
+    /// die Erinnerung zurückzieht.
+    static func onceReminder(
+        _ task: TodoTask, list: TodoList, completions: [TaskCompletion], now: Date, calendar: Calendar
+    ) -> [Planned] {
+        guard let minutes = task.reminderMinutes, let planStart = task.nextDue,
+              !task.isOnceDone(completions: completions),
+              let day = task.onceDay(calendar: calendar),
+              let start = PlainDay.date(from: day, calendar: calendar),
+              let date = calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: start),
+              date > now else { return [] }
+        return [Planned(
+            taskID: task.id,
+            day: planStart,
+            title: list.name,
+            body: "\(task.title) ist fällig (\(ChoreFormat.points(task.points)))",
+            date: date
+        )]
     }
 
     /// x-mal pro Woche/Monat: nur an Tagen, an denen es knapp ist (es bleiben

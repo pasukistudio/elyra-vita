@@ -109,7 +109,7 @@ extension OverviewView {
         )
         var parts: [String] = []
         if listCount > 1 { parts.append(chore.list.name) }
-        if state.isOverdue, let due = chore.task.nextDueDate {
+        if state.isOverdue, let due = chore.task.choreDueDate {
             parts.append(due.formatted(.dateTime.day().month(.abbreviated).locale(VitaFormat.locale)))
         }
         parts.append(chore.task.points == 1 ? "1 Punkt" : "\(chore.task.points) Punkte")

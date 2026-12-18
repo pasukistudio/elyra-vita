@@ -1,3 +1,4 @@
+import UserNotifications
 import XCTest
 @testable import Elyra_Vita
 
@@ -91,6 +92,29 @@ final class DataAccuracyTests: XCTestCase {
         let plain = QuickShoppingEntry("Tomaten")
         XCTAssertEqual(plain.quantity, 1)
         XCTAssertEqual(plain.unit, "Stück")
+    }
+
+    func testQuickShoppingEntryKeepsNamesStartingWithDigits() {
+        for name in ["7up", "100% Orangensaft"] {
+            let entry = QuickShoppingEntry(name)
+            XCTAssertEqual(entry.name, name)
+            XCTAssertEqual(entry.quantity, 1)
+        }
+        let glued = QuickShoppingEntry("500g Mehl")
+        XCTAssertEqual(glued.quantity, 500)
+        XCTAssertEqual(glued.name, "Mehl")
+        XCTAssertEqual(QuickShoppingEntry("3 Eier").quantity, 3)
+    }
+
+    func testRecurringRemindersSurviveTheSystemLimit() {
+        func item(_ id: String, _ date: Date) -> (date: Date, request: UNNotificationRequest) {
+            (date, UNNotificationRequest(identifier: id, content: UNNotificationContent(), trigger: nil))
+        }
+        let kept = HabitNotificationService.prioritized(
+            [item("spät", .now + 200), item("täglich", .distantFuture), item("bald", .now + 100)],
+            limit: 2
+        )
+        XCTAssertEqual(kept.map(\.request.identifier), ["täglich", "bald"])
     }
 
     // MARK: - Portionen

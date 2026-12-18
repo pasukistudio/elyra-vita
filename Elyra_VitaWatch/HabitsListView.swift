@@ -1,11 +1,12 @@
 import SwiftUI
 import UIKit
 
-/// Heute fällige Gewohnheiten: antippen zum Abhaken oder Zurücknehmen.
-/// Oben, was jetzt dran ist, darunter Späteres gedimmt, erledigte zuletzt
-/// (gleiche Regel wie das Widget).
+/// Heute fällige Gewohnheiten: der Kreis hakt ab oder nimmt zurück, die Zeile
+/// öffnet das Detail. Oben, was jetzt dran ist, darunter Späteres gedimmt,
+/// erledigte zuletzt (gleiche Regel wie das Widget).
 struct HabitsListView: View {
     @Environment(WatchWeightStore.self) private var store
+    @State private var opened: UUID?
 
     var body: some View {
         // Jede Minute neu, damit Späteres rechtzeitig nach oben rückt.
@@ -40,6 +41,7 @@ struct HabitsListView: View {
         // "Gewohnheiten" würde neben der Uhrzeit auf kleinen Uhren abgeschnitten.
         .navigationTitle("Heute")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(item: $opened) { HabitDetailView(habitID: $0) }
     }
 
     private var progress: some View {
@@ -77,7 +79,12 @@ struct HabitsListView: View {
     }
 
     private func row(_ item: WatchHabitItem) -> some View {
-        Button { store.habits.toggle(item) } label: {
+        WatchCheckRow(
+            check: WatchCheckButton(isDone: item.isDone, title: item.name) { store.habits.toggle(item) },
+            accessibilityValue: [item.isDone ? "erledigt" : "offen", item.time.map { "\($0) Uhr" }]
+                .compactMap { $0 }.joined(separator: ", "),
+            open: { opened = item.id }
+        ) {
             HStack(spacing: 6) {
                 // Kleiner als auf der Startseite, damit Namen auch auf kleinen Uhren passen.
                 WatchIconTile(systemImage: item.displaySymbol, color: item.displayColor, size: 22)
@@ -92,12 +99,53 @@ struct HabitsListView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                Spacer(minLength: 0)
-                WatchCheckmark(isDone: item.isDone)
             }
         }
         .watchCard()
-        .accessibilityValue(item.isDone ? "erledigt" : "offen")
+    }
+}
+
+/// Eine Gewohnheit groß: Name, Uhrzeit, Stand und ein großer Knopf zum
+/// Abhaken oder Zurücknehmen. Danach geht es zurück zur Liste.
+private struct HabitDetailView: View {
+    @Environment(WatchWeightStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let habitID: UUID
+
+    var body: some View {
+        // Immer der aktuelle Stand; ist die Gewohnheit weg, bleibt nur der Hinweis.
+        if let item = store.habits.items.first(where: { $0.id == habitID }) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        WatchIconTile(systemImage: item.displaySymbol, color: item.displayColor)
+                        Text(item.name)
+                            .font(.headline)
+                            .lineLimit(4)
+                            .minimumScaleFactor(0.8)
+                    }
+                    Group {
+                        if let time = item.time {
+                            Text("\(item.isDone ? "Erledigt" : "Offen") · \(time) Uhr")
+                        } else {
+                            Text(item.isDone ? "Heute erledigt" : "Heute offen")
+                        }
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(item.isDone ? Color.accentColor : .secondary)
+                    WatchDetailCheckButton(title: item.isDone ? "Zurücknehmen" : "Abhaken", isDone: item.isDone) {
+                        store.habits.toggle(item)
+                        dismiss()
+                    }
+                    .padding(.top, 4)
+                }
+            }
+            // Ohne Titel: „Gewohnheit“ würde bei großer Schrift abgeschnitten, der Name steht groß darunter.
+        } else {
+            Text("Diese Gewohnheit ist heute nicht mehr fällig.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
     }
 }
 

@@ -64,6 +64,11 @@ nonisolated struct WatchChoreItem: Codable, Equatable, Identifiable, Sendable {
     /// steht unter „Erledigt heute“ als eigene Zeile. Fehlt bei einem älteren
     /// iPhone (nil).
     var todayTicks: [WatchChoreTick]?
+    /// Nur bei „einmalig“: true. `nextDue` ist dann das Datum der Aufgabe oder
+    /// ohne Datum `onDemandDue` (nie fällig, auch auf einer älteren Uhr); das
+    /// iPhone nimmt für den Server den echten Beginn des Plans. Erledigte stehen
+    /// nur am Tag des Hakens da.
+    var once: Bool?
 
     /// `nextDue` einer Aufgabe „bei Bedarf“: weit in der Zukunft, nie fällig.
     static let onDemandDue = "9999-12-31"
@@ -71,7 +76,7 @@ nonisolated struct WatchChoreItem: Codable, Equatable, Identifiable, Sendable {
     init(
         id: UUID, title: String, nextDue: String, earliest: String, points: Int, isDone: Bool,
         progress: String? = nil, period: String? = nil, lastDoneOn: String? = nil, onDemand: Bool? = nil,
-        lastDoneAt: Date? = nil, todayTicks: [WatchChoreTick]? = nil
+        lastDoneAt: Date? = nil, todayTicks: [WatchChoreTick]? = nil, once: Bool? = nil
     ) {
         self.id = id
         self.title = title
@@ -85,9 +90,13 @@ nonisolated struct WatchChoreItem: Codable, Equatable, Identifiable, Sendable {
         self.onDemand = onDemand
         self.lastDoneAt = lastDoneAt
         self.todayTicks = todayTicks
+        self.once = once
     }
 
     var isOnDemand: Bool { onDemand == true }
+    var isOnce: Bool { once == true }
+    /// Einmalig ohne Datum: nie fällig.
+    var isUndatedOnce: Bool { isOnce && nextDue == Self.onDemandDue }
 }
 
 /// Reihenfolge unter „Erledigt heute“, gemeinsam für iPhone und Uhr: erst die
@@ -143,7 +152,7 @@ nonisolated struct WatchChoreTick: Codable, Equatable, Identifiable, Sendable {
 }
 
 /// Abschnitte der Aufgaben mit Punkten auf der Uhr: Heute, Diese Woche, Diesen
-/// Monat, Bei Bedarf, Erledigt heute, Später. Eine Aufgabe „bei Bedarf“ steht
+/// Monat, Einmalig, Bei Bedarf, Erledigt heute, Später. Eine Aufgabe „bei Bedarf“ steht
 /// immer unter „Bei Bedarf“ und, wenn heute abgehakt, auch unter „Erledigt heute“. Allgemein gehalten, damit die Uhr ihre
 /// angezeigten Zeilen (mit Warten und Bestätigung) einsortiert und Tests es
 /// ohne Uhr prüfen.
@@ -154,6 +163,8 @@ nonisolated struct WatchChoreSections<Chore> {
     var week: [Chore] = []
     /// x-mal pro Monat, noch nicht knapp; erreichte zuletzt.
     var month: [Chore] = []
+    /// Einmalig ohne Datum, noch offen: nie fällig.
+    var once: [Chore] = []
     /// Bei Bedarf: immer da, nie fällig.
     var onDemand: [Chore] = []
     /// Heute abgehakt, auch wenn die nächste Fälligkeit schon gesetzt ist.
@@ -175,6 +186,8 @@ nonisolated struct WatchChoreSections<Chore> {
                 doneToday.append(chore)
             } else if isOpen(chore), !done {
                 due.append(chore)
+            } else if item(chore).isUndatedOnce, !done {
+                once.append(chore)
             } else if item(chore).period == "week" {
                 if done { doneWeek.append(chore) } else { week.append(chore) }
             } else if item(chore).period == "month" {
@@ -589,5 +602,68 @@ nonisolated struct WatchChoreWaiting: Equatable, Sendable {
         // Zurückgenommen: merken, bis der Stand den Haken nicht mehr zeigt.
         let shownTicks = Set(items.flatMap { $0.todayTicks ?? [] }.map(\.id))
         undoneTicks = undoneTicks.intersection(shownTicks)
+    }
+}
+
+// MARK: - Großer Knopf im Detail (Uhr)
+
+/// Was der große Knopf im Detail einer Aufgabe mit Punkten auf der Uhr zeigt.
+/// Gesperrt, wo der Kreis in der Zeile nur einen Hinweis gäbe; der Grund steht darunter.
+nonisolated enum WatchChoreDetailButton: Equatable, Sendable {
+    case complete
+    case waiting
+    case locked(from: String)
+    case done
+    case undo
+    case undoWaiting
+    case notOwn
+    case tooOld
+
+    /// Eine Aufgabe; `inDoneToday`: geöffnet aus „Erledigt heute“ (Bei Bedarf).
+    static func forChore(
+        isPending: Bool, availableFrom: String?, isDone: Bool, isDoneToday: Bool,
+        isOnDemand: Bool, inDoneToday: Bool
+    ) -> Self {
+        if isPending { return .waiting }
+        if isOnDemand { return inDoneToday ? .done : .complete }
+        if let availableFrom { return .locked(from: availableFrom) }
+        if isDone || isDoneToday { return .done }
+        return .complete
+    }
+
+    /// Ein Haken unter „Erledigt heute“: nur der eigene, in den ersten 48 Stunden.
+    static func forTick(_ tick: WatchChoreTick, isUndoing: Bool) -> Self {
+        if isUndoing { return .undoWaiting }
+        if tick.canUndo { return .undo }
+        return tick.name == "Du" ? .tooOld : .notOwn
+    }
+
+    var title: String {
+        switch self {
+        case .complete: "Abhaken"
+        case .waiting, .undoWaiting: "Wartet aufs iPhone"
+        case .locked(let from): "Geht erst \(from)"
+        case .done: "Schon erledigt"
+        case .undo, .notOwn, .tooOld: "Zurücknehmen"
+        }
+    }
+
+    var isEnabled: Bool { self == .complete || self == .undo }
+
+    /// Zurücknehmen statt Abhaken (Symbol und Farbe des Knopfs).
+    var isUndo: Bool {
+        switch self {
+        case .undo, .undoWaiting, .notOwn, .tooOld: true
+        default: false
+        }
+    }
+
+    /// Erklärung unter einem gesperrten Knopf.
+    var reason: String? {
+        switch self {
+        case .notOwn: "Zurücknehmen kann nur, wer abgehakt hat."
+        case .tooOld: "Zurücknehmen geht nur in den ersten 48 Stunden."
+        default: nil
+        }
     }
 }

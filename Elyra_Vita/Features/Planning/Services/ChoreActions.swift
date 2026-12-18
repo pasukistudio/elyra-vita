@@ -96,7 +96,13 @@ final class ChoreActions {
         let lastDoneOn = completions.filter { !$0.isSkipped }.map(\.doneOn).max()
         var expectedDue = due
         var key = "\(SyncFormat.key(task.id))/\(due)"
-        if task.recurrence == .onDemand {
+        if task.recurrence == .once {
+            // Einmalig: jederzeit, auch vor dem Datum, aber nur ein Haken.
+            guard !task.isOnceDone(completions: completions) else {
+                errorMessage = "Das ist schon erledigt."
+                return false
+            }
+        } else if task.recurrence == .onDemand {
             // Bei Bedarf: jederzeit, auch mehrmals direkt nacheinander. Ein
             // Doppeltipp während des laufenden Versuchs scheitert oben an `working`.
             // Ein neuer Versuch nach einem Verbindungsfehler nimmt dieselbe ID,
@@ -248,6 +254,8 @@ struct ChoreRowState {
     /// Server es kennt).
     var canSkip = false
     var isOnDemand = false
+    /// Einmalig mit Punkten: Datum statt Runde, nach dem Haken erledigt.
+    var isOnce = false
 
     /// Der Haken, den „Haken zurücknehmen“ in dieser Zeile meint: bei „heute
     /// erledigt“ genau dieser, sonst der letzte. Nil, wenn es nicht geht.
@@ -272,7 +280,9 @@ struct ChoreRowState {
         let today = PlainDay.string(from: now, calendar: calendar)
         let count = task.count(completions: mine, today: today)
         let isOnDemand = task.recurrence == .onDemand
+        let isOnce = task.recurrence == .once
         let done = isOnDemand ? false
+            : isOnce ? task.isOnceDone(completions: mine)
             : count?.isComplete ?? task.nextDue.map { due in mine.contains { $0.dueOn == due } } ?? false
         // Schon ausgelassen, aber die neue Fälligkeit ist noch nicht da.
         let skippedCurrent = task.nextDue.map { due in all.contains { $0.isSkipped && $0.dueOn == due } } ?? false
@@ -285,9 +295,11 @@ struct ChoreRowState {
             canUndoLast: last.map { TodoRecurrenceRules.canUndo(userID: $0.userID, createdAt: $0.createdAt, me: me, now: now) } ?? false,
             isWorking: isWorking,
             // Bei einer Anzahl verfällt, was nicht geschafft ist; überfällig wird
-            // nichts. Bei Bedarf ist nie etwas fällig.
+            // nichts. Bei Bedarf ist nie etwas fällig, einmalig nur mit Datum.
             isOverdue: count == nil && !isOnDemand && !done && !skippedCurrent
-                && TodoRecurrenceRules.isOverdue(nextDue: task.nextDue, today: today),
+                && TodoRecurrenceRules.isOverdue(
+                    nextDue: isOnce ? task.onceDay(calendar: calendar) : task.nextDue, today: today
+                ),
             count: count,
             doneToday: doneToday,
             doneTodayName: doneToday.map { ChoreNames.name(for: $0.userID, me: me) },
@@ -296,7 +308,8 @@ struct ChoreRowState {
             } ?? false,
             canSkip: skipping && !done && !skippedCurrent && !isWorking
                 && TodoRecurrenceRules.canSkip(recurrence: task.recurrence, nextDue: task.nextDue, today: today),
-            isOnDemand: isOnDemand
+            isOnDemand: isOnDemand,
+            isOnce: isOnce
         )
     }
 }
@@ -371,6 +384,7 @@ enum ChoreFormat {
             return wide ? "\(times)-mal \(period)" : "\(times)× \(period)"
         case .none: return "Einmalig"
         case .onDemand: return "Bei Bedarf"
+        case .once: return "Einmalig"
         case .weekly:
             let days = WeekdayMask.days(weekdays)
             switch days.count {

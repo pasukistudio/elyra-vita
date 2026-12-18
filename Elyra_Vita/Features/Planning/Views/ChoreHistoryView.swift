@@ -134,8 +134,10 @@ enum ChoreToggle {
         if let today = state.doneToday {
             if state.canUndoDoneToday {
                 askUndo(today)
-            } else if state.isOnDemand {
-                actions.errorMessage = "Zurücknehmen kann nur, wer abgehakt hat."
+            } else if state.isOnDemand || state.isOnce {
+                actions.errorMessage = state.isOnce
+                    ? "Das ist schon erledigt. Zurücknehmen kann nur, wer abgehakt hat."
+                    : "Zurücknehmen kann nur, wer abgehakt hat."
             } else {
                 actions.errorMessage = today.userID == ChoreNames.me
                     ? "Heute ist schon abgehakt. Das nächste Mal geht ab morgen."
@@ -157,7 +159,8 @@ enum ChoreToggle {
             if state.canUndoLast, let last = state.last {
                 askUndo(last)
             } else {
-                actions.errorMessage = "Das ist für diese Runde schon erledigt."
+                actions.errorMessage = state.isOnce
+                    ? "Das ist schon erledigt." : "Das ist für diese Runde schon erledigt."
             }
             return
         }

@@ -40,6 +40,9 @@ final class FakeSyncBackend {
     /// Kennt der Server „bei Bedarf“ (Spalte `cooldown_minutes`)? Nur nach der Anzahl.
     var supportsOnDemand = true
     var onDemandAvailable: Bool { timesAvailable && supportsOnDemand }
+    /// Kennt der Server „einmalig“ (Spalte `once`)? Nur nach „bei Bedarf“.
+    var supportsOnce = true
+    var onceAvailable: Bool { onDemandAvailable && supportsOnce }
     /// `task_completions` nach ID.
     var completionRows: [String: SyncRow] = [:]
     struct UnknownColumn: Error {}
@@ -167,6 +170,10 @@ final class FakeSyncBackend {
             server.onDemandAvailable
         }
 
+        func supportsOnce() async throws -> Bool {
+            server.onceAvailable
+        }
+
         func completions(household: UUID, after: Int, upTo: Int) async throws -> [SyncRow] {
             guard server.supportsPoints else { throw UnknownColumn() }
             guard server.canSee(household, user: user) else { return [] }
@@ -199,7 +206,8 @@ final class FakeSyncBackend {
                 guard let defaults = FakeSyncBackend.pointsDefaults[table] else { return row }
                 guard server.supportsPoints else {
                     return row.filter {
-                        defaults[$0.key] == nil && !["weekdays", "times_per_period", "cooldown_minutes"].contains($0.key)
+                        defaults[$0.key] == nil
+                            && !["weekdays", "times_per_period", "cooldown_minutes", "once"].contains($0.key)
                     }
                 }
                 var merged = row.merging(defaults) { stored, _ in stored }
@@ -214,8 +222,13 @@ final class FakeSyncBackend {
                 } else {
                     merged = merged.filter { $0.key != "times_per_period" }
                 }
-                if server.onDemandAvailable { return merged.merging(["cooldown_minutes": .null]) { stored, _ in stored } }
-                return merged.filter { $0.key != "cooldown_minutes" }
+                if server.onDemandAvailable {
+                    merged = merged.merging(["cooldown_minutes": .null]) { stored, _ in stored }
+                } else {
+                    merged = merged.filter { $0.key != "cooldown_minutes" }
+                }
+                if server.onceAvailable { return merged.merging(["once": .null]) { stored, _ in stored } }
+                return merged.filter { $0.key != "once" }
             }
         }
 
@@ -257,6 +270,10 @@ final class FakeSyncBackend {
                     // PostgREST: "Could not find the 'cooldown_minutes' column".
                     throw UnknownColumn()
                 }
+                if table == .todoTasks, row["once"] != nil, !server.onceAvailable {
+                    // PostgREST: "Could not find the 'once' column".
+                    throw UnknownColumn()
+                }
                 var stored = server.tables[table]?[id] ?? [:]
                 let before = stored
                 for (field, value) in row {
@@ -291,6 +308,23 @@ final class FakeSyncBackend {
                     for field in ["recurrence", "interval_days", "weekday", "weekdays", "times_per_period", "next_due",
                                   "reminder_minutes", "due_date", "is_completed", "completed_at"] {
                         stored[field] = before[field]
+                    }
+                }
+                // Wie der Trigger `keep_once_plan`: Eine App, die „einmalig“ nicht
+                // kennt, ändert den Plan nicht; erledigt setzt nur der Server.
+                if table == .todoTasks, before.string("recurrence") == "once" {
+                    if stored.string("recurrence") != "once", stored["once"] == before["once"] {
+                        for field in ["recurrence", "interval_days", "weekday", "weekdays", "times_per_period",
+                                      "cooldown_minutes", "next_due", "reminder_minutes", "is_completed",
+                                      "completed_at"] {
+                            stored[field] = before[field]
+                        }
+                    }
+                    let lists = [before.string("list_id"), stored.string("list_id")].compactMap { $0 }
+                    if stored.string("recurrence") == "once",
+                       lists.contains(where: { server.tables[.todoLists]?[$0]?.bool("counts_points") == true }) {
+                        stored["is_completed"] = before["is_completed"]
+                        stored["completed_at"] = before["completed_at"]
                     }
                 }
                 // Wie der Trigger `keep_next_due`: ohne Planänderung bleibt die Fälligkeit.

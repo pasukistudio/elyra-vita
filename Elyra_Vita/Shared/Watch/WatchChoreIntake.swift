@@ -53,13 +53,15 @@ final class WatchChoreIntake {
         }
         inFlight.insert(request.id)
         defer { inFlight.remove(request.id) }
-        // Bei Bedarf schickt die Uhr keinen Tag des Plans; der Server braucht den
+        // Bei Bedarf und einmalig schickt die Uhr keinen Tag des Plans (sondern
+        // `onDemandDue` oder das Datum der Aufgabe); der Server braucht den
         // Beginn des Plans, wie dieses iPhone ihn kennt.
         var expectedDue = request.expectedDue
-        if expectedDue == WatchChoreItem.onDemandDue {
-            let taskID = request.taskID
-            let task = try? context.fetch(FetchDescriptor<TodoTask>(predicate: #Predicate { $0.id == taskID })).first
-            if let task, task.recurrence == .onDemand, let start = task.nextDue { expectedDue = start }
+        let taskID = request.taskID
+        if let task = try? context.fetch(FetchDescriptor<TodoTask>(predicate: #Predicate { $0.id == taskID })).first,
+           let start = task.nextDue,
+           task.recurrence == .once || (task.recurrence == .onDemand && expectedDue == WatchChoreItem.onDemandDue) {
+            expectedDue = start
         }
         let row: SyncRow
         do {

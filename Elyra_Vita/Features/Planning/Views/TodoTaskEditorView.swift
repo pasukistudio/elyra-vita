@@ -32,24 +32,18 @@ struct TodoTaskEditorView: View {
     private let offersTimes: Bool
     /// Kennt der Server „bei Bedarf“? Vorher gibt es die Art nicht.
     private let offersOnDemand: Bool
+    /// Kennt der Server einmalige Aufgaben mit Punkten? Vorher ist „Einmalig“
+    /// wie bisher eine Aufgabe ohne Punkte.
+    private let offersOnce: Bool
 
     /// Die Arten im Auswahlfeld; „Anzahl“ steht für pro Woche und pro Monat.
     private enum Kind: Hashable {
-        case none, weekly, interval, count, onDemand
-
-        var title: String {
-            switch self {
-            case .none: TodoRecurrence.none.title
-            case .weekly: TodoRecurrence.weekly.title
-            case .interval: TodoRecurrence.interval.title
-            case .count: "Anzahl pro Woche/Monat"
-            case .onDemand: TodoRecurrence.onDemand.title
-            }
-        }
+        case none, once, weekly, interval, count, onDemand
 
         var systemImage: String {
             switch self {
-            case .none: "1.circle"
+            case .none: "circle"
+            case .once: "1.circle"
             case .weekly: "calendar"
             case .interval: "arrow.trianglehead.2.clockwise"
             case .count: "number"
@@ -58,11 +52,31 @@ struct TodoTaskEditorView: View {
         }
     }
 
+    /// Mit „einmalig mit Punkten“ heißt die gewöhnliche Aufgabe „Ohne Punkte“.
+    private func title(of kind: Kind) -> String {
+        switch kind {
+        case .none: hasOnce ? "Ohne Punkte" : TodoRecurrence.none.title
+        case .once: TodoRecurrence.once.title
+        case .weekly: TodoRecurrence.weekly.title
+        case .interval: TodoRecurrence.interval.title
+        case .count: "Anzahl pro Woche/Monat"
+        case .onDemand: TodoRecurrence.onDemand.title
+        }
+    }
+
+    /// „Einmalig“ ist hier die Art mit Punkten.
+    private var hasOnce: Bool {
+        offersOnce || recurrence == .once || task?.recurrence == .once
+    }
+
     private var kinds: [Kind] {
-        // Eine Aufgabe, die eine Art schon hat, behält die Wahl immer.
-        var kinds: [Kind] = [.none, .weekly, .interval]
+        // Eine Aufgabe, die eine Art schon hat, behält die Wahl immer. Ohne
+        // Punkte gibt es in einer Punkte-Liste nur noch für Aufgaben, die schon so sind.
+        var kinds: [Kind] = hasOnce ? [.once] : [.none]
+        kinds += [.weekly, .interval]
         if offersTimes || recurrence.isCount { kinds.append(.count) }
         if offersOnDemand || recurrence == .onDemand { kinds.append(.onDemand) }
+        if hasOnce, task?.recurrence == TodoRecurrence.none { kinds.append(.none) }
         return kinds
     }
 
@@ -71,6 +85,7 @@ struct TodoTaskEditorView: View {
             get: {
                 switch recurrence {
                 case .none: .none
+                case .once: .once
                 case .weekly: .weekly
                 case .interval: .interval
                 case .perWeek, .perMonth: .count
@@ -80,6 +95,7 @@ struct TodoTaskEditorView: View {
             set: { newKind in
                 switch newKind {
                 case .none: recurrence = .none
+                case .once: recurrence = .once
                 case .weekly: recurrence = .weekly
                 case .interval: recurrence = .interval
                 case .count: if !recurrence.isCount { recurrence = .perWeek }
@@ -140,7 +156,8 @@ struct TodoTaskEditorView: View {
     /// `initialTitle`: schon eingetippt (Punkte-Liste, Eingabe mit Return).
     init(
         list: TodoList, task: TodoTask? = nil, initialTitle: String = "", offersSeveralWeekdays: Bool? = nil,
-        offersTimes: Bool? = nil, offersOnDemand: Bool? = nil, onSaved: @escaping () -> Void = {}
+        offersTimes: Bool? = nil, offersOnDemand: Bool? = nil, offersOnce: Bool? = nil,
+        onSaved: @escaping () -> Void = {}
     ) {
         self.list = list
         self.onSaved = onSaved
@@ -148,6 +165,7 @@ struct TodoTaskEditorView: View {
         self.offersSeveralWeekdays = offersSeveralWeekdays ?? SyncCoordinator.shared.multipleWeekdaysAvailable
         self.offersTimes = offersTimes ?? SyncCoordinator.shared.timesPerPeriodAvailable
         self.offersOnDemand = offersOnDemand ?? SyncCoordinator.shared.onDemandAvailable
+        self.offersOnce = offersOnce ?? SyncCoordinator.shared.onceAvailable
         _title = State(initialValue: task?.title ?? initialTitle)
         _note = State(initialValue: task?.note ?? "")
         _hasDueDate = State(initialValue: task?.dueDate != nil)
@@ -172,8 +190,20 @@ struct TodoTaskEditorView: View {
         list.countsPoints
     }
 
-    private var isRecurring: Bool {
+    /// Wiederkehrend oder einmalig mit Punkten.
+    private var hasPlan: Bool {
         offersPoints && recurrence != .none
+    }
+
+    /// Einmalig mit Punkten: Datum wie bei gewöhnlichen Aufgaben, dazu Punkte.
+    private var isOnce: Bool {
+        offersPoints && recurrence == .once
+    }
+
+    /// Erinnern geht bei wiederkehrenden (außer „bei Bedarf“) und bei
+    /// einmaligen mit Datum.
+    private var offersReminder: Bool {
+        hasPlan && recurrence != .onDemand && (!isOnce || hasDueDate)
     }
 
     private var reminderMinutes: Int? {
@@ -184,7 +214,7 @@ struct TodoTaskEditorView: View {
 
     /// Wann die Aufgabe als Nächstes fällig ist, nach dem Speichern.
     private var dueHint: String? {
-        guard isRecurring, !recurrence.isCount, recurrence != .onDemand else { return nil }
+        guard hasPlan, !isOnce, !recurrence.isCount, recurrence != .onDemand else { return nil }
         let today = PlainDay.string(from: .now)
         let unchanged = task.map { task in
             task.recurrence == recurrence && task.nextDue != nil
@@ -226,15 +256,12 @@ struct TodoTaskEditorView: View {
                     recurrenceSection
                 }
 
-                if isRecurring {
+                if hasPlan {
                     pointsSection
-                    // Bei Bedarf ist nie etwas fällig, also gibt es nichts zu erinnern.
-                    if recurrence != .onDemand {
-                        reminderSection
-                    }
                 }
 
-                if !isRecurring {
+                // Einmalig mit Punkten hat ein Datum wie gewöhnliche Aufgaben.
+                if !hasPlan || isOnce {
                 Section("Fällig") {
                     VitaFlowLayout {
                         ForEach(DueChoice.allCases) { choice in
@@ -254,8 +281,14 @@ struct TodoTaskEditorView: View {
                 }
                 }
 
+                // Bei Bedarf ist nie etwas fällig, einmalig nur mit Datum: sonst
+                // gibt es nichts zu erinnern.
+                if offersReminder {
+                    reminderSection
+                }
+
                 // Aufgaben mit Punkten ordnen sich nach Fälligkeit, nicht nach Priorität.
-                if !isRecurring {
+                if !hasPlan {
                     Section("Priorität") {
                         Picker("Priorität", selection: $priority) {
                             Text("Niedrig").tag(0)
@@ -289,7 +322,7 @@ struct TodoTaskEditorView: View {
             // nicht lesbar nebeneinander.
             Picker(selection: kind.animation(.snappy)) {
                 ForEach(kinds, id: \.self) { option in
-                    Label(option.title, systemImage: option.systemImage).tag(option)
+                    Label(title(of: option), systemImage: option.systemImage).tag(option)
                 }
             } label: {
                 Text("Art")
@@ -318,14 +351,17 @@ struct TodoTaskEditorView: View {
                 }
             case .perWeek, .perMonth:
                 countChooser
-            case .none, .onDemand:
+            case .none, .onDemand, .once:
                 EmptyView()
             }
         } header: {
             Text("Wiederholung")
         } footer: {
             switch recurrence {
-            case .none: Text("Einmalige Aufgaben bringen keine Punkte.")
+            case .none:
+                Text(hasOnce ? "Eine gewöhnliche Aufgabe ohne Punkte." : "Einmalige Aufgaben bringen keine Punkte.")
+            case .once:
+                Text("Für alles, was nur einmal anfällt, etwa einen Schreibtisch aufbauen. Wer zuerst abhakt, bekommt die Punkte; danach ist die Aufgabe erledigt. Mit Datum ist sie ab dem Tag dran und danach überfällig, ohne Datum nie.")
             case .weekly: Text(weeklyFooter)
             case .interval: Text(["Gezählt ab dem letzten Erledigen.", dueHint].compactMap(\.self).joined(separator: " "))
             case .perWeek, .perMonth: Text(countFooter)
@@ -454,6 +490,8 @@ struct TodoTaskEditorView: View {
         } footer: {
             if hasReminder, recurrence.isCount {
                 Text("Jedes iPhone im Haushalt erinnert erst, wenn es knapp wird: wenn nur noch so viele Tage bleiben, wie Haken fehlen. Hat jemand anderes schon abgehakt und du hast die App seitdem nicht geöffnet, kommt die Erinnerung trotzdem.")
+            } else if hasReminder, isOnce {
+                Text("Jedes iPhone im Haushalt erinnert am Datum, solange die Aufgabe offen ist. Hat jemand anderes schon abgehakt und du hast die App seitdem nicht geöffnet, kommt die Erinnerung trotzdem.")
             } else if hasReminder {
                 Text("Jedes iPhone im Haushalt erinnert am Fälligkeitstag. Hat jemand anderes schon abgehakt und du hast die App seitdem nicht geöffnet, kommt die Erinnerung trotzdem.")
             }
@@ -468,13 +506,13 @@ struct TodoTaskEditorView: View {
             task.update(
                 title: trimmedTitle,
                 note: note,
-                dueDate: hasDueDate && !isRecurring ? dueDate : nil,
+                dueDate: hasDueDate && (!hasPlan || isOnce) ? dueDate : nil,
                 priority: priority
             )
             if offersPoints {
                 task.updateSchedule(
                     recurrence: recurrence, weekdays: weekdays, intervalDays: intervalDays, times: times, points: points,
-                    reminderMinutes: isRecurring ? reminderMinutes : nil, today: today
+                    reminderMinutes: offersReminder ? reminderMinutes : nil, today: today
                 )
             }
         } else {
@@ -486,21 +524,21 @@ struct TodoTaskEditorView: View {
                 listID: list.id,
                 title: trimmedTitle,
                 note: note,
-                dueDate: hasDueDate && !isRecurring ? dueDate : nil,
+                dueDate: hasDueDate && (!hasPlan || isOnce) ? dueDate : nil,
                 priority: priority,
                 sortOrder: next
             )
             if offersPoints {
                 created.updateSchedule(
                     recurrence: recurrence, weekdays: weekdays, intervalDays: intervalDays, times: times, points: points,
-                    reminderMinutes: isRecurring ? reminderMinutes : nil, today: today
+                    reminderMinutes: offersReminder ? reminderMinutes : nil, today: today
                 )
             }
             modelContext.insert(created)
             list.updatedAt = .now
         }
         if PersistenceErrorReporter.save(modelContext, operation: "To-do speichern") {
-            let wantsReminder = isRecurring && hasReminder
+            let wantsReminder = offersReminder && hasReminder
             let context = modelContext
             Task {
                 if wantsReminder { _ = await HabitNotificationService.requestPermission() }

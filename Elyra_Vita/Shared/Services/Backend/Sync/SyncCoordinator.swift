@@ -33,6 +33,9 @@ final class SyncCoordinator {
     private(set) var skippingAvailable = false
     /// Ob der Server Aufgaben „bei Bedarf“ kennt. Vorher bietet der Editor sie nicht an.
     private(set) var onDemandAvailable = false
+    /// Ob der Server einmalige Aufgaben mit Punkten kennt. Vorher ist „Einmalig“
+    /// im Editor wie bisher eine Aufgabe ohne Punkte.
+    private(set) var onceAvailable = false
     var errorMessage: String?
     /// Gesetzt, wenn der Abgleich wegen vieler Löschungen angehalten hat und
     /// eine Bestätigung braucht.
@@ -148,6 +151,7 @@ final class SyncCoordinator {
         timesPerPeriodAvailable = state.includesTimes
         skippingAvailable = state.skippingAvailable
         onDemandAvailable = state.includesOnDemand
+        onceAvailable = state.includesOnce
     }
 
     /// Gleicht jetzt ab; läuft schon einer, gleich danach noch einmal. Für
@@ -231,6 +235,7 @@ final class SyncCoordinator {
         timesPerPeriodAvailable = true
         skippingAvailable = true
         onDemandAvailable = true
+        onceAvailable = true
     }
     #endif
 
@@ -246,6 +251,7 @@ final class SyncCoordinator {
         timesPerPeriodAvailable = false
         skippingAvailable = false
         onDemandAvailable = false
+        onceAvailable = false
         // Preise gehören zum Konto; ohne Anmeldung bleibt keiner auf dem Gerät.
         ChorePrizes.shared.clear()
     }
@@ -301,7 +307,8 @@ final class SyncCoordinator {
             multipleWeekdaysAvailable = state.includesWeekdays
             timesPerPeriodAvailable = state.includesTimes
             skippingAvailable = state.skippingAvailable
-        onDemandAvailable = state.includesOnDemand
+            onDemandAvailable = state.includesOnDemand
+            onceAvailable = state.includesOnce
             ChorePrizes.shared.keep(lists: sharedListIDs)
             await ChoreReminders.refresh(in: context)
             let forceHouseholds = reloadHouseholdsNow
