@@ -10,7 +10,7 @@ enum HabitDayToggle {
     /// Ist die Gewohnheit an diesem Tag abgehakt?
     static func isDone(_ habit: Habit, on day: Date, completions: [HabitCompletion],
                        calendar: Calendar = .current) -> Bool {
-        completions.contains { $0.habitID == habit.id && calendar.isDate($0.day, inSameDayAs: day) }
+        completions.contains { $0.habitID == habit.id && $0.isOn(day, calendar: calendar) }
     }
 
     /// Wechselt den Haken. Ein Zurücknehmen merkt sich die Gewohnheit, damit

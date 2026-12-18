@@ -94,7 +94,7 @@ enum HabitNotificationService {
         )
         let calendar = Calendar.current
         removeSnoozeRequests(
-            of: Set(completions.filter { calendar.isDate($0.day, inSameDayAs: startDate) }.map { $0.habitID.uuidString.lowercased() }),
+            of: Set(completions.filter { $0.isOn(startDate, calendar: calendar) }.map { $0.habitID.uuidString.lowercased() }),
             from: existingRequests,
             center: center
         )
@@ -163,7 +163,7 @@ enum HabitNotificationService {
         _ delivered: [DeliveredReminder], completions: [HabitCompletion], calendar: Calendar = .current
     ) -> [String] {
         let daysByHabit = Dictionary(grouping: completions) { $0.habitID.uuidString.lowercased() }
-            .mapValues { $0.map(\.day) }
+            .mapValues { $0.map { $0.calendarDay(in: calendar) } }
         return delivered.compactMap { reminder in
             guard let habitID = reminder.habitID?.lowercased(),
                   let days = daysByHabit[habitID],
@@ -201,7 +201,8 @@ enum HabitNotificationService {
         calendar: Calendar
     ) -> [(date: Date, request: UNNotificationRequest)] {
         // Einmal gruppieren statt je Gewohnheit über alle Abschlüsse.
-        let daysByHabit = Dictionary(grouping: completions, by: \.habitID).mapValues { $0.map(\.day) }
+        let daysByHabit = Dictionary(grouping: completions, by: \.habitID)
+            .mapValues { $0.map { $0.calendarDay(in: calendar) } }
         return habits
             .filter { !$0.isArchived }
             .flatMap { habit in

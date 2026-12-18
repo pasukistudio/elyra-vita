@@ -63,7 +63,7 @@ struct AnalysisView: View {
     }
 
     private var habits: [AnalysisDay] {
-        AnalysisCalculator.dailyTotals(completions.map { ($0.day, 1) }, range: range, now: now)
+        AnalysisCalculator.dailyTotals(completions.map { ($0.calendarDay(), 1) }, range: range, now: now)
     }
 
     private var weeklyReview: AnalysisWeeklyReview? {
@@ -71,7 +71,7 @@ struct AnalysisView: View {
             water: waterSamples,
             calories: calorieSamples,
             weight: weightSamples,
-            habitCompletions: completions.map(\.day),
+            habitCompletions: completions.map { $0.calendarDay() },
             waterGoal: waterGoal,
             calorieGoal: calorieGoal,
             now: now

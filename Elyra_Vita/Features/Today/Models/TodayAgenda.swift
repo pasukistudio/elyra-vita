@@ -15,7 +15,8 @@ enum TodayAgenda {
         calendar: Calendar = .current
     ) -> [Habit] {
         // Einmal gruppieren statt für jede Gewohnheit über alle Abschlüsse.
-        let daysByHabit = Dictionary(grouping: completions, by: \.habitID).mapValues { $0.map(\.day) }
+        let daysByHabit = Dictionary(grouping: completions, by: \.habitID)
+            .mapValues { $0.map { $0.calendarDay(in: calendar) } }
         return habits.filter { habit in
             guard !habit.isArchived else { return false }
             let days = daysByHabit[habit.id] ?? []
