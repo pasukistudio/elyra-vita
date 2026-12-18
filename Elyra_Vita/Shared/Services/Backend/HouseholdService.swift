@@ -180,22 +180,37 @@ final class HouseholdService {
         return code
     }
 
-    /// Löst einen Code ein. Gibt true zurück, wenn der Beitritt geklappt hat.
-    func join(code: String) async -> Bool {
-        var joined = false
+    enum JoinOutcome: Equatable {
+        /// Beigetreten; der Name, sobald der Haushalt geladen ist.
+        case joined(name: String?)
+        /// Schon Mitglied: Der Server lässt alles, wie es ist, der Code ist aber verbraucht.
+        case alreadyMember(name: String?)
+        case failed
+    }
+
+    /// Löst einen Code ein (aus dem Feld oder einem Einladungslink). Prüft ihn
+    /// vorher, damit offensichtlich falsche Eingaben keinen Fehlversuch kosten.
+    /// Mehrere Haushalte sind erlaubt; die bisherigen bleiben.
+    func join(code input: String) async -> JoinOutcome {
+        guard let code = InvitationLink.code(fromInput: input) else {
+            errorMessage = "Das ist kein gültiger Einladungscode. Er hat 32 Zeichen aus Ziffern und den Buchstaben a bis f."
+            return .failed
+        }
+        let before = Set(households.map(\.id))
+        var joinedID: UUID?
         await run {
             let id: UUID? = try await self.client.rpc("accept_invitation", params: ["code": code]).execute().value
             if id == nil {
-                self.errorMessage = "Der Code ist ungültig oder abgelaufen."
+                self.errorMessage = "Der Code ist ungültig, abgelaufen oder schon eingelöst. Bitte um eine neue Einladung."
             } else {
-                joined = true
+                joinedID = id
             }
         }
-        if joined {
-            await load()
-            await SyncCoordinator.shared.syncIfSignedIn()
-        }
-        return joined
+        guard let joinedID else { return .failed }
+        await load()
+        await SyncCoordinator.shared.syncIfSignedIn()
+        let name = households.first { $0.id == joinedID }?.name
+        return before.contains(joinedID) ? .alreadyMember(name: name) : .joined(name: name)
     }
 
     // MARK: - Verlassen, entfernen, löschen
@@ -266,8 +281,8 @@ final class HouseholdService {
 
     private static func message(for error: Error) -> String {
         let text = error.localizedDescription
-        if text.contains("too many failed attempts") { return "Zu viele Fehlversuche. Bitte später noch einmal." }
-        if text.contains("account required") { return "Dafür brauchst du ein Konto." }
+        if text.contains("too many failed attempts") { return "Zu viele falsche Codes. Bitte in 15 Minuten noch einmal." }
+        if text.contains("account required") { return "Dafür brauchst du ein Konto. Melde dich zuerst an." }
         if text.contains("list not found") { return "Die Liste ist nicht mehr da oder schon geteilt." }
         return text
     }

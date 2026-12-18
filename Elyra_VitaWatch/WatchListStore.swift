@@ -95,6 +95,10 @@ final class WatchListStore {
     var notice: String?
     /// Gerade vom iPhone bestätigt: Die Zeile zeigt kurz die Punkte.
     var justConfirmed: UUID?
+    /// Eben von hier abgehakt und bestätigt, je Aufgabe die ID der Erledigung:
+    /// Solange die Zeile noch steht, nimmt ein Tipp auf den Kreis den Haken
+    /// ohne Rückfrage zurück. Nur im Speicher, gilt nur für den Moment.
+    private var recentCompletions: [UUID: UUID] = [:]
 
     init() {
         if let stored = WatchDefaults.load([PendingListToggle].self, key: Self.queueKey) {
@@ -243,6 +247,36 @@ final class WatchListStore {
         persistChores()
         WKInterfaceDevice.current().play(.click)
         flush()
+        #if DEBUG
+        answerInDemo(WatchChoreUndoReply(id: question.tick.id, outcome: .done))
+        #endif
+    }
+
+    /// Eben von hier abgehakt und bestätigt: Der Kreis nimmt ohne Rückfrage zurück.
+    func canUndoRecent(_ chore: ShownChore) -> Bool {
+        recentCompletions[chore.id] != nil
+    }
+
+    /// Das schnelle Zurücknehmen dieser Aufgabe wartet noch aufs iPhone.
+    func isUndoingRecent(_ chore: ShownChore) -> Bool {
+        guard let id = recentCompletions[chore.id] else { return false }
+        return undoQueue.contains { $0.id == id }
+    }
+
+    /// Versehentlich abgehakt und die Zeile steht noch: zurücknehmen ohne
+    /// Rückfrage, wie in Apples Erinnerungen. Sonst geht es nur über
+    /// „Erledigt heute“ (mit Rückfrage).
+    func undoRecent(_ chore: ShownChore) {
+        guard let id = recentCompletions[chore.id], !undoQueue.contains(where: { $0.id == id }) else { return }
+        undoQueue.append(PendingChoreUndo(
+            undo: WatchChoreUndo(id: id, taskID: chore.id), title: chore.item.title, sentAt: nil, firstSentAt: .now
+        ))
+        persistChores()
+        WKInterfaceDevice.current().play(.click)
+        flush()
+        #if DEBUG
+        answerInDemo(WatchChoreUndoReply(id: id, outcome: .done))
+        #endif
     }
 
     /// Antwort des iPhones auf ein Zurücknehmen.
@@ -251,6 +285,7 @@ final class WatchListStore {
         undoQueue.removeAll { $0.id == reply.id }
         switch reply.outcome {
         case .done:
+            recentCompletions = recentCompletions.filter { $0.value != reply.id }
             undoneTicks.insert(reply.id)
             for (task, ticks) in confirmedTicks {
                 confirmedTicks[task] = ticks.filter { $0.id != reply.id }
@@ -287,6 +322,9 @@ final class WatchListStore {
             persistChores()
             WKInterfaceDevice.current().play(.click)
             flush()
+            #if DEBUG
+            answerInDemo(WatchChoreReply(request: request, outcome: .done))
+            #endif
             return
         }
         guard !chore.isDone, !chore.isDoneToday, today >= item.earliest else {
@@ -311,7 +349,29 @@ final class WatchListStore {
         persistChores()
         WKInterfaceDevice.current().play(.click)
         flush()
+        #if DEBUG
+        answerInDemo(WatchChoreReply(request: request, outcome: .done))
+        #endif
     }
+
+    #if DEBUG
+    /// Demo ohne iPhone: Nach kurzer Zeit antwortet „das iPhone“ mit gespeichert.
+    private func answerInDemo(_ reply: WatchChoreReply) {
+        guard WatchChoreDemo.isRequested else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(0.8))
+            handle(reply)
+        }
+    }
+
+    private func answerInDemo(_ reply: WatchChoreUndoReply) {
+        guard WatchChoreDemo.isRequested else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(0.8))
+            handle(reply)
+        }
+    }
+    #endif
 
     /// Antippen ohne Wirkung: kurze Haptik und ein Satz, warum.
     func refuse(_ reason: String) {
@@ -346,6 +406,7 @@ final class WatchListStore {
                 confirmedChores[reply.taskID] = reply.expectedDue
             }
             if pending != nil {
+                recentCompletions[reply.taskID] = reply.id
                 justConfirmed = reply.taskID
                 WKInterfaceDevice.current().play(.success)
             } else if let title = state?.todos.flatMap({ $0.chores ?? [] }).first(where: { $0.id == reply.taskID })?.title {

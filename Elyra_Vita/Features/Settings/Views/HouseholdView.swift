@@ -4,12 +4,20 @@ import SwiftUI
 /// Haushalt in den Einstellungen: anlegen, jemanden einladen, mit einem Code
 /// beitreten, verlassen. Geteilte Listen sieht jedes Mitglied und darf sie ändern.
 struct HouseholdView: View {
+    /// Code aus einem Einladungslink: Die Ansicht fragt nach, eingelöst wird
+    /// er erst nach „Beitreten“.
+    var linkCode: String?
+    /// Nach dem Beitreten oder Abbrechen über den Link.
+    var onLinkHandled: () -> Void = {}
+
     @Query(sort: \UserSettings.updatedAt, order: .reverse) private var profiles: [UserSettings]
     @State private var service = HouseholdService.shared
     @State private var newName = ""
     @State private var code = ""
     @State private var invitation: (household: UUID, code: String)?
     @State private var confirmation: Confirmation?
+    @State private var askToJoin = false
+    @State private var joinedMessage: String?
 
     private enum Confirmation: Identifiable {
         case leave(HouseholdService.Household)
@@ -57,10 +65,11 @@ struct HouseholdView: View {
                                 Text(invitation.code)
                                     .font(.system(.body, design: .monospaced).weight(.semibold))
                                     .textSelection(.enabled)
-                                ShareLink(item: "Mein Einladungscode für Elyra Vita: \(invitation.code)") {
-                                    Label("Code teilen", systemImage: "square.and.arrow.up")
+                                ShareLink(item: InvitationLink.shareText(for: invitation.code)
+                                    ?? "Mein Einladungscode für Elyra Vita: \(invitation.code)") {
+                                    Label("Einladung teilen", systemImage: "square.and.arrow.up")
                                 }
-                                Text("7 Tage gültig, einmal einlösbar.")
+                                Text("Der Link öffnet die App direkt. 7 Tage gültig, einmal einlösbar.")
                                     .font(.footnote).foregroundStyle(.secondary)
                             }
                         }
@@ -97,17 +106,20 @@ struct HouseholdView: View {
             }
 
             Section {
-                TextField("Einladungscode", text: $code)
+                TextField("Einladungscode oder Link", text: $code)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                 Button("Beitreten") {
-                    Task { if await service.join(code: code) { code = "" } }
+                    Task { if await join(code) { code = "" } }
                 }
                 .disabled(code.trimmingCharacters(in: .whitespaces).isEmpty || service.isWorking)
             } header: {
                 Text("Mit Code beitreten")
             }
 
+            if let joinedMessage {
+                Section { Label(joinedMessage, systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
+            }
             if let message = service.errorMessage {
                 Section { Text(message).font(.footnote).foregroundStyle(.red) }
             }
@@ -119,6 +131,19 @@ struct HouseholdView: View {
             // Erst laden: Der Name geht nur hoch, wenn es einen Haushalt gibt.
             await service.load()
             await service.updateOwnName(profiles.first?.name ?? "")
+        }
+        .onAppear { if linkCode != nil { askToJoin = true } }
+        .alert("Haushalt beitreten?", isPresented: $askToJoin) {
+            Button("Abbrechen", role: .cancel) { onLinkHandled() }
+            Button("Beitreten") {
+                guard let linkCode else { return }
+                Task {
+                    await join(linkCode)
+                    onLinkHandled()
+                }
+            }
+        } message: {
+            Text("Du wurdest in einen Haushalt eingeladen. Danach nutzt ihr geteilte Listen zusammen und die Mitglieder sehen deinen Namen. Bist du schon in einem Haushalt, bleibt der bestehen.")
         }
         .confirmationDialog(
             "Sicher?", isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }),
@@ -140,6 +165,22 @@ struct HouseholdView: View {
             case .delete: Text("Alle geteilten Listen werden für alle Mitglieder gelöscht. Das lässt sich nicht rückgängig machen.")
             case let .remove(member, _): Text("\(member.name) sieht die geteilten Listen nicht mehr.")
             }
+        }
+    }
+
+    /// Löst den Code ein und zeigt, was passiert ist.
+    @discardableResult
+    private func join(_ input: String) async -> Bool {
+        joinedMessage = nil
+        switch await service.join(code: input) {
+        case let .joined(name):
+            joinedMessage = name.map { "Du bist „\($0)“ beigetreten." } ?? "Du bist dem Haushalt beigetreten."
+            return true
+        case let .alreadyMember(name):
+            joinedMessage = name.map { "Du bist schon Mitglied in „\($0)“." } ?? "Du bist schon Mitglied in diesem Haushalt."
+            return true
+        case .failed:
+            return false
         }
     }
 }

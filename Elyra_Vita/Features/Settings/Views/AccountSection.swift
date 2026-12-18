@@ -11,6 +11,8 @@ import SwiftUI
 /// nicht an einer `Group` aus Abschnitten, sonst landen sie auf jedem Abschnitt
 /// (mehrfach gestartete Aufgaben, Dialoge an der falschen Stelle).
 struct AccountSection: View {
+    /// Hinweis über der Anmeldung, etwa wenn eine Einladung darauf wartet.
+    var notice: String?
     @Environment(\.modelContext) private var modelContext
     @State private var account = AccountService()
     @State private var sync = SyncCoordinator.shared
@@ -38,6 +40,9 @@ struct AccountSection: View {
 
     var body: some View {
         List {
+            if let notice, !account.isSignedIn {
+                Section { Label(notice, systemImage: "person.2.badge.plus") }
+            }
             if !account.isAvailable {
                 Section("Konto") {
                     Text("Die Anmeldung ist noch nicht eingerichtet.")

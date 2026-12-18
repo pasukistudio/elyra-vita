@@ -117,13 +117,13 @@ extension Habit {
     /// Hat Apple Health den Haken an diesem Tag gesetzt?
     func isAutoChecked(on day: Date, calendar: Calendar = .current) -> Bool {
         guard let autoCheckedDay else { return false }
-        return calendar.isDate(autoCheckedDay, inSameDayAs: day)
+        return calendar.isDate(PlainDay.storedDay(autoCheckedDay, calendar: calendar), inSameDayAs: day)
     }
 
     /// Hat der Nutzer die Automatik an diesem Tag durch Zurücknehmen angehalten?
     func isAutoPaused(on day: Date, calendar: Calendar = .current) -> Bool {
         guard let autoPausedDay else { return false }
-        return calendar.isDate(autoPausedDay, inSameDayAs: day)
+        return calendar.isDate(PlainDay.storedDay(autoPausedDay, calendar: calendar), inSameDayAs: day)
     }
 
     /// Muss nach jedem Zurücknehmen eines Hakens aufgerufen werden: Heute hakt
@@ -172,7 +172,7 @@ enum HabitAutoCheck {
         guard !habits.isEmpty else { return [] }
         let completions = try context.fetch(FetchDescriptor<HabitCompletion>())
         let daysByHabit = Dictionary(grouping: completions, by: \.habitID)
-            .mapValues { $0.map { calendar.startOfDay(for: $0.day) } }
+            .mapValues { $0.map { $0.calendarDay(in: calendar) } }
 
         var checked: [Habit] = []
         for habit in habits {

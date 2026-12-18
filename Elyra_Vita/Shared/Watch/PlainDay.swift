@@ -18,6 +18,19 @@ nonisolated enum PlainDay {
         return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
     }
 
+    /// Kalendertag eines gespeicherten Tagesbeginns (`startOfDay` beim
+    /// Speichern) als Tagesbeginn in `calendar`, auch nach einem Wechsel der
+    /// Zeitzone (#45). Liegt der Wert im Kalender auf Mitternacht, gilt dessen
+    /// Tag wie bisher. Sonst wurde er in einer anderen Zeitzone gespeichert:
+    /// Mitternacht zwischen UTC−11 und UTC+13 plus 13 Stunden fällt immer auf
+    /// denselben UTC-Tag, und das ist der Tag beim Speichern.
+    static func storedDay(_ stored: Date, calendar: Calendar = .current) -> Date {
+        let start = calendar.startOfDay(for: stored)
+        guard start != stored else { return start }
+        let original = string(from: stored.addingTimeInterval(13 * 3600), calendar: utc)
+        return date(from: original, calendar: calendar) ?? start
+    }
+
     static func isValid(_ string: String) -> Bool {
         guard string.count == 10, let date = date(from: string, calendar: utc) else { return false }
         return self.string(from: date, calendar: utc) == string

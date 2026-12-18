@@ -27,6 +27,7 @@ enum VitaPalette {
     static let steps = Color.green
     static let distance = Color.cyan
     static let energy = Color.orange
+    static let sleep = Color.indigo
 
     // Planen
     static let habits = Color.green

@@ -381,6 +381,18 @@ final class HabitCompletion {
         createdAt = completedAt
         updatedAt = completedAt
     }
+
+    /// Kalendertag des Abschlusses als Tagesbeginn in `calendar`. `day` ist
+    /// Mitternacht der Zeitzone beim Speichern; nach einer Reise bleibt der
+    /// Abschluss so auf seinem Tag. Zum Vergleichen immer statt `day` nutzen.
+    nonisolated func calendarDay(in calendar: Calendar = .current) -> Date {
+        PlainDay.storedDay(day, calendar: calendar)
+    }
+
+    /// Gehört der Abschluss zum Kalendertag von `date`?
+    nonisolated func isOn(_ date: Date, calendar: Calendar = .current) -> Bool {
+        calendar.isDate(calendarDay(in: calendar), inSameDayAs: date)
+    }
 }
 
 @MainActor
@@ -395,7 +407,7 @@ enum HabitCompletionStore {
         _ done: Bool, habit: Habit, day: Date, completions: [HabitCompletion],
         in context: ModelContext, calendar: Calendar = .current
     ) -> Bool {
-        let matching = completions.filter { $0.habitID == habit.id && calendar.isDate($0.day, inSameDayAs: day) }
+        let matching = completions.filter { $0.habitID == habit.id && $0.isOn(day, calendar: calendar) }
         if done {
             guard matching.isEmpty else { return false }
             context.insert(HabitCompletion(habitID: habit.id, day: day))
@@ -423,7 +435,7 @@ enum HabitCompletionStore {
         let calendar = Calendar.current
 
         for record in records.sorted(by: { $0.completedAt < $1.completedAt }) {
-            let day = calendar.startOfDay(for: record.day).timeIntervalSince1970
+            let day = record.calendarDay(in: calendar).timeIntervalSince1970
             let key = "\(record.habitID.uuidString)-\(day)"
             if !seen.insert(key).inserted {
                 context.delete(record)
