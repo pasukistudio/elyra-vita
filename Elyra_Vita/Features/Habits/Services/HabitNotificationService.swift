@@ -98,6 +98,7 @@ enum HabitNotificationService {
             from: existingRequests,
             center: center
         )
+        await removeDeliveredReminders(of: completions, center: center, calendar: calendar)
         let requests = requests(
             for: habits,
             completions: completions,
@@ -130,6 +131,45 @@ enum HabitNotificationService {
         let recurring = requests.filter { $0.date == .distantFuture }
         let single = requests.filter { $0.date != .distantFuture }.sorted { $0.date < $1.date }
         return Array((recurring + single).prefix(limit))
+    }
+
+    /// Schon angezeigte Erinnerungen verschwinden, sobald die Gewohnheit für den
+    /// Tag der Erinnerung abgehakt ist, egal wo (App, Uhr, Health-Automatik).
+    private static func removeDeliveredReminders(
+        of completions: [HabitCompletion],
+        center: UNUserNotificationCenter,
+        calendar: Calendar
+    ) async {
+        let delivered = await center.deliveredNotifications().map {
+            DeliveredReminder(
+                identifier: $0.request.identifier,
+                habitID: $0.request.content.userInfo[HabitNotificationAction.habitIDKey] as? String,
+                date: $0.date
+            )
+        }
+        let obsolete = deliveredToRemove(delivered, completions: completions, calendar: calendar)
+        if !obsolete.isEmpty { center.removeDeliveredNotifications(withIdentifiers: obsolete) }
+    }
+
+    struct DeliveredReminder {
+        let identifier: String
+        let habitID: String?
+        let date: Date
+    }
+
+    /// Welche angezeigten Erinnerungen zu einer an ihrem Tag schon abgehakten
+    /// Gewohnheit gehören.
+    nonisolated static func deliveredToRemove(
+        _ delivered: [DeliveredReminder], completions: [HabitCompletion], calendar: Calendar = .current
+    ) -> [String] {
+        let daysByHabit = Dictionary(grouping: completions) { $0.habitID.uuidString.lowercased() }
+            .mapValues { $0.map(\.day) }
+        return delivered.compactMap { reminder in
+            guard let habitID = reminder.habitID?.lowercased(),
+                  let days = daysByHabit[habitID],
+                  days.contains(where: { calendar.isDate($0, inSameDayAs: reminder.date) }) else { return nil }
+            return reminder.identifier
+        }
     }
 
     /// Eine "In 10 Minuten"-Erinnerung gilt nicht mehr, wenn die Gewohnheit heute schon erledigt ist.
