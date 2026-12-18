@@ -20,6 +20,11 @@ final class WatchHabitStore {
         if let stored = WatchDefaults.load(WatchHabitState.self, key: Self.stateKey) {
             state = stored
         }
+        #if DEBUG
+        if WatchChoreDemo.isRequested {
+            state = WatchChoreDemo.habitState()
+        }
+        #endif
         publishWidgets()
     }
 
