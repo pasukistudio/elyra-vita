@@ -6,6 +6,8 @@ struct SyncReport: Equatable {
     var deletedOnServer = 0
     var received = 0
     var removedLocally = 0
+    /// Lokale Rezepte und Bücher, die beim ersten Abgleich in denen vom Server aufgingen.
+    var merged = 0
 }
 
 enum SyncError: Error, LocalizedError, Equatable {
@@ -113,6 +115,14 @@ struct SyncEngine {
         }
         if let household {
             try await receiveCompletions(household: scope, key: household, upTo: upTo, state: &state, context: context)
+        } else if state.isSynced(.recipes), !state.recipesMerged {
+            // Einmal je Konto und Gerät, nach dem Herunterladen und vor dem
+            // ersten Hochladen der Rezepte: Gleiche werden eins.
+            let merged = try RecipeFirstMerge.merge(state: state, in: context)
+            report.merged += merged.recipes + merged.books
+            state.recipesMerged = true
+            try store.save(state)
+            if !merged.isEmpty { serverHadNews = true }
         }
 
         // Nichts geändert, hier wie dort: Das Lesen und Vergleichen aller

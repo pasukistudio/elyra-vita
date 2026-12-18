@@ -58,6 +58,9 @@ struct SyncState: Codable, Equatable {
     var groupCursors: [String: Int] = [:]
     /// Ob der Server Rezepte und Rezeptbücher kennt. Einmal bekannt, bleibt es so.
     var recipesAvailable = false
+    /// Ob der erste Abgleich der Rezepte ohne Duplikate (`RecipeFirstMerge`)
+    /// für dieses Konto auf diesem Gerät gelaufen ist.
+    var recipesMerged = false
 
     /// Aktueller Stand der Fingerabdrücke.
     static let currentFormat = 5
@@ -85,6 +88,7 @@ struct SyncState: Codable, Equatable {
         pendingOnceMerge = try container.decodeIfPresent(Set<String>.self, forKey: .pendingOnceMerge) ?? []
         groupCursors = try container.decodeIfPresent([String: Int].self, forKey: .groupCursors) ?? [:]
         recipesAvailable = try container.decodeIfPresent(Bool.self, forKey: .recipesAvailable) ?? false
+        recipesMerged = try container.decodeIfPresent(Bool.self, forKey: .recipesMerged) ?? false
     }
 
     // MARK: Gruppen
