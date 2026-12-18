@@ -43,6 +43,8 @@ final class FakeSyncBackend {
     /// Kennt der Server „einmalig“ (Spalte `once`)? Nur nach „bei Bedarf“.
     var supportsOnce = true
     var onceAvailable: Bool { onDemandAvailable && supportsOnce }
+    /// Kennt der Server Rezepte und Rezeptbücher (eigene Migration)?
+    var supportsRecipes = true
     /// `task_completions` nach ID.
     var completionRows: [String: SyncRow] = [:]
     struct UnknownColumn: Error {}
@@ -174,6 +176,10 @@ final class FakeSyncBackend {
             server.onceAvailable
         }
 
+        func supportsRecipes() async throws -> Bool {
+            server.supportsRecipes
+        }
+
         func completions(household: UUID, after: Int, upTo: Int) async throws -> [SyncRow] {
             guard server.supportsPoints else { throw UnknownColumn() }
             guard server.canSee(household, user: user) else { return [] }
@@ -246,10 +252,11 @@ final class FakeSyncBackend {
                     // Persönlich: fremde Zeilen sind tabu.
                     throw Forbidden()
                 }
-                // Ein Eintrag braucht seine Liste im selben Bereich.
-                if let parent = table.parent, let listID = row.string("list_id") {
-                    guard let parentRow = server.tables[parent]?[listID],
-                          let parentOwner = server.owners["\(parent.rawValue)/\(listID)"],
+                // Ein Eintrag braucht seine Eltern im selben Bereich.
+                for parent in table.parents {
+                    guard let parentID = row.string(parent.column) else { continue }
+                    guard let parentRow = server.tables[parent.table]?[parentID],
+                          let parentOwner = server.owners["\(parent.table.rawValue)/\(parentID)"],
                           server.scope(of: parentRow, owner: parentOwner) == scope || parentRow.isEmpty
                     else { throw Forbidden() }
                 }

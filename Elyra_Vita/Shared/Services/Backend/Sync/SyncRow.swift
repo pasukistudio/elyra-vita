@@ -1,12 +1,18 @@
 import Foundation
 
 /// Ein Spaltenwert auf dem Weg zum und vom Server.
-nonisolated enum SyncValue: Codable, Equatable, Sendable {
+///
+/// `array` und `object` sind JSON-Spalten (`jsonb`), etwa die Zutaten eines
+/// Rezepts. Der Fingerabdruck schreibt Schlüssel auch darin sortiert
+/// (`SyncFingerprint`); dieselben Werte ergeben so immer denselben Abdruck.
+nonisolated indirect enum SyncValue: Codable, Equatable, Sendable {
     case null
     case bool(Bool)
     case int(Int)
     case number(Decimal)
     case string(String)
+    case array([SyncValue])
+    case object([String: SyncValue])
 
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
@@ -18,8 +24,12 @@ nonisolated enum SyncValue: Codable, Equatable, Sendable {
             self = .int(value)
         } else if let value = try? container.decode(Decimal.self) {
             self = .number(value)
+        } else if let value = try? container.decode(String.self) {
+            self = .string(value)
+        } else if let value = try? container.decode([SyncValue].self) {
+            self = .array(value)
         } else {
-            self = .string(try container.decode(String.self))
+            self = .object(try container.decode([String: SyncValue].self))
         }
     }
 
@@ -31,7 +41,28 @@ nonisolated enum SyncValue: Codable, Equatable, Sendable {
         case let .int(value): try container.encode(value)
         case let .number(value): try container.encode(value)
         case let .string(value): try container.encode(value)
+        case let .array(value): try container.encode(value)
+        case let .object(value): try container.encode(value)
         }
+    }
+
+    var stringValue: String? {
+        if case let .string(value) = self { return value }
+        return nil
+    }
+
+    /// Ganze Zahl, auch wenn der Server sie als Kommazahl schickt (`1.0`).
+    var intValue: Int? {
+        switch self {
+        case let .int(value): value
+        case let .number(value): NSDecimalNumber(decimal: value).intValue
+        default: nil
+        }
+    }
+
+    var objectValue: [String: SyncValue]? {
+        if case let .object(value) = self { return value }
+        return nil
     }
 }
 
@@ -53,11 +84,13 @@ nonisolated extension [String: SyncValue] {
     }
 
     func int(_ key: String) -> Int? {
-        switch self[key] {
-        case let .int(value): value
-        case let .number(value): NSDecimalNumber(decimal: value).intValue
-        default: nil
-        }
+        self[key]?.intValue
+    }
+
+    /// Eine JSON-Liste; nil, wenn die Spalte fehlt oder keine Liste ist.
+    func array(_ key: String) -> [SyncValue]? {
+        if case let .array(value) = self[key] { return value }
+        return nil
     }
 
     func double(_ key: String) -> Double? {

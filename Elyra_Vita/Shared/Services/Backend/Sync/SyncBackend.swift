@@ -34,6 +34,9 @@ protocol SyncBackend {
     /// `todo_tasks.once`). Ohne Netz wirft die Abfrage; "nein" heißt: die
     /// Spalte fehlt dort noch.
     func supportsOnce() async throws -> Bool
+    /// Ob der Server Rezepte und Rezeptbücher kennt (Tabelle `recipes`). Ohne
+    /// Netz wirft die Abfrage; "nein" heißt: die Tabelle fehlt dort noch.
+    func supportsRecipes() async throws -> Bool
     /// Erledigungen eines Haushalts mit `after < change_seq <= upTo`, auch
     /// zurückgenommene. Sie haben keinen `owner_id` und brauchen deshalb eine
     /// eigene Abfrage.
@@ -138,6 +141,18 @@ struct SupabaseSyncBackend: SyncBackend {
             // „once“ steckt auch in anderen Wörtern, daher mit „column“.
             let message = error.localizedDescription
             if message.contains("once"), message.contains("column") { return false }
+            throw error
+        }
+    }
+
+    func supportsRecipes() async throws -> Bool {
+        do {
+            _ = try await client.from("recipes").select("id").limit(1).execute()
+            return true
+        } catch {
+            // Wie bei `task_completions`: PostgREST nennt die fehlende Tabelle
+            // beim Namen ("Could not find the table 'public.recipes' …").
+            if error.localizedDescription.contains("recipes") { return false }
             throw error
         }
     }

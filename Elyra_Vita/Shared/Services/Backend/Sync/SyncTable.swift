@@ -9,13 +9,47 @@ enum SyncTable: String, CaseIterable, Codable {
     case todoLists = "todo_lists"
     case todoTasks = "todo_tasks"
 
-    /// Die Liste, zu der ein Eintrag gehört; Listen haben keine.
-    var parent: SyncTable? {
+    /// Wovon ein Eintrag abhängt (die Liste, zu der er gehört); Listen haben
+    /// keine Eltern. Ein Eintrag geht erst hoch, wenn alle Eltern da sind, und
+    /// geht mit jedem von ihnen weg. Das erste bestimmt, in welchem Bereich
+    /// ein neuer Eintrag liegt.
+    var parents: [SyncParent] {
         switch self {
-        case .shoppingItems, .shoppingHistory: .shoppingLists
-        case .todoTasks: .todoLists
-        case .shoppingLists, .todoLists: nil
+        case .shoppingItems, .shoppingHistory: [SyncParent(column: "list_id", table: .shoppingLists)]
+        case .todoTasks: [SyncParent(column: "list_id", table: .todoLists)]
+        case .shoppingLists, .todoLists: []
         }
+    }
+
+    /// Tabellen einer Gruppe teilen einen Zählerstand (`SyncState`).
+    var group: SyncTableGroup {
+        switch self {
+        case .shoppingLists, .shoppingItems, .shoppingHistory, .todoLists, .todoTasks: .lists
+        }
+    }
+}
+
+/// Ein Elternteil eines Eintrags: die Spalte mit seiner ID und seine Tabelle.
+struct SyncParent: Equatable {
+    let column: String
+    let table: SyncTable
+}
+
+/// Tabellen, die zusammen dazukamen und deshalb einen eigenen Zählerstand
+/// haben. Der Änderungszähler gilt für alle Tabellen eines Bereichs: Ein
+/// Gerät, das ihn schon weitergezählt hat, bevor es eine Gruppe kannte, lädt
+/// deren Zeilen mit eigenem Zählerstand (Start bei 0) trotzdem vollständig,
+/// ohne alles andere neu zu laden.
+enum SyncTableGroup: String, CaseIterable, Codable {
+    /// Einkaufs- und Aufgabenlisten (Stufe 1); ihr Stand steht in
+    /// `SyncState.cursor` und `householdCursors`.
+    case lists
+    /// Rezepte und Rezeptbücher, nur wenn der Server sie kennt.
+    case recipes
+
+    /// Die Tabellen der Gruppe in der Reihenfolge des Abgleichs.
+    var tables: [SyncTable] {
+        SyncTable.allCases.filter { $0.group == self }
     }
 }
 
@@ -407,7 +441,8 @@ enum SyncLocalStore {
         try context.save()
     }
 
-    /// Entfernt lokale Zeilen. Beim Löschen einer Liste gehen ihre Einträge mit.
+    /// Entfernt lokale Zeilen. Beim Löschen einer Liste gehen ihre Einträge mit
+    /// (alles, was sie in `SyncTable.parents` nennt).
     static func delete(ids: [String], from table: SyncTable, in context: ModelContext) throws {
         let uuids = Set(ids.compactMap(UUID.init(uuidString:)))
         guard !uuids.isEmpty else { return }
