@@ -3,7 +3,9 @@ import SwiftUI
 /// Startseite der Uhr: Karten im Stil des iPhones, Wasser und Gewohnheiten zuerst.
 struct WatchHomeView: View {
     @Environment(WatchWeightStore.self) private var store
+    @Environment(\.scenePhase) private var scenePhase
     @State private var path: [WatchRoute] = []
+    @State private var homeReturn = WatchHomeReturn()
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -54,7 +56,17 @@ struct WatchHomeView: View {
         .listNotice()
         // Antippen einer Komplikation.
         .onOpenURL { url in
-            if let route = WatchRoute(url: url) { path = [route] }
+            guard let route = WatchRoute(url: url) else { return }
+            homeReturn.cancel()
+            path = [route]
+        }
+        // Nach längerer Pause beginnt die App wieder auf der Startseite.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                if homeReturn.come(now: .now) { path = [] }
+            } else {
+                homeReturn.leave(now: .now)
+            }
         }
     }
 
