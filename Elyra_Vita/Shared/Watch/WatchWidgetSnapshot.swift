@@ -344,9 +344,9 @@ nonisolated enum WatchRoute: String, Hashable, CaseIterable, Sendable {
 /// Wann die Uhr-App nach dem Verlassen wieder auf der Startseite beginnt.
 /// Kurz weg (Arm gesenkt, versehentlich die Krone gedrückt): Die Seite bleibt,
 /// eine angefangene Eingabe geht nicht verloren. Länger weg: Startseite.
-/// Die Frist folgt der Voreinstellung der Uhr „Zurück zur Uhr nach 2 Minuten“.
+/// Eine Minute reicht: kürzer als die Voreinstellung der Uhr „Zurück zur Uhr nach 2 Minuten“.
 nonisolated struct WatchHomeReturn: Equatable, Sendable {
-    static let after: TimeInterval = 2 * 60
+    static let after: TimeInterval = 60
 
     /// Seit wann die App nicht mehr vorne aktiv ist; `nil`, solange sie es ist.
     private(set) var leftAt: Date?
@@ -356,11 +356,17 @@ nonisolated struct WatchHomeReturn: Equatable, Sendable {
         if leftAt == nil { leftAt = now }
     }
 
-    /// App wieder aktiv: `true`, wenn sie zur Startseite zurück soll.
-    mutating func come(now: Date) -> Bool {
-        defer { leftAt = nil }
+    /// Die Frist ist abgelaufen, die App ist aber noch nicht zurück. Für das Bild,
+    /// das die Uhr im Hintergrund von der App macht: Es soll schon die Startseite zeigen.
+    func isDue(now: Date) -> Bool {
         guard let leftAt else { return false }
         return now.timeIntervalSince(leftAt) >= Self.after
+    }
+
+    /// App wieder da: `true`, wenn sie zur Startseite zurück soll.
+    mutating func come(now: Date) -> Bool {
+        defer { leftAt = nil }
+        return isDue(now: now)
     }
 
     /// Geöffnet über eine Komplikation: Deren Ziel gilt, nicht die Startseite.
