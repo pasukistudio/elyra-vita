@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import SwiftData
 
@@ -16,11 +15,7 @@ extension SyncLocalStore {
     /// sha256("<buch-id>/<rezept-id>"), beide klein geschrieben. Dieselbe
     /// Rechnung wie `private.recipe_book_entry_id` auf dem Server.
     nonisolated static func entryID(book: UUID, recipe: UUID) -> UUID {
-        let digest = Array(SHA256.hash(data: Data("\(SyncFormat.key(book))/\(SyncFormat.key(recipe))".utf8)))
-        return UUID(uuid: (
-            digest[0], digest[1], digest[2], digest[3], digest[4], digest[5], digest[6], digest[7],
-            digest[8], digest[9], digest[10], digest[11], digest[12], digest[13], digest[14], digest[15]
-        ))
+        StableID.make("\(SyncFormat.key(book))/\(SyncFormat.key(recipe))")
     }
 
     static func recipeRows(of table: SyncTable, in context: ModelContext) throws -> [String: SyncRow] {

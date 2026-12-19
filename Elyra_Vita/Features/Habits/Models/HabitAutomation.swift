@@ -181,7 +181,7 @@ enum HabitAutoCheck {
             guard shouldCheck(habit, value: values[metric], completionDays: days, now: now, calendar: calendar) else {
                 continue
             }
-            context.insert(HabitCompletion(habitID: habit.id, day: calendar.startOfDay(for: now)))
+            context.insert(HabitCompletion(habitID: habit.id, day: now, calendar: calendar))
             habit.autoCheckedDay = calendar.startOfDay(for: now)
             checked.append(habit)
         }

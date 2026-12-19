@@ -98,7 +98,7 @@ struct SyncEngine {
         var serverHadNews = false
 
         // Jede Gruppe ab ihrem eigenen Zählerstand (siehe `SyncTableGroup`).
-        for group in state.syncedGroups {
+        for group in state.syncedGroups(household: household) {
             let cursor = state.cursor(of: group, household: household)
             guard upTo > cursor else { continue }
             serverHadNews = true
@@ -431,7 +431,7 @@ struct SyncEngine {
         // Alle lokalen Zeilen, auch die anderer Bereiche: ob eine Liste noch da
         // ist, hängt nicht vom Bereich ab. Hochgeladen wird nur der eigene Bereich,
         // und nur Tabellen, die der Server kennt.
-        let tables = state.syncedGroups.flatMap(\.tables)
+        let tables = state.syncedGroups(household: household).flatMap(\.tables)
         var localByTable: [SyncTable: [String: SyncRow]] = [:]
         for table in tables {
             localByTable[table] = try SyncLocalStore.rows(of: table, in: context, format: state.format)
