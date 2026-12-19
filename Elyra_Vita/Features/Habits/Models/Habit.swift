@@ -373,10 +373,13 @@ final class HabitCompletion {
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
 
-    init(habitID: UUID, day: Date) {
-        id = UUID()
+    /// Die ID ist fest: aus Gewohnheit und Kalendertag (`stableID`). So ist
+    /// derselbe Abschluss auf jedem Gerät dieselbe Zeile (#27).
+    init(habitID: UUID, day: Date, calendar: Calendar = .current) {
+        let start = calendar.startOfDay(for: day)
+        id = Self.stableID(habitID: habitID, day: start, calendar: calendar)
         self.habitID = habitID
-        self.day = Calendar.current.startOfDay(for: day)
+        self.day = start
         completedAt = .now
         createdAt = completedAt
         updatedAt = completedAt
@@ -415,7 +418,7 @@ enum HabitCompletionStore {
             guard matching.isEmpty,
                   BookingLimit.allows(day: day, now: now.addingTimeInterval(BookingLimit.tolerance), calendar: calendar)
             else { return false }
-            context.insert(HabitCompletion(habitID: habit.id, day: day))
+            context.insert(HabitCompletion(habitID: habit.id, day: day, calendar: calendar))
         } else {
             guard !matching.isEmpty else { return false }
             matching.forEach(context.delete)
@@ -429,25 +432,52 @@ enum HabitCompletionStore {
         try context.fetch(FetchDescriptor<HabitCompletion>(predicate: #Predicate { $0.habitID == habitID }))
     }
 
-    /// Entfernt doppelte Abschlüsse anhand von Habit und Kalendertag.
-    /// Der älteste Datensatz bleibt erhalten, damit Synchronisationskonflikte
-    /// nicht mehrfach in Fortschritt und Erinnerungen auftauchen.
+    /// Entfernt doppelte Abschlüsse anhand von Habit und Kalendertag und gibt
+    /// allen ihre feste ID (`normalize`). Der älteste Datensatz bleibt erhalten,
+    /// damit Doppelte nicht mehrfach in Fortschritt und Erinnerungen auftauchen.
     @discardableResult
-    static func removeDuplicates(in context: ModelContext) throws -> Bool {
-        let records = try context.fetch(FetchDescriptor<HabitCompletion>())
-        var seen = Set<String>()
-        var removedAny = false
-        let calendar = Calendar.current
+    static func removeDuplicates(in context: ModelContext, calendar: Calendar = .current) throws -> Bool {
+        try !normalize(in: context, calendar: calendar).isEmpty
+    }
 
-        for record in records.sorted(by: { $0.completedAt < $1.completedAt }) {
-            let day = record.calendarDay(in: calendar).timeIntervalSince1970
-            let key = "\(record.habitID.uuidString)-\(day)"
-            if !seen.insert(key).inserted {
-                context.delete(record)
-                removedAny = true
+    /// Bringt jeden Abschluss auf seine feste ID aus Gewohnheit und Kalendertag
+    /// (#27). Mehrere Abschlüsse derselben Gewohnheit am selben Tag werden einer:
+    /// Es bleibt der früheste (`completedAt`), mit dem frühesten `createdAt`
+    /// der Gruppe. Kein Tag geht verloren, nur Doppelte. Wiederholbar: Ein
+    /// zweiter Lauf ändert nichts. Speichert nicht.
+    static func normalize(in context: ModelContext, calendar: Calendar = .current) throws -> HabitCompletionCleanup {
+        let records = try context.fetch(FetchDescriptor<HabitCompletion>())
+        var result = HabitCompletionCleanup()
+        let groups = Dictionary(grouping: records) { $0.expectedID(in: calendar) }
+        for (id, group) in groups {
+            let sorted = group.sorted { lhs, rhs in
+                if lhs.completedAt != rhs.completedAt { return lhs.completedAt < rhs.completedAt }
+                if lhs.createdAt != rhs.createdAt { return lhs.createdAt < rhs.createdAt }
+                return lhs.id.uuidString < rhs.id.uuidString
+            }
+            guard let kept = sorted.first else { continue }
+            for extra in sorted.dropFirst() {
+                context.delete(extra)
+                result.removed += 1
+            }
+            if let earliest = group.map(\.createdAt).min(), earliest < kept.createdAt {
+                kept.createdAt = earliest
+            }
+            if kept.id != id {
+                kept.id = id
+                result.renamed += 1
             }
         }
-
-        return removedAny
+        return result
     }
+}
+
+/// Ergebnis von `HabitCompletionStore.normalize`.
+struct HabitCompletionCleanup: Equatable {
+    /// Abschlüsse, die ihre feste ID bekommen haben.
+    var renamed = 0
+    /// Doppelte, die in einem anderen aufgegangen sind.
+    var removed = 0
+
+    var isEmpty: Bool { renamed == 0 && removed == 0 }
 }

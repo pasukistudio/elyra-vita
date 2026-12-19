@@ -72,6 +72,15 @@ enum SyncTableGroup: String, CaseIterable, Codable {
     /// Rezepte und Rezeptbücher, nur wenn der Server sie kennt.
     case recipes
 
+    /// Gruppen, die nur im persönlichen Bereich laufen, nie in den
+    /// Haushalts-Durchläufen (Gewohnheiten und Einstellungen, #27). Ihre
+    /// Zeilen gehören der Person; das Verlassen eines Haushalts berührt sie nicht.
+    var isPersonalOnly: Bool {
+        switch self {
+        case .lists, .recipes: false
+        }
+    }
+
     /// Die Tabellen der Gruppe in der Reihenfolge des Abgleichs.
     var tables: [SyncTable] {
         SyncTable.allCases.filter { $0.group == self }

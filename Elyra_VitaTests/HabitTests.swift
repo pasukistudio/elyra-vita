@@ -149,7 +149,7 @@ final class HabitTests: XCTestCase {
         try context.save()
         let remaining = try context.fetch(FetchDescriptor<HabitCompletion>())
         XCTAssertEqual(remaining.count, 1)
-        XCTAssertEqual(remaining.first?.id, oldest.id)
+        XCTAssertEqual(remaining.first?.completedAt, oldest.completedAt)
     }
 
     func testWeeklyReminderPlanningDoesNotScheduleEveryDay() throws {

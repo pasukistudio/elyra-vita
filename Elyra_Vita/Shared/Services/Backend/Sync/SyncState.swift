@@ -104,6 +104,12 @@ struct SyncState: Codable, Equatable {
         SyncTableGroup.allCases.filter(isSynced)
     }
 
+    /// Die abgeglichenen Gruppen eines Bereichs (`household` nil: persönlich).
+    /// Gruppen nur für die Person fehlen in den Haushalts-Durchläufen.
+    func syncedGroups(household: String?) -> [SyncTableGroup] {
+        syncedGroups.filter { household == nil || !$0.isPersonalOnly }
+    }
+
     func isSynced(_ group: SyncTableGroup) -> Bool {
         switch group {
         case .lists: true
