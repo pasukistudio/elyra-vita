@@ -42,6 +42,8 @@ struct WatchHomeView: View {
                 .watchCard()
                 WatchStandLabel()
             }
+            // Neu aufgebaut nach Ablauf der Frist: wieder ganz oben.
+            .id(navigation.homeGeneration)
             .navigationTitle("Elyra Vita")
             .navigationDestination(for: WatchRoute.self) { route in
                 switch route {

@@ -10,11 +10,17 @@ import WatchKit
 /// und deckt ohne Animation wieder auf. Die Startseite selbst bleibt sichtbar.
 /// Weckt die Uhr die App nach Ablauf der Frist für ein neues Bild, kehrt sie schon
 /// dann zur Startseite zurück und das Bild zeigt sie.
+/// Nach Ablauf der Frist steht die Startseite wieder ganz oben, auch wenn sie
+/// vorher weiter unten stand.
 @MainActor @Observable
 final class WatchNavigation {
     var path: [WatchRoute] = []
     /// Unterseite beim Verlassen verdeckt, bis beim Wiederöffnen entschieden ist.
     private(set) var isCovered = false
+    /// Wechselt bei jeder Rückkehr nach Ablauf der Frist. Die Startseite baut
+    /// ihre Liste damit neu auf und steht wieder ganz oben, samt großem Titel.
+    /// Beim normalen Zurück und nach kurzer Pause bleibt die Position.
+    private(set) var homeGeneration = 0
     private var homeReturn = WatchHomeReturn()
 
     /// Antippen einer Komplikation: Deren Seite gilt, auch nach langer Pause.
@@ -49,7 +55,7 @@ final class WatchNavigation {
     func prepareSnapshot() -> Bool {
         if homeReturn.isDue(now: .now) {
             withoutAnimation {
-                path = []
+                startOver()
                 isCovered = false
             }
         }
@@ -59,9 +65,15 @@ final class WatchNavigation {
     private func comeBack() {
         let home = homeReturn.come(now: .now)
         withoutAnimation {
-            if home { path = [] }
+            if home { startOver() }
             isCovered = false
         }
+    }
+
+    /// Startseite, ganz oben.
+    private func startOver() {
+        path = []
+        homeGeneration += 1
     }
 
     /// Kein Zurückgleiten von der alten Seite, kein Einblenden.
