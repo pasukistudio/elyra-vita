@@ -12,6 +12,12 @@ struct TodoListSection: View {
     let list: TodoList
     let tasks: [TodoTask]
     let presenter: PlanningPresenter
+    /// Eingeklappt zeigt der Abschnitt nur seinen Kopf mit der Zahl offener Aufgaben.
+    var isCollapsed = false
+    var onToggleCollapse: () -> Void = {}
+    /// Verschieben um einen Platz; nil am Rand.
+    var onMoveUp: (() -> Void)?
+    var onMoveDown: (() -> Void)?
     let onEdit: () -> Void
     let onDelete: () -> Void
     /// Nur wenn Teilen verfügbar ist (mit angemeldetem Konto).
@@ -33,6 +39,19 @@ struct TodoListSection: View {
         // Anzahl je Woche oder Monat: erst, wenn es knapp wird).
         let openCount = content.groups.openCount
         Section {
+            header(openCount: openCount)
+
+            if !isCollapsed {
+                rows(content, completedCount: completedCount)
+            }
+        }
+    }
+
+    /// Kopf der Liste: links der Pfeil zum Ein- und Ausklappen (wie Ordner in
+    /// „Dateien“), daneben der Link in die Liste.
+    private func header(openCount: Int) -> some View {
+        HStack(spacing: VitaSpacing.small) {
+            collapseButton
             NavigationLink(value: PlanningRoute.todoList(list)) {
                 VitaListHeader(
                     title: list.name,
@@ -42,57 +61,96 @@ struct TodoListSection: View {
                     listID: list.id
                 )
             }
-            .swipeActions(allowsFullSwipe: false) {
-                Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
-                    .tint(.red)
-                Button("Bearbeiten", systemImage: "pencil", action: onEdit)
-                if let onShare, !SharedLists.isShared(list.id) {
-                    Button("Teilen", systemImage: "person.2", action: onShare).tint(.indigo)
+            .accessibilityAction(named: isCollapsed ? "Aufklappen" : "Einklappen", onToggleCollapse)
+            .accessibilityActions {
+                if let onMoveUp { Button("Nach oben", action: onMoveUp) }
+                if let onMoveDown { Button("Nach unten", action: onMoveDown) }
+            }
+        }
+        .listRowInsets(EdgeInsets(top: 0, leading: VitaSpacing.small, bottom: 0, trailing: VitaSpacing.large))
+        .swipeActions(allowsFullSwipe: false) {
+            Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
+                .tint(.red)
+            Button("Bearbeiten", systemImage: "pencil", action: onEdit)
+            if let onShare, !SharedLists.isShared(list.id) {
+                Button("Teilen", systemImage: "person.2", action: onShare).tint(.indigo)
+            }
+        }
+        .contextMenu {
+            Button(
+                isCollapsed ? "Aufklappen" : "Einklappen",
+                systemImage: isCollapsed ? "chevron.down" : "chevron.up",
+                action: onToggleCollapse
+            )
+            if onMoveUp != nil || onMoveDown != nil {
+                Section {
+                    if let onMoveUp { Button("Nach oben", systemImage: "arrow.up", action: onMoveUp) }
+                    if let onMoveDown { Button("Nach unten", systemImage: "arrow.down", action: onMoveDown) }
                 }
             }
-            .contextMenu {
+            Section {
                 Button("Bearbeiten", systemImage: "pencil", action: onEdit)
                 if let onShare, !SharedLists.isShared(list.id) {
                     Button("Im Haushalt teilen", systemImage: "person.2", action: onShare)
                 }
                 Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
             }
+        }
+    }
 
-            if list.countsPoints {
-                ChoreScoreCard(list: list, completions: completions)
-            }
+    private var collapseButton: some View {
+        Button(action: onToggleCollapse) {
+            Image(systemName: "chevron.down")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .rotationEffect(.degrees(isCollapsed ? -90 : 0))
+                .frame(minWidth: 28, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(list.name)
+        .accessibilityValue(isCollapsed ? "eingeklappt" : "aufgeklappt")
+        .accessibilityHint(isCollapsed ? "Aufgaben zeigen" : "Aufgaben ausblenden")
+        .accessibilityIdentifier("todoList.collapse")
+    }
 
-            HStack {
-                TextField("Neue Aufgabe", text: $newTask)
-                    .submitLabel(.done)
-                    .focused($fieldFocused)
-                    .autocorrectionDisabled()
-                    .onSubmit {
-                        add()
-                        // In Punkte-Listen öffnet sich der Editor; die Tastatur darf gehen.
-                        fieldFocused = !list.countsPoints
-                    }
-                Button(action: add) {
-                    Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(accentColor)
+    /// Alles unter dem Kopf: Punktestand, Eingabefeld und Aufgaben.
+    @ViewBuilder
+    private func rows(_ content: TodoListContent, completedCount: Int) -> some View {
+        if list.countsPoints {
+            ChoreScoreCard(list: list, completions: completions)
+        }
+
+        HStack {
+            TextField("Neue Aufgabe", text: $newTask)
+                .submitLabel(.done)
+                .focused($fieldFocused)
+                .autocorrectionDisabled()
+                .onSubmit {
+                    add()
+                    // In Punkte-Listen öffnet sich der Editor; die Tastatur darf gehen.
+                    fieldFocused = !list.countsPoints
                 }
-                .buttonStyle(.borderless)
-                .disabled(newTask.trimmingCharacters(in: .whitespaces).isEmpty)
-                .accessibilityLabel("Aufgabe zu \(list.name) hinzufügen")
+            Button(action: add) {
+                Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(accentColor)
             }
+            .buttonStyle(.borderless)
+            .disabled(newTask.trimmingCharacters(in: .whitespaces).isEmpty)
+            .accessibilityLabel("Aufgabe zu \(list.name) hinzufügen")
+        }
 
-            openRows(content)
+        openRows(content)
 
-            if completedCount > 0 {
-                completedToggle(count: completedCount)
-                ForEach(TodoCompletedPreview.visible(content.completed, expanded: showsCompleted)) { task in
-                    taskRow(task, content: content)
-                }
-                if showsCompleted, completedCount > TodoCompletedPreview.limit {
-                    NavigationLink(value: PlanningRoute.todoList(list)) {
-                        Text("Alle \(completedCount) erledigten in der Liste")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
+        if completedCount > 0 {
+            completedToggle(count: completedCount)
+            ForEach(TodoCompletedPreview.visible(content.completed, expanded: showsCompleted)) { task in
+                taskRow(task, content: content)
+            }
+            if showsCompleted, completedCount > TodoCompletedPreview.limit {
+                NavigationLink(value: PlanningRoute.todoList(list)) {
+                    Text("Alle \(completedCount) erledigten in der Liste")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
             }
         }

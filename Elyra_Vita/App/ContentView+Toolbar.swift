@@ -64,6 +64,17 @@ extension ContentView {
                 }
                 .accessibilityLabel("Gewohnheit hinzufügen oder ordnen")
                 .accessibilityIdentifier("toolbar.planning.add")
+            } else if selectedPlanningArea == .todos, todoLists.count > 1 {
+                Menu {
+                    Button(planningAddTitle, systemImage: "plus", action: addPlanningItem)
+                    Button("Listen ordnen", systemImage: "arrow.up.arrow.down") {
+                        showingTodoListOrder = true
+                    }
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .accessibilityLabel("Aufgabenliste hinzufügen oder ordnen")
+                .accessibilityIdentifier("toolbar.planning.add")
             } else {
                 Button(action: addPlanningItem) {
                     Image(systemName: "plus")

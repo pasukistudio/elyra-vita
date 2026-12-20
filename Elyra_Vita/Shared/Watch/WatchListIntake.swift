@@ -84,9 +84,13 @@ enum WatchListIntake {
     }
 
     private static func todoGroups(in context: ModelContext, today: String) -> [WatchListGroup] {
-        let lists = (try? context.fetch(FetchDescriptor<TodoList>(
-            sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]
-        ))) ?? []
+        // Eigene Reihenfolge von der Planungsseite; Listen ohne Platz darin
+        // (oder ganz ohne eigene Reihenfolge) wie bisher zuletzt geändert zuerst.
+        let lists = TodoListLayout.ordered(
+            (try? context.fetch(FetchDescriptor<TodoList>(sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]))) ?? [],
+            order: TodoListLayout.storedOrder(),
+            id: \.id
+        )
         let tasks = (try? context.fetch(FetchDescriptor<TodoTask>())) ?? []
         let completions = (try? context.fetch(FetchDescriptor<TaskCompletion>())) ?? []
         return lists.filter { !$0.isArchived }.prefix(maxLists).map { list in
