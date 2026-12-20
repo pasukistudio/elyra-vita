@@ -42,7 +42,7 @@ struct WatchHomeView: View {
                 .watchCard()
                 WatchStandLabel()
             }
-            // Neu aufgebaut nach Ablauf der Frist: wieder ganz oben.
+            // Neu aufgebaut bei der Rückkehr zur Startseite: wieder ganz oben.
             .id(navigation.homeGeneration)
             .navigationTitle("Elyra Vita")
             .navigationDestination(for: WatchRoute.self) { route in
@@ -56,20 +56,14 @@ struct WatchHomeView: View {
             }
         }
         .listNotice()
-        // Verdeckt eine Unterseite im Bild, das die Uhr beim Verlassen macht.
-        .overlay {
-            if navigation.isCovered {
-                Color.black.ignoresSafeArea()
-            }
-        }
         // Antippen einer Komplikation.
         .onOpenURL { url in
             guard let route = WatchRoute(url: url) else { return }
             navigation.open(route)
         }
-        // Nach längerer Pause beginnt die App wieder auf der Startseite.
-        .onChange(of: scenePhase) { old, phase in
-            navigation.scenePhaseChanged(from: old, to: phase)
+        // Eingabeseiten: beim Verlassen zurück zur Startseite.
+        .onChange(of: scenePhase) { _, phase in
+            navigation.scenePhaseChanged(to: phase)
         }
     }
 

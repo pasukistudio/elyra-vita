@@ -29,9 +29,10 @@ struct Elyra_VitaWatchApp: App {
                     await store.keepFlushingWhileWaiting()
                 }
         }
-        // Bild der App für Dock und Wiederöffnen: nach der Pause schon die Startseite.
-        .backgroundTask(.snapshot) { _ in
-            let restored = await navigation.prepareSnapshot()
+        // Bild der App für Dock und Wiederöffnen. Nach einer Stunde ohne Bedienung
+        // bittet die Uhr um die Grundansicht: dann auch von Listen zur Startseite.
+        .backgroundTask(.snapshot) { data in
+            let restored = await navigation.prepareSnapshot(reason: data.reason)
             return SnapshotResponse(restoredDefaultState: restored)
         }
         .backgroundTask(.watchConnectivity) {

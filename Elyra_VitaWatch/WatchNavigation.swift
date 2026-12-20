@@ -1,82 +1,49 @@
 import SwiftUI
-import WatchKit
 
-/// Navigationspfad der Uhr-App und die Rückkehr zur Startseite nach einer Pause.
+/// Navigationspfad der Uhr-App und die Rückkehr zur Startseite (Regel in `WatchHomeReturn`).
 ///
-/// Beim Verlassen macht die Uhr ein Bild der App und zeigt es beim Wiederöffnen,
-/// bis die App selbst zeichnet. Ob dann die Startseite gilt, steht erst beim
-/// Wiederöffnen fest. Damit nicht kurz die alte Seite aufblitzt, verdeckt die App
-/// eine Unterseite beim Verlassen mit Schwarz; beim Wiederöffnen entscheidet sie
-/// und deckt ohne Animation wieder auf. Die Startseite selbst bleibt sichtbar.
-/// Weckt die Uhr die App nach Ablauf der Frist für ein neues Bild, kehrt sie schon
-/// dann zur Startseite zurück und das Bild zeigt sie.
-/// Nach Ablauf der Frist steht die Startseite wieder ganz oben, auch wenn sie
-/// vorher weiter unten stand.
+/// Die Uhr macht beim Wechsel in den Hintergrund ein Bild der App und zeigt es beim
+/// Wiederöffnen, bis die App selbst zeichnet. Kehrt die App schon beim Wechsel in den
+/// Hintergrund zur Startseite zurück, zeigt dieses Bild die Startseite: Beim Wiederöffnen
+/// blitzt keine alte Seite auf.
 @MainActor @Observable
 final class WatchNavigation {
     var path: [WatchRoute] = []
-    /// Unterseite beim Verlassen verdeckt, bis beim Wiederöffnen entschieden ist.
-    private(set) var isCovered = false
-    /// Wechselt bei jeder Rückkehr nach Ablauf der Frist. Die Startseite baut
-    /// ihre Liste damit neu auf und steht wieder ganz oben, samt großem Titel.
-    /// Beim normalen Zurück und nach kurzer Pause bleibt die Position.
+    /// Wechselt bei jeder Rückkehr zur Startseite. Die Startseite baut ihre Liste damit
+    /// neu auf und steht wieder ganz oben, samt großem Titel. Beim normalen Zurück bleibt
+    /// die Position.
     private(set) var homeGeneration = 0
-    private var homeReturn = WatchHomeReturn()
 
-    /// Antippen einer Komplikation: Deren Seite gilt, auch nach langer Pause.
+    /// Antippen einer Komplikation: Deren Seite gilt.
     func open(_ route: WatchRoute) {
-        homeReturn.cancel()
-        withoutAnimation { isCovered = false }
         path = [route]
     }
 
-    func scenePhaseChanged(from old: ScenePhase, to phase: ScenePhase) {
-        switch phase {
-        case .active:
-            comeBack()
-        case .inactive where old == .background:
-            // Wiederöffnen: so früh wie möglich, bevor die App wieder vorne ist.
-            comeBack()
-        case .background:
-            homeReturn.leave(now: .now)
-            withoutAnimation { isCovered = !path.isEmpty }
-            WKApplication.shared().scheduleSnapshotRefresh(
-                withPreferredDate: .now.addingTimeInterval(WatchHomeReturn.after),
-                userInfo: nil
-            ) { _ in }
-        default:
-            // Arm gesenkt: inaktiv, die Frist läuft, die Seite bleibt sichtbar.
-            homeReturn.leave(now: .now)
-        }
+    func scenePhaseChanged(to phase: ScenePhase) {
+        // Arm gesenkt (inaktiv): Die Seite bleibt sichtbar, nichts ändert sich.
+        if phase == .background { startOverIfDue(.background) }
     }
 
     /// Die Uhr macht im Hintergrund ein Bild der App. `true`, wenn es die
     /// Startseite zeigt.
-    func prepareSnapshot() -> Bool {
-        if homeReturn.isDue(now: .now) {
-            withoutAnimation {
-                startOver()
-                isCovered = false
-            }
+    func prepareSnapshot(reason: SnapshotData.SnapshotReason) -> Bool {
+        switch reason {
+        case .returnToDefaultState: startOverIfDue(.longBreak)
+        case .appBackgrounded: startOverIfDue(.background)
+        default: break
         }
         return path.isEmpty
     }
 
-    private func comeBack() {
-        let home = homeReturn.come(now: .now)
+    private func startOverIfDue(_ moment: WatchHomeReturn.Moment) {
+        guard WatchHomeReturn.startsOver(path: path, at: moment) else { return }
         withoutAnimation {
-            if home { startOver() }
-            isCovered = false
+            path = []
+            homeGeneration += 1
         }
     }
 
-    /// Startseite, ganz oben.
-    private func startOver() {
-        path = []
-        homeGeneration += 1
-    }
-
-    /// Kein Zurückgleiten von der alten Seite, kein Einblenden.
+    /// Kein Zurückgleiten von der alten Seite.
     private func withoutAnimation(_ change: () -> Void) {
         var transaction = Transaction()
         transaction.disablesAnimations = true
