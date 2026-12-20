@@ -2,59 +2,43 @@ import Foundation
 import XCTest
 @testable import Elyra_Vita
 
-/// Nach längerer Pause beginnt die Uhr-App wieder auf der Startseite (`WatchHomeReturn`).
+/// Wann die Uhr-App wieder auf der Startseite beginnt (`WatchHomeReturn`): Eingabeseiten
+/// sofort beim Verlassen, Listen erst nach Apples Frist.
 final class WatchHomeReturnTests: XCTestCase {
-    private let start = Date(timeIntervalSince1970: 1_800_000_000)
-
-    func testShortBreakKeepsPage() {
-        var homeReturn = WatchHomeReturn()
-        homeReturn.leave(now: start)
-
-        XCTAssertFalse(homeReturn.come(now: start.addingTimeInterval(WatchHomeReturn.after - 1)))
+    func testInputPageStartsOverInBackground() {
+        for route in [WatchRoute.water, .weight, .habits] {
+            XCTAssertTrue(WatchHomeReturn.startsOver(path: [route], at: .background), "\(route)")
+        }
     }
 
-    func testLongBreakReturnsHome() {
-        var homeReturn = WatchHomeReturn()
-        homeReturn.leave(now: start)
-
-        XCTAssertTrue(homeReturn.come(now: start.addingTimeInterval(WatchHomeReturn.after)))
+    /// Einkauf im Laden: Nach der Pause geht es genau auf der Liste weiter.
+    func testListStaysInBackground() {
+        for route in [WatchRoute.shopping, .todos] {
+            XCTAssertFalse(WatchHomeReturn.startsOver(path: [route], at: .background), "\(route)")
+        }
     }
 
-    func testBreakFollowsWatchDefaultOfTwoMinutes() {
-        XCTAssertEqual(WatchHomeReturn.after, 120)
+    /// Die Startseite selbst steht nach dem Verlassen wieder ganz oben.
+    func testHomeStartsOverInBackground() {
+        XCTAssertTrue(WatchHomeReturn.startsOver(path: [], at: .background))
     }
 
-    /// Erst inaktiv (Arm gesenkt), dann im Hintergrund: Es zählt das erste Verlassen.
-    func testCountsFromFirstLeave() {
-        var homeReturn = WatchHomeReturn()
-        homeReturn.leave(now: start)
-        homeReturn.leave(now: start.addingTimeInterval(100))
-
-        XCTAssertTrue(homeReturn.come(now: start.addingTimeInterval(WatchHomeReturn.after)))
+    /// Nach Apples Stunde ohne Bedienung: auch Listen zurück zur Startseite.
+    func testLongBreakReturnsHomeFromEveryPage() {
+        XCTAssertTrue(WatchHomeReturn.startsOver(path: [], at: .longBreak))
+        for route in WatchRoute.allCases {
+            XCTAssertTrue(WatchHomeReturn.startsOver(path: [route], at: .longBreak), "\(route)")
+        }
     }
 
-    func testComingBackStartsOver() {
-        var homeReturn = WatchHomeReturn()
-        homeReturn.leave(now: start)
-        XCTAssertTrue(homeReturn.come(now: start.addingTimeInterval(WatchHomeReturn.after)))
-
-        // Ohne neues Verlassen kein zweites Zurücksetzen.
-        XCTAssertFalse(homeReturn.come(now: start.addingTimeInterval(10 * WatchHomeReturn.after)))
-        XCTAssertNil(homeReturn.leftAt)
+    /// Es zählt die erste Seite nach der Startseite: Unterseiten einer Liste folgen der Liste.
+    func testFirstPageDecides() {
+        XCTAssertFalse(WatchHomeReturn.startsOver(path: [.shopping, .water], at: .background))
+        XCTAssertTrue(WatchHomeReturn.startsOver(path: [.water, .shopping], at: .background))
     }
 
-    func testActiveWithoutLeavingKeepsPage() {
-        var homeReturn = WatchHomeReturn()
-
-        XCTAssertFalse(homeReturn.come(now: start))
-    }
-
-    /// Geöffnet über eine Komplikation: Deren Seite gilt, auch nach langer Pause.
-    func testComplicationWins() {
-        var homeReturn = WatchHomeReturn()
-        homeReturn.leave(now: start)
-        homeReturn.cancel()
-
-        XCTAssertFalse(homeReturn.come(now: start.addingTimeInterval(10 * WatchHomeReturn.after)))
+    /// Eingabeseiten: Wasser, Gewohnheiten, Gewicht. Listen: Einkauf, Aufgaben.
+    func testEveryRouteHasRule() {
+        XCTAssertEqual(WatchRoute.allCases.filter(\.returnsToStartQuickly), [.water, .habits, .weight])
     }
 }

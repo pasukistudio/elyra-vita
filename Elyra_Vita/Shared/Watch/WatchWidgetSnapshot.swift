@@ -341,30 +341,40 @@ nonisolated enum WatchRoute: String, Hashable, CaseIterable, Sendable {
     }
 }
 
-/// Wann die Uhr-App nach dem Verlassen wieder auf der Startseite beginnt.
-/// Kurz weg (Arm gesenkt, versehentlich die Krone gedrückt): Die Seite bleibt,
-/// eine angefangene Eingabe geht nicht verloren. Länger weg: Startseite.
-/// Die Frist folgt der Voreinstellung der Uhr „Zurück zur Uhr nach 2 Minuten“.
-nonisolated struct WatchHomeReturn: Equatable, Sendable {
-    static let after: TimeInterval = 2 * 60
+extension WatchRoute {
+    /// Eingabeseite (Wasser, Gewicht, Gewohnheiten abhaken): Hier will man kurz etwas
+    /// eintragen. Verlässt man die App, beginnt sie sofort wieder auf der Startseite.
+    /// Listen (Einkauf, Aufgaben) bleiben stehen, damit man im Laden genau dort weitermacht;
+    /// für sie gilt Apples Frist.
+    var returnsToStartQuickly: Bool {
+        switch self {
+        case .water, .habits, .weight: true
+        case .shopping, .todos: false
+        }
+    }
+}
 
-    /// Seit wann die App nicht mehr vorne aktiv ist; `nil`, solange sie es ist.
-    private(set) var leftAt: Date?
-
-    /// App inaktiv oder im Hintergrund. Zählt ab dem ersten Verlassen.
-    mutating func leave(now: Date) {
-        if leftAt == nil { leftAt = now }
+/// Wann die Uhr-App wieder auf der Startseite (ganz oben) beginnt. Zwei Fristen:
+/// - Eingabeseiten und die Startseite selbst: sofort, wenn die App in den Hintergrund
+///   geht (Krone gedrückt, Hand aufgelegt oder die Zeit „Zurück zur Uhr“ abgelaufen).
+///   Arm nur gesenkt heißt inaktiv: Die Seite bleibt.
+/// - Listen: Apples Frist. Die Seite bleibt, bis die Uhr nach einer Stunde ohne
+///   Bedienung um die Grundansicht bittet (Bild mit Grund `returnToDefaultState`).
+/// Maßgeblich ist die erste Seite nach der Startseite; Unterseiten einer Liste
+/// folgen der Liste.
+nonisolated enum WatchHomeReturn {
+    enum Moment: Sendable {
+        /// Die App geht in den Hintergrund.
+        case background
+        /// Die Uhr bittet nach einer Stunde ohne Bedienung um die Grundansicht.
+        case longBreak
     }
 
-    /// App wieder aktiv: `true`, wenn sie zur Startseite zurück soll.
-    mutating func come(now: Date) -> Bool {
-        defer { leftAt = nil }
-        guard let leftAt else { return false }
-        return now.timeIntervalSince(leftAt) >= Self.after
-    }
-
-    /// Geöffnet über eine Komplikation: Deren Ziel gilt, nicht die Startseite.
-    mutating func cancel() {
-        leftAt = nil
+    /// `true`, wenn die App jetzt zur Startseite zurückkehrt.
+    static func startsOver(path: [WatchRoute], at moment: Moment) -> Bool {
+        switch moment {
+        case .longBreak: true
+        case .background: path.first?.returnsToStartQuickly ?? true
+        }
     }
 }

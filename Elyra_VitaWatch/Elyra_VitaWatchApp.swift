@@ -4,6 +4,7 @@ import WatchConnectivity
 @main
 struct Elyra_VitaWatchApp: App {
     @State private var store: WatchWeightStore
+    @State private var navigation = WatchNavigation()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -18,6 +19,7 @@ struct Elyra_VitaWatchApp: App {
         WindowGroup {
             WatchHomeView()
                 .environment(store)
+                .environment(navigation)
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { store.flush() }
                 }
@@ -26,6 +28,12 @@ struct Elyra_VitaWatchApp: App {
                     guard scenePhase == .active else { return }
                     await store.keepFlushingWhileWaiting()
                 }
+        }
+        // Bild der App für Dock und Wiederöffnen. Nach einer Stunde ohne Bedienung
+        // bittet die Uhr um die Grundansicht: dann auch von Listen zur Startseite.
+        .backgroundTask(.snapshot) { data in
+            let restored = await navigation.prepareSnapshot(reason: data.reason)
+            return SnapshotResponse(restoredDefaultState: restored)
         }
         .backgroundTask(.watchConnectivity) {
             // Gibt der Sitzung Zeit, die wartenden Antworten zu übergeben.
