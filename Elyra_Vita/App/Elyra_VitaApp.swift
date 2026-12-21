@@ -44,6 +44,7 @@ struct Elyra_VitaApp: App {
         #if DEBUG
         ChoreDemo.seedIfRequested(containerResult)
         HabitPauseDemo.seedIfRequested(containerResult)
+        TodoListDemo.seedIfRequested(containerResult)
         AnalysisHealthDemo.seedIfRequested(containerResult)
         #endif
     }

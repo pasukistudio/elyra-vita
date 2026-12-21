@@ -47,6 +47,11 @@ struct PlanningView: View {
     @Binding var showingNewList: Bool
     @Binding var showingNewTodoList: Bool
     @Binding var showingNewHabit: Bool
+    /// Blatt „Listen ordnen“ aus der Kopfzeile.
+    @Binding var showingTodoListOrder: Bool
+    /// Eigene Reihenfolge und eingeklappte Aufgabenlisten (nur dieses Gerät).
+    @AppStorage(TodoListLayout.orderKey) var todoListOrder = ""
+    @AppStorage(TodoListLayout.collapsedKey) var collapsedTodoLists = ""
     @State var editingList: ShoppingList?
     @State var editingTodoList: TodoList?
     @State var pendingShoppingListDeletion: ShoppingList?
@@ -60,12 +65,14 @@ struct PlanningView: View {
         selectedArea: Binding<PlanningArea> = .constant(.habits),
         showingNewList: Binding<Bool> = .constant(false),
         showingNewTodoList: Binding<Bool> = .constant(false),
-        showingNewHabit: Binding<Bool> = .constant(false)
+        showingNewHabit: Binding<Bool> = .constant(false),
+        showingTodoListOrder: Binding<Bool> = .constant(false)
     ) {
         _selectedArea = selectedArea
         _showingNewList = showingNewList
         _showingNewTodoList = showingNewTodoList
         _showingNewHabit = showingNewHabit
+        _showingTodoListOrder = showingTodoListOrder
     }
 
     var body: some View {
@@ -95,6 +102,10 @@ struct PlanningView: View {
         .sheet(item: $editingTodoList) { list in
             TodoListEditorView(list: list)
                 .vitaSheet([.medium])
+        }
+        .sheet(isPresented: $showingTodoListOrder) {
+            TodoListOrderView(lists: todoLists)
+                .vitaSheet([.medium, .large])
         }
         .navigationDestination(for: PlanningRoute.self) { route in
             switch route {

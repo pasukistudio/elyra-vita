@@ -52,11 +52,17 @@ extension PlanningView {
         } else {
             List {
                 VitaRootHeaderSection()
-                ForEach(todoLists) { list in
+                let lists = orderedTodoLists
+                let collapsed = Set(TodoListLayout.decode(collapsedTodoLists))
+                ForEach(Array(lists.enumerated()), id: \.element.id) { index, list in
                     TodoListSection(
                         list: list,
                         tasks: todoTasks.filter { $0.listID == list.id },
                         presenter: presenter,
+                        isCollapsed: collapsed.contains(list.id),
+                        onToggleCollapse: { toggleCollapse(list) },
+                        onMoveUp: index > 0 ? { moveTodoList(list, by: -1) } : nil,
+                        onMoveDown: index < lists.count - 1 ? { moveTodoList(list, by: 1) } : nil,
                         onEdit: { editingTodoList = list },
                         onDelete: { pendingTodoListDeletion = list },
                         onShare: shareAction(id: list.id, name: list.name, isShopping: false)
@@ -65,6 +71,26 @@ extension PlanningView {
             }
             .vitaList()
             .choreUndoToast()
+        }
+    }
+
+    /// Aufgabenlisten in der eigenen Reihenfolge dieses Geräts.
+    var orderedTodoLists: [TodoList] {
+        TodoListLayout.ordered(todoLists, order: TodoListLayout.decode(todoListOrder), id: \.id)
+    }
+
+    func toggleCollapse(_ list: TodoList) {
+        let current = Set(TodoListLayout.decode(collapsedTodoLists))
+        let next = TodoListLayout.toggling(list.id, in: current, existing: todoLists.map(\.id))
+        withAnimation(.snappy) {
+            collapsedTodoLists = TodoListLayout.encode(next.sorted { $0.uuidString < $1.uuidString })
+        }
+    }
+
+    func moveTodoList(_ list: TodoList, by offset: Int) {
+        let ids = orderedTodoLists.map(\.id)
+        withAnimation(.snappy) {
+            todoListOrder = TodoListLayout.encode(TodoListLayout.moving(ids, id: list.id, by: offset))
         }
     }
 }

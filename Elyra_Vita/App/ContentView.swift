@@ -59,6 +59,8 @@ struct ContentView: View {
     /// Steuert das Anlegen einer To-do-Liste aus der Planning-Toolbar.
     @State var showingNewTodoList = false
     @State var showingNewHabit = false
+    /// Blatt „Listen ordnen“ der Aufgaben.
+    @State var showingTodoListOrder = false
     @State var selectedPlanningArea: PlanningArea = .habits
 
     /// Verlauf im Tab Planen; wird geleert, wenn ein Bereich von außen geöffnet wird.
@@ -91,6 +93,8 @@ struct ContentView: View {
     @State private var invitationRequest: InvitationRequest?
     @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \Habit.updatedAt, order: .reverse) var habits: [Habit]
+    /// Nur für die Kopfzeile: Ordnen lohnt erst ab zwei Aufgabenlisten.
+    @Query var todoLists: [TodoList]
 
     /// Gesundheitstrend, der im Heute-Tab geöffnet ist.
     @State private var overviewMetric: HealthTrendMetric?
@@ -487,7 +491,8 @@ struct ContentView: View {
                     selectedArea: $selectedPlanningArea,
                     showingNewList: $showingNewShoppingList,
                     showingNewTodoList: $showingNewTodoList,
-                    showingNewHabit: $showingNewHabit
+                    showingNewHabit: $showingNewHabit,
+                    showingTodoListOrder: $showingTodoListOrder
                 )
                 .environment(\.editMode, $habitsEditMode)
                 .onChange(of: selectedPlanningArea) { habitsEditMode = .inactive }
