@@ -175,8 +175,9 @@ nonisolated enum WatchHabitQueue {
 nonisolated enum WatchHabitMessage {
     /// Schlüssel im User Info (Uhr zum iPhone).
     static let requestKey = "habitToggle"
-    /// Die Uhr hat nur einen Stand von gestern (zum Beispiel morgens) und bittet
-    /// das iPhone um einen neuen. Ältere iPhone-Versionen übergehen die Nachricht.
+    /// Die Uhr bittet das iPhone um den neuesten Stand (beim Öffnen, bei offener
+    /// Liste und nach Mitternacht). Es sendet seinen Stand und gleicht dann mit
+    /// dem Server ab. Ältere iPhone-Versionen übergehen die Nachricht.
     static let stateRequestKey = "stateRequest"
     /// Schlüssel im Application Context (iPhone zur Uhr).
     static let stateKey = "habitState"

@@ -336,6 +336,32 @@ final class HabitAutomationBackgroundTests: XCTestCase {
         XCTAssertEqual(reschedules, 1)
     }
 
+    // MARK: - Anfrage der Uhr
+
+    /// Die Uhr fragt nach dem Stand: dieselbe Auswertung, bei gesperrtem iPhone
+    /// ohne Lesen aus Apple Health.
+    func testWatchRequestChecksOnceAndNeverReadsWhileLocked() async throws {
+        makeHabit("Gehen", metric: .steps)
+        try context.save()
+        let fixture = makeDelivery(values: [.steps: 9000])
+        var unlocked = false
+        fixture.delivery.isProtectedDataAvailable = { unlocked }
+        fixture.delivery.start(context: context)
+        await fixture.delivery.update()
+
+        await fixture.delivery.watchAskedForState()
+        XCTAssertEqual(fixture.reader.reads, 0)
+        XCTAssertTrue(fixture.delivery.deferredUntilUnlock)
+
+        unlocked = true
+        await fixture.delivery.watchAskedForState()
+        await fixture.delivery.afterCheckTask?.value
+        XCTAssertEqual(fixture.reader.reads, 1)
+        XCTAssertEqual(try completions().count, 1)
+        XCTAssertEqual(uploads, 1)
+        XCTAssertEqual(backgroundWork, 0)
+    }
+
     // MARK: - Fehler und Sperre
 
     func testObserverErrorCompletesWithoutEvaluation() async throws {

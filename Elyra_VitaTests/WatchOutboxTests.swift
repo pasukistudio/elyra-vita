@@ -105,4 +105,53 @@ final class WatchOutboxTests: XCTestCase {
         XCTAssertNil(WatchCoding.plain.decode(Stamp.self, key: "k", from: ["k": iso]))
         XCTAssertNil(WatchCoding.iso8601.decode(Stamp.self, key: "fehlt", from: ["k": iso]))
     }
+
+    // MARK: - Nach dem Stand fragen
+
+    /// Jedes Öffnen fragt, aber nicht öfter als im Mindestabstand; eine zu
+    /// frühe Anfrage geht danach noch raus.
+    func testOpeningAsksForStateThrottled() {
+        var throttle = WatchStateRequestThrottle()
+        XCTAssertFalse(throttle.takeRequest(now: now, reachable: true, repeats: false), "ohne Öffnen keine Anfrage")
+
+        throttle.appBecameActive()
+        XCTAssertTrue(throttle.takeRequest(now: now, reachable: true, repeats: false))
+        XCTAssertFalse(throttle.takeRequest(now: now.addingTimeInterval(300), reachable: true, repeats: false), "nur einmal je Öffnen")
+
+        throttle = WatchStateRequestThrottle()
+        throttle.appBecameActive()
+        XCTAssertTrue(throttle.takeRequest(now: now, reachable: true, repeats: false))
+        throttle.appBecameActive()
+        XCTAssertFalse(throttle.takeRequest(now: now.addingTimeInterval(29), reachable: true, repeats: false))
+        XCTAssertTrue(throttle.takeRequest(now: now.addingTimeInterval(30), reachable: true, repeats: false))
+    }
+
+    /// Ist das iPhone nicht erreichbar, bleibt die Anfrage offen, bis es wieder
+    /// da ist oder die Uhr-App in den Hintergrund geht.
+    func testRequestWaitsForReachablePhone() {
+        var throttle = WatchStateRequestThrottle()
+        throttle.appBecameActive()
+        XCTAssertFalse(throttle.takeRequest(now: now, reachable: false, repeats: false))
+        XCTAssertNil(throttle.lastSentAt)
+        XCTAssertTrue(throttle.takeRequest(now: now.addingTimeInterval(1), reachable: true, repeats: false))
+
+        throttle.appBecameActive()
+        throttle.appLeftForeground()
+        XCTAssertFalse(throttle.takeRequest(now: now.addingTimeInterval(100), reachable: true, repeats: false))
+    }
+
+    /// Offene Liste oder veralteter Stand: einmal pro Minute. Eine gescheiterte
+    /// Anfrage folgt schon nach dem Mindestabstand.
+    func testRepeatsEveryMinuteAndRetriesFailuresSooner() {
+        var throttle = WatchStateRequestThrottle()
+        XCTAssertTrue(throttle.takeRequest(now: now, reachable: true, repeats: true))
+        XCTAssertFalse(throttle.takeRequest(now: now.addingTimeInterval(59), reachable: true, repeats: true))
+        XCTAssertTrue(throttle.takeRequest(now: now.addingTimeInterval(60), reachable: true, repeats: true))
+
+        throttle.sendingFailed()
+        XCTAssertFalse(throttle.takeRequest(now: now.addingTimeInterval(75), reachable: true, repeats: false))
+        XCTAssertTrue(throttle.takeRequest(now: now.addingTimeInterval(90), reachable: true, repeats: false))
+        // Uhrzeit zurückgestellt: nicht stundenlang schweigen.
+        XCTAssertTrue(throttle.takeRequest(now: now.addingTimeInterval(-3600), reachable: true, repeats: true))
+    }
 }

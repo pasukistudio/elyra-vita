@@ -20,13 +20,17 @@ struct Elyra_VitaWatchApp: App {
             WatchHomeView()
                 .environment(store)
                 .environment(navigation)
-                .onChange(of: scenePhase) { _, phase in
-                    if phase == .active { store.flush() }
+                .onChange(of: scenePhase, initial: true) { _, phase in
+                    switch phase {
+                    case .active: store.appBecameActive()
+                    case .background: store.appLeftForeground()
+                    default: break
+                    }
                 }
                 // Nur solange die App vorne ist; beim Verlassen endet die Schleife.
                 .task(id: scenePhase == .active) {
                     guard scenePhase == .active else { return }
-                    await store.keepFlushingWhileWaiting()
+                    await store.keepFlushingWhileWaiting(isListOpen: { navigation.isListOpen })
                 }
         }
         // Bild der App für Dock und Wiederöffnen. Nach einer Stunde ohne Bedienung
