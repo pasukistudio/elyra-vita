@@ -62,6 +62,46 @@ nonisolated enum WatchOutbox {
     }
 }
 
+/// Wann die Uhr das iPhone nach dem neuesten Stand fragt. Jede Anfrage weckt
+/// die App dort und löst einen Abgleich aus, deshalb gedrosselt.
+nonisolated struct WatchStateRequestThrottle: Equatable {
+    /// Mindestabstand zweier Anfragen, etwa bei mehrmaligem Öffnen kurz hintereinander.
+    static let minimumInterval: TimeInterval = 30
+    /// Abstand der Wiederholung, solange eine Liste offen oder der Stand veraltet ist.
+    static let repeatInterval: TimeInterval = 60
+
+    private(set) var lastSentAt: Date?
+    /// Die App wurde geöffnet, die Anfrage ist aber noch nicht raus (iPhone
+    /// nicht erreichbar oder die letzte Anfrage ist zu frisch).
+    private(set) var isPending = false
+
+    /// Die Uhr-App ist vorne: so bald wie möglich fragen.
+    mutating func appBecameActive() { isPending = true }
+
+    /// Die Uhr-App ist im Hintergrund: Niemand wartet mehr auf die Antwort.
+    mutating func appLeftForeground() { isPending = false }
+
+    /// Die Anfrage kam nicht an: nach dem Mindestabstand noch einmal.
+    mutating func sendingFailed() { isPending = true }
+
+    /// Ob jetzt gefragt wird; merkt sich dann den Zeitpunkt. `repeats`: auch
+    /// ohne erneutes Öffnen regelmäßig fragen.
+    mutating func takeRequest(now: Date, reachable: Bool, repeats: Bool) -> Bool {
+        guard reachable, Self.isDue(isPending: isPending, repeats: repeats, lastSentAt: lastSentAt, now: now)
+        else { return false }
+        lastSentAt = now
+        isPending = false
+        return true
+    }
+
+    static func isDue(isPending: Bool, repeats: Bool, lastSentAt: Date?, now: Date) -> Bool {
+        guard isPending || repeats else { return false }
+        // Eine zurückgestellte Uhrzeit soll das Fragen nicht blockieren.
+        guard let lastSentAt, lastSentAt <= now else { return true }
+        return now.timeIntervalSince(lastSentAt) >= (isPending ? minimumInterval : repeatInterval)
+    }
+}
+
 /// Stände und Warteschlangen der Uhr in den `UserDefaults`, als JSON.
 nonisolated enum WatchDefaults {
     static func load<Value: Decodable>(

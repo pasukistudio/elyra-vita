@@ -62,6 +62,127 @@ final class WatchBackgroundTests: XCTestCase {
         XCTAssertEqual(water.totalMilliliters, 750)
     }
 
+    // MARK: - Die Uhr fragt nach dem Stand
+
+    /// Erst der Stand des iPhones, dann genau ein Abgleich; was er bringt, geht
+    /// als weiterer Stand hinterher.
+    func testStateRequestSendsLocalStateThenSyncsOnceAndSendsNewItems() async throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let list = ShoppingList(name: "Einkauf")
+        context.insert(list)
+        context.insert(ShoppingListItem(listID: list.id, name: "Milch"))
+        try context.save()
+
+        let transport = FakeWatchTransport()
+        var statesBeforeSync: [Int] = []
+        var habitChecks = 0
+        let sync = WatchSync(
+            transport: transport,
+            pendingDefaults: defaults,
+            syncLists: {
+                statesBeforeSync.append(transport.contexts.count)
+                // Ein anderes Gerät hat etwas eingetragen.
+                context.insert(ShoppingListItem(listID: list.id, name: "Brot"))
+                try? context.save()
+            },
+            checkHabits: { habitChecks += 1 }
+        )
+        sync.start(container: container)
+        await settle(while: { transport.contexts.isEmpty })
+        let before = transport.contexts.count
+
+        transport.onStateRequest?()
+        await settle(while: { transport.contexts.count < before + 2 })
+        try await Task.sleep(for: WatchSync.pushDelay * 2)
+
+        XCTAssertEqual(statesBeforeSync, [before + 1], "ein Abgleich, erst nach dem hiesigen Stand")
+        XCTAssertEqual(habitChecks, 1)
+        XCTAssertEqual(transport.contexts.count, before + 2)
+        XCTAssertEqual(try itemNames(in: transport.contexts[before]), ["Milch"])
+        XCTAssertEqual(try itemNames(in: XCTUnwrap(transport.contexts.last)), ["Brot", "Milch"])
+    }
+
+    /// Start und Koppeln senden nur den Stand, ohne Server und Health.
+    func testSessionReadyAloneDoesNotSync() async throws {
+        let transport = FakeWatchTransport()
+        var syncs = 0
+        var habitChecks = 0
+        let sync = WatchSync(
+            transport: transport, pendingDefaults: defaults,
+            syncLists: { syncs += 1 }, checkHabits: { habitChecks += 1 }
+        )
+        sync.start(container: try makeContainer())
+        await settle(while: { transport.contexts.isEmpty })
+        let before = transport.contexts.count
+        transport.onReady?()
+        await settle(while: { transport.contexts.count == before })
+        try await Task.sleep(for: .milliseconds(50))
+
+        XCTAssertEqual(transport.contexts.count, before + 1)
+        XCTAssertEqual(syncs, 0)
+        XCTAssertEqual(habitChecks, 0)
+    }
+
+    /// Fragt die Uhr während des Abgleichs noch einmal, folgt kein zweiter; der
+    /// Stand geht trotzdem raus. Nach dem Ende löst eine Anfrage wieder einen aus.
+    func testStateRequestDuringRunningSyncDoesNotSyncTwice() async throws {
+        let transport = FakeWatchTransport()
+        var syncs = 0
+        var isBlocked = true
+        let connector = WatchConnector(
+            transport: transport,
+            pendingDefaults: defaults,
+            syncLists: {
+                syncs += 1
+                while isBlocked { try? await Task.sleep(for: .milliseconds(5)) }
+            },
+            checkHabits: {}
+        )
+        connector.attach(context: try makeContainer().mainContext)
+        await settle(while: { transport.contexts.isEmpty })
+
+        let first = Task { await connector.processStateRequest() }
+        await settle(while: { syncs == 0 })
+        let before = transport.contexts.count
+        var secondEnded = false
+        let second = Task {
+            await connector.processStateRequest()
+            secondEnded = true
+        }
+        await settle(while: { transport.contexts.count == before })
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(transport.contexts.count, before + 1)
+        XCTAssertFalse(secondEnded, "wartet auf den laufenden Abgleich")
+
+        isBlocked = false
+        await first.value
+        await second.value
+        XCTAssertEqual(syncs, 1)
+
+        await connector.processStateRequest()
+        XCTAssertEqual(syncs, 2)
+    }
+
+    /// Warten auf einen schon laufenden Abgleich: bis zum Ende, höchstens bis zur Grenze.
+    func testWaitForEndStopsWithTheRunOrAtTheLimit() async {
+        var checks = 0
+        let ended = await SyncCoordinator.waitForEnd(limit: .seconds(5), interval: .milliseconds(1)) {
+            checks += 1
+            return checks < 4
+        }
+        XCTAssertTrue(ended)
+        XCTAssertEqual(checks, 4)
+
+        let endless = await SyncCoordinator.waitForEnd(limit: .milliseconds(20), interval: .milliseconds(1)) { true }
+        XCTAssertFalse(endless)
+    }
+
+    private func itemNames(in context: [String: Any]) throws -> [String] {
+        let state = try XCTUnwrap(WatchListMessage.state(from: context))
+        return state.shopping.flatMap(\.items).map(\.title).sorted()
+    }
+
     func testWaterArrivingBeforeAnyViewIsBookedRepliedAndWrittenToHealth() async throws {
         let container = try makeContainer()
         let transport = FakeWatchTransport()

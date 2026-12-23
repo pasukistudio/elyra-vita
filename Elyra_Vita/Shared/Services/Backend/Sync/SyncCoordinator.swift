@@ -171,6 +171,32 @@ final class SyncCoordinator {
         await syncIfSignedIn()
     }
 
+    /// Holt den Stand des Servers und kehrt erst zurück, wenn er da ist, damit die
+    /// Hintergrundzeit so lange reicht (die Uhr fragt nach dem Stand). Läuft schon
+    /// ein Abgleich, wird auf dessen Ende gewartet statt ein zweiter angehängt;
+    /// nur wenn er scheiterte (etwa beim Wechsel in den Hintergrund angehalten),
+    /// folgt ein eigener.
+    func syncAndWait(limit: Duration = .seconds(20)) async {
+        let askedAt = Date.now
+        if isSyncing {
+            guard await Self.waitForEnd(limit: limit, isRunning: { self.isSyncing }) else { return }
+            if let lastSyncAt, lastSyncAt >= askedAt { return }
+        }
+        await syncIfSignedIn()
+    }
+
+    /// Wartet, bis `isRunning` endet; `false`, wenn das länger als `limit` dauert.
+    static func waitForEnd(
+        limit: Duration, interval: Duration = .milliseconds(100), isRunning: () -> Bool
+    ) async -> Bool {
+        let deadline = ContinuousClock.now + limit
+        while isRunning() {
+            guard ContinuousClock.now < deadline, !Task.isCancelled else { return false }
+            try? await Task.sleep(for: interval)
+        }
+        return true
+    }
+
     /// Name aus dem Profil der App (neueste Einstellungen, wie in den Ansichten).
     private static func ownName(in context: ModelContext) -> String {
         var descriptor = FetchDescriptor<UserSettings>(sortBy: [SortDescriptor(\.updatedAt, order: .reverse)])
