@@ -223,7 +223,7 @@ extension SyncLocalStore {
     }
 
     /// Wie `assign`, verglichen auf Millisekunden (so genau speichert der Server).
-    private static func assignTimestamp<Model>(
+    static func assignTimestamp<Model>(
         _ changed: inout Bool, _ model: Model, _ keyPath: ReferenceWritableKeyPath<Model, Date>, _ text: String?
     ) {
         guard let value = SyncFormat.date(fromTimestamp: text),
@@ -233,7 +233,7 @@ extension SyncLocalStore {
     }
 
     /// Setzt den Wert nur, wenn er sich unterscheidet, und merkt sich das.
-    private static func assign<Model, Value: Equatable>(
+    static func assign<Model, Value: Equatable>(
         _ changed: inout Bool, _ model: Model, _ keyPath: ReferenceWritableKeyPath<Model, Value>, _ value: Value
     ) {
         guard model[keyPath: keyPath] != value else { return }

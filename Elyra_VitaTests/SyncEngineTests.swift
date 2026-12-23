@@ -45,6 +45,12 @@ final class FakeSyncBackend {
     var onceAvailable: Bool { onDemandAvailable && supportsOnce }
     /// Kennt der Server Rezepte und Rezeptbücher (eigene Migration)?
     var supportsRecipes = true
+    /// Kennt der Server Gewohnheiten (eigene Migration)?
+    var supportsHabits = true
+    /// Welche Tabellen in welchem Bereich geladen wurden.
+    private(set) var rowRequests: [(table: SyncTable, scope: UUID)] = []
+    /// Wie oft nach den Gewohnheiten gefragt wurde.
+    private(set) var habitProbes = 0
     /// `task_completions` nach ID.
     var completionRows: [String: SyncRow] = [:]
     struct UnknownColumn: Error {}
@@ -180,6 +186,35 @@ final class FakeSyncBackend {
             server.supportsRecipes
         }
 
+        func supportsHabits() async throws -> Bool {
+            server.habitProbes += 1
+            return server.supportsHabits
+        }
+
+        /// Wie die Prüfregeln und Auslöser in `20261226100000_habits.sql`.
+        private func checkHabitRow(_ row: SyncRow, id: String, table: SyncTable) throws {
+            guard row["household_id"] == nil || row["household_id"] == .null else { throw Forbidden() }
+            if table == .habits {
+                let target = row.double("auto_target") ?? 0
+                let valid = switch row.string("auto_metric") {
+                case "": target == 0
+                case "steps": target == 0 || (500 ... 50000).contains(target)
+                case "activeEnergy": target == 0 || (50 ... 5000).contains(target)
+                case "workoutMinutes": target == 0 || (5 ... 600).contains(target)
+                case "sleepHours": target == 0 || (1 ... 14).contains(target)
+                default: false
+                }
+                guard valid, (row.string("name") ?? "").unicodeScalars.count <= 200 else { throw Forbidden() }
+            } else {
+                guard let habit = row.string("habit_id"), let day = row.string("day") else { throw Forbidden() }
+                let digest = SHA256.hash(data: Data("\(habit)/\(day)".utf8)).prefix(16)
+                let hex = digest.map { String(format: "%02x", $0) }.joined()
+                let latest = PlainDay.string(from: Date.now.addingTimeInterval(86400), calendar: PlainDay.utc)
+                guard id.replacingOccurrences(of: "-", with: "") == hex, day >= "2000-01-01", day <= latest
+                else { throw Forbidden() }
+            }
+        }
+
         func completions(household: UUID, after: Int, upTo: Int) async throws -> [SyncRow] {
             guard server.supportsPoints else { throw UnknownColumn() }
             guard server.canSee(household, user: user) else { return [] }
@@ -197,6 +232,8 @@ final class FakeSyncBackend {
         func rows(_ table: SyncTable, scope: UUID, after: Int, upTo: Int) async throws -> [SyncRow] {
             // Ohne Migration gibt es die Rezept-Tabellen nicht.
             if table.group == .recipes, !server.supportsRecipes { throw UnknownColumn() }
+            if table.group == .habits, !server.supportsHabits { throw UnknownColumn() }
+            server.rowRequests.append((table, scope))
             if server.failRowsOnce == table {
                 server.failRowsOnce = nil
                 throw Offline()
@@ -211,7 +248,7 @@ final class FakeSyncBackend {
             .sorted { ($0.int("change_seq") ?? 0) < ($1.int("change_seq") ?? 0) }
             .map { row in
                 // Wie PostgREST: als JSON übertragen (jsonb mit eigener Schlüsselreihenfolge).
-                if table.group == .recipes {
+                if table.group == .recipes || table.group == .habits {
                     return (try? JSONDecoder().decode(SyncRow.self, from: JSONEncoder().encode(row))) ?? row
                 }
                 // Ohne Migration gibt es die Spalten nicht, mit ihr haben sie Standardwerte.
@@ -246,6 +283,7 @@ final class FakeSyncBackend {
 
         func upsert(_ rows: [SyncRow], into table: SyncTable) async throws {
             if table.group == .recipes, !server.supportsRecipes { throw UnknownColumn() }
+            if table.group == .habits, !server.supportsHabits { throw UnknownColumn() }
             for row in rows {
                 if let limit = server.failAfterUpserts, server.upsertedRows >= limit { throw Offline() }
                 guard let id = row.string("id") else { continue }
@@ -356,6 +394,7 @@ final class FakeSyncBackend {
                     }.count
                     if live >= limit { throw Forbidden() }
                 }
+                if table.group == .habits { try checkHabitRow(row, id: id, table: table) }
                 // Wie die feste ID in der Datenbank.
                 if table == .recipeBookEntries {
                     guard let book = row.uuid("book_id"), let recipe = row.uuid("recipe_id"),
@@ -403,6 +442,10 @@ final class Device {
     let deletionLimit: Int
     private(set) var user: UUID
     private(set) var engine: SyncEngine
+    /// Zustimmung zum Abgleich der Gewohnheiten (`HabitSyncConsent`).
+    var syncsHabits = false
+    /// Ob die App ihn überhaupt anbietet.
+    var offersHabits = true
 
     init(backend: FakeSyncBackend, user: UUID, deletionLimit: Int = 20) throws {
         container = try TestStore.inMemory()
@@ -430,7 +473,10 @@ final class Device {
 
     @discardableResult
     func sync(force: Bool = false, localChanges: Bool = true) async throws -> SyncReport {
-        try await engine.run(scope: user, context: context, force: force, localChanges: localChanges)
+        var engine = engine
+        engine.offersHabits = offersHabits
+        engine.syncsHabits = syncsHabits
+        return try await engine.run(scope: user, context: context, force: force, localChanges: localChanges)
     }
 
     func lists() throws -> [ShoppingList] {

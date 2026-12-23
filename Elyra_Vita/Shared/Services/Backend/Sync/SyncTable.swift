@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 /// Die abgeglichenen Tabellen, Listen vor ihren Einträgen, Rezepte und
-/// Bücher vor den Bucheinträgen.
+/// Bücher vor den Bucheinträgen, Gewohnheiten vor ihren Abschlüssen.
 enum SyncTable: String, CaseIterable, Codable {
     case shoppingLists = "shopping_lists"
     case shoppingItems = "shopping_list_items"
@@ -12,6 +12,8 @@ enum SyncTable: String, CaseIterable, Codable {
     case recipes = "recipes"
     case recipeBooks = "recipe_books"
     case recipeBookEntries = "recipe_book_entries"
+    case habits = "habits"
+    case habitCompletions = "habit_completions"
 
     /// Wovon ein Eintrag abhängt (die Liste, zu der er gehört); Listen haben
     /// keine Eltern. Ein Eintrag geht erst hoch, wenn alle Eltern da sind, und
@@ -24,7 +26,8 @@ enum SyncTable: String, CaseIterable, Codable {
         // Ein Bucheintrag liegt dort, wo sein Buch liegt.
         case .recipeBookEntries: [SyncParent(column: "book_id", table: .recipeBooks),
                                   SyncParent(column: "recipe_id", table: .recipes)]
-        case .shoppingLists, .todoLists, .recipes, .recipeBooks: []
+        case .habitCompletions: [SyncParent(column: "habit_id", table: .habits)]
+        case .shoppingLists, .todoLists, .recipes, .recipeBooks, .habits: []
         }
     }
 
@@ -33,6 +36,7 @@ enum SyncTable: String, CaseIterable, Codable {
         switch self {
         case .shoppingLists, .shoppingItems, .shoppingHistory, .todoLists, .todoTasks: .lists
         case .recipes, .recipeBooks, .recipeBookEntries: .recipes
+        case .habits, .habitCompletions: .habits
         }
     }
 
@@ -42,6 +46,7 @@ enum SyncTable: String, CaseIterable, Codable {
         switch self {
         case .recipes: 5000
         case .recipeBooks: 200
+        case .habits: 500
         default: nil
         }
     }
@@ -49,8 +54,9 @@ enum SyncTable: String, CaseIterable, Codable {
     /// Ob ein Gerät eine auf dem Server gelöschte Zeile wieder anlegen darf
     /// (`stamp_change('revivable')`). Bucheinträge haben eine feste ID aus Buch
     /// und Rezept: Kommt ein Rezept wieder in ein Buch, ist es dieselbe Zeile.
+    /// Ebenso ein Abschluss, zurückgenommen und wieder abgehakt.
     var isRevivable: Bool {
-        self == .recipeBookEntries
+        self == .recipeBookEntries || self == .habitCompletions
     }
 }
 
@@ -71,6 +77,9 @@ enum SyncTableGroup: String, CaseIterable, Codable {
     case lists
     /// Rezepte und Rezeptbücher, nur wenn der Server sie kennt.
     case recipes
+    /// Gewohnheiten und Abschlüsse, nur persönlich, nur wenn der Server sie
+    /// kennt und die Person zugestimmt hat (`HabitSyncConsent`).
+    case habits
 
     /// Gruppen, die nur im persönlichen Bereich laufen, nie in den
     /// Haushalts-Durchläufen (Gewohnheiten und Einstellungen, #27). Ihre
@@ -78,6 +87,7 @@ enum SyncTableGroup: String, CaseIterable, Codable {
     var isPersonalOnly: Bool {
         switch self {
         case .lists, .recipes: false
+        case .habits: true
         }
     }
 
@@ -226,6 +236,8 @@ enum SyncLocalStore {
             }
         case .recipes, .recipeBooks, .recipeBookEntries:
             return try recipeRows(of: table, in: context)
+        case .habits, .habitCompletions:
+            return try habitRows(of: table, in: context)
         }
         return result
     }
@@ -239,6 +251,8 @@ enum SyncLocalStore {
         switch table {
         case .recipes, .recipeBooks, .recipeBookEntries:
             return try applyRecipeRows(rows, to: table, in: context)
+        case .habits, .habitCompletions:
+            return try applyHabitRows(rows, to: table, in: context)
         default:
             for row in rows { try apply(row, to: table, in: context) }
             return nil
@@ -310,6 +324,8 @@ enum SyncLocalStore {
             applyPoints(row, to: model)
         case .recipes, .recipeBooks, .recipeBookEntries:
             try applyRecipeRows([row], to: table, in: context)
+        case .habits, .habitCompletions:
+            try applyHabitRows([row], to: table, in: context)
         }
     }
 
@@ -483,8 +499,9 @@ enum SyncLocalStore {
         return model
     }
 
-    /// Entfernt alle abgeglichenen Listen von diesem Gerät. Rezepte gehen
-    /// gesondert (`removeSyncedRecipes`), nur soweit der Server sie hat.
+    /// Entfernt alle abgeglichenen Listen von diesem Gerät. Rezepte und
+    /// Gewohnheiten gehen gesondert (`removeSyncedRecipes`, `removeSyncedHabits`),
+    /// nur soweit der Server sie hat.
     static func removeAll(in context: ModelContext) throws {
         try context.fetch(FetchDescriptor<ShoppingListItem>()).forEach(context.delete)
         try context.fetch(FetchDescriptor<ShoppingListItemHistory>()).forEach(context.delete)
@@ -526,6 +543,8 @@ enum SyncLocalStore {
                 .forEach(context.delete)
         case .recipes, .recipeBooks, .recipeBookEntries:
             try deleteRecipeRows(ids: uuids, from: table, in: context)
+        case .habits, .habitCompletions:
+            try deleteHabitRows(ids: uuids, from: table, in: context)
         }
     }
 }
