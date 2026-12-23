@@ -365,7 +365,11 @@ final class SyncCoordinator {
             let store = SyncStateStore(user: user)
             let engine = SyncEngine(backend: SupabaseSyncBackend(), store: store,
                                     offersHabits: HabitSyncConsent.isOffered,
-                                    syncsHabits: HabitSyncConsent.isEnabled(for: user))
+                                    syncsHabits: HabitSyncConsent.isEnabled(for: user),
+                                    onHabitsMerged: {
+                                        // An die alten IDs erinnert dieses Gerät nicht mehr.
+                                        Task { await HabitNotificationService.reschedule(in: context) }
+                                    })
             let report = try await engine.run(scope: user, context: context, force: force, localChanges: hasLocalChanges)
             uploaded = report.uploaded + report.deletedOnServer
             lastReport = report

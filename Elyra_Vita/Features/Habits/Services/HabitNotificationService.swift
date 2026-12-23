@@ -160,12 +160,13 @@ enum HabitNotificationService {
     /// Welche angezeigten Erinnerungen zu einer an ihrem Tag schon abgehakten
     /// Gewohnheit gehören.
     nonisolated static func deliveredToRemove(
-        _ delivered: [DeliveredReminder], completions: [HabitCompletion], calendar: Calendar = .current
+        _ delivered: [DeliveredReminder], completions: [HabitCompletion], calendar: Calendar = .current,
+        defaults: UserDefaults = .standard
     ) -> [String] {
         let daysByHabit = Dictionary(grouping: completions) { $0.habitID.uuidString.lowercased() }
             .mapValues { $0.map { $0.calendarDay(in: calendar) } }
         return delivered.compactMap { reminder in
-            guard let habitID = reminder.habitID?.lowercased(),
+            guard let habitID = reminder.habitID.map({ HabitMergeAliases.current($0, in: defaults) }),
                   let days = daysByHabit[habitID],
                   days.contains(where: { calendar.isDate($0, inSameDayAs: reminder.date) }) else { return nil }
             return reminder.identifier
@@ -180,7 +181,7 @@ enum HabitNotificationService {
     ) {
         let prefix = HabitNotificationAction.snoozePrefix
         let obsolete = requests.map(\.identifier).filter {
-            $0.hasPrefix(prefix) && doneHabitIDs.contains(String($0.dropFirst(prefix.count)).lowercased())
+            $0.hasPrefix(prefix) && doneHabitIDs.contains(HabitMergeAliases.current(String($0.dropFirst(prefix.count))))
         }
         if !obsolete.isEmpty { center.removePendingNotificationRequests(withIdentifiers: obsolete) }
     }
