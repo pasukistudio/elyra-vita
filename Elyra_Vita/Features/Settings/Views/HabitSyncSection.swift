@@ -12,8 +12,17 @@ struct HabitSyncSection: View {
         Section {
             Toggle("Gewohnheiten abgleichen", isOn: isOn)
         } footer: {
-            Text("Nur du siehst deine Gewohnheiten, dein Haushalt nicht. Messwerte aus Apple Health bleiben auf diesem Gerät. Schaltest du den Abgleich aus, bleibt der letzte Stand in deinem Konto gespeichert.")
+            Text(footer)
         }
+    }
+
+    /// Vor dem Einschalten steht hier auch, was mit gleichen Gewohnheiten
+    /// geschieht: Wer die Frage abgelehnt hat, schaltet nur noch hier ein.
+    private var footer: String {
+        let privacy = "Nur du siehst deine Gewohnheiten, dein Haushalt nicht. Messwerte aus Apple Health bleiben auf diesem Gerät."
+        return sync.habitSyncChoice == .on
+            ? "\(privacy) Schaltest du den Abgleich aus, bleibt der letzte Stand in deinem Konto gespeichert."
+            : "\(privacy)\n\nBeim ersten Abgleich: \(HabitSyncConsent.mergeNotice)"
     }
 }
 
@@ -33,7 +42,7 @@ struct HabitSyncQuestion: ViewModifier {
             Button("Abgleichen") { sync.setHabitSync(true) }
             Button("Nicht jetzt", role: .cancel) { sync.setHabitSync(false) }
         } message: {
-            Text("Deine Gewohnheiten und Haken werden dann auf unserem Server in der EU gespeichert und auf allen deinen Geräten angezeigt. Nur du siehst sie. Messwerte aus Apple Health werden nie übertragen.\n\nHast du dieselben Gewohnheiten schon auf mehreren Geräten angelegt, erscheinen sie vorerst doppelt. Du kannst das hier jederzeit ändern.")
+            Text("Deine Gewohnheiten und Haken werden dann auf unserem Server in der EU gespeichert und auf allen deinen Geräten angezeigt. Nur du siehst sie. Messwerte aus Apple Health werden nie übertragen.\n\n\(HabitSyncConsent.mergeNotice)\n\nDen Abgleich kannst du hier jederzeit ausschalten.")
         }
     }
 }

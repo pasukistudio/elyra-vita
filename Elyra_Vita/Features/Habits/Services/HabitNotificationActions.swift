@@ -77,10 +77,13 @@ enum HabitNotificationActionHandler {
     }
 
     /// Gleicher Weg wie das Abhaken in der Liste: ein Abschluss pro Gewohnheit und Tag.
-    static func complete(habitID: UUID, in context: ModelContext, now: Date) throws -> Outcome {
-        let habits = try context.fetch(FetchDescriptor<Habit>(predicate: #Predicate { $0.id == habitID }))
-        guard let habit = habits.first, !habit.isArchived else { return .habitMissing }
-        let completions = try HabitCompletionStore.completions(of: habitID, in: context)
+    /// Eine Mitteilung von vor dem Zusammenlegen trägt noch die alte ID (`HabitMergeAliases`).
+    static func complete(
+        habitID: UUID, in context: ModelContext, now: Date, defaults: UserDefaults = .standard
+    ) throws -> Outcome {
+        guard let habit = try HabitMergeAliases.habit(habitID, in: context, defaults: defaults),
+              !habit.isArchived else { return .habitMissing }
+        let completions = try HabitCompletionStore.completions(of: habit.id, in: context)
         guard HabitCompletionStore.setDone(true, habit: habit, day: now, completions: completions, in: context) else {
             return .alreadyCompleted
         }

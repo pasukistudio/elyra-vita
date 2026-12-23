@@ -309,7 +309,11 @@ final class OnDemandSyncTests: XCTestCase {
         let actions = ChoreActions(backend: backend, isSignedIn: { true }) {}
 
         async let first = actions.complete(washer, in: a.context)
-        try await Task.sleep(for: .milliseconds(20))
+        // Warten, bis der erste läuft: Eine feste Zeit reicht nicht, wenn der
+        // Hauptthread gerade beschäftigt ist.
+        for _ in 0 ..< 200 where !actions.working.contains(washer.id) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
         XCTAssertTrue(actions.working.contains(washer.id))
         let second = await actions.complete(washer, in: a.context)
         let firstDone = await first

@@ -6,7 +6,7 @@ struct SyncReport: Equatable {
     var deletedOnServer = 0
     var received = 0
     var removedLocally = 0
-    /// Lokale Rezepte und Bücher, die beim ersten Abgleich in denen vom Server aufgingen.
+    /// Lokale Rezepte, Bücher und Gewohnheiten, die beim ersten Abgleich in denen vom Server aufgingen.
     var merged = 0
 }
 
@@ -41,6 +41,11 @@ struct SyncEngine {
     /// Ob die Person dem Abgleich ihrer Gewohnheiten zugestimmt hat
     /// (`HabitSyncConsent`). Ohne Zustimmung bleibt alles davon auf dem Gerät.
     var syncsHabits = false
+    /// Hier merkt sich der erste Abgleich die alten IDs zusammengelegter Gewohnheiten.
+    var defaults: UserDefaults = .standard
+    /// Gewohnheiten wurden zusammengelegt. Kommt sofort, auch wenn der Lauf
+    /// danach scheitert: Die alten Erinnerungen müssen weg.
+    var onHabitsMerged: (@MainActor () -> Void)?
 
     /// `localChanges`: ob seit dem letzten vollständigen Lauf hier etwas
     /// gespeichert wurde (`SyncLocalChanges`). Ohne lokale Änderung wird ein
@@ -133,6 +138,10 @@ struct SyncEngine {
             try store.save(state)
             if !merged.isEmpty { serverHadNews = true }
         }
+        if household == nil, state.isSynced(.habits), !state.habitsMerged {
+            try mergeHabits(state: &state, context: context, report: &report, deletedRemotely: &deletedRemotely)
+            serverHadNews = true
+        }
 
         // Nichts geändert, hier wie dort: Das Lesen und Vergleichen aller
         // lokalen Zeilen entfällt.
@@ -141,6 +150,27 @@ struct SyncEngine {
         try await upload(household: household, state: &state, context: context, report: &report,
                          deletedRemotely: deletedRemotely, force: force)
         try store.save(state)
+    }
+
+    /// Einmal je Konto und Gerät, nach dem Herunterladen und vor dem ersten
+    /// Hochladen der Gewohnheiten: Gleiche werden eins (`HabitFirstMerge`).
+    @MainActor
+    private func mergeHabits(
+        state: inout SyncState, context: ModelContext, report: inout SyncReport, deletedRemotely: inout Set<String>
+    ) throws {
+        // Erst die Paare sichern, dann ändern: Nach einem Abbruch gelten dieselben.
+        let plan = try state.habitMergePlan ?? HabitFirstMerge.plan(state: state, in: context)
+        state.habitMergePlan = plan
+        try store.save(state)
+        let merged = try HabitFirstMerge.apply(plan, state: state, in: context, defaults: defaults)
+        report.merged += merged.habits
+        // Kam ein solcher Tag eben als zurückgenommen vom Server, gilt er
+        // wieder und geht noch in diesem Lauf hoch.
+        deletedRemotely.subtract(merged.movedCompletions.map { SyncState.key(.habitCompletions, $0) })
+        state.habitsMerged = true
+        state.habitMergePlan = nil
+        try store.save(state)
+        if merged.habits > 0 { onHabitsMerged?() }
     }
 
     // MARK: - Haushaltspunkte

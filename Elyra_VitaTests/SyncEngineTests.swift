@@ -446,11 +446,17 @@ final class Device {
     var syncsHabits = false
     /// Ob die App ihn überhaupt anbietet.
     var offersHabits = true
+    /// Eigene `UserDefaults` je Gerät (alte IDs zusammengelegter Gewohnheiten).
+    let defaults: UserDefaults
+    private let defaultsName = "Device.\(UUID().uuidString)"
+    /// Wie oft das Zusammenlegen gemeldet wurde.
+    private(set) var habitMergeCalls = 0
 
     init(backend: FakeSyncBackend, user: UUID, deletionLimit: Int = 20) throws {
         container = try TestStore.inMemory()
         context = ModelContext(container)
         stateDirectory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defaults = UserDefaults(suiteName: defaultsName) ?? .standard
         server = backend
         self.user = user
         self.deletionLimit = deletionLimit
@@ -460,7 +466,10 @@ final class Device {
         )
     }
 
-    deinit { try? FileManager.default.removeItem(at: stateDirectory) }
+    deinit {
+        try? FileManager.default.removeItem(at: stateDirectory)
+        UserDefaults.standard.removePersistentDomain(forName: defaultsName)
+    }
 
     /// Melden ein anderes Konto an, die lokalen Daten bleiben liegen.
     func signIn(as newUser: UUID) {
@@ -476,6 +485,8 @@ final class Device {
         var engine = engine
         engine.offersHabits = offersHabits
         engine.syncsHabits = syncsHabits
+        engine.defaults = defaults
+        engine.onHabitsMerged = { [weak self] in self?.habitMergeCalls += 1 }
         return try await engine.run(scope: user, context: context, force: force, localChanges: localChanges)
     }
 

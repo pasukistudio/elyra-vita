@@ -66,6 +66,12 @@ struct SyncState: Codable, Equatable {
     /// Ob beim letzten Lauf Gewohnheiten abgeglichen werden durften (die Person
     /// hat zugestimmt). Maßgeblich ist `HabitSyncConsent`; jeder Lauf setzt es neu.
     var habitsEnabled = false
+    /// Ob der erste Abgleich der Gewohnheiten ohne Duplikate (`HabitFirstMerge`)
+    /// für dieses Konto auf diesem Gerät gelaufen ist.
+    var habitsMerged = false
+    /// Die Paare dieses ersten Abgleichs (lokale ID zu Server-ID), solange er
+    /// nicht fertig ist. Nach einem Abbruch gelten dieselben.
+    var habitMergePlan: [String: String]?
     /// Rezepte, Bücher und Gewohnheiten, die beim letzten Hochladen hier bleiben mussten:
     /// "Bereich/Tabelle/Grund" zur Anzahl (`SyncKeptLocal`). Für die Meldung
     /// in den Einstellungen.
@@ -100,6 +106,8 @@ struct SyncState: Codable, Equatable {
         recipesMerged = try container.decodeIfPresent(Bool.self, forKey: .recipesMerged) ?? false
         habitsAvailable = try container.decodeIfPresent(Bool.self, forKey: .habitsAvailable) ?? false
         habitsEnabled = try container.decodeIfPresent(Bool.self, forKey: .habitsEnabled) ?? false
+        habitsMerged = try container.decodeIfPresent(Bool.self, forKey: .habitsMerged) ?? false
+        habitMergePlan = try container.decodeIfPresent([String: String].self, forKey: .habitMergePlan)
         keptLocal = try container.decodeIfPresent([String: Int].self, forKey: .keptLocal) ?? [:]
     }
 

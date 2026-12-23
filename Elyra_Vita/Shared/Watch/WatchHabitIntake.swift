@@ -8,18 +8,19 @@ import SwiftData
 enum WatchHabitIntake {
     private static let logger = Logger.vita("WatchHabit")
 
-    /// `true`, wenn die Gewohnheit existiert und der Zustand jetzt stimmt.
+    /// `true`, wenn die Gewohnheit existiert und der Zustand jetzt stimmt. Die
+    /// Uhr darf noch die ID von vor dem Zusammenlegen kennen (`HabitMergeAliases`).
     @discardableResult
     static func apply(
         _ request: WatchHabitRequest,
         in context: ModelContext,
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        defaults: UserDefaults = .standard
     ) -> Bool {
-        let habitID = request.habitID
-        let habits = (try? context.fetch(FetchDescriptor<Habit>(predicate: #Predicate { $0.id == habitID }))) ?? []
-        guard let habit = habits.first, !habit.isArchived else { return false }
+        guard let habit = try? HabitMergeAliases.habit(request.habitID, in: context, defaults: defaults),
+              !habit.isArchived else { return false }
 
-        let completions = (try? HabitCompletionStore.completions(of: habitID, in: context)) ?? []
+        let completions = (try? HabitCompletionStore.completions(of: habit.id, in: context)) ?? []
         let changed = HabitCompletionStore.setDone(
             request.isDone, habit: habit, day: request.day, completions: completions, in: context, calendar: calendar
         )
