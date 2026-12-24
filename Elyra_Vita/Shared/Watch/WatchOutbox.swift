@@ -67,38 +67,76 @@ nonisolated enum WatchOutbox {
 nonisolated struct WatchStateRequestThrottle: Equatable {
     /// Mindestabstand zweier Anfragen, etwa bei mehrmaligem Öffnen kurz hintereinander.
     static let minimumInterval: TimeInterval = 30
-    /// Abstand der Wiederholung, solange eine Liste offen oder der Stand veraltet ist.
+    /// Abstand der Wiederholung, solange eine Liste offen ist.
     static let repeatInterval: TimeInterval = 60
+    /// Abstände, solange nur der Stand veraltet ist und das iPhone keinen
+    /// neuen schickt; der letzte gilt weiter.
+    static let staleIntervals: [TimeInterval] = [60, 120, 300]
+    /// Abstände nach Anfragen, die nicht ankamen; der letzte gilt weiter.
+    static let failureIntervals: [TimeInterval] = [minimumInterval, 60, 120, 300]
 
     private(set) var lastSentAt: Date?
     /// Die App wurde geöffnet, die Anfrage ist aber noch nicht raus (iPhone
     /// nicht erreichbar oder die letzte Anfrage ist zu frisch).
     private(set) var isPending = false
+    /// Wiederholungen seit dem Öffnen, während der Stand veraltet blieb.
+    private var staleRepeats = 0
+    /// Gescheiterte Anfragen seit dem Öffnen oder dem letzten Stand.
+    private var failures = 0
+    /// Die nächste Anfrage ist die erste nach dem Öffnen: Nur sie lässt das
+    /// iPhone auch Apple Health auswerten.
+    private(set) var isFirstSinceOpening = false
 
     /// Die Uhr-App ist vorne: so bald wie möglich fragen.
-    mutating func appBecameActive() { isPending = true }
+    mutating func appBecameActive() {
+        isPending = true
+        isFirstSinceOpening = true
+        staleRepeats = 0
+        failures = 0
+    }
 
     /// Die Uhr-App ist im Hintergrund: Niemand wartet mehr auf die Antwort.
     mutating func appLeftForeground() { isPending = false }
 
-    /// Die Anfrage kam nicht an: nach dem Mindestabstand noch einmal.
-    mutating func sendingFailed() { isPending = true }
+    /// Die Anfrage kam nicht an: nach dem Mindestabstand noch einmal, bei
+    /// weiteren Fehlern seltener. `wasFirst`: Es war die erste nach dem Öffnen.
+    mutating func sendingFailed(wasFirst: Bool = false) {
+        isPending = true
+        failures += 1
+        if wasFirst { isFirstSinceOpening = true }
+    }
 
-    /// Ob jetzt gefragt wird; merkt sich dann den Zeitpunkt. `repeats`: auch
-    /// ohne erneutes Öffnen regelmäßig fragen.
-    mutating func takeRequest(now: Date, reachable: Bool, repeats: Bool) -> Bool {
-        guard reachable, Self.isDue(isPending: isPending, repeats: repeats, lastSentAt: lastSentAt, now: now)
-        else { return false }
+    /// Ein neuer Stand ist da: Das iPhone antwortet wieder.
+    mutating func stateReceived() { failures = 0 }
+
+    /// Ob jetzt gefragt wird; merkt sich dann den Zeitpunkt. Ohne erneutes
+    /// Öffnen wird bei offener Liste (`isListOpen`) jede Minute gefragt, bei
+    /// veraltetem Stand (`isStale`) in wachsenden Abständen.
+    mutating func takeRequest(now: Date, reachable: Bool, isListOpen: Bool, isStale: Bool) -> Bool {
+        if !isStale { staleRepeats = 0 }
+        guard reachable, let interval = interval(isListOpen: isListOpen, isStale: isStale) else { return false }
+        // Eine zurückgestellte Uhrzeit soll das Fragen nicht blockieren.
+        if let lastSentAt, lastSentAt <= now, now.timeIntervalSince(lastSentAt) < interval { return false }
         lastSentAt = now
         isPending = false
+        isFirstSinceOpening = false
+        if isStale { staleRepeats += 1 }
         return true
     }
 
-    static func isDue(isPending: Bool, repeats: Bool, lastSentAt: Date?, now: Date) -> Bool {
-        guard isPending || repeats else { return false }
-        // Eine zurückgestellte Uhrzeit soll das Fragen nicht blockieren.
-        guard let lastSentAt, lastSentAt <= now else { return true }
-        return now.timeIntervalSince(lastSentAt) >= (isPending ? minimumInterval : repeatInterval)
+    /// Der kürzeste Abstand, der gerade gilt; `nil`, wenn nichts zu fragen ist.
+    private func interval(isListOpen: Bool, isStale: Bool) -> TimeInterval? {
+        var intervals: [TimeInterval] = []
+        if isPending { intervals.append(Self.step(failures, of: Self.failureIntervals)) }
+        if isListOpen { intervals.append(Self.repeatInterval) }
+        // Nach einem Fehler gilt die Pause dafür, nicht die kürzere hier.
+        if isStale, !isPending { intervals.append(Self.step(staleRepeats, of: Self.staleIntervals)) }
+        return intervals.min()
+    }
+
+    /// Der Abstand nach `count` Versuchen: nach dem ersten der erste.
+    private static func step(_ count: Int, of intervals: [TimeInterval]) -> TimeInterval {
+        intervals[min(max(count - 1, 0), intervals.count - 1)]
     }
 }
 

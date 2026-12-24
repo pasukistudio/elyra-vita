@@ -4,7 +4,7 @@ import WidgetKit
 /// Wasser heute. Antippen öffnet die Wassereingabe.
 struct WaterWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "de.pasukistudio.elyra-vita.water", provider: SnapshotProvider()) { entry in
+        StaticConfiguration(kind: WatchWidgetKind.water, provider: SnapshotProvider()) { entry in
             WaterWidgetEntryView(entry: entry)
         }
         .configurationDisplayName("Wasser heute")

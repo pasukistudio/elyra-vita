@@ -12,7 +12,6 @@ struct CookingModeView: View {
     let ingredients: [RecipeIngredient]
     let steps: [RecipeStep]
     @State var currentStep = 0
-    @State var remainingSeconds = 0
     @State var timerRunning = false
     @State var timerEndDate: Date?
     @Environment(\.scenePhase) private var scenePhase
@@ -139,12 +138,12 @@ struct CookingModeView: View {
                 }
             }
             .onDisappear { cancelTimerNotification() }
-            .task(id: timerRunning) {
-                guard timerRunning else { return }
-                while timerRunning {
-                    try? await Task.sleep(for: .seconds(1))
-                    refreshTimer()
-                }
+            // Die Restzeit zählt `CookingTimerText`; hier endet der Timer nur.
+            .task(id: timerEndDate) {
+                guard let end = timerEndDate else { return }
+                try? await Task.sleep(for: .seconds(max(0, end.timeIntervalSinceNow)))
+                guard !Task.isCancelled else { return }
+                refreshTimer()
             }
         }
         // Der Kochmodus ist immer dunkel und vollflächig in der Rezeptfarbe.

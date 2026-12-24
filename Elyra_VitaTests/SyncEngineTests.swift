@@ -906,7 +906,7 @@ final class SyncHouseholdTests: XCTestCase {
 
 // MARK: - Abfrage ohne lokale Änderung
 
-/// Bei offener App fragt der Abgleich alle 45 Sekunden nach. Hat sich hier
+/// Bei offener App fragt der Abgleich regelmäßig nach. Hat sich hier
 /// nichts geändert, entfällt das Vergleichen der lokalen Zeilen; Änderungen
 /// anderer kommen trotzdem an, und nichts geht verloren.
 @MainActor

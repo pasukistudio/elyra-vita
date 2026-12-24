@@ -1,12 +1,19 @@
 import WidgetKit
 
-/// Schreibt den Stand für die Komplikationen und lädt ihre Zeitleisten neu,
-/// wenn sich etwas geändert hat.
+/// Schreibt den Stand für die Komplikationen und lädt nur die neu, deren Teil
+/// sich geändert hat.
 enum WatchWidgetPublisher {
     static func update(_ change: (inout WatchWidgetSnapshot) -> Void) {
-        if WatchWidgetStorage.update(change) {
-            WidgetCenter.shared.reloadAllTimelines()
-            WidgetCenter.shared.invalidateRelevance(ofKind: "de.pasukistudio.elyra-vita.habits")
+        var changed: [String] = []
+        let isSaved = WatchWidgetStorage.update { snapshot in
+            let old = snapshot
+            change(&snapshot)
+            changed = WatchWidgetKind.changed(from: old, to: snapshot)
+        }
+        guard isSaved else { return }
+        for kind in changed { WidgetCenter.shared.reloadTimelines(ofKind: kind) }
+        if changed.contains(WatchWidgetKind.habits) {
+            WidgetCenter.shared.invalidateRelevance(ofKind: WatchWidgetKind.habits)
         }
     }
 }

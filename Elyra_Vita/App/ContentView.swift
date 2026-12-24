@@ -120,6 +120,8 @@ struct ContentView: View {
         .preferredColorScheme(preferredColorScheme)
         // Das Einklappen beim Scrollen kam laut Test nicht zuverlässig zurück; die Leiste bleibt stehen.
         .tabBarMinimizeBehavior(.never)
+        // Der Abgleich fragt nur dort oft nach, wo Daten anderer zu sehen sind.
+        .onChange(of: syncFreshness, initial: true) { _, new in SyncCoordinator.shared.show(new) }
         // Kaltstart über eine Mitteilung: der Wunsch kam vor dieser Ansicht an.
         .onAppear(perform: openRequestedPlanning)
         .onReceive(NotificationCenter.default.publisher(for: HabitNotificationAction.openPlanningNotification)) { _ in
@@ -252,6 +254,15 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
             followDayChange()
         }
+    }
+
+    private var syncFreshness: SyncFreshness {
+        .of(
+            section: selectedSection,
+            showsRecipes: selectedFoodArea == .recipes,
+            sharesTasks: todoLists.contains { !$0.isArchived && SharedLists.isShared($0.id) },
+            sharesRecipes: !SyncCoordinator.shared.recipeHouseholds.isEmpty
+        )
     }
 
     /// Zeigt einen Gesundheitstrend innerhalb des jeweiligen Tab-Verlaufs.

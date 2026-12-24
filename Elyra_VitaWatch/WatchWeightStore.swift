@@ -124,18 +124,19 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
     /// Das iPhone schickt von sich aus erst nach einer Änderung dort einen neuen
     /// Stand, und geschlossen gleicht es nicht mit dem Server ab. Deshalb fragt
     /// die Uhr nach, sobald es erreichbar ist (es wird dafür geweckt): nach dem
-    /// Öffnen, bei offener Liste und wenn der Stand von gestern ist.
+    /// Öffnen, bei offener Liste und (immer seltener) wenn der Stand von gestern ist.
     private func requestStateIfDue(now: Date, isListOpen: Bool = false) {
         guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
         let session = WCSession.default
         // Auch die Listen: „Erledigt heute“ und „Heute dran“ hängen am Tag.
         let receivedToday = lastReceivedAt.map { Calendar.current.isDate($0, inSameDayAs: now) } ?? false
         let isStale = habits.isStale || !receivedToday
-        guard stateRequests.takeRequest(now: now, reachable: session.isReachable, repeats: isStale || isListOpen)
+        let isFirst = stateRequests.isFirstSinceOpening
+        guard stateRequests.takeRequest(now: now, reachable: session.isReachable, isListOpen: isListOpen, isStale: isStale)
         else { return }
-        session.sendMessage([WatchHabitMessage.stateRequestKey: true], replyHandler: nil) { @Sendable [weak self] _ in
+        session.sendMessage(WatchHabitMessage.stateRequest(isRepeat: !isFirst), replyHandler: nil) { @Sendable [weak self] _ in
             // Kommt nicht auf dem Hauptthread an.
-            Task { @MainActor in self?.stateRequests.sendingFailed() }
+            Task { @MainActor in self?.stateRequests.sendingFailed(wasFirst: isFirst) }
         }
     }
 
@@ -155,6 +156,7 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
     private func markReceived() {
         let now = Date()
         lastReceivedAt = now
+        stateRequests.stateReceived()
         UserDefaults.standard.set(now, forKey: Self.receivedKey)
     }
 

@@ -37,19 +37,12 @@ extension CookingModeView {
 
     @ViewBuilder
     var timerSection: some View {
-        if remainingSeconds > 0 {
+        if let timerEndDate {
             VStack(spacing: VitaSpacing.medium) {
                 Label("Timer läuft", systemImage: "timer")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.8))
-                Text(timerText)
-                    .font(.system(.title, design: .rounded, weight: .bold).monospacedDigit())
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, VitaSpacing.xLarge)
-                    .padding(.vertical, VitaSpacing.small)
-                    .background(.white.opacity(0.16), in: Capsule())
-                    .contentTransition(.numericText(countsDown: true))
-                    .accessibilityLabel("Restzeit \(remainingSeconds / 60) Minuten \(remainingSeconds % 60) Sekunden")
+                CookingTimerText(end: timerEndDate)
                 Button(role: .destructive) { stopTimer() } label: {
                     Label("Timer stoppen", systemImage: "stop.fill")
                         .frame(minHeight: 32)
@@ -229,6 +222,27 @@ extension CookingModeView {
                 .buttonStyle(.plain)
                 .accessibilityValue(checked ? "Abgehakt" : "")
             }
+        }
+    }
+}
+
+/// Restzeit im Sekundentakt. Eigene Ansicht, damit nur dieser Text jede
+/// Sekunde neu entsteht und nicht der ganze Kochmodus.
+private struct CookingTimerText: View {
+    let end: Date
+
+    var body: some View {
+        // Der Beginn liegt ganze Sekunden vor dem Ende: So stimmt jeder Schritt genau.
+        TimelineView(.periodic(from: end.addingTimeInterval(-86400), by: 1)) { timeline in
+            let seconds = max(0, Int(end.timeIntervalSince(timeline.date).rounded()))
+            Text(String(format: "%02d:%02d", seconds / 60, seconds % 60))
+                .font(.system(.title, design: .rounded, weight: .bold).monospacedDigit())
+                .foregroundStyle(.white)
+                .padding(.horizontal, VitaSpacing.xLarge)
+                .padding(.vertical, VitaSpacing.small)
+                .background(.white.opacity(0.16), in: Capsule())
+                .contentTransition(.numericText(countsDown: true))
+                .accessibilityLabel("Restzeit \(seconds / 60) Minuten \(seconds % 60) Sekunden")
         }
     }
 }
