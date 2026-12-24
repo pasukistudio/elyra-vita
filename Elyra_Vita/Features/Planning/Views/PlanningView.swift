@@ -143,17 +143,30 @@ struct PlanningView: View {
                 hasSynced: SyncCoordinator.shared.lastSyncAt != nil
             )
         }
-        // Erlaubnis für Mitteilungen erst, wenn sie etwas bringt: geteilte
-        // Punkteliste und ein Server, der Push kennt. Höchstens einmal.
-        .task(id: "\(selectedArea.rawValue)-\(PushRegistration.shared.isOffered)") {
-            guard selectedArea == .todos,
-                  todoLists.contains(where: { $0.countsPoints && SharedLists.isShared($0.id) }) else { return }
+        // Erlaubnis für Mitteilungen erst, wenn sie etwas bringt. Höchstens einmal.
+        .task(id: notificationsUseful) {
+            guard notificationsUseful else { return }
             await PushRegistration.shared.askPermissionIfSuitable()
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
                 removeCompletedShoppingItems()
             }
+        }
+    }
+
+    /// Die gezeigte Seite hat eine geteilte Punkteliste oder Einkaufsliste, und
+    /// der Server schickt dazu Mitteilungen.
+    private var notificationsUseful: Bool {
+        let push = PushRegistration.shared
+        switch selectedArea {
+        case .habits:
+            return false
+        case .todos:
+            return push.isOffered && todoLists.contains { $0.countsPoints && SharedLists.isShared($0.id) }
+        case .shopping:
+            return push.offersListNews && ListNews.shared.isEnabled
+                && shoppingLists.contains { !$0.isArchived && SharedLists.isShared($0.id) }
         }
     }
 

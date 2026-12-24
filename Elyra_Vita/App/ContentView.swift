@@ -122,6 +122,10 @@ struct ContentView: View {
         .tabBarMinimizeBehavior(.never)
         // Der Abgleich fragt nur dort oft nach, wo Daten anderer zu sehen sind.
         .onChange(of: syncFreshness, initial: true) { _, new in SyncCoordinator.shared.show(new) }
+        // Wer den Einkauf ansieht, braucht dazu keine Mitteilung.
+        .modifier(ListNewsVisibilityModifier(
+            isSelected: selectedSection == .planning && selectedPlanningArea == .shopping
+        ))
         // Kaltstart über eine Mitteilung: der Wunsch kam vor dieser Ansicht an.
         .onAppear(perform: openRequestedPlanning)
         .onReceive(NotificationCenter.default.publisher(for: HabitNotificationAction.openPlanningNotification)) { _ in

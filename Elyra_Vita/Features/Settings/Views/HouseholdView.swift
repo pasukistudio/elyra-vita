@@ -105,6 +105,16 @@ struct HouseholdView: View {
                 }
             }
 
+            if !service.households.isEmpty, PushRegistration.shared.offersListNews {
+                Section {
+                    ListNewsToggle()
+                } header: {
+                    Text("Mitteilungen")
+                } footer: {
+                    Text(ListNewsToggle.footer)
+                }
+            }
+
             Section {
                 TextField("Einladungscode oder Link", text: $code)
                     .textInputAutocapitalization(.never)
