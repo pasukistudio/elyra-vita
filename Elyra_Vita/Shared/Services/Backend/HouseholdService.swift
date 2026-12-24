@@ -39,7 +39,7 @@ final class HouseholdService {
     // MARK: - Laden
 
     /// So oft werden Haushalte und Namen nach einem Abgleich höchstens neu
-    /// geladen (der Abgleich selbst läuft bei geöffneter App alle 45 Sekunden).
+    /// geladen (der Abgleich selbst läuft in Planen alle 45 Sekunden).
     static let refreshInterval: TimeInterval = 5 * 60
 
     /// Zuletzt erfolgreich geladen; für die Drosselung.

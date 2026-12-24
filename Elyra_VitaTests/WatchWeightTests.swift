@@ -43,7 +43,7 @@ final class FakeWatchTransport: WatchWeightTransport {
     func send(reply: [String: Any]) { replies.append(reply) }
 
     var onReady: (() -> Void)?
-    var onStateRequest: (() -> Void)?
+    var onStateRequest: ((_ isRepeat: Bool) -> Void)?
     var onRequest: ((WatchWeightRequest) -> Void)?
     var onWaterRequest: ((WatchWaterRequest) -> Void)?
     var onWaterUndo: ((WatchWaterUndo) -> Void)?

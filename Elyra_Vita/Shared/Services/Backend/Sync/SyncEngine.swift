@@ -42,6 +42,7 @@ struct SyncEngine {
     @MainActor
     func run(scope: UUID, context: ModelContext, force: Bool = false, localChanges: Bool = true) async throws -> SyncReport {
         var state = store.load()
+        let loaded = state
         var report = SyncReport()
         let formatBefore = state.format
         let recipesBefore = state.recipesAvailable
@@ -77,9 +78,18 @@ struct SyncEngine {
         state.pendingTimesMerge = []
         state.pendingOnDemandMerge = []
         state.pendingOnceMerge = []
-        state.lastSyncAt = .now
-        try store.save(state)
+        if Self.mustSave(state, loaded: loaded, now: .now) {
+            state.lastSyncAt = .now
+            try store.save(state)
+        }
         return report
+    }
+
+    /// Ein Lauf ohne Änderung schreibt die Datei nicht neu. Nur der Zeitpunkt
+    /// für die Anzeige nach einem Neustart wird alle paar Minuten nachgetragen.
+    static func mustSave(_ state: SyncState, loaded: SyncState, now: Date) -> Bool {
+        guard state == loaded, let saved = loaded.lastSyncAt, saved <= now else { return true }
+        return now.timeIntervalSince(saved) >= 10 * 60
     }
 
     /// Ein Bereich: `household` ist nil für das Persönliche, sonst die Haushalt-ID.

@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Observation
 import OSLog
 import SwiftData
@@ -64,10 +65,22 @@ final class SyncCoordinator {
     /// Abgleich sofort neu laden statt gedrosselt.
     @ObservationIgnored private var reloadHouseholdsNow = true
 
+    /// Was gerade zu sehen ist; bestimmt den Takt (`SyncCadence`).
+    @ObservationIgnored private var freshness = SyncFreshness.idle
+    /// Ende des letzten Laufs, auch eines gescheiterten.
+    @ObservationIgnored private var lastRunAt: Date?
+    /// Gescheiterte Läufe in Folge.
+    @ObservationIgnored private var failures = 0
+    /// Hier gespeichert und noch nicht hochgeladen (oder seit dem Öffnen noch
+    /// kein Lauf geglückt): Dann wird auf jeder Seite so oft versucht wie in Planen.
+    @ObservationIgnored private var hasUnsentSave = false
+    @ObservationIgnored private var wasInBackground = true
+    @ObservationIgnored private var inactiveSince: Date?
+    @ObservationIgnored private var pathMonitor: NWPathMonitor?
+    @ObservationIgnored private var isOnline = true
+
     /// So lange nach der letzten Änderung wird gewartet, bevor hochgeladen wird.
     private nonisolated static let debounce: Duration = .seconds(3)
-    /// So oft wird bei geöffneter App nach Änderungen anderer gefragt.
-    private static let pollInterval: Duration = .seconds(45)
 
     // MARK: - Automatisch abgleichen
 
@@ -86,6 +99,8 @@ final class SyncCoordinator {
     /// führt danach zu einem weiteren Lauf (siehe `sync`).
     private func localDataSaved() {
         localChanges.saved()
+        hasUnsentSave = true
+        ChoreReminders.dataChanged()
         if isSyncing {
             savedDuringSync = true
         } else {
@@ -93,27 +108,112 @@ final class SyncCoordinator {
         }
     }
 
-    /// Die App ist im Vordergrund: sofort abgleichen und regelmäßig nachfragen.
+    /// Die App ist im Vordergrund: nach echtem Öffnen sofort abgleichen und
+    /// regelmäßig nachfragen. Nach kurzer Unterbrechung (Kontrollzentrum) läuft
+    /// der Takt einfach weiter.
     func appBecameActive() {
         guard context != nil else { return }
+        let isReturn = SyncCadence.isReturn(wasInBackground: wasInBackground, inactiveSince: inactiveSince, now: .now)
+        wasInBackground = false
+        inactiveSince = nil
+        guard isReturn else { return }
+        failures = 0
         reloadHouseholdsNow = true
+        ChoreReminders.forgetPlan()
         // Vorsichtig: Nach der Rückkehr einmal alles vergleichen.
         localChanges.saved()
-        scheduleSync(after: .zero)
+        // Bis zum ersten Erfolg nicht lange warten.
+        hasUnsentSave = true
+        // Ein Lauf aus dem Hintergrund kann angehalten worden sein: danach noch einer.
+        if isSyncing { needsAnotherRun = true } else { scheduleSync(after: .zero) }
+        // Der sofortige Lauf zählt schon: Der Takt beginnt danach.
+        lastRunAt = .now
+        restartPolling()
+        watchNetwork()
+    }
+
+    func appBecameInactive() {
+        if inactiveSince == nil { inactiveSince = .now }
+    }
+
+    /// Eine andere Seite ist zu sehen. Braucht sie frischere Daten, als der
+    /// letzte Lauf geholt hat, wird sofort abgeglichen.
+    func show(_ freshness: SyncFreshness) {
+        guard freshness != self.freshness else { return }
+        self.freshness = freshness
+        // Wer jetzt hinschaut, wartet keine lange Pause nach Fehlern ab.
+        if freshness != .idle { failures = 0 }
+        if pollTask != nil { restartPolling() }
+    }
+
+    private func restartPolling() {
         pollTask?.cancel()
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: Self.pollInterval)
-                guard !Task.isCancelled else { return }
-                await self?.syncIfSignedIn()
+                guard let wait = self?.timeToNextRun() else { return }
+                if wait > 0 {
+                    // Danach neu rechnen: Inzwischen kann ein anderer Lauf gewesen sein.
+                    try? await Task.sleep(for: .seconds(wait))
+                    continue
+                }
+                // Als eigene Aufgabe: Ein neuer Takt bricht keinen laufenden Abgleich ab.
+                await Task { [weak self] in await self?.runScheduled() }.value
             }
         }
     }
 
+    /// Der laufende Takt kann auf eine lange Pause eingestellt sein; nach einem
+    /// Fehler zählt die für den nächsten Versuch.
+    private func runFailed() {
+        localChanges.runFailed()
+        failures += 1
+        lastRunAt = .now
+        if pollTask != nil { restartPolling() }
+    }
+
+    private func timeToNextRun() -> TimeInterval {
+        let interval = SyncCadence.interval(
+            hasUnsentSave ? .live : freshness, failures: failures,
+            isLowPower: ProcessInfo.processInfo.isLowPowerModeEnabled
+        )
+        return SyncCadence.wait(lastRunAt: lastRunAt, now: .now, interval: interval)
+    }
+
+    private func runScheduled() async {
+        await syncIfSignedIn()
+        // Auch ohne Anmeldung, wenn gar kein Lauf stattfand.
+        lastRunAt = .now
+        if failures == 0, !isSyncing { hasUnsentSave = false }
+    }
+
+    /// Kommt das Netz zurück, gilt wieder der normale Takt statt der Pause nach Fehlern.
+    private func watchNetwork() {
+        guard pathMonitor == nil else { return }
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { @Sendable [weak self] path in
+            let isOnline = path.status == .satisfied
+            Task { @MainActor [weak self] in self?.networkChanged(isOnline: isOnline) }
+        }
+        monitor.start(queue: .main)
+        pathMonitor = monitor
+    }
+
+    private func networkChanged(isOnline: Bool) {
+        let cameBack = isOnline && !self.isOnline
+        self.isOnline = isOnline
+        guard cameBack, failures > 0, pollTask != nil else { return }
+        failures = 0
+        restartPolling()
+    }
+
     /// Die App ist im Hintergrund: letzten Stand hochladen, dann nicht mehr nachfragen.
     func appLeftForeground() {
+        wasInBackground = true
         pollTask?.cancel()
         pollTask = nil
+        pathMonitor?.cancel()
+        pathMonitor = nil
+        isOnline = true
         scheduleSync(after: .zero)
     }
 
@@ -150,7 +250,8 @@ final class SyncCoordinator {
     func loadLastSync() async {
         guard let user = try? await BackendClient.shared.auth.session.user.id else { return }
         let state = SyncStateStore(user: user).load()
-        lastSyncAt = state.lastSyncAt
+        // Ohne Änderung wird der Stand nur selten gesichert; hier kann ein neuerer Lauf bekannt sein.
+        lastSyncAt = [lastSyncAt, state.lastSyncAt].compactMap(\.self).max()
         apply(listHouseholds: Self.sharedLists(in: state))
         pointsAvailable = state.includesPoints
         multipleWeekdaysAvailable = state.includesWeekdays
@@ -205,13 +306,15 @@ final class SyncCoordinator {
     }
 
     private func apply(listHouseholds lists: [UUID: UUID]) {
+        guard lists != listHouseholds || sharedListIDs != Set(lists.keys) else { return }
         listHouseholds = lists
         sharedListIDs = Set(lists.keys)
     }
 
     private func applyRecipes(_ state: SyncState) {
         recipesAvailable = state.recipesAvailable
-        recipeHouseholds = Self.sharedRecipes(in: state)
+        let shared = Self.sharedRecipes(in: state)
+        if shared != recipeHouseholds { recipeHouseholds = shared }
         keptLocalMessage = SyncKeptLocal.message(for: state.keptLocal)
     }
 
@@ -344,6 +447,7 @@ final class SyncCoordinator {
         var uploaded = 0
         defer {
             isSyncing = false
+            lastRunAt = .now
             let rerunForSaves = Self.needsRunAfterSaves(
                 savedDuringSync: savedDuringSync, afterSaves: afterSaves, uploaded: uploaded
             )
@@ -361,6 +465,8 @@ final class SyncCoordinator {
             uploaded = report.uploaded + report.deletedOnServer
             lastReport = report
             lastSyncAt = .now
+            failures = 0
+            if !savedDuringSync { hasUnsentSave = false }
             let state = store.load()
             apply(listHouseholds: Self.sharedLists(in: state))
             pointsAvailable = state.includesPoints
@@ -374,16 +480,16 @@ final class SyncCoordinator {
             let shared = sharedListIDs
             TodoDefaultList.removeRedundant(in: context, isShared: { shared.contains($0) })
             ChorePrizes.shared.keep(lists: sharedListIDs)
-            await ChoreReminders.refresh(in: context)
+            await ChoreReminders.refreshIfNeeded(in: context)
             let forceHouseholds = reloadHouseholdsNow
             reloadHouseholdsNow = false
             await HouseholdService.shared.refreshAfterSync(ownName: Self.ownName(in: context), force: forceHouseholds)
             await PushRegistration.shared.refresh(hasHousehold: !HouseholdService.shared.households.isEmpty)
         } catch let SyncError.tooManyDeletions(count) {
-            localChanges.runFailed()
+            runFailed()
             pendingDeletions = count
         } catch {
-            localChanges.runFailed()
+            runFailed()
             logger.error("Abgleich fehlgeschlagen: \(error.localizedDescription)")
             errorMessage = error.localizedDescription
         }
@@ -421,7 +527,8 @@ struct AutoSyncModifier: ViewModifier {
             switch phase {
             case .active: SyncCoordinator.shared.appBecameActive()
             case .background: SyncCoordinator.shared.appLeftForeground()
-            default: break
+            case .inactive: SyncCoordinator.shared.appBecameInactive()
+            @unknown default: break
             }
         }
     }

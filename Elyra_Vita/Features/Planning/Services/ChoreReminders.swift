@@ -130,25 +130,74 @@ enum ChoreReminders {
         }
     }
 
+    /// Stand, für den die Erinnerungen im System vollständig geplant sind.
+    struct PlanStamp: Equatable {
+        /// Zahl der Speicherungen (`dataChanged`) zu Beginn des Planens.
+        var saves: Int
+        var plannedAt: Date
+        /// Bis dahin ändert sich der Plan ohne neue Daten nicht: Tageswechsel
+        /// oder die erste Erinnerung (dann rückt bei voller Liste eine nach).
+        var validUntil: Date
+        var timeZone: String
+
+        init(saves: Int, planned: [Planned], now: Date, calendar: Calendar = .current) {
+            self.saves = saves
+            plannedAt = now
+            let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
+            validUntil = min(tomorrow, planned.first?.date ?? tomorrow)
+            timeZone = calendar.timeZone.identifier
+        }
+
+        func holds(saves: Int, now: Date, calendar: Calendar = .current) -> Bool {
+            self.saves == saves && now >= plannedAt && now < validUntil && timeZone == calendar.timeZone.identifier
+        }
+    }
+
+    private static var saves = 0
+    private static var stamp: PlanStamp?
+
+    /// Irgendetwas wurde gespeichert, hier oder durch den Abgleich.
+    static func dataChanged() { saves += 1 }
+
+    /// Beim nächsten Abgleich auf jeden Fall neu planen, zum Beispiel weil sich
+    /// die Erlaubnis für Mitteilungen geändert haben kann.
+    static func forgetPlan() { stamp = nil }
+
+    /// Nach einem Abgleich: nur, wenn sich seit dem letzten Planen etwas geändert haben kann.
+    static func refreshIfNeeded(in context: ModelContext) async {
+        if let stamp, stamp.holds(saves: saves, now: .now) { return }
+        await refresh(in: context)
+    }
+
     static func refresh(in context: ModelContext) async {
+        let savesAtStart = saves
+        let now = Date.now
+        stamp = nil
         let tasks = (try? context.fetch(FetchDescriptor<TodoTask>())) ?? []
         let lists = (try? context.fetch(FetchDescriptor<TodoList>())) ?? []
         let completions = (try? context.fetch(FetchDescriptor<TaskCompletion>())) ?? []
-        let planned = plan(tasks: tasks, lists: lists, completions: completions)
+        let planned = plan(tasks: tasks, lists: lists, completions: completions, now: now)
+        let newStamp = PlanStamp(saves: savesAtStart, planned: planned, now: now)
         let center = UNUserNotificationCenter.current()
 
-        // Steht schon genau das an, bleibt es: Nach jedem Abgleich (bei offener
-        // App alle 45 Sekunden) neu zu planen, wäre unnötige Arbeit.
+        // Steht schon genau das an, bleibt es: Neu zu planen, wäre unnötige Arbeit.
         let pending = await center.pendingNotificationRequests()
             .filter { $0.identifier.hasPrefix(prefix) }
             .map { Scheduled(id: $0.identifier, title: $0.content.title, body: $0.content.body,
                              date: ($0.trigger as? UNCalendarNotificationTrigger)?.dateComponents) }
-        if isUpToDate(pending: pending, planned: planned) { return }
+        if isUpToDate(pending: pending, planned: planned) {
+            stamp = newStamp
+            return
+        }
 
         await removeAll()
-        guard !planned.isEmpty else { return }
+        guard !planned.isEmpty else {
+            stamp = newStamp
+            return
+        }
         let settings = await center.notificationSettings()
         guard [.authorized, .provisional, .ephemeral].contains(settings.authorizationStatus) else { return }
+        var isComplete = true
         for item in planned {
             let content = UNMutableNotificationContent()
             content.title = item.title
@@ -163,9 +212,12 @@ enum ChoreReminders {
             do {
                 try await center.add(request)
             } catch {
+                isComplete = false
                 logger.error("Erinnerung nicht geplant: \(error.localizedDescription, privacy: .public)")
             }
         }
+        // Ohne Erlaubnis oder nach einem Fehler gilt der Plan nicht als fertig.
+        stamp = isComplete ? newStamp : nil
     }
 
     /// Eine geplante Erinnerung, wie sie im System liegt.
@@ -206,6 +258,7 @@ enum ChoreReminders {
     /// wie schon angezeigte. Danach plant der Abgleich ohnehin neu.
     static func retract(_ done: [PushPayload.Done]) async {
         guard !done.isEmpty else { return }
+        forgetPlan()
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: done.map { identifier(task: $0.taskID, day: $0.day) })
         let delivered = await center.deliveredNotifications().map(\.request.identifier)
@@ -214,6 +267,7 @@ enum ChoreReminders {
     }
 
     static func removeAll() async {
+        forgetPlan()
         let center = UNUserNotificationCenter.current()
         let ids = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(prefix) }
         if !ids.isEmpty { center.removePendingNotificationRequests(withIdentifiers: ids) }

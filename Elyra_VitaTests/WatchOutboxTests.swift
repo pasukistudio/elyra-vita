@@ -112,18 +112,18 @@ final class WatchOutboxTests: XCTestCase {
     /// frühe Anfrage geht danach noch raus.
     func testOpeningAsksForStateThrottled() {
         var throttle = WatchStateRequestThrottle()
-        XCTAssertFalse(throttle.takeRequest(now: now, reachable: true, repeats: false), "ohne Öffnen keine Anfrage")
+        XCTAssertFalse(throttle.takeRequest(now: now, reachable: true, isListOpen: false, isStale: false), "ohne Öffnen keine Anfrage")
 
         throttle.appBecameActive()
-        XCTAssertTrue(throttle.takeRequest(now: now, reachable: true, repeats: false))
-        XCTAssertFalse(throttle.takeRequest(now: now.addingTimeInterval(300), reachable: true, repeats: false), "nur einmal je Öffnen")
+        XCTAssertTrue(throttle.takeRequest(now: now, reachable: true, isListOpen: false, isStale: false))
+        XCTAssertFalse(throttle.takeRequest(now: now.addingTimeInterval(300), reachable: true, isListOpen: false, isStale: false), "nur einmal je Öffnen")
 
         throttle = WatchStateRequestThrottle()
         throttle.appBecameActive()
-        XCTAssertTrue(throttle.takeRequest(now: now, reachable: true, repeats: false))
+        XCTAssertTrue(throttle.takeRequest(now: now, reachable: true, isListOpen: false, isStale: false))
         throttle.appBecameActive()
-        XCTAssertFalse(throttle.takeRequest(now: now.addingTimeInterval(29), reachable: true, repeats: false))
-        XCTAssertTrue(throttle.takeRequest(now: now.addingTimeInterval(30), reachable: true, repeats: false))
+        XCTAssertFalse(throttle.takeRequest(now: now.addingTimeInterval(29), reachable: true, isListOpen: false, isStale: false))
+        XCTAssertTrue(throttle.takeRequest(now: now.addingTimeInterval(30), reachable: true, isListOpen: false, isStale: false))
     }
 
     /// Ist das iPhone nicht erreichbar, bleibt die Anfrage offen, bis es wieder
@@ -131,27 +131,96 @@ final class WatchOutboxTests: XCTestCase {
     func testRequestWaitsForReachablePhone() {
         var throttle = WatchStateRequestThrottle()
         throttle.appBecameActive()
-        XCTAssertFalse(throttle.takeRequest(now: now, reachable: false, repeats: false))
+        XCTAssertFalse(throttle.takeRequest(now: now, reachable: false, isListOpen: false, isStale: false))
         XCTAssertNil(throttle.lastSentAt)
-        XCTAssertTrue(throttle.takeRequest(now: now.addingTimeInterval(1), reachable: true, repeats: false))
+        XCTAssertTrue(throttle.takeRequest(now: now.addingTimeInterval(1), reachable: true, isListOpen: false, isStale: false))
 
         throttle.appBecameActive()
         throttle.appLeftForeground()
-        XCTAssertFalse(throttle.takeRequest(now: now.addingTimeInterval(100), reachable: true, repeats: false))
+        XCTAssertFalse(throttle.takeRequest(now: now.addingTimeInterval(100), reachable: true, isListOpen: false, isStale: false))
     }
 
-    /// Offene Liste oder veralteter Stand: einmal pro Minute. Eine gescheiterte
+    /// Offene Liste: einmal pro Minute. Eine gescheiterte
     /// Anfrage folgt schon nach dem Mindestabstand.
     func testRepeatsEveryMinuteAndRetriesFailuresSooner() {
         var throttle = WatchStateRequestThrottle()
-        XCTAssertTrue(throttle.takeRequest(now: now, reachable: true, repeats: true))
-        XCTAssertFalse(throttle.takeRequest(now: now.addingTimeInterval(59), reachable: true, repeats: true))
-        XCTAssertTrue(throttle.takeRequest(now: now.addingTimeInterval(60), reachable: true, repeats: true))
+        XCTAssertTrue(throttle.takeRequest(now: now, reachable: true, isListOpen: true, isStale: false))
+        XCTAssertFalse(throttle.takeRequest(now: now.addingTimeInterval(59), reachable: true, isListOpen: true, isStale: false))
+        XCTAssertTrue(throttle.takeRequest(now: now.addingTimeInterval(60), reachable: true, isListOpen: true, isStale: false))
 
         throttle.sendingFailed()
-        XCTAssertFalse(throttle.takeRequest(now: now.addingTimeInterval(75), reachable: true, repeats: false))
-        XCTAssertTrue(throttle.takeRequest(now: now.addingTimeInterval(90), reachable: true, repeats: false))
+        XCTAssertFalse(throttle.takeRequest(now: now.addingTimeInterval(75), reachable: true, isListOpen: false, isStale: false))
+        XCTAssertTrue(throttle.takeRequest(now: now.addingTimeInterval(90), reachable: true, isListOpen: false, isStale: false))
         // Uhrzeit zurückgestellt: nicht stundenlang schweigen.
-        XCTAssertTrue(throttle.takeRequest(now: now.addingTimeInterval(-3600), reachable: true, repeats: true))
+        XCTAssertTrue(throttle.takeRequest(now: now.addingTimeInterval(-3600), reachable: true, isListOpen: true, isStale: false))
+    }
+
+    /// Bleibt der Stand veraltet, wird nach 1, 2 und dann alle 5 Minuten
+    /// gefragt. Erneutes Öffnen beginnt von vorn, eine offene Liste bleibt minütlich.
+    func testStaleStateIsAskedForLessAndLess() {
+        var throttle = WatchStateRequestThrottle()
+        throttle.appBecameActive()
+        var sent: [Int] = []
+        for second in stride(from: 0, through: 1200, by: 15)
+            where throttle.takeRequest(now: now.addingTimeInterval(Double(second)), reachable: true, isListOpen: false, isStale: true) {
+            sent.append(second)
+        }
+        XCTAssertEqual(sent, [0, 60, 180, 480, 780, 1080])
+
+        XCTAssertTrue(throttle.takeRequest(now: now.addingTimeInterval(1215), reachable: true, isListOpen: true, isStale: true))
+        throttle.appBecameActive()
+        XCTAssertTrue(throttle.takeRequest(now: now.addingTimeInterval(1245), reachable: true, isListOpen: false, isStale: true))
+        XCTAssertTrue(throttle.takeRequest(now: now.addingTimeInterval(1305), reachable: true, isListOpen: false, isStale: true))
+    }
+
+    /// Kommen Anfragen nicht an, werden die Versuche seltener, bis das iPhone wieder antwortet.
+    func testFailedRequestsBackOffUntilAStateArrives() {
+        var throttle = WatchStateRequestThrottle()
+        throttle.appBecameActive()
+        var sent: [Int] = []
+        for second in stride(from: 0, through: 900, by: 15)
+            where throttle.takeRequest(now: now.addingTimeInterval(Double(second)), reachable: true, isListOpen: false, isStale: true) {
+            sent.append(second)
+            throttle.sendingFailed()
+        }
+        XCTAssertEqual(sent, [0, 30, 90, 210, 510, 810])
+
+        throttle.stateReceived()
+        XCTAssertTrue(throttle.takeRequest(now: now.addingTimeInterval(840), reachable: true, isListOpen: false, isStale: false))
+    }
+
+    /// Nur die erste Anfrage nach dem Öffnen lässt Apple Health auswerten; kam sie nicht an, die nächste.
+    func testOnlyFirstRequestAfterOpeningIsMarkedAsFirst() {
+        var throttle = WatchStateRequestThrottle()
+        XCTAssertFalse(throttle.isFirstSinceOpening)
+        throttle.appBecameActive()
+        XCTAssertFalse(throttle.takeRequest(now: now, reachable: false, isListOpen: true, isStale: false))
+        XCTAssertTrue(throttle.isFirstSinceOpening)
+        XCTAssertTrue(throttle.takeRequest(now: now, reachable: true, isListOpen: true, isStale: false))
+        XCTAssertFalse(throttle.isFirstSinceOpening)
+        throttle.sendingFailed(wasFirst: true)
+        XCTAssertTrue(throttle.isFirstSinceOpening)
+    }
+
+    /// Alte Uhr mit neuem iPhone: ohne Zusatz gilt die Anfrage als erste. Neue
+    /// Uhr mit altem iPhone: Der bekannte Schlüssel ist immer dabei.
+    func testStateRequestMessageWorksAcrossVersions() {
+        XCTAssertEqual(WatchHabitMessage.stateRequestIsRepeat([WatchHabitMessage.stateRequestKey: true]), false)
+        XCTAssertEqual(WatchHabitMessage.stateRequestIsRepeat(WatchHabitMessage.stateRequest(isRepeat: true)), true)
+        XCTAssertEqual(WatchHabitMessage.stateRequestIsRepeat(WatchHabitMessage.stateRequest(isRepeat: false)), false)
+        XCTAssertNil(WatchHabitMessage.stateRequestIsRepeat(["andere": true]))
+        for isRepeat in [true, false] {
+            XCTAssertNotNil(WatchHabitMessage.stateRequest(isRepeat: isRepeat)["stateRequest"])
+        }
+    }
+
+    func testOnlyTheChangedComplicationReloads() {
+        let old = WatchWidgetSnapshot(water: .init(day: now, totalMilliliters: 200), habits: .init(day: now, items: []))
+        var new = old
+        XCTAssertEqual(WatchWidgetKind.changed(from: old, to: new), [])
+        new.water?.totalMilliliters = 400
+        XCTAssertEqual(WatchWidgetKind.changed(from: old, to: new), [WatchWidgetKind.water])
+        new.habits?.items = [.init(name: "Lesen", isDone: false)]
+        XCTAssertEqual(WatchWidgetKind.changed(from: old, to: new), [WatchWidgetKind.water, WatchWidgetKind.habits])
     }
 }

@@ -92,7 +92,7 @@ final class WatchBackgroundTests: XCTestCase {
         await settle(while: { transport.contexts.isEmpty })
         let before = transport.contexts.count
 
-        transport.onStateRequest?()
+        transport.onStateRequest?(false)
         await settle(while: { transport.contexts.count < before + 2 })
         try await Task.sleep(for: WatchSync.pushDelay * 2)
 
@@ -101,6 +101,41 @@ final class WatchBackgroundTests: XCTestCase {
         XCTAssertEqual(transport.contexts.count, before + 2)
         XCTAssertEqual(try itemNames(in: transport.contexts[before]), ["Milch"])
         XCTAssertEqual(try itemNames(in: XCTUnwrap(transport.contexts.last)), ["Brot", "Milch"])
+    }
+
+    /// Wiederholungen bei offener Uhr-App gleichen ab, ohne Health auszuwerten.
+    /// Wird die App währenddessen neu geöffnet, folgt die Auswertung noch.
+    func testRepeatedStateRequestSkipsHealth() async throws {
+        let transport = FakeWatchTransport()
+        var syncs = 0
+        var habitChecks = 0
+        var isBlocked = false
+        let connector = WatchConnector(
+            transport: transport,
+            pendingDefaults: defaults,
+            syncLists: {
+                syncs += 1
+                while isBlocked { try? await Task.sleep(for: .milliseconds(5)) }
+            },
+            checkHabits: { habitChecks += 1 }
+        )
+        connector.attach(context: try makeContainer().mainContext)
+
+        await connector.processStateRequest()
+        await connector.processStateRequest(isRepeat: true)
+        XCTAssertEqual(syncs, 2)
+        XCTAssertEqual(habitChecks, 1)
+
+        isBlocked = true
+        let repeated = Task { await connector.processStateRequest(isRepeat: true) }
+        await settle(while: { syncs < 3 })
+        let opened = Task { await connector.processStateRequest() }
+        try await Task.sleep(for: .milliseconds(30))
+        isBlocked = false
+        await repeated.value
+        await opened.value
+        XCTAssertEqual(syncs, 3)
+        XCTAssertEqual(habitChecks, 2)
     }
 
     /// Start und Koppeln senden nur den Stand, ohne Server und Health.
