@@ -16,6 +16,8 @@ struct HabitsView: View {
     @State var deletingHabit: Habit?
     @State var saveErrorMessage: String?
     @State var notificationMessage: String?
+    /// Gerade für gestern Abgehakte bleiben stehen, bis man die Seite verlässt.
+    @State private var caughtUpIDs: Set<UUID> = []
 
     init(showingNewHabit: Binding<Bool>) {
         _showingNewHabit = showingNewHabit
@@ -67,12 +69,14 @@ struct HabitsView: View {
                 Section { progressCard(index) }
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
+                yesterdaySection
                 habitSection("Täglich", habits: dailyHabits, index: index)
                 habitSection("Wöchentlich", habits: weeklyHabits, index: index)
                 habitSection("Monatlich", habits: monthlyHabits, index: index)
                 pauseSection
             }
             .vitaList()
+            .onDisappear { caughtUpIDs = [] }
             // „Reihenfolge ändern“ steht im Plus-Menü der Kopfzeile (ContentView).
             }
         }
@@ -178,6 +182,55 @@ struct HabitsView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Gewohnheiten heute")
         .accessibilityValue("\(progress.done) von \(progress.total) erledigt. \(progress.title). \(progress.subtitle)")
+    }
+
+    // MARK: Gestern
+
+    /// Nachholen, was gestern offen blieb. Ohne Offenes bleibt der Abschnitt weg.
+    @ViewBuilder
+    private var yesterdaySection: some View {
+        if editMode?.wrappedValue.isEditing != true,
+           let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: selectedDate) {
+            let open = TodayAgenda.openHabits(
+                activeHabits, completions: completions, on: yesterday, keeping: caughtUpIDs
+            )
+            if !open.isEmpty {
+                Section("Gestern noch offen") {
+                    // Eigene ID: Dieselbe Gewohnheit steht weiter unten noch einmal.
+                    ForEach(open, id: \.yesterdayRowID) { habit in
+                        yesterdayRow(habit, day: yesterday)
+                    }
+                }
+            }
+        }
+    }
+
+    private func yesterdayRow(_ habit: Habit, day: Date) -> some View {
+        let done = HabitDayToggle.isDone(habit, on: day, completions: completions)
+        return Button {
+            caughtUpIDs.insert(habit.id)
+            HabitDayToggle.toggle(habit, on: day, completions: completions, in: modelContext)
+        } label: {
+            HStack(spacing: VitaSpacing.medium) {
+                VitaCheckmark(isOn: done, offStyle: AnyShapeStyle(Color.secondary.opacity(0.6)))
+                    .font(.title3)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    VitaSymbolBadge(systemImage: habit.displaySymbol, color: habit.displayColor.vitaReadable, size: 30)
+                }
+                Text(habit.name)
+                    .strikethrough(done)
+                    .foregroundStyle(done ? .secondary : .primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(habit.name), gestern")
+        .accessibilityValue(done ? "Erledigt" : "Offen")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("habits.yesterdayRow")
     }
 
     @ViewBuilder
@@ -305,4 +358,8 @@ struct HabitsView: View {
             saveErrorMessage = error.localizedDescription
         }
     }
+}
+
+private extension Habit {
+    var yesterdayRowID: String { "yesterday-\(id.uuidString)" }
 }
