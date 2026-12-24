@@ -1,11 +1,17 @@
-# Push-Mitteilungen (Haushaltspunkte)
+# Push-Mitteilungen
+
+Zwei Arten: erledigte Aufgaben mit Punkten (gleich hier) und
+[Neues auf der Einkaufsliste](#neues-auf-der-einkaufsliste). Beide nutzen
+dieselben Geräte-Kennungen, denselben Cron-Auftrag und dieselbe Edge Function.
+
+## Haushaltspunkte
 
 Hakt jemand im Haushalt eine Aufgabe mit Punkten ab, bekommen die anderen
 Mitglieder „Anna hat Wäsche gemacht (+3)“. Mehrere Haken kurz hintereinander
 werden eine Mitteilung. Außerdem verschwinden auf allen Geräten des Haushalts
 die Erinnerungen an das, was schon erledigt ist.
 
-## Ablauf
+### Ablauf
 
 1. `complete_task()` legt die Erledigung an; ein Auslöser schreibt sie in die
    Warteschlange `private.push_outbox`. Ausgelassene Runden nicht.
@@ -33,6 +39,68 @@ Mit dem Konto werden seine Kennungen gelöscht. Wer einen Haushalt verlässt,
 bekommt sofort nichts mehr: Die Empfänger werden erst beim Senden bestimmt.
 Geräte, die sich 90 Tage nicht gemeldet haben, fallen weg (die App meldet sich
 täglich).
+
+## Neues auf der Einkaufsliste
+
+Setzt jemand etwas auf eine geteilte Einkaufsliste, bekommen die anderen
+Mitglieder eine gebündelte Mitteilung „Anna hat etwas auf die Einkaufsliste
+gesetzt.“, auch wenn ihre App beendet ist (sichtbare Pushes zeigt iOS selbst).
+Nie genannt werden Artikel, Anzahl und Liste.
+
+- **Was zählt:** nur neue, offene Einträge in Haushaltslisten, auch beim
+  Teilen einer Liste (eine Mitteilung für alles). Nicht: Abhaken, Umbenennen,
+  Sortieren, Menge erhöhen.
+- **Wer genannt wird:** wer den Eintrag angelegt hat (`owner_id`; der Server
+  lässt nur den eigenen Namen zu). Über Home Assistant ist das die Person, die
+  den Zugang ausgestellt hat, egal wer dort spricht oder tippt. Diese Person
+  bekommt dann auch keine Mitteilung.
+- **Wer sie bekommt:** Mitglieder außer dem Autor, mit eingeschalteter
+  Einstellung (`push_preferences`, ohne Zeile: an) und einem Gerät, dessen App
+  die Art versteht (`push_devices.features` enthält `list_news`). Ältere
+  App-Versionen melden keine Arten und bekommen nichts.
+- **Wann** (alle Zeiten in `private.list_news_timing()`):
+
+  | | |
+  | --- | --- |
+  | nach dem letzten Eintrag | 2 Minuten |
+  | spätestens nach dem ersten | 5 Minuten |
+  | Abstand, wenn der Einkauf seither angesehen wurde | 15 Minuten |
+  | Abstand sonst, und nur bei weiterem Neuen | 3 Stunden |
+  | danach nicht mehr gemeldet, Zustellfrist bei Apple | 4 Stunden |
+  | Verweise gelöscht | 2 Tage |
+
+Ablauf: Ein Auslöser auf `shopping_list_items` schreibt nach
+`private.list_news` (nur Verweise). `private.list_news_due()` bestimmt jede
+Minute frisch, wer dran ist, und lässt dabei weg, was gelöscht, abgehakt oder
+archiviert ist, wessen Autor ausgetreten ist und was die Person schon gesehen
+hat. Die Edge Function holt mit `list_news_claim()` ab; das setzt im selben
+Schritt `private.list_notice.notified_at`. Die App meldet mit
+`mark_list_seen()`, dass der Einkauf abgeglichen zu sehen ist.
+
+Weitere Bereiche: `area` erlaubt schon `todo`. Dazu fehlen dann ein Auslöser,
+ein `union all` in `list_news_due()` und der Text in `message.ts`.
+
+### Ausrollen
+
+In dieser Reihenfolge; jeder Schritt läuft auch ohne den nächsten:
+
+1. Edge Function `push-dispatch` neu ausrollen (`handler.ts`, `message.ts`,
+   `apns.ts`; „Verify JWT“ bleibt aus). Fehlt `list_news_claim()` noch, sendet
+   sie wie bisher nur die Haushaltspunkte.
+2. Migration `20261227100000_list_news.sql` im SQL-Editor ausführen. Neue
+   Schlüssel oder Geheimnisse braucht es nicht.
+3. App-Version, die `list_news` meldet. Vorher bekommt niemand etwas.
+
+Abschalten, ohne etwas zurückzubauen (SQL-Editor):
+
+```sql
+alter table public.shopping_list_items disable trigger queue_news;
+delete from private.list_news;
+```
+
+Wieder an: `alter table public.shopping_list_items enable trigger queue_news;`
+Die Edge Function kann bleiben oder auf den alten Stand zurück; die
+Haushaltspunkte laufen in jedem Fall weiter.
 
 ## Grenzen
 
@@ -96,10 +164,12 @@ Schlüssel und Geheimnisse gehören nicht ins Repo und in keine Nachricht.
 - Lokal: `sh supabase/checks/lokal/pruefen.sh` (Datenbank, pg_cron, pg_net und
   Vault nachgebaut) und `deno test --no-remote supabase/functions/push-dispatch/`
   (ohne Apple, ohne Netz).
+- Einkauf: Auf dem einen iPhone einen Artikel anlegen, auf dem anderen die App
+  wegwischen; nach 2 bis 3 Minuten kommt genau eine Mitteilung.
 - Echt: Zwei Konten im selben Haushalt auf zwei iPhones. Auf dem einen
   abhaken; nach 2 bis 3 Minuten erscheint die Mitteilung auf dem anderen.
   Database > Cron > `push-dispatch` zeigt die Läufe, Edge Functions > Logs die
-  Antworten von Apple (`sent`, `failed`, `removed`), ohne Kennungen und Texte.
+  Antworten von Apple (`lists`, `sent`, `failed`, `removed`), ohne Kennungen und Texte.
   Ein Build aus Xcode nutzt Apples Testserver, TestFlight den echten.
 
 ## Datenschutz
@@ -112,6 +182,12 @@ Schlüssel und Geheimnisse gehören nicht ins Repo und in keine Nachricht.
   Liste) geht über Apples Push-Dienst an die Geräte der anderen Mitglieder
   desselben Haushalts. Die Warteschlange hält nur Verweise und wird nach einem
   Tag geleert.
+- Für Neues auf der Einkaufsliste: bis zu 2 Tage ein Verweis auf den Eintrag
+  mit Autor und Zeitpunkt; je Mitglied und Haushalt, wann zuletzt eine
+  Mitteilung ging und wann der Einkauf zuletzt angesehen wurde (nur je ein
+  Zeitpunkt, für andere Mitglieder nicht sichtbar; weg mit dem Austritt, dem
+  Haushalt und dem Konto); die Einstellung je Person (weg mit dem Konto). An
+  Apple geht nur der Name aus dem Profil, kein Artikel und kein Listenname.
 - `PrivacyInfo.xcprivacy` nennt dafür „Device ID“ (verknüpft, kein Tracking,
   App-Funktion). In App Store Connect bei den Datenschutzangaben ebenso
   „Gerätekennung“ ergänzen.
@@ -121,3 +197,8 @@ Schlüssel und Geheimnisse gehören nicht ins Repo und in keine Nachricht.
   enthält Namen, Aufgabe und Punkte und wird über den Apple Push Notification
   Service zugestellt. Du kannst sie in der App abschalten; beim Abmelden und
   mit dem Konto wird die Kennung gelöscht.“
+  Dazu für die Einkaufsliste: „Setzt jemand in deinem Haushalt etwas auf eine
+  geteilte Einkaufsliste, senden wir dir eine Mitteilung mit dem Namen dieser
+  Person, nicht mit den Artikeln. Damit du nicht zu viele bekommst, speichern
+  wir, wann du zuletzt benachrichtigt wurdest und die Liste zuletzt geöffnet
+  hast. Du kannst diese Mitteilungen in der App abschalten.“

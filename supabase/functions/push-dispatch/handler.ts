@@ -2,7 +2,7 @@
 // due. Setup: docs/push.md. No Deno APIs here, so the tests can pass their
 // own environment and a fake fetch.
 import { type APNsKey, type Outcome, send, TokenCache } from "./apns.ts";
-import { type Claimed, pushes } from "./message.ts";
+import { type Claimed, type ListNews, listPushes, pushes } from "./message.ts";
 
 export type Env = (name: string) => string | undefined;
 
@@ -44,6 +44,23 @@ let cache: { keyID: string; tokens: TokenCache } | undefined;
 function tokens(key: APNsKey): TokenCache {
   if (!cache || cache.keyID !== key.keyID) cache = { keyID: key.keyID, tokens: new TokenCache(key) };
   return cache.tokens;
+}
+
+/**
+ * News from shared lists, the second source. Whatever goes wrong here must not
+ * lose the groups already claimed. A 404 means the database does not know the
+ * function yet: the migration comes after this deployment.
+ */
+async function claimListNews(rpc: (name: string, body: unknown) => Promise<Response>): Promise<ListNews[]> {
+  try {
+    const claimed = await rpc("list_news_claim", {});
+    if (claimed.ok) return await claimed.json();
+    await claimed.body?.cancel();
+    if (claimed.status !== 404) console.error(`list_news_claim failed: ${claimed.status}`);
+  } catch (error) {
+    console.error(`list_news_claim failed: ${loggable(error)}`);
+  }
+  return [];
 }
 
 export async function handle(request: Request, env: Env, request_: typeof fetch = fetch): Promise<Response> {
@@ -93,7 +110,8 @@ export async function handle(request: Request, env: Env, request_: typeof fetch 
     return reply(502, { message: "claim failed" });
   }
   const groups: Claimed[] = await claimed.json();
-  const all = groups.flatMap(pushes);
+  const news = await claimListNews(rpc);
+  const all = [...groups.flatMap(pushes), ...news.flatMap(listPushes)];
 
   // A few at a time; Apple keeps the connection open.
   const outcomes: Outcome[] = [];
@@ -120,6 +138,7 @@ export async function handle(request: Request, env: Env, request_: typeof fetch 
   }
   return reply(200, {
     groups: groups.length,
+    lists: news.length,
     sent: outcomes.filter((outcome) => outcome.status === 200).length,
     failed: outcomes.filter((outcome) => outcome.status !== 200).length,
     removed: invalid.length,
