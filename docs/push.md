@@ -192,6 +192,9 @@ Schlüssel und Geheimnisse gehören nicht ins Repo und in keine Nachricht.
 - `PrivacyInfo.xcprivacy` nennt dafür „Device ID“ (verknüpft, kein Tracking,
   App-Funktion). In App Store Connect bei den Datenschutzangaben ebenso
   „Gerätekennung“ ergänzen.
+- Für die Einkaufsliste kommt mit dem App-Teil „Product Interaction“ dazu
+  (wann der Einkauf zuletzt angesehen wurde; verknüpft, kein Tracking,
+  App-Funktion). In App Store Connect ebenso „Produktinteraktion“ ergänzen.
 - Für die Datenschutzerklärung (Website), Baustein: „Wenn du einem Haushalt
   angehörst, speichern wir die Push-Kennung deines Geräts, um dir Mitteilungen
   zu senden, wenn jemand im Haushalt eine Aufgabe erledigt. Die Mitteilung
