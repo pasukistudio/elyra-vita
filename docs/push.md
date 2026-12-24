@@ -75,7 +75,8 @@ Minute frisch, wer dran ist, und lässt dabei weg, was gelöscht, abgehakt oder
 archiviert ist, wessen Autor ausgetreten ist und was die Person schon gesehen
 hat. Die Edge Function holt mit `list_news_claim()` ab; das setzt im selben
 Schritt `private.list_notice.notified_at`. Die App meldet mit
-`mark_list_seen()`, dass der Einkauf abgeglichen zu sehen ist.
+`mark_list_seen()`, dass der Einkauf zu sehen ist und wie alt der gezeigte
+Stand ist; was seitdem kam, gilt nicht als gesehen.
 
 Weitere Bereiche: `area` erlaubt schon `todo`. Dazu fehlen dann ein Auslöser,
 ein `union all` in `list_news_due()` und der Text in `message.ts`.

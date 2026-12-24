@@ -216,7 +216,7 @@ begin
         (pg_temp.for_device(pg_temp.claim(), tb) is not null);
     perform pg_temp.pass(1);
     perform pg_temp.as_user(b);
-    perform public.mark_list_seen(h, 'shopping');
+    perform public.mark_list_seen(h, 'shopping', 0);
     perform pg_temp.pass(1);
     perform pg_temp.add(a, h, lst);
     perform pg_temp.pass(12);
@@ -229,9 +229,27 @@ begin
     perform pg_temp.add(a, h, lst);
     perform pg_temp.pass(1);
     perform pg_temp.as_user(b);
-    perform public.mark_list_seen(h, 'shopping');
+    perform public.mark_list_seen(h, 'shopping', 0);
     perform pg_temp.pass(10);
     r := r || ' | 19 schon Gesehenes meldet nichts=' || (pg_temp.claim() = '[]'::jsonb);
+
+    -- Der gezeigte Stand ist älter als der Eintrag: nicht gesehen. Ein älterer
+    -- Stand nimmt einen neueren nicht zurück.
+    perform pg_temp.add(a, h, lst);
+    perform pg_temp.pass(1);
+    perform pg_temp.as_user(b);
+    perform public.mark_list_seen(h, 'shopping', 90);
+    perform pg_temp.pass(2);
+    r := r || ' | 19a aelterer Stand gilt nicht als gesehen=' ||
+        (pg_temp.for_device(pg_temp.claim(), tb) is not null);
+    perform pg_temp.pass(1);
+    perform pg_temp.as_user(b);
+    perform public.mark_list_seen(h, 'shopping', 0);
+    perform public.mark_list_seen(h, 'shopping', 600);
+    perform pg_temp.as_super();
+    r := r || ' | 19b Ansehen geht nicht zurueck=' ||
+        ((select seen_at from private.list_notice where user_id = b and household_id = h) = now());
+    perform pg_temp.pass(200);
 
     -- Jeder neue Eintrag verlängert, höchstens bis 5 Minuten.
     perform pg_temp.add(a, h, lst);
@@ -322,10 +340,10 @@ begin
     -- Ansehen melden.
     perform pg_temp.as_user(x);
     r := r || ' | 32 Fremde melden kein Ansehen=' || pg_temp.expect_error(
-        format('select public.mark_list_seen(%L, ''shopping'')', h), 'not a member of this household');
+        format('select public.mark_list_seen(%L, ''shopping'', 0)', h), 'not a member of this household');
     perform pg_temp.as_user(b, true);
     r := r || ' | 33 anonyme Sitzung nicht=' || pg_temp.expect_error(
-        format('select public.mark_list_seen(%L, ''shopping'')', h), 'account required');
+        format('select public.mark_list_seen(%L, ''shopping'', 0)', h), 'account required');
 
     -- Wer später beitritt, erfährt nichts von vorher.
     perform pg_temp.pass(200);
@@ -384,7 +402,7 @@ begin
         (has_function_privilege('service_role', 'public.list_news_claim()', 'execute')
          and not has_function_privilege('authenticated', 'public.list_news_claim()', 'execute')
          and not has_function_privilege('anon', 'public.list_news_claim()', 'execute')
-         and not has_function_privilege('anon', 'public.mark_list_seen(uuid, text)', 'execute')
+         and not has_function_privilege('anon', 'public.mark_list_seen(uuid, text, integer)', 'execute')
          and not has_function_privilege('anon', 'public.set_push_preference(text, boolean)', 'execute')
          and not has_function_privilege('anon', 'public.register_push_device(text, text, boolean, text[])', 'execute')
          and not has_function_privilege('anon', 'public.register_push_device(text, text, boolean)', 'execute')
@@ -403,14 +421,14 @@ begin
              'public.register_push_device(text, text, boolean)'::regprocedure,
              'public.register_push_device(text, text, boolean, text[])'::regprocedure,
              'public.set_push_preference(text, boolean)'::regprocedure,
-             'public.mark_list_seen(uuid, text)'::regprocedure,
+             'public.mark_list_seen(uuid, text, integer)'::regprocedure,
              'public.list_news_claim()'::regprocedure,
              'private.list_news_due()'::regprocedure,
              'private.queue_shopping_news()'::regprocedure));
 
     -- Konto und Haushalt gelöscht: nichts bleibt.
     perform pg_temp.as_user(b);
-    perform public.mark_list_seen(h, 'shopping');
+    perform public.mark_list_seen(h, 'shopping', 0);
     perform pg_temp.add(b, h, lst);
     perform pg_temp.as_user(b);
     perform public.delete_account();

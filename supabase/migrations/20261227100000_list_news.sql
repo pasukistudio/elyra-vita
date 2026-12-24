@@ -271,8 +271,10 @@ begin
 end;
 $$;
 
--- Die App hat den Bereich gerade abgeglichen auf dem Bildschirm.
-create function public.mark_list_seen(household uuid, area text) returns void
+-- Der Bereich ist auf dem Bildschirm, mit dem Stand von vor seconds_ago
+-- Sekunden (letzter Abgleich). Eine Dauer statt einer Uhrzeit: So zählt nur
+-- die Uhr des Servers, und was seit dem Abgleich kam, gilt nicht als gesehen.
+create function public.mark_list_seen(household uuid, area text, seconds_ago integer) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
     if not private.has_account() then
@@ -284,9 +286,11 @@ begin
     if household is null or not private.is_member(household) then
         raise exception 'not a member of this household';
     end if;
-    insert into private.list_notice (user_id, household_id, area, seen_at)
-    values (auth.uid(), household, mark_list_seen.area, now())
-    on conflict on constraint list_notice_pkey do update set seen_at = excluded.seen_at;
+    insert into private.list_notice as s (user_id, household_id, area, seen_at)
+    values (auth.uid(), household, mark_list_seen.area,
+            now() - make_interval(secs => least(greatest(coalesce(seconds_ago, 0), 0), 86400)))
+    on conflict on constraint list_notice_pkey do update
+        set seen_at = greatest(s.seen_at, excluded.seen_at);
 end;
 $$;
 
@@ -320,13 +324,13 @@ from public, anon, authenticated;
 
 revoke all on function
     public.set_push_preference(text, boolean),
-    public.mark_list_seen(uuid, text),
+    public.mark_list_seen(uuid, text, integer),
     public.register_push_device(text, text, boolean, text[]),
     public.register_push_device(text, text, boolean)
 from public, anon;
 grant execute on function
     public.set_push_preference(text, boolean),
-    public.mark_list_seen(uuid, text),
+    public.mark_list_seen(uuid, text, integer),
     public.register_push_device(text, text, boolean, text[]),
     public.register_push_device(text, text, boolean)
 to authenticated;
