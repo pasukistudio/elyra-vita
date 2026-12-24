@@ -35,6 +35,12 @@ struct SyncEngine {
     let store: SyncStateStore
     /// Ab so vielen Löschungen auf einmal (und mehr als der Hälfte) hält der Abgleich an.
     var deletionLimit = 20
+    /// Ob die App den Abgleich der Gewohnheiten anbietet. Sonst wird der Server
+    /// gar nicht erst danach gefragt.
+    var offersHabits = false
+    /// Ob die Person dem Abgleich ihrer Gewohnheiten zugestimmt hat
+    /// (`HabitSyncConsent`). Ohne Zustimmung bleibt alles davon auf dem Gerät.
+    var syncsHabits = false
 
     /// `localChanges`: ob seit dem letzten vollständigen Lauf hier etwas
     /// gespeichert wurde (`SyncLocalChanges`). Ohne lokale Änderung wird ein
@@ -46,11 +52,13 @@ struct SyncEngine {
         var report = SyncReport()
         let formatBefore = state.format
         let recipesBefore = state.recipesAvailable
+        let habitsBefore = state.isSynced(.habits)
         let ownerBefore = store.owner()
         try claimLocalData(for: scope, state: &state, context: context)
         try await upgradeFormatIfPossible(state: &state, context: context)
         try await detectSkippingIfPossible(state: &state)
         try await detectRecipesIfPossible(state: &state)
+        try await detectHabitsIfPossible(state: &state)
 
         // Erst das Persönliche, dann jeder Haushalt, in dem die Person Mitglied ist.
         let households = try await backend.households()
@@ -59,6 +67,7 @@ struct SyncEngine {
         // selbst etwas geändert hat (Konto, Format, offene Übernahmen, Haushalte).
         let uploadOnlyAfterReceiving = !force && !localChanges
             && state.format == formatBefore && state.recipesAvailable == recipesBefore
+            && state.isSynced(.habits) == habitsBefore
             && ownerBefore == SyncFormat.key(scope)
             && report == SyncReport()
             && state.pendingPointsMerge.isEmpty && state.pendingWeekdaysMerge.isEmpty
@@ -232,6 +241,19 @@ struct SyncEngine {
         try store.save(state)
     }
 
+    /// Gewohnheiten nur, wenn der Server sie kennt und die Person zugestimmt hat.
+    /// Gefragt wird der Server auch ohne Zustimmung, damit die App den Schalter
+    /// erst zeigt, wenn er etwas bewirkt.
+    @MainActor
+    private func detectHabitsIfPossible(state: inout SyncState) async throws {
+        let before = (state.habitsAvailable, state.habitsEnabled)
+        if offersHabits, !state.habitsAvailable {
+            state.habitsAvailable = try await backend.supportsHabits()
+        }
+        state.habitsEnabled = offersHabits && syncsHabits
+        if (state.habitsAvailable, state.habitsEnabled) != before { try store.save(state) }
+    }
+
     /// Erledigungen eines Haushalts. Nur lesen: Geschrieben werden sie über
     /// `complete_task` und `undo_completion`. Eigener Zählerstand, beim ersten Mal ab 0.
     @MainActor
@@ -263,7 +285,8 @@ struct SyncEngine {
             .union(state.completionCursors.keys).union(state.householdsWithGroupCursors).subtracting(current)
         guard !left.isEmpty else { return }
         // Einträge vor Listen löschen ist nicht nötig: `delete` nimmt Einträge mit der Liste mit.
-        for table in SyncTable.allCases {
+        // Was nur der Person gehört, berührt das Verlassen eines Haushalts nie.
+        for table in SyncTable.allCases where !table.group.isPersonalOnly {
             let prefix = "\(table.rawValue)/"
             let ids = state.householdOf.filter { left.contains($0.value) && $0.key.hasPrefix(prefix) }
                 .map { String($0.key.dropFirst(prefix.count)) }
@@ -359,7 +382,7 @@ struct SyncEngine {
             let key = SyncState.key(table, id)
 
             if row.isDeleted {
-                // Feste ID (Bucheintrag), hier neu oder wieder angelegt, ohne dass
+                // Feste ID (Bucheintrag, Abschluss), hier neu oder wieder angelegt, ohne dass
                 // dieses Gerät die Zeile auf dem Server als gültig kannte: Das
                 // gilt, auch gegen die eigene Löschung, die gerade zurückkommt.
                 // Es geht danach wieder hoch.
@@ -472,7 +495,10 @@ struct SyncEngine {
             let goneWithParent = gone.filter { id in
                 state.rememberedParents(of: table, id: id).contains { parent in
                     localByTable[parent.table]?[parent.id] == nil
-                        && state.fingerprints[SyncState.key(parent.table, parent.id)] != nil
+                        // Eine Gewohnheit hat oft Hunderte Abschlüsse: Sie zählen auch
+                        // dann nicht, wenn die Löschung der Gewohnheit vom Server kam.
+                        && (table.group == .habits
+                            || state.fingerprints[SyncState.key(parent.table, parent.id)] != nil)
                 }
             }
             known += ids.count - goneWithParent.count
@@ -505,7 +531,12 @@ struct SyncEngine {
                     continue
                 }
                 let fingerprint = SyncFingerprint.of(row)
-                if state.fingerprints[key] != fingerprint { changed.append((id, row, fingerprint)) }
+                guard state.fingerprints[key] != fingerprint else { continue }
+                if !HabitSyncRules.isValid(row, in: table) {
+                    state.keptLocal[SyncKeptLocal.key(scope: scopeKey, table: table, reason: .invalid), default: 0] += 1
+                    continue
+                }
+                changed.append((id, row, fingerprint))
             }
             changed.sort { $0.id < $1.id }
             if let limit = table.rowLimit {
@@ -523,7 +554,7 @@ struct SyncEngine {
                     var row = item.row
                     if let household { row["household_id"] = .string(household) }
                     // Gilt wieder, falls der Server die Zeile als gelöscht kennt
-                    // (Rezept wieder ins Buch gelegt).
+                    // (Rezept wieder ins Buch gelegt, Tag wieder abgehakt).
                     if table.isRevivable { row["deleted_at"] = .null }
                     return row
                 }

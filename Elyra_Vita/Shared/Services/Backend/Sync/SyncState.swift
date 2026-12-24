@@ -61,7 +61,12 @@ struct SyncState: Codable, Equatable {
     /// Ob der erste Abgleich der Rezepte ohne Duplikate (`RecipeFirstMerge`)
     /// für dieses Konto auf diesem Gerät gelaufen ist.
     var recipesMerged = false
-    /// Rezepte und Bücher, die beim letzten Hochladen hier bleiben mussten:
+    /// Ob der Server Gewohnheiten kennt. Einmal bekannt, bleibt es so.
+    var habitsAvailable = false
+    /// Ob beim letzten Lauf Gewohnheiten abgeglichen werden durften (die Person
+    /// hat zugestimmt). Maßgeblich ist `HabitSyncConsent`; jeder Lauf setzt es neu.
+    var habitsEnabled = false
+    /// Rezepte, Bücher und Gewohnheiten, die beim letzten Hochladen hier bleiben mussten:
     /// "Bereich/Tabelle/Grund" zur Anzahl (`SyncKeptLocal`). Für die Meldung
     /// in den Einstellungen.
     var keptLocal: [String: Int] = [:]
@@ -93,13 +98,15 @@ struct SyncState: Codable, Equatable {
         groupCursors = try container.decodeIfPresent([String: Int].self, forKey: .groupCursors) ?? [:]
         recipesAvailable = try container.decodeIfPresent(Bool.self, forKey: .recipesAvailable) ?? false
         recipesMerged = try container.decodeIfPresent(Bool.self, forKey: .recipesMerged) ?? false
+        habitsAvailable = try container.decodeIfPresent(Bool.self, forKey: .habitsAvailable) ?? false
+        habitsEnabled = try container.decodeIfPresent(Bool.self, forKey: .habitsEnabled) ?? false
         keptLocal = try container.decodeIfPresent([String: Int].self, forKey: .keptLocal) ?? [:]
     }
 
     // MARK: Gruppen
 
     /// Gruppen, die dieses Gerät mit dem Server abgleicht. Die Listen immer,
-    /// die übrigen erst, wenn der Server sie kennt.
+    /// die übrigen erst, wenn der Server sie kennt, Gewohnheiten dazu nur mit Zustimmung.
     var syncedGroups: [SyncTableGroup] {
         SyncTableGroup.allCases.filter(isSynced)
     }
@@ -114,6 +121,7 @@ struct SyncState: Codable, Equatable {
         switch group {
         case .lists: true
         case .recipes: recipesAvailable
+        case .habits: habitsAvailable && habitsEnabled
         }
     }
 

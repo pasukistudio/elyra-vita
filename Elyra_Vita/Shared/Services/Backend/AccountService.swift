@@ -174,6 +174,7 @@ final class AccountService {
             try store.saveForeign(state.ignored)
             // Ohne Besitzer gehören die übrigen Listen einem späteren neuen Konto.
             store.remove()
+            HabitSyncConsent.forget(user)
         } catch {
             // Stand und Besitzer bleiben: So lädt kein späteres Konto etwas davon hoch.
             context.rollback()

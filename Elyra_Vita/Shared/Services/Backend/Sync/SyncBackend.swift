@@ -37,6 +37,9 @@ protocol SyncBackend {
     /// Ob der Server Rezepte und Rezeptbücher kennt (Tabelle `recipes`). Ohne
     /// Netz wirft die Abfrage; "nein" heißt: die Tabelle fehlt dort noch.
     func supportsRecipes() async throws -> Bool
+    /// Ob der Server Gewohnheiten kennt (Tabelle `habits`). Ohne Netz wirft die
+    /// Abfrage; "nein" heißt: die Tabelle fehlt dort noch.
+    func supportsHabits() async throws -> Bool
     /// Erledigungen eines Haushalts mit `after < change_seq <= upTo`, auch
     /// zurückgenommene. Sie haben keinen `owner_id` und brauchen deshalb eine
     /// eigene Abfrage.
@@ -153,6 +156,17 @@ struct SupabaseSyncBackend: SyncBackend {
             // Wie bei `task_completions`: PostgREST nennt die fehlende Tabelle
             // beim Namen ("Could not find the table 'public.recipes' …").
             if error.localizedDescription.contains("recipes") { return false }
+            throw error
+        }
+    }
+
+    func supportsHabits() async throws -> Bool {
+        do {
+            _ = try await client.from("habits").select("id").limit(1).execute()
+            return true
+        } catch {
+            // Wie bei `recipes`: PostgREST nennt die fehlende Tabelle beim Namen.
+            if error.localizedDescription.contains("habits") { return false }
             throw error
         }
     }

@@ -41,7 +41,14 @@ final class SyncCoordinator {
     private(set) var recipesAvailable = false
     /// Rezepte und Rezeptbücher im Haushalt: ID zum Haushalt (nach dem letzten Abgleich).
     private(set) var recipeHouseholds: [UUID: UUID] = [:]
-    /// Warum Rezepte oder Bücher nur auf diesem Gerät bleiben (Grenzen); nil, wenn alles abgeglichen ist.
+    /// Ob der Server Gewohnheiten kennt und die App ihren Abgleich anbietet.
+    /// Erst dann fragt sie danach und zeigt den Schalter.
+    private(set) var habitsAvailable = false
+    /// Antwort der Person für das angemeldete Konto auf diesem Gerät.
+    private(set) var habitSyncChoice = HabitSyncConsent.Choice.undecided
+    /// Konto, zu dem `habitSyncChoice` gehört.
+    @ObservationIgnored private var habitSyncUser: UUID?
+    /// Warum Rezepte, Bücher oder Gewohnheiten nur auf diesem Gerät bleiben (Grenzen); nil, wenn alles abgeglichen ist.
     private(set) var keptLocalMessage: String?
     var errorMessage: String?
     /// Gesetzt, wenn der Abgleich wegen vieler Löschungen angehalten hat und
@@ -260,6 +267,7 @@ final class SyncCoordinator {
         onDemandAvailable = state.includesOnDemand
         onceAvailable = state.includesOnce
         applyRecipes(state)
+        applyHabits(state, user: user)
     }
 
     /// Gleicht jetzt ab; läuft schon einer, gleich danach noch einmal. Für
@@ -318,6 +326,21 @@ final class SyncCoordinator {
         keptLocalMessage = SyncKeptLocal.message(for: state.keptLocal)
     }
 
+    private func applyHabits(_ state: SyncState, user: UUID) {
+        habitSyncUser = user
+        habitsAvailable = HabitSyncConsent.isOffered && state.habitsAvailable
+        habitSyncChoice = HabitSyncConsent.choice(for: user)
+    }
+
+    /// Antwort auf die Frage oder Umlegen des Schalters. Ausschalten stoppt den
+    /// Abgleich ab dem nächsten Lauf; hier und auf dem Server bleibt alles, wie es ist.
+    func setHabitSync(_ enabled: Bool) {
+        guard let user = habitSyncUser else { return }
+        HabitSyncConsent.set(enabled ? .on : .off, for: user)
+        habitSyncChoice = enabled ? .on : .off
+        Task { await syncSoon() }
+    }
+
     /// Rezepte und Rezeptbücher, die in einem Haushalt liegen.
     nonisolated static func sharedRecipes(in state: SyncState) -> [UUID: UUID] {
         let prefixes = [SyncTable.recipes, SyncTable.recipeBooks].map { "\($0.rawValue)/" }
@@ -342,7 +365,7 @@ final class SyncCoordinator {
     }
 
     /// Löscht den lokalen Abgleichstand und, wenn gewünscht, die Listen und die
-    /// abgeglichenen Rezepte dieses Geräts.
+    /// abgeglichenen Rezepte und Gewohnheiten dieses Geräts.
     func prepareSignOut(keepingLocalData: Bool, context: ModelContext) async {
         await ChoreReminders.removeAll()
         // Solange die Sitzung noch gilt: keine Pushes dieses Kontos mehr hierher.
@@ -371,10 +394,17 @@ final class SyncCoordinator {
         do {
             let user = try? await BackendClient.shared.auth.session.user.id
             // Rezepte nur, soweit der Server sie hat; was nur hier liegt, bleibt.
+            var removedHabits = 0
             if let user {
-                try SyncLocalStore.removeSyncedRecipes(known: SyncStateStore(user: user).load(), in: context)
+                var state = SyncStateStore(user: user).load()
+                try SyncLocalStore.removeSyncedRecipes(known: state, in: context)
+                // Gewohnheiten ebenso, und nur, wenn sie hier gerade abgeglichen werden.
+                state.habitsEnabled = HabitSyncConsent.isEnabled(for: user)
+                removedHabits = try SyncLocalStore.removeSyncedHabits(known: state, in: context)
             }
             try SyncLocalStore.removeAll(in: context)
+            // An entfernte Gewohnheiten erinnert dieses Gerät nicht mehr.
+            if removedHabits > 0 { await HabitNotificationService.reschedule(in: context) }
             if let user {
                 SyncStateStore(user: user).remove()
             }
@@ -414,6 +444,9 @@ final class SyncCoordinator {
         onceAvailable = false
         recipesAvailable = false
         recipeHouseholds = [:]
+        habitsAvailable = false
+        habitSyncChoice = .undecided
+        habitSyncUser = nil
         keptLocalMessage = nil
         // Preise gehören zum Konto; ohne Anmeldung bleibt keiner auf dem Gerät.
         ChorePrizes.shared.clear()
@@ -460,7 +493,9 @@ final class SyncCoordinator {
         do {
             let user = try await BackendClient.shared.auth.session.user.id
             let store = SyncStateStore(user: user)
-            let engine = SyncEngine(backend: SupabaseSyncBackend(), store: store)
+            let engine = SyncEngine(backend: SupabaseSyncBackend(), store: store,
+                                    offersHabits: HabitSyncConsent.isOffered,
+                                    syncsHabits: HabitSyncConsent.isEnabled(for: user))
             let report = try await engine.run(scope: user, context: context, force: force, localChanges: hasLocalChanges)
             uploaded = report.uploaded + report.deletedOnServer
             lastReport = report
@@ -476,6 +511,7 @@ final class SyncCoordinator {
             onDemandAvailable = state.includesOnDemand
             onceAvailable = state.includesOnce
             applyRecipes(state)
+            applyHabits(state, user: user)
             // Zwei Geräte mit je einer unberührten Standardliste: eine geht wieder.
             let shared = sharedListIDs
             TodoDefaultList.removeRedundant(in: context, isShared: { shared.contains($0) })
