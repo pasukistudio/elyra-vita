@@ -1,4 +1,5 @@
 #if DEBUG
+import Supabase
 import XCTest
 @testable import Elyra_Vita
 
@@ -107,6 +108,110 @@ final class PushTests: XCTestCase {
         push.completionAlerts = false
         XCTAssertFalse(PushRegistration(defaults: defaults).completionAlerts)
         XCTAssertFalse(push.isOffered)
+    }
+
+    // MARK: - Neues auf der Einkaufsliste (#244)
+
+    private func listNews(_ area: String) -> [AnyHashable: Any] {
+        ["aps": ["alert": ["title": "Einkauf"]], "vita": ["kind": "list_news", "area": area, "household": "x"]]
+    }
+
+    func testAntippenOeffnetDenPassendenBereich() {
+        func area(_ identifier: String, _ info: [AnyHashable: Any]) -> PlanningArea? {
+            HabitNotificationResponder.area(identifier: identifier, userInfo: info)
+        }
+        XCTAssertEqual(area("shopping-1", listNews("shopping")), .shopping)
+        XCTAssertEqual(area("todo-1", listNews("todo")), .todos)
+        XCTAssertEqual(area("abc", ["vita": ["kind": "chores"]]), .todos)
+        XCTAssertEqual(area("chore-x-2026-12-16", [:]), .todos)
+        XCTAssertEqual(area("habit-x", [HabitNotificationAction.habitIDKey: "x"]), .habits)
+        XCTAssertEqual(area("snooze-habit-x", [:]), .habits)
+        // Neuere Arten und Bereiche: nur die App öffnen, nicht die Gewohnheiten.
+        XCTAssertNil(area("abc", ["vita": ["kind": "spaeter"]]))
+        XCTAssertNil(area("abc", listNews("spaeter")))
+    }
+
+    func testKeinBannerUeberDemEinkauf() {
+        func hidden(_ info: [AnyHashable: Any], _ visible: Bool) -> Bool {
+            HabitNotificationResponder.isAlreadyVisible(userInfo: info, isShoppingVisible: visible)
+        }
+        XCTAssertTrue(hidden(listNews("shopping"), true))
+        XCTAssertFalse(hidden(listNews("shopping"), false))
+        XCTAssertFalse(hidden(listNews("todo"), true))
+        XCTAssertFalse(hidden(["vita": ["kind": "chores"]], true))
+        XCTAssertFalse(hidden([:], true))
+    }
+
+    func testArtenAendernDieMeldungDesGeraets() {
+        let user = UUID()
+        let before = PushRegistration.uploadRecord(user: user, token: "ab", environment: "sandbox", alerts: true)
+        // Ohne Arten wie bisher: kein erneutes Hochladen nur wegen der neuen App-Version.
+        XCTAssertEqual(before, "\(SyncFormat.key(user))|ab|sandbox|true")
+        let after = PushRegistration.uploadRecord(
+            user: user, token: "ab", environment: "sandbox", alerts: true, features: [ListNews.feature]
+        )
+        XCTAssertTrue(PushRegistration.needsUpload(record: after, uploaded: before, uploadedAt: .now, now: .now))
+    }
+
+    func testAnsehenWirdSparsamGemeldet() {
+        let opened = Date(timeIntervalSince1970: 2_000_000_000)
+        func mark(synced: TimeInterval?, marked: TimeInterval?, news: Bool = false) -> Bool {
+            ListNews.shouldMark(
+                visibleSince: opened, syncedAt: synced.map { opened + $0 },
+                markedSync: marked.map { opened + $0 }, receivedNews: news
+            )
+        }
+        XCTAssertFalse(mark(synced: nil, marked: nil))
+        // Alter Stand vom letzten Start: erst der nächste Abgleich zählt.
+        XCTAssertFalse(mark(synced: -3600, marked: nil, news: true))
+        // Gerade noch frisch genug, und dann noch einmal mit einem Stand von nach dem Öffnen.
+        XCTAssertTrue(mark(synced: -30, marked: nil))
+        XCTAssertFalse(mark(synced: -30, marked: -30, news: true))
+        XCTAssertTrue(mark(synced: 15, marked: -30))
+        // Danach nur, wenn etwas kam.
+        XCTAssertFalse(mark(synced: 60, marked: 15))
+        XCTAssertTrue(mark(synced: 60, marked: 15, news: true))
+        // Neuer Besuch.
+        XCTAssertTrue(mark(synced: 5, marked: -500))
+    }
+
+    func testHaushalteDerEinkaufslisten() {
+        let household = UUID(), list = UUID(), todo = UUID()
+        XCTAssertEqual(
+            ListNews.households(of: [list, UUID()], sharedWith: [list: household, todo: UUID()]), [household]
+        )
+    }
+
+    @MainActor
+    func testOhneServerUnterstuetzungNichts() async {
+        let defaults = UserDefaults(suiteName: "ListNewsTests-\(UUID())")!
+        let news = ListNews(defaults: defaults)
+        let user = UUID()
+        news.restore(user: user)
+        XCTAssertFalse(news.isAvailable)
+        XCTAssertTrue(news.isEnabled)
+        XCTAssertFalse(PushRegistration(defaults: defaults).offersListNews)
+        // Gemerkter Stand gilt nur für dieses Konto.
+        defaults.set(true, forKey: ListNews.Keys.available(user))
+        defaults.set(false, forKey: ListNews.Keys.enabled(user))
+        news.restore(user: user)
+        XCTAssertTrue(news.isAvailable)
+        XCTAssertFalse(news.isEnabled)
+        news.restore(user: UUID())
+        XCTAssertFalse(news.isAvailable)
+        XCTAssertTrue(news.isEnabled)
+        // Auf dem Server zurückgebaut.
+        news.restore(user: user)
+        news.serverLostSupport()
+        news.restore(user: user)
+        XCTAssertFalse(news.isAvailable)
+    }
+
+    func testFehlendeServerteileErkennen() {
+        XCTAssertTrue(ListNews.isMissing(PostgrestError(code: "PGRST202", message: "x")))
+        XCTAssertTrue(ListNews.isMissing(PostgrestError(code: "PGRST205", message: "x")))
+        XCTAssertFalse(ListNews.isMissing(PostgrestError(code: "42501", message: "permission denied")))
+        XCTAssertFalse(ListNews.isMissing(URLError(.notConnectedToInternet)))
     }
 }
 #endif

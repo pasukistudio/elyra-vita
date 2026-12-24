@@ -180,10 +180,18 @@ extension SettingsView {
                     }
                 }
             }
+
+            if push.offersListNews {
+                ListNewsToggle { await refreshPermissions() }
+            }
         } header: {
             Text("Erinnerungen")
         } footer: {
-            Text(push.isOffered ? reminderState.footer + " " + Self.completionsFooter : reminderState.footer)
+            Text([
+                reminderState.footer,
+                push.isOffered ? Self.completionsFooter : nil,
+                push.offersListNews ? ListNewsToggle.footer : nil,
+            ].compactMap(\.self).joined(separator: " "))
         }
     }
 

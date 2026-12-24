@@ -5,7 +5,8 @@ import Supabase
 import UIKit
 import UserNotifications
 
-/// Push-Mitteilungen für Haushaltspunkte (#186, Einrichtung: docs/push.md).
+/// Push-Mitteilungen für Haushaltspunkte (#186, Einrichtung: docs/push.md) und
+/// Neues auf der Einkaufsliste (`ListNews`).
 ///
 /// Das Gerät meldet sich beim Server an, wenn ein Konto angemeldet ist, es
 /// einen Haushalt gibt und der Server Push kennt (Tabelle `push_devices`).
@@ -32,6 +33,9 @@ final class PushRegistration {
 
     /// Wird in den Einstellungen gezeigt.
     var isOffered: Bool { serverReady && hasHousehold }
+
+    /// Ob es Mitteilungen über Neues auf der Einkaufsliste gibt.
+    var offersListNews: Bool { isOffered && ListNews.shared.isAvailable }
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var registeredThisLaunch = false
@@ -76,6 +80,8 @@ final class PushRegistration {
             registeredThisLaunch = true
             UIApplication.shared.registerForRemoteNotifications()
         }
+        // Vor dem Hochladen: entscheidet, was das Gerät dem Server meldet.
+        await ListNews.shared.refresh(user: user)
         await uploadIfNeeded()
     }
 
@@ -113,7 +119,11 @@ final class PushRegistration {
         guard isOffered, let token = defaults.string(forKey: Keys.token),
               let user = client.auth.currentSession?.user.id else { return }
         let environment = PushEnvironment.current.rawValue
-        let record = Self.uploadRecord(user: user, token: token, environment: environment, alerts: completionAlerts)
+        // Nur ein Server, der sie kennt, bekommt die Arten genannt.
+        let features = ListNews.shared.isAvailable ? [ListNews.feature] : []
+        let record = Self.uploadRecord(
+            user: user, token: token, environment: environment, alerts: completionAlerts, features: features
+        )
         guard Self.needsUpload(
             record: record, uploaded: defaults.string(forKey: Keys.uploaded),
             uploadedAt: defaults.object(forKey: Keys.uploadedAt) as? Date, now: now
@@ -122,10 +132,13 @@ final class PushRegistration {
             let device_token: String
             let environment: String
             let completion_alerts: Bool
+            /// Ohne Arten fehlt die Angabe ganz: der Aufruf, den jeder Server kennt.
+            let features: [String]?
         }
         do {
             try await client.rpc("register_push_device", params: Params(
-                device_token: token, environment: environment, completion_alerts: completionAlerts
+                device_token: token, environment: environment, completion_alerts: completionAlerts,
+                features: features.isEmpty ? nil : features
             )).execute()
             defaults.set(record, forKey: Keys.uploaded)
             defaults.set(now, forKey: Keys.uploadedAt)
@@ -135,11 +148,18 @@ final class PushRegistration {
             }
         } catch {
             logger.error("Gerät nicht angemeldet: \(error.localizedDescription, privacy: .public)")
+            // Auf dem Server zurückgebaut: Das Gerät bleibt für die Haushaltspunkte angemeldet.
+            if !features.isEmpty, ListNews.isMissing(error) {
+                ListNews.shared.serverLostSupport()
+                await uploadIfNeeded(now: now)
+            }
         }
     }
 
-    nonisolated static func uploadRecord(user: UUID, token: String, environment: String, alerts: Bool) -> String {
-        "\(SyncFormat.key(user))|\(token)|\(environment)|\(alerts)"
+    nonisolated static func uploadRecord(
+        user: UUID, token: String, environment: String, alerts: Bool, features: [String] = []
+    ) -> String {
+        ([SyncFormat.key(user), token, environment, "\(alerts)"] + features).joined(separator: "|")
     }
 
     nonisolated static func needsUpload(record: String, uploaded: String?, uploadedAt: Date?, now: Date) -> Bool {
@@ -194,13 +214,15 @@ final class PushRegistration {
         defaults.removeObject(forKey: Keys.uploadedAt)
         serverReady = false
         hasHousehold = false
+        ListNews.shared.forget()
     }
 
     // MARK: - Erlaubnis
 
     /// Fragt einmal nach der Erlaubnis für Mitteilungen, sobald es sinnvoll
     /// ist: Der Server kennt Push und es gibt einen Haushalt. Aufgerufen beim
-    /// Öffnen von Planen > Aufgaben mit einer geteilten Punkteliste.
+    /// Öffnen von Planen > Aufgaben mit einer geteilten Punkteliste und von
+    /// Planen > Einkauf mit einer geteilten Einkaufsliste.
     func askPermissionIfSuitable() async {
         guard isOffered, !defaults.bool(forKey: Keys.asked) else { return }
         let settings = await UNUserNotificationCenter.current().notificationSettings()
@@ -265,6 +287,21 @@ nonisolated enum PushPayload {
     }
 
     static func isChores(_ userInfo: [AnyHashable: Any]) -> Bool {
-        (userInfo["vita"] as? [String: Any])?["kind"] as? String == "chores"
+        kind(userInfo) == "chores"
+    }
+
+    /// Art eines Pushes vom Server; nil bei lokalen Mitteilungen.
+    static func kind(_ userInfo: [AnyHashable: Any]) -> String? {
+        (userInfo["vita"] as? [String: Any])?["kind"] as? String
+    }
+
+    /// Bereich, in dem es Neues gibt; nil bei anderen Pushes und unbekannten Bereichen.
+    static func listArea(_ userInfo: [AnyHashable: Any]) -> PlanningArea? {
+        guard kind(userInfo) == ListNews.feature else { return nil }
+        switch (userInfo["vita"] as? [String: Any])?["area"] as? String {
+        case "shopping": return .shopping
+        case "todo": return .todos
+        default: return nil
+        }
     }
 }

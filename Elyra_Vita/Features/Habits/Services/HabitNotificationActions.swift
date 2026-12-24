@@ -158,12 +158,29 @@ final class HabitNotificationResponder: NSObject, UNUserNotificationCenterDelega
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+        let userInfo = notification.request.content.userInfo
+        guard Self.isAlreadyVisible(userInfo: userInfo, isShoppingVisible: ListNews.shared.isShoppingVisible) else {
+            return [.banner, .list, .sound]
+        }
+        // Kein Banner über der Liste selbst; stattdessen gleich das Neue holen.
+        Task { await SyncCoordinator.shared.syncSoon() }
+        return []
+    }
+
+    nonisolated static func isAlreadyVisible(userInfo: [AnyHashable: Any], isShoppingVisible: Bool) -> Bool {
+        isShoppingVisible && PushPayload.listArea(userInfo) == .shopping
     }
 
     /// Haushaltsaufgaben: Push vom Server oder lokale Erinnerung („chore-…“).
     nonisolated static func opensTasks(identifier: String, userInfo: [AnyHashable: Any]) -> Bool {
         PushPayload.isChores(userInfo) || identifier.hasPrefix(ChoreReminders.prefix)
+    }
+
+    /// Bereich, den ein Tipp öffnet. Bei einer Art vom Server, die diese
+    /// Version nicht kennt, öffnet sich nur die App.
+    nonisolated static func area(identifier: String, userInfo: [AnyHashable: Any]) -> PlanningArea? {
+        if opensTasks(identifier: identifier, userInfo: userInfo) { return .todos }
+        return PushPayload.kind(userInfo) == nil ? .habits : PushPayload.listArea(userInfo)
     }
 
     /// Aktionen wie „Erledigt“ arbeiten erst zu Ende; danach erst gibt iOS
@@ -177,8 +194,9 @@ final class HabitNotificationResponder: NSObject, UNUserNotificationCenterDelega
         let content = response.notification.request.content
         let identifier = response.notification.request.identifier
         if action == UNNotificationDefaultActionIdentifier {
-            let opensTasks = Self.opensTasks(identifier: identifier, userInfo: content.userInfo)
-            NotificationRoute.request(opensTasks ? .todos : .habits)
+            if let area = Self.area(identifier: identifier, userInfo: content.userInfo) {
+                NotificationRoute.request(area)
+            }
             return
         }
         _ = await HabitNotificationActionHandler.handle(
