@@ -39,6 +39,21 @@ enum TodayAgenda {
             .filter { $0.recurrence != .weekly && $0.recurrence != .monthly }
     }
 
+    /// An dem Tag noch offene Gewohnheiten, die für den Tag zählen (ohne Wochen-
+    /// und Monatsziele). `keeping` lässt gerade Abgehakte stehen, damit man den
+    /// Haken zurücknehmen kann.
+    static func openHabits(
+        _ habits: [Habit],
+        completions: [HabitCompletion],
+        on date: Date,
+        keeping: Set<UUID> = [],
+        calendar: Calendar = .current
+    ) -> [Habit] {
+        let done = Set(completions.filter { $0.isOn(date, calendar: calendar) }.map(\.habitID))
+        return progressHabits(habits, completions: completions, on: date, calendar: calendar)
+            .filter { keeping.contains($0.id) || !done.contains($0.id) }
+    }
+
     /// Aufgaben aller aktiven Listen, die bis zum Ende des Tages fällig sind und
     /// noch offen sind (überfällige eingeschlossen). Am Tag erledigte bleiben
     /// durchgestrichen stehen, damit das Abhaken nicht sofort alles verschiebt.

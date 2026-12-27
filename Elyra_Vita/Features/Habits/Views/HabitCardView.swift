@@ -12,6 +12,8 @@ struct HabitCardView: View {
     let onDelete: () -> Void
     /// Beendet eine laufende Pause; nur im Kontextmenü pausierter Gewohnheiten.
     var onEndPause: (() -> Void)?
+    /// Eigener VoiceOver-Name des Hakens, wenn die Zeile für einen anderen Tag steht.
+    var checkLabel: String?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.editMode) private var editMode
 
@@ -49,7 +51,7 @@ struct HabitCardView: View {
     private var toggleButton: some View {
         VitaCheckButton(
             isOn: isCompleted,
-            label: "\(habit.name) abhaken",
+            label: checkLabel ?? "\(habit.name) abhaken",
             value: isCompleted ? "erledigt" : (isDue ? "offen" : (pauseText ?? restingText)),
             offStyle: isDue || isPaused ? AnyShapeStyle(Color.secondary.opacity(0.6)) : AnyShapeStyle(.quaternary),
             size: 44,

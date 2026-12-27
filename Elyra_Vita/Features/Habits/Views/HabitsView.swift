@@ -16,6 +16,8 @@ struct HabitsView: View {
     @State var deletingHabit: Habit?
     @State var saveErrorMessage: String?
     @State var notificationMessage: String?
+    /// Gerade für gestern Abgehakte bleiben stehen, bis man die Seite verlässt.
+    @State private var caughtUpIDs: Set<UUID> = []
 
     init(showingNewHabit: Binding<Bool>) {
         _showingNewHabit = showingNewHabit
@@ -67,12 +69,14 @@ struct HabitsView: View {
                 Section { progressCard(index) }
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
+                yesterdaySection(index)
                 habitSection("Täglich", habits: dailyHabits, index: index)
                 habitSection("Wöchentlich", habits: weeklyHabits, index: index)
                 habitSection("Monatlich", habits: monthlyHabits, index: index)
                 pauseSection
             }
             .vitaList()
+            .onDisappear { caughtUpIDs = [] }
             // „Reihenfolge ändern“ steht im Plus-Menü der Kopfzeile (ContentView).
             }
         }
@@ -178,6 +182,45 @@ struct HabitsView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Gewohnheiten heute")
         .accessibilityValue("\(progress.done) von \(progress.total) erledigt. \(progress.title). \(progress.subtitle)")
+    }
+
+    // MARK: Gestern
+
+    /// Nachholen, was gestern offen blieb. Ohne Offenes bleibt der Abschnitt weg.
+    @ViewBuilder
+    private func yesterdaySection(_ index: HabitCompletionIndex) -> some View {
+        if editMode?.wrappedValue.isEditing != true,
+           let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: selectedDate) {
+            let open = TodayAgenda.openHabits(
+                activeHabits, completions: completions, on: yesterday, keeping: caughtUpIDs
+            )
+            if !open.isEmpty {
+                Section("Gestern noch offen") {
+                    // Eigene ID: Dieselbe Gewohnheit steht weiter unten noch einmal.
+                    ForEach(open, id: \.yesterdayRowID) { habit in
+                        yesterdayRow(habit, day: yesterday, index: index)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Dieselbe Zeile wie bei den anderen Gewohnheiten, nur für gestern.
+    private func yesterdayRow(_ habit: Habit, day: Date, index: HabitCompletionIndex) -> some View {
+        HabitCardView(
+            habit: habit,
+            selectedDate: day,
+            completionDays: index.days(for: habit.id),
+            isCompleted: HabitDayToggle.isDone(habit, on: day, completions: completions),
+            onToggle: {
+                caughtUpIDs.insert(habit.id)
+                HabitDayToggle.toggle(habit, on: day, completions: completions, in: modelContext)
+            },
+            onEdit: { editingHabit = habit },
+            onDelete: { deletingHabit = habit },
+            checkLabel: "\(habit.name), gestern abhaken"
+        )
+        .accessibilityIdentifier("habits.yesterdayRow")
     }
 
     @ViewBuilder
@@ -305,4 +348,8 @@ struct HabitsView: View {
             saveErrorMessage = error.localizedDescription
         }
     }
+}
+
+private extension Habit {
+    var yesterdayRowID: String { "yesterday-\(id.uuidString)" }
 }
