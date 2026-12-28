@@ -400,7 +400,7 @@ final class HabitCompletion {
 
 @MainActor
 enum HabitCompletionStore {
-    /// Die einzige Regel fürs Abhaken (Liste, Heute, Erfassen, Uhr, Mitteilung):
+    /// Die einzige Regel fürs Abhaken (Liste, Heute, Uhr, Mitteilung):
     /// höchstens ein Abschluss je Gewohnheit und Tag. Ein Zurücknehmen löscht alle
     /// Abschlüsse des Tages und merkt es sich, damit die Health-Automatik nicht
     /// gleich wieder abhakt. `completions` dürfen auch andere Gewohnheiten und Tage

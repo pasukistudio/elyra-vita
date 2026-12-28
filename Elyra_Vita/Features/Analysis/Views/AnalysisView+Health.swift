@@ -4,7 +4,7 @@ import SwiftUI
 
 // MARK: - Lesen aus Apple Health
 
-/// Was die Analyse aus Apple Health braucht; austauschbar für Vorschauen.
+/// Was der Verlauf aus Apple Health braucht; austauschbar für Vorschauen.
 @MainActor
 protocol AnalysisHealthReading {
     func access(for kind: AnalysisHealthKind) async -> HealthReadAccess

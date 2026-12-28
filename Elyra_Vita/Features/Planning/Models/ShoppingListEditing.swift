@@ -80,7 +80,7 @@ enum ShoppingSuggestions {
 // MARK: - ShoppingListGroups
 
 /// Offene Artikel nach Abteilung und die erledigten, gleich für den Abschnitt
-/// auf „Planen“ und die Listenansicht.
+/// im Tab „Einkauf“ und die Listenansicht.
 struct ShoppingListGroups {
     struct Group {
         let category: ShoppingCategory

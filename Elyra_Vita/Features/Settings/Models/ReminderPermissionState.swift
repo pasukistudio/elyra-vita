@@ -33,7 +33,7 @@ enum ReminderPermissionState: Equatable {
         case .denied:
             "Mitteilungen sind in den iPhone-Einstellungen ausgeschaltet. Ohne sie erscheinen keine Erinnerungen an Gewohnheiten."
         default:
-            "Uhrzeiten legst du je Gewohnheit in „Planen“ fest."
+            "Uhrzeiten legst du bei jeder Gewohnheit im Tab „Gewohnheiten“ fest."
         }
     }
 }

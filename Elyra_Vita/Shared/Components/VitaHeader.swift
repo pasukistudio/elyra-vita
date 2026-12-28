@@ -18,7 +18,7 @@ struct ProfileToolbarItem: ToolbarContent {
 }
 
 extension EnvironmentValues {
-    /// Umschalter oder Tagesstreifen der Tab-Seite.
+    /// Kopf der Seite, z. B. der Tagesstreifen.
     @Entry var vitaRootHeader: AnyView?
 }
 
@@ -29,7 +29,7 @@ extension View {
         modifier(VitaTabHeader(title: title))
     }
 
-    /// Umschalter oder Tagesstreifen unter dem Titel. Die Seite setzt ihn mit
+    /// Kopf unter dem Titel, z. B. der Tagesstreifen. Die Seite setzt ihn mit
     /// `VitaRootHeader` an den Anfang ihres Inhalts, damit er mitscrollt.
     func vitaRootHeader<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         environment(\.vitaRootHeader, AnyView(VStack(spacing: 6) { content() }))

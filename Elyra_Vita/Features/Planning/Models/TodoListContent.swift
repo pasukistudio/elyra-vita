@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - TodoListContent
 
-/// Was der Abschnitt auf „Planen“ und die Listenansicht gleich zeigen: offene
+/// Was der Abschnitt im Tab „Aufgaben“ und die Listenansicht gleich zeigen: offene
 /// und erledigte Aufgaben, die Einteilung einer Punkte-Liste und die
 /// Erledigungen je Aufgabe. Einmal je Darstellung bauen.
 @MainActor

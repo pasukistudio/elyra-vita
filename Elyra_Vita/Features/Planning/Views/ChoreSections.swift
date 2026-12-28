@@ -3,8 +3,8 @@ import SwiftUI
 
 // MARK: - Abschnitte einer Liste mit Punkten
 
-/// Die Abschnitte einer Punkte-Liste in fester Reihenfolge, für die
-/// Planungsseite und die Listenansicht gleich.
+/// Die Abschnitte einer Punkte-Liste in fester Reihenfolge, für den
+/// Tab „Aufgaben“ und die Listenansicht gleich.
 enum ChoreSection: CaseIterable, Identifiable {
     case due, thisWeek, thisMonth, once, onDemand, later, doneToday, other
 
@@ -84,7 +84,7 @@ final class ChoreUndoToast {
     }
 }
 
-/// Kapsel am unteren Rand: wenige Sekunden nach dem Abhaken, mit Rückgängig.
+/// Meldungsleiste am unteren Rand: wenige Sekunden nach dem Abhaken, mit Rückgängig.
 private struct ChoreUndoToastModifier: ViewModifier {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -95,12 +95,13 @@ private struct ChoreUndoToastModifier: ViewModifier {
         content
             .overlay(alignment: .bottom) {
                 if let completion = toast.completion {
-                    capsule(completion)
+                    bar(completion)
                         .padding(.bottom, VitaSpacing.medium)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                         .task(id: completion.id) {
                             // Mit VoiceOver etwas länger, damit „Rückgängig“ erreichbar bleibt.
-                            try? await Task.sleep(for: .seconds(voiceOver ? 10 : 4))
+                            // Abgebrochen: Die Seite ist verdeckt, eine andere zeigt den Hinweis.
+                            guard (try? await Task.sleep(for: .seconds(voiceOver ? 10 : 4))) != nil else { return }
                             withAnimation(.snappy) { toast.hide(completion.id) }
                         }
                 }
@@ -110,10 +111,9 @@ private struct ChoreUndoToastModifier: ViewModifier {
             .vitaMessageAlert("Abhaken", message: $actions.errorMessage)
     }
 
-    private func capsule(_ completion: TaskCompletion) -> some View {
-        VitaUndoCapsule(
+    private func bar(_ completion: TaskCompletion) -> some View {
+        VitaUndoBar(
             systemImage: completion.isSkipped ? "forward.end.circle.fill" : "checkmark.circle.fill",
-            color: completion.isSkipped ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint),
             announcement: announcement(for: completion)
         ) {
             if completion.isSkipped {

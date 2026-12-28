@@ -2,7 +2,7 @@
 import Foundation
 import XCTest
 
-/// Rechnungen hinter der neuen Optik von Planen und Analyse.
+/// Rechnungen hinter der neuen Optik von Listen und Verlauf.
 @MainActor
 final class PlanningAnalysisLookTests: XCTestCase {
     private var calendar: Calendar = {

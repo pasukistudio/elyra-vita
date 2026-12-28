@@ -265,8 +265,7 @@ struct FavoriteQuickAddView: View {
             let context = modelContext
             VitaUndoToast.shared.show(
                 BookingDayTitle.title("\(food.name) eingetragen", for: selectedDate),
-                systemImage: "fork.knife",
-                color: VitaPalette.calories
+                systemImage: "fork.knife"
             ) {
                 guard entry.modelContext != nil, !entry.isDeleted else { return }
                 context.delete(entry)

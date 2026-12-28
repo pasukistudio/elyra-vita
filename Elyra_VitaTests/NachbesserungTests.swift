@@ -123,14 +123,7 @@ final class NachbesserungTests: XCTestCase {
         XCTAssertFalse(counted.contains { $0.id == weekly.id })
         XCTAssertFalse(counted.contains { $0.id == monthly.id })
         XCTAssertTrue(counted.contains { $0.id == daily.id })
-
-        // Heute (Karte), Erfassen und Planen zählen gleich.
-        let summary = CaptureSummary.make(
-            water: [], weights: [], habits: habits, completions: completions,
-            on: now, waterGoal: 2500, calendar: calendar
-        )
-        XCTAssertEqual(summary.habitsDue, counted.count)
-        XCTAssertEqual(summary.habitsDone, 1)
+        XCTAssertFalse(counted.contains { $0.id == otherDay.id })
     }
 
     // MARK: - Speicher von vor #114

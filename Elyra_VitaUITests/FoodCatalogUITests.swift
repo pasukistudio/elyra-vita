@@ -25,10 +25,7 @@ final class FoodCatalogUITests: XCTestCase {
     @MainActor
     func testSearchFindsBasicFoods() {
         let app = launch()
-        let captureTab = app.tabBars.buttons["Erfassen"]
-        XCTAssertTrue(captureTab.waitForExistence(timeout: 3))
-        captureTab.tap()
-        let meal = app.buttons["capture.meal"]
+        let meal = app.buttons["Mahlzeit erfassen"]
         XCTAssertTrue(meal.waitForExistence(timeout: 3), app.debugDescription)
         meal.tap()
 

@@ -221,8 +221,8 @@ final class PushRegistration {
 
     /// Fragt einmal nach der Erlaubnis für Mitteilungen, sobald es sinnvoll
     /// ist: Der Server kennt Push und es gibt einen Haushalt. Aufgerufen beim
-    /// Öffnen von Planen > Aufgaben mit einer geteilten Punkteliste und von
-    /// Planen > Einkauf mit einer geteilten Einkaufsliste.
+    /// Öffnen der Aufgaben mit einer geteilten Punkteliste und des Einkaufs
+    /// mit einer geteilten Einkaufsliste.
     func askPermissionIfSuitable() async {
         guard isOffered, !defaults.bool(forKey: Keys.asked) else { return }
         let settings = await UNUserNotificationCenter.current().notificationSettings()
@@ -295,12 +295,12 @@ nonisolated enum PushPayload {
         (userInfo["vita"] as? [String: Any])?["kind"] as? String
     }
 
-    /// Bereich, in dem es Neues gibt; nil bei anderen Pushes und unbekannten Bereichen.
-    static func listArea(_ userInfo: [AnyHashable: Any]) -> PlanningArea? {
+    /// Tab, in dem es Neues gibt; nil bei anderen Pushes und unbekannten Bereichen.
+    static func listArea(_ userInfo: [AnyHashable: Any]) -> AppSection? {
         guard kind(userInfo) == ListNews.feature else { return nil }
         switch (userInfo["vita"] as? [String: Any])?["area"] as? String {
         case "shopping": return .shopping
-        case "todo": return .todos
+        case "todo": return .tasks
         default: return nil
         }
     }

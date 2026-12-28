@@ -34,7 +34,7 @@ final class SyncCadenceTests: XCTestCase {
     func testWaitCountsFromTheLastRun() {
         XCTAssertEqual(SyncCadence.wait(lastRunAt: nil, now: now, interval: 45), 0)
         XCTAssertEqual(SyncCadence.wait(lastRunAt: now.addingTimeInterval(-15), now: now, interval: 45), 30)
-        // Wechsel zu Planen, der letzte Lauf ist älter: sofort.
+        // Wechsel zu den Aufgaben, der letzte Lauf ist älter: sofort.
         XCTAssertEqual(SyncCadence.wait(lastRunAt: now.addingTimeInterval(-100), now: now, interval: 45), 0)
         // Uhrzeit zurückgestellt: nicht stundenlang schweigen.
         XCTAssertEqual(SyncCadence.wait(lastRunAt: now.addingTimeInterval(3600), now: now, interval: 45), 0)
@@ -43,16 +43,16 @@ final class SyncCadenceTests: XCTestCase {
     // MARK: Was sichtbar ist
 
     func testFreshnessOfThePages() {
-        func freshness(_ section: AppSection, recipes: Bool = false, sharesTasks: Bool = true, sharesRecipes: Bool = true) -> SyncFreshness {
-            .of(section: section, showsRecipes: recipes, sharesTasks: sharesTasks, sharesRecipes: sharesRecipes)
+        func freshness(_ section: AppSection, sharesTasks: Bool = true, sharesRecipes: Bool = true) -> SyncFreshness {
+            .of(section: section, sharesTasks: sharesTasks, sharesRecipes: sharesRecipes)
         }
-        XCTAssertEqual(freshness(.planning, sharesTasks: false, sharesRecipes: false), .live)
+        for section in [AppSection.habits, .tasks, .shopping] {
+            XCTAssertEqual(freshness(section, sharesTasks: false, sharesRecipes: false), .live, "\(section)")
+        }
         XCTAssertEqual(freshness(.overview), .glance)
         XCTAssertEqual(freshness(.overview, sharesTasks: false), .idle)
-        XCTAssertEqual(freshness(.nutrition), .idle)
-        XCTAssertEqual(freshness(.nutrition, recipes: true), .glance)
-        XCTAssertEqual(freshness(.nutrition, recipes: true, sharesRecipes: false), .idle)
-        XCTAssertEqual(freshness(.analysis), .idle)
+        XCTAssertEqual(freshness(.recipes), .glance)
+        XCTAssertEqual(freshness(.recipes, sharesRecipes: false), .idle)
     }
 
     // MARK: Zurückkehren

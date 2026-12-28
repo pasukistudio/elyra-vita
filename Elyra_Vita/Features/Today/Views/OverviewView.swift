@@ -33,7 +33,7 @@ struct OverviewView: View {
     @Query var todoTasks: [TodoTask]
     /// Für die Aufgaben mit Punkten: was heute dran und schon abgehakt ist.
     @Query(sort: \TaskCompletion.createdAt, order: .reverse) var taskCompletions: [TaskCompletion]
-    /// Abhaken mit Punkten geht wie in Planen über den Server.
+    /// Abhaken mit Punkten geht wie im Tab Aufgaben über den Server.
     @State var choreActions = ChoreActions()
     @State var pendingChoreUndo: TaskCompletion?
 
@@ -57,6 +57,8 @@ struct OverviewView: View {
     @Environment(\.elyraAccentColor) var accentColor
     let calorieGoal: Int
     let waterGoal: Int
+    /// Öffnet die Mahlzeiten des Tages.
+    let onOpenMeals: () -> Void
     let onOpenWaterTrend: () -> Void
     let onOpenHealthMetric: (HealthTrendMetric) -> Void
     var onAddMeal: () -> Void = {}
@@ -81,6 +83,7 @@ struct OverviewView: View {
         zoomNamespace: Namespace.ID? = nil,
         onChangeDay: @escaping (Int) -> Void = { _ in },
         onCustomizeCards: @escaping () -> Void = {},
+        onOpenMeals: @escaping () -> Void = {},
         onOpenWaterTrend: @escaping () -> Void = {},
         onOpenHealthMetric: @escaping (HealthTrendMetric) -> Void = { _ in }
     ) {
@@ -105,6 +108,7 @@ struct OverviewView: View {
         self.onCustomizeCards = onCustomizeCards
         self.calorieGoal = calorieGoal
         self.waterGoal = waterGoal
+        self.onOpenMeals = onOpenMeals
         self.onOpenWaterTrend = onOpenWaterTrend
         self.onOpenHealthMetric = onOpenHealthMetric
     }
@@ -168,6 +172,7 @@ struct OverviewView: View {
                             .frame(minHeight: 44)
                             .accessibilityIdentifier("overview.customizeCards")
                     }
+                    hiddenEntries(visible: cards)
                 }
                 .contentShape(.rect)
                 .simultaneousGesture(daySwipe)
@@ -177,7 +182,7 @@ struct OverviewView: View {
             .padding(.bottom, VitaSpacing.xLarge)
             .animation(.snappy, value: cards)
         }
-        .appBackground()
+        .vitaPageBackground()
         .choreAlerts(actions: choreActions, pendingUndo: $pendingChoreUndo)
         // StoreKit verschickt diese Mitteilung auch aus Hintergrund-Threads.
         .onReceive(
@@ -215,6 +220,31 @@ struct OverviewView: View {
         case .weight: weightCard
         case .tasks: tasksCard
         case .health: healthSection
+        }
+    }
+
+    /// Eintragen ohne Karte: Wer Kalorien, Wasser oder Gewicht ausblendet, kommt
+    /// hier weiterhin zu den Mahlzeiten und den Dialogen.
+    @ViewBuilder
+    private func hiddenEntries(visible: [TodayCard]) -> some View {
+        let hidden = [TodayCard.calories, .water, .weight].filter { !visible.contains($0) }
+        if !hidden.isEmpty {
+            VitaFlowLayout {
+                ForEach(hidden) { card in
+                    switch card {
+                    case .calories:
+                        Button("Mahlzeiten", systemImage: "fork.knife", action: onOpenMeals)
+                            .buttonStyle(.vitaTone(.food))
+                            .accessibilityIdentifier("overview.hidden.meals")
+                    case .water:
+                        Button("Wasser eintragen", systemImage: "drop.fill", action: onOtherWater)
+                            .buttonStyle(.vitaTone(.water))
+                    default:
+                        Button("Gewicht eintragen", systemImage: "scalemass.fill", action: onAddWeight)
+                            .buttonStyle(.vitaTone(.weight))
+                    }
+                }
+            }
         }
     }
 

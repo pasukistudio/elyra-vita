@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - TodoListSection
 
-/// Eine To-do-Liste direkt auf der Planungsseite: abhaken und Aufgaben
+/// Eine To-do-Liste direkt im Tab: abhaken und Aufgaben
 /// eintippen, ohne die Liste erst zu öffnen.
 struct TodoListSection: View {
     @Environment(\.modelContext) private var modelContext
@@ -52,7 +52,7 @@ struct TodoListSection: View {
     private func header(openCount: Int) -> some View {
         HStack(spacing: VitaSpacing.small) {
             collapseButton
-            NavigationLink(value: PlanningRoute.todoList(list)) {
+            NavigationLink(value: list) {
                 VitaListHeader(
                     title: list.name,
                     systemImage: "checklist",
@@ -147,7 +147,7 @@ struct TodoListSection: View {
                 taskRow(task, content: content)
             }
             if showsCompleted, completedCount > TodoCompletedPreview.limit {
-                NavigationLink(value: PlanningRoute.todoList(list)) {
+                NavigationLink(value: list) {
                     Text("Alle \(completedCount) erledigten in der Liste")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)

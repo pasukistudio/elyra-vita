@@ -23,7 +23,7 @@ struct SharedListBadge: View {
 
 // MARK: - VitaListHeader
 
-/// Kopf einer Aufgaben- oder Einkaufsliste auf der Planungsseite: Symbolkachel in
+/// Kopf einer Aufgaben- oder Einkaufsliste im Tab: Symbolkachel in
 /// der Bereichsfarbe, Name mit Teilen-Kennzeichen, rechts der Stand. Darunter
 /// optional ein Fortschrittsbalken (Einkauf). Bei großer Schrift steht der Stand
 /// unter dem Namen.

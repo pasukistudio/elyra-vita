@@ -5,13 +5,13 @@ struct ListShareRequest: Identifiable, Equatable {
     let id: UUID
     let name: String
     let isShopping: Bool
-}
 
-extension PlanningView {
     /// Aktion "Im Haushalt teilen"; nil ohne Anmeldung.
-    func shareAction(id: UUID, name: String, isShopping: Bool) -> (() -> Void)? {
+    static func action(
+        id: UUID, name: String, isShopping: Bool, request: @escaping (ListShareRequest) -> Void
+    ) -> (() -> Void)? {
         guard BackendClient.isSignedIn else { return nil }
-        return { sharingRequest = ListShareRequest(id: id, name: name, isShopping: isShopping) }
+        return { request(ListShareRequest(id: id, name: name, isShopping: isShopping)) }
     }
 }
 

@@ -14,7 +14,6 @@ final class VitaUndoToast {
         let id = UUID()
         let message: String
         let systemImage: String
-        let color: Color
         /// Ansage für VoiceOver, z. B. „250 Milliliter Wasser hinzugefügt“.
         let announcement: String
         let undo: () -> Void
@@ -22,9 +21,9 @@ final class VitaUndoToast {
 
     private(set) var item: Item?
 
-    func show(_ message: String, systemImage: String, color: Color, announcement: String? = nil,
+    func show(_ message: String, systemImage: String, announcement: String? = nil,
               undo: @escaping () -> Void) {
-        item = Item(message: message, systemImage: systemImage, color: color,
+        item = Item(message: message, systemImage: systemImage,
                     announcement: announcement ?? message, undo: undo)
     }
 
@@ -43,38 +42,58 @@ final class VitaUndoToast {
 
 // MARK: - Anzeige
 
-/// Kapsel unten mit Text und „Rückgängig“; gleiches Aussehen wie nach dem
-/// Abhaken einer Aufgabe mit Punkten.
-struct VitaUndoCapsule<Message: View>: View {
+/// Meldungsleiste unten mit Text und „Rückgängig“, in der tiefen Kartenfarbe
+/// des Akzents. Auch nach dem Abhaken einer Aufgabe mit Punkten.
+struct VitaUndoBar<Message: View>: View {
     let systemImage: String
-    let color: AnyShapeStyle
     let announcement: String
     @ViewBuilder let message: () -> Message
     let onUndo: () -> Void
 
+    @Environment(\.vitaAccent) private var accent
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
-        HStack(spacing: VitaSpacing.medium) {
+        let isLarge = dynamicTypeSize.isAccessibilitySize
+        let layout = isLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(spacing: VitaSpacing.medium))
+        layout {
             Label {
                 message()
             } icon: {
                 Image(systemName: systemImage)
-                    .foregroundStyle(color)
+                    .foregroundStyle(accent.textButton)
             }
-            .font(.subheadline.weight(.semibold))
-            .lineLimit(2)
+            .font(.subheadline.weight(.medium))
+            .lineLimit(isLarge ? 3 : 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(announcement)
 
-            Button("Rückgängig", action: onUndo)
-                .font(.subheadline.weight(.semibold))
-                .buttonStyle(.borderless)
-                .accessibilityIdentifier("undoToast.undo")
+            Button(action: onUndo) {
+                Text("Rückgängig")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(accent.textButton)
+                    .frame(minHeight: 48)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("undoToast.undo")
         }
+        .tint(accent.textButton)
+        .foregroundStyle(.white)
         .padding(.horizontal, VitaSpacing.large)
-        .padding(.vertical, VitaSpacing.small)
-        .frame(minHeight: 44)
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .padding(.top, isLarge ? VitaSpacing.medium : 0)
+        .frame(minHeight: 48)
+        .background(accent.card, in: RoundedRectangle(cornerRadius: VitaMetrics.innerRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: VitaMetrics.innerRadius, style: .continuous)
+                .strokeBorder(.white.opacity(0.12))
+        }
+        .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
         .padding(.horizontal, VitaSpacing.page)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .onAppear {
             AccessibilityNotification.Announcement(announcement).post()
         }
@@ -89,9 +108,8 @@ private struct VitaUndoToastModifier: ViewModifier {
         content
             .overlay(alignment: .bottom) {
                 if let item = toast.item {
-                    VitaUndoCapsule(
+                    VitaUndoBar(
                         systemImage: item.systemImage,
-                        color: AnyShapeStyle(item.color.vitaReadable),
                         announcement: item.announcement
                     ) {
                         Text(item.message)
@@ -102,7 +120,9 @@ private struct VitaUndoToastModifier: ViewModifier {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .task(id: item.id) {
                         // Mit VoiceOver etwas länger, damit „Rückgängig“ erreichbar bleibt.
-                        try? await Task.sleep(for: .seconds(voiceOver ? 10 : 5))
+                        // Abgebrochen heißt: Dieser Tab ist nicht zu sehen. Dann blendet
+                        // ihn der sichtbare aus, sonst wäre der Hinweis sofort weg.
+                        guard (try? await Task.sleep(for: .seconds(voiceOver ? 10 : 5))) != nil else { return }
                         withAnimation(.snappy) { toast.hide(item.id) }
                     }
                 }

@@ -12,10 +12,10 @@ final class BarcodeScannerUITests: XCTestCase {
         app.launchArguments += ["--disable-healthkit", "--uitest-in-memory"]
         app.launch()
 
-        let captureTab = app.tabBars.buttons["Erfassen"]
-        XCTAssertTrue(captureTab.waitForExistence(timeout: 3))
-        captureTab.tap()
-        let scan = app.buttons["capture.scan"]
+        let meals = app.buttons["overview.meals"]
+        XCTAssertTrue(meals.waitForExistence(timeout: 3), app.debugDescription)
+        meals.tap()
+        let scan = app.buttons["nutrition.scan"]
         XCTAssertTrue(scan.waitForExistence(timeout: 3), app.debugDescription)
         scan.tap()
 

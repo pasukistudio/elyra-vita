@@ -545,11 +545,10 @@ final class WaterAndHealthTests: XCTestCase {
 
     // MARK: - Gemeinsame UI-Konfiguration
 
-    /// Vier Bereiche plus Erfassen; Rezepte sind ein Bereich unter Essen.
+    /// Fünf Bereiche; kein eigener Tab zum Erfassen.
     func testTabSectionsMatchNavigationConcept() {
-        XCTAssertEqual(AppSection.allCases, [.overview, .nutrition, .planning, .analysis, .capture])
-        XCTAssertEqual(AppSection.allCases.map { String(localized: $0.title) }, ["Heute", "Essen", "Planen", "Analyse", "Erfassen"])
-        XCTAssertEqual(FoodArea.allCases.map(\.title), ["Tagebuch", "Rezepte"])
+        XCTAssertEqual(AppSection.allCases, [.overview, .habits, .tasks, .recipes, .shopping])
+        XCTAssertEqual(AppSection.allCases.map { String(localized: $0.title) }, ["Heute", "Gewohnheiten", "Aufgaben", "Rezepte", "Einkauf"])
     }
 
     // MARK: - Gesundheitstrends

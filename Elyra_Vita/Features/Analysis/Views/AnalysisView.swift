@@ -140,8 +140,9 @@ struct AnalysisView: View {
                 }
             }
         }
-        .appBackground()
-        .vitaTabHeader("Analyse")
+        .vitaPageBackground()
+        .navigationTitle("Verlauf")
+        .navigationBarTitleDisplayMode(.inline)
         .task(id: healthLoadKey) { await loadHealth() }
     }
 
@@ -317,7 +318,7 @@ struct AnalysisView: View {
         ) {
             if completions.isEmpty {
                 // Statt eines leeren Diagramms: sagen, wo es losgeht.
-                Text("Noch keine Gewohnheit abgehakt. Gewohnheiten legst du unter Planen an.")
+                Text("Noch keine Gewohnheit abgehakt. Neue legst du im Tab „Gewohnheiten“ an.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

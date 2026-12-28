@@ -28,7 +28,7 @@ die Erinnerungen an das, was schon erledigt ist.
    anhat, bekommt die sichtbare Mitteilung. Alle anderen Geräte (die eigenen,
    abgeschaltete) bekommen nur einen Hintergrund-Push.
 6. Die App entfernt die Erinnerungen `chore-<Aufgabe>-<Tag>`, gleicht ab und
-   plant neu. Antippen öffnet Planen > Aufgaben.
+   plant neu. Antippen öffnet den Tab Aufgaben.
 7. Antwortet Apple, dass eine Kennung ungültig ist, entfernt
    `push_forget_tokens()` sie.
 

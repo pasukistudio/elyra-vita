@@ -22,7 +22,7 @@ enum HealthTrendRange: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Der Zeitraum, der zur Wahl auf der Analyse-Seite passt („Alles“ → 1 Jahr).
+    /// Der Zeitraum, der zur Wahl im Verlauf passt („Alles“ → 1 Jahr).
     init(_ analysis: AnalysisRange) {
         switch analysis {
         case .week: self = .week

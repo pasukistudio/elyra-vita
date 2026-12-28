@@ -7,7 +7,7 @@ import SwiftUI
 struct ShoppingItemRow: View {
     let item: ShoppingListItem
     /// Notiz, Wischen nach rechts sowie Abhaken und Löschen im Kontextmenü;
-    /// nur in der Liste selbst, nicht auf der Planungsseite.
+    /// nur in der Liste selbst, nicht im Tab.
     var showsDetails = false
     let onToggle: () -> Void
     let onEdit: () -> Void

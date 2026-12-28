@@ -84,7 +84,7 @@ enum WatchListIntake {
     }
 
     private static func todoGroups(in context: ModelContext, today: String) -> [WatchListGroup] {
-        // Eigene Reihenfolge von der Planungsseite; Listen ohne Platz darin
+        // Eigene Reihenfolge aus dem Tab „Aufgaben“; Listen ohne Platz darin
         // (oder ganz ohne eigene Reihenfolge) wie bisher zuletzt geändert zuerst.
         let lists = TodoListLayout.ordered(
             (try? context.fetch(FetchDescriptor<TodoList>(sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]))) ?? [],

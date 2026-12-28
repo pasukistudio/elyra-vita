@@ -79,71 +79,74 @@ struct NutritionView: View {
         List {
             VitaRootHeaderSection()
 
-            Section {
-                calorieSummary(day)
-            }
-
-            // Mehrere Knöpfe in einer Zeile brauchen `.borderless`, sonst löst
-            // die ganze Zeile den ersten Knopf aus.
-            // Ein Einstieg: Suchen öffnet die Lebensmittelsuche, der Knopf daneben
-            // den Scanner. Favoriten und eigene Lebensmittel stehen darunter.
-            Section {
-                VStack(alignment: .leading, spacing: VitaSpacing.medium) {
-                    searchRow
-                    libraryRow
-                }
-                .padding(.vertical, VitaSpacing.xxSmall)
-            }
-
-            ForEach(NutritionDiaryDay.meals) { meal in
-                let mealEntries = day.entries(for: meal)
+            Group {
                 Section {
-                    if mealEntries.isEmpty {
-                        Text("Noch nichts eingetragen")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
-                            // Ohne Fläche: eine leere Zeile darf nicht wie ein Feld oder Knopf aussehen.
-                            .listRowBackground(Color.clear)
-                            .accessibilityLabel("\(meal.title): noch nichts eingetragen")
-                    } else {
-                        ForEach(mealEntries) { entry in
-                            entryRow(entry)
-                        }
-                    }
-                } header: {
-                    mealHeader(meal, calories: mealEntries.isEmpty ? nil : day.calories(for: meal))
+                    calorieSummary(day)
                 }
-            }
 
-            if !dayEntries.isEmpty {
+                // Mehrere Knöpfe in einer Zeile brauchen `.borderless`, sonst löst
+                // die ganze Zeile den ersten Knopf aus.
+                // Ein Einstieg: Suchen öffnet die Lebensmittelsuche, der Knopf daneben
+                // den Scanner. Favoriten und eigene Lebensmittel stehen darunter.
                 Section {
-                    Button {
-                        isSelectingEntries.toggle()
-                        if !isSelectingEntries {
-                            selectedEntryIDs.removeAll()
-                        }
-                    } label: {
-                        Label(
-                            isSelectingEntries ? "Auswahl abbrechen" : "Einträge auswählen",
-                            systemImage: isSelectingEntries ? "xmark.circle" : "checklist"
-                        )
+                    VStack(alignment: .leading, spacing: VitaSpacing.medium) {
+                        searchRow
+                        libraryRow
                     }
-                    if isSelectingEntries {
+                    .padding(.vertical, VitaSpacing.xxSmall)
+                }
+
+                ForEach(NutritionDiaryDay.meals) { meal in
+                    let mealEntries = day.entries(for: meal)
+                    Section {
+                        if mealEntries.isEmpty {
+                            Text("Noch nichts eingetragen")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
+                                // Ohne Fläche: eine leere Zeile darf nicht wie ein Feld oder Knopf aussehen.
+                                .listRowBackground(Color.clear)
+                                .accessibilityLabel("\(meal.title): noch nichts eingetragen")
+                        } else {
+                            ForEach(mealEntries) { entry in
+                                entryRow(entry)
+                            }
+                        }
+                    } header: {
+                        mealHeader(meal, calories: mealEntries.isEmpty ? nil : day.calories(for: meal))
+                    }
+                }
+
+                if !dayEntries.isEmpty {
+                    Section {
                         Button {
-                            showingRecipeEditor = true
+                            isSelectingEntries.toggle()
+                            if !isSelectingEntries {
+                                selectedEntryIDs.removeAll()
+                            }
                         } label: {
-                            Label("Als Rezept speichern", systemImage: "book.badge.plus")
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Label(
+                                isSelectingEntries ? "Auswahl abbrechen" : "Einträge auswählen",
+                                systemImage: isSelectingEntries ? "xmark.circle" : "checklist"
+                            )
                         }
-                        .disabled(selectedEntryIDs.isEmpty)
-                    }
-                } footer: {
-                    if isSelectingEntries {
-                        Text("Die ausgewählten Lebensmittel und Mengen werden in den Rezepteditor übernommen.")
+                        if isSelectingEntries {
+                            Button {
+                                showingRecipeEditor = true
+                            } label: {
+                                Label("Als Rezept speichern", systemImage: "book.badge.plus")
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .disabled(selectedEntryIDs.isEmpty)
+                        }
+                    } footer: {
+                        if isSelectingEntries {
+                            Text("Die ausgewählten Lebensmittel und Mengen werden in den Rezepteditor übernommen.")
+                        }
                     }
                 }
             }
+            .listRowBackground(VitaPalette.card)
         }
         .vitaList()
         .navigationDestination(item: $library) { library in

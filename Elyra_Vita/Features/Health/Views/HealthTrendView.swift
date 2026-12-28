@@ -47,7 +47,7 @@ struct HealthTrendView: View {
         self.onAddWeight = onAddWeight
     }
 
-    /// Zeitraum als Chips wie auf der Analyse-Seite.
+    /// Zeitraum als Chips wie im Verlauf.
     private var rangePicker: some View {
         VitaFlowLayout(spacing: VitaSpacing.small) {
             ForEach(HealthTrendRange.allCases) { range in
@@ -68,18 +68,21 @@ struct HealthTrendView: View {
 
     var body: some View {
         List {
-            Section {
-                rangePicker
-                    .listRowSeparator(.hidden)
-                trendChart
-                    .listRowSeparator(.hidden)
+            Group {
+                Section {
+                    rangePicker
+                        .listRowSeparator(.hidden)
+                    trendChart
+                        .listRowSeparator(.hidden)
+                }
+                Section("Logbuch") {
+                    logbookContent
+                }
             }
-            Section("Logbuch") {
-                logbookContent
-            }
+            .listRowBackground(VitaPalette.card)
         }
         .vitaList()
-        .appBackground()
+        .vitaPageBackground()
         .navigationTitle(metric.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - Zeitraum
 
-/// Der Zeitraum der Analyse-Seite.
+/// Der Zeitraum des Verlaufs.
 enum AnalysisRange: String, CaseIterable, Identifiable {
     case week
     case month

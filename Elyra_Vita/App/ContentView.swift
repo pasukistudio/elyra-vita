@@ -14,8 +14,8 @@ struct ContentView: View {
 
     // MARK: - Navigation und Auswahl
 
-    /// Der aktuell aktive Tab.
-    @State var selectedSection: AppSection = .overview
+    /// Gewählter Tab und die offenen Unterseiten.
+    @State var navigation = AppNavigation()
 
     /// Das Datum der gemeinsamen Datumsnavigation.
     @State var selectedDate = Date()
@@ -37,7 +37,7 @@ struct ContentView: View {
 
     /// Namensraum für den Zoom von Heute-Karten zum Verlauf.
     @Namespace private var overviewZoom
-    @Namespace private var analysisZoom
+    @Namespace private var historyZoom
 
     /// Steuert die Präsentation der Ansicht zum Gewicht erfassen.
     @State var showingAddWeight = false
@@ -53,41 +53,16 @@ struct ContentView: View {
     /// Steuert die Navigation zur SettingsView.
     @State var showingSettings = false
 
-    /// Steuert das Anlegen einer Einkaufsliste aus der Planning-Toolbar.
+    /// Steuern das Anlegen aus der Kopfzeile des jeweiligen Tabs.
     @State var showingNewShoppingList = false
-
-    /// Steuert das Anlegen einer To-do-Liste aus der Planning-Toolbar.
     @State var showingNewTodoList = false
     @State var showingNewHabit = false
     /// Blatt „Listen ordnen“ der Aufgaben.
     @State var showingTodoListOrder = false
-    @State var selectedPlanningArea: PlanningArea = .habits
-
-    /// Verlauf im Tab Planen; wird geleert, wenn ein Bereich von außen geöffnet wird.
-    @State private var planningPath: [PlanningRoute] = []
 
     /// Bearbeitungsmodus der Gewohnheiten-Liste (Reihenfolge ändern).
     @State var habitsEditMode: EditMode = .inactive
 
-    /// Bereich im Tab „Essen“: Tagebuch oder Rezepte.
-    @State var selectedFoodArea: FoodArea = .diary
-
-    /// Steuert das Blatt „Erfassen“ hinter dem abgesetzten Tab.
-    @State var showingCapture = false
-
-    /// Gewählte Schnellaktion; läuft erst, wenn das Blatt geschlossen ist,
-    /// damit der nächste Dialog nicht auf ein offenes Blatt trifft.
-    @State private var pendingCapture: CaptureAction?
-
-    /// Favorit, der aus „Erfassen“ mit Mengenabfrage gebucht wird.
-    @State private var favoriteRequest: NutritionFood?
-
-    /// Blatt „Gewohnheiten“ aus „Erfassen“: abhaken, ohne die Seite zu wechseln.
-    @State private var showingHabitCheck = false
-
-    /// Aus dem Gewohnheiten-Blatt gewünscht: Planen › Gewohnheiten öffnen
-    /// (`true`: dort gleich eine neue anlegen). Läuft nach dem Schließen.
-    @State private var pendingHabitsPage: Bool?
     @State private var persistenceErrorMessage: String?
     /// Einladung aus einem Link; das Blatt fragt vor dem Beitreten nach.
     @State private var invitationRequest: InvitationRequest?
@@ -96,41 +71,34 @@ struct ContentView: View {
     /// Nur für die Kopfzeile: Ordnen lohnt erst ab zwei Aufgabenlisten.
     @Query var todoLists: [TodoList]
 
-    /// Gesundheitstrend, der im Heute-Tab geöffnet ist.
-    @State private var overviewMetric: HealthTrendMetric?
-
-    /// Gesundheitstrend, der im Analyse-Tab geöffnet ist.
-    @State private var analysisMetric: HealthTrendMetric?
-    /// Zeitraum, mit dem der Verlauf aus der Analyse startet.
-    @State private var analysisTrendRange: HealthTrendRange = .week
+    /// Tag, bis zu dem ein geöffneter Trend zeigt.
     @State private var selectedHealthMetricDate = Date()
 
     // MARK: - Ansicht
 
     var body: some View {
-        TabView(selection: tabSelection) {
+        TabView(selection: $navigation.section) {
             overview
-            nutrition
-            planning
-            analysis
-            capture
+            habitsTab
+            tasks
+            recipes
+            shopping
         }
-        .tint(selectedAccentTint)
-        .environment(\.elyraAccentColor, selectedAccentColor)
-        .preferredColorScheme(preferredColorScheme)
+        .vitaAppearance(selectedAccent, colorScheme: preferredColorScheme)
         // Das Einklappen beim Scrollen kam laut Test nicht zuverlässig zurück; die Leiste bleibt stehen.
         .tabBarMinimizeBehavior(.never)
         // Der Abgleich fragt nur dort oft nach, wo Daten anderer zu sehen sind.
         .onChange(of: syncFreshness, initial: true) { _, new in SyncCoordinator.shared.show(new) }
         // Wer den Einkauf ansieht, braucht dazu keine Mitteilung.
         .modifier(ListNewsVisibilityModifier(
-            isSelected: selectedSection == .planning && selectedPlanningArea == .shopping
+            isSelected: navigation.section == .shopping
         ))
         // Kaltstart über eine Mitteilung: der Wunsch kam vor dieser Ansicht an.
-        .onAppear(perform: openRequestedPlanning)
-        .onReceive(NotificationCenter.default.publisher(for: HabitNotificationAction.openPlanningNotification)) { _ in
-            openRequestedPlanning()
+        .onAppear(perform: openRequestedSection)
+        .onReceive(NotificationCenter.default.publisher(for: HabitNotificationAction.openSectionNotification)) { _ in
+            openRequestedSection()
         }
+        .onChange(of: navigation.section) { habitsEditMode = .inactive }
         .sensoryFeedback(.selection, trigger: selectedDate)
         // Auffangnetz: Auf den gewählten Tag wird gebucht, er liegt nie nach heute.
         .onChange(of: selectedDate) { _, newDate in
@@ -146,23 +114,7 @@ struct ContentView: View {
                         }
                     }
             }
-            .tint(selectedAccentTint)
-            .environment(\.elyraAccentColor, selectedAccentColor)
-            .preferredColorScheme(preferredColorScheme)
-        }
-        .sheet(isPresented: $showingCapture, onDismiss: runPendingCapture) {
-            CaptureView(
-                selectedDate: selectedDate,
-                waterFavorites: WaterFavorites.load(),
-                waterGoal: userSettings.first?.waterGoalML ?? 2500
-            ) { action in
-                pendingCapture = action
-                showingCapture = false
-            }
-            .vitaSheet([.medium, .large])
-            .tint(selectedAccentTint)
-            .environment(\.elyraAccentColor, selectedAccentColor)
-            .preferredColorScheme(preferredColorScheme)
+            .vitaAppearance(selectedAccent, colorScheme: preferredColorScheme)
         }
         .sheet(isPresented: $showingDatePicker) {
             PasukiDatePickerSheet(
@@ -171,9 +123,7 @@ struct ContentView: View {
                 confirmationTitle: "Fertig",
                 latestDate: .now
             )
-            .tint(selectedAccentTint)
-            .environment(\.elyraAccentColor, selectedAccentColor)
-            .preferredColorScheme(preferredColorScheme)
+            .vitaAppearance(selectedAccent, colorScheme: preferredColorScheme)
             .vitaSheet([.medium])
         }
         .sheet(isPresented: $showingAddWater) {
@@ -184,14 +134,14 @@ struct ContentView: View {
                 }
             )
             .vitaSheet([.medium, .large])
-            .environment(\.elyraAccentColor, selectedAccentColor)
+            .vitaAppearance(selectedAccent, colorScheme: preferredColorScheme)
         }
         .sheet(isPresented: $showingAddWeight) {
             AddWeightView(
                 selectedDate: selectedDate
             )
             .vitaSheet([.medium, .large])
-            .environment(\.elyraAccentColor, selectedAccentColor)
+            .vitaAppearance(selectedAccent, colorScheme: preferredColorScheme)
         }
         .sheet(item: $nutritionRequest) { request in
             AddNutritionEntryView(
@@ -202,31 +152,11 @@ struct ContentView: View {
             )
             // Mit Tastatur gleich groß, sonst springt das Blatt beim Fokus.
             .vitaSheet(request.focusSearch ? [.large] : [.medium, .large])
-            .environment(\.elyraAccentColor, selectedAccentColor)
-        }
-        .sheet(isPresented: $showingHabitCheck, onDismiss: runPendingHabitsPage) {
-            HabitCheckSheet(selectedDate: selectedDate) { createNew in
-                pendingHabitsPage = createNew
-                showingHabitCheck = false
-            }
-            .vitaSheet([.medium, .large])
-            .tint(selectedAccentTint)
-            .environment(\.elyraAccentColor, selectedAccentColor)
-            .preferredColorScheme(preferredColorScheme)
-        }
-        .sheet(item: $favoriteRequest) { food in
-            FavoriteQuickAddView(
-                selectedDate: selectedDate,
-                food: food
-            )
-            .vitaSheet([.large])
-            .environment(\.elyraAccentColor, selectedAccentColor)
+            .vitaAppearance(selectedAccent, colorScheme: preferredColorScheme)
         }
         .sheet(item: $invitationRequest) { request in
             InvitationJoinView(code: request.code)
-                .tint(selectedAccentTint)
-                .environment(\.elyraAccentColor, selectedAccentColor)
-                .preferredColorScheme(preferredColorScheme)
+                .vitaAppearance(selectedAccent, colorScheme: preferredColorScheme)
         }
         // Einladungslinks (Universal Link). Fremde Links werden still übergangen.
         .onOpenURL(perform: openInvitation)
@@ -262,14 +192,13 @@ struct ContentView: View {
 
     private var syncFreshness: SyncFreshness {
         .of(
-            section: selectedSection,
-            showsRecipes: selectedFoodArea == .recipes,
+            section: navigation.section,
             sharesTasks: todoLists.contains { !$0.isArchived && SharedLists.isShared($0.id) },
             sharesRecipes: !SyncCoordinator.shared.recipeHouseholds.isEmpty
         )
     }
 
-    /// Zeigt einen Gesundheitstrend innerhalb des jeweiligen Tab-Verlaufs.
+    /// Zeigt einen Gesundheitstrend, von Heute oder aus dem Verlauf geöffnet.
     private func healthTrendView(for metric: HealthTrendMetric, range: HealthTrendRange = .week) -> some View {
         HealthTrendView(
             metric: metric,
@@ -286,77 +215,28 @@ struct ContentView: View {
         )
     }
 
-    /// Fängt den Erfassen-Tab ab: Er öffnet ein Blatt, der aktuelle Tab bleibt.
-    private var tabSelection: Binding<AppSection> {
-        Binding(
-            get: { selectedSection },
-            set: { newValue in
-                if newValue == .capture {
-                    showingCapture = true
-                } else {
-                    selectedSection = newValue
-                }
-            }
-        )
-    }
-
     private func followDayChange() {
         let now = Date()
         selectedDate = DayRollover.selectedDate(selectedDate, lastActive: lastActiveDate, now: now)
         lastActiveDate = now
     }
 
-    /// Führt die im Blatt „Erfassen“ gewählte Aktion aus.
-    private func runPendingCapture() {
-        guard let action = pendingCapture else { return }
-        pendingCapture = nil
-        switch action {
-        case .meal:
-            nutritionRequest = NutritionRequest(mealType: .suggested(), scan: false)
-        case .scan:
-            nutritionRequest = NutritionRequest(mealType: .suggested(), scan: true)
-        case .water:
-            showingAddWater = true
-        case let .quickWater(amount):
-            addWater(amount, for: selectedDate)
-        case .weight:
-            showingAddWeight = true
-        case .habits:
-            showingHabitCheck = true
-        case let .favorite(food):
-            favoriteRequest = food
-        }
-    }
-
-    /// Öffnet nach dem Gewohnheiten-Blatt die Seite, auf Wunsch mit neuer Gewohnheit.
-    private func runPendingHabitsPage() {
-        guard let createNew = pendingHabitsPage else { return }
-        pendingHabitsPage = nil
-        openPlanning(.habits)
-        if createNew { showingNewHabit = true }
-    }
-
-    /// Zeigt einen Bereich in Planen. Eine dort offene Liste wird geschlossen,
-    /// sonst bliebe sie vorn und der Bereich wäre nicht zu sehen.
-    private func openRequestedPlanning() {
-        if let area = NotificationRoute.take() { openPlanning(area) }
+    /// Zeigt den Bereich, den eine angetippte Mitteilung meint.
+    private func openRequestedSection() {
+        if let section = NotificationRoute.take() { navigation.open(section) }
     }
 
     /// Zeigt die Einladung aus einem Link. Offene Blätter schließen zuerst,
     /// sonst kann SwiftUI kein weiteres zeigen. Der Code wird nicht protokolliert.
     private func openInvitation(_ url: URL) {
         guard let code = InvitationLink.code(from: url) else { return }
-        let sheetWasOpen = showingSettings || showingCapture || showingDatePicker || showingAddWater
-            || showingAddWeight || nutritionRequest != nil || showingHabitCheck || favoriteRequest != nil
-            || showingTodayCards || invitationRequest != nil
+        let sheetWasOpen = showingSettings || showingDatePicker || showingAddWater || showingAddWeight
+            || nutritionRequest != nil || showingTodayCards || invitationRequest != nil
         showingSettings = false
-        showingCapture = false
         showingDatePicker = false
         showingAddWater = false
         showingAddWeight = false
         nutritionRequest = nil
-        showingHabitCheck = false
-        favoriteRequest = nil
         showingTodayCards = false
         invitationRequest = nil
         Task {
@@ -365,12 +245,6 @@ struct ContentView: View {
             try? await Task.sleep(for: .milliseconds(sheetWasOpen ? 700 : 400))
             invitationRequest = InvitationRequest(code: code)
         }
-    }
-
-    private func openPlanning(_ area: PlanningArea) {
-        selectedSection = .planning
-        selectedPlanningArea = area
-        planningPath.removeAll()
     }
 
     /// Hakt zuerst Gewohnheiten mit erreichtem Health-Ziel ab, damit für sie
@@ -389,7 +263,7 @@ struct ContentView: View {
             systemImage: AppSection.overview.icon,
             value: AppSection.overview
         ) {
-            NavigationStack {
+            NavigationStack(path: $navigation.overview) {
                 OverviewView(
                     selectedDate: selectedDate,
                     calorieGoal: userSettings.first?.calorieGoal ?? 1800,
@@ -401,14 +275,9 @@ struct ContentView: View {
                     zoomNamespace: overviewZoom,
                     onChangeDay: { moveSelectedDate(by: $0) },
                     onCustomizeCards: { showingTodayCards = true },
-                    onOpenWaterTrend: {
-                        overviewMetric = .water
-                        selectedHealthMetricDate = selectedDate
-                    },
-                    onOpenHealthMetric: { metric in
-                        overviewMetric = metric
-                        selectedHealthMetricDate = selectedDate
-                    }
+                    onOpenMeals: { navigation.show(.meals) },
+                    onOpenWaterTrend: { openTrend(.water) },
+                    onOpenHealthMetric: { openTrend($0) }
                 )
                 .vitaTabHeader(headerDayTitle)
                 .vitaRootHeader {
@@ -421,162 +290,129 @@ struct ContentView: View {
                             .accessibilityIdentifier("overview.greeting")
                         Spacer(minLength: VitaSpacing.small)
                         if !Calendar.current.isDateInToday(selectedDate) {
-                            Button("Heute") {
-                                withAnimation(.snappy) { selectedDate = .now }
-                            }
-                            .font(.subheadline.weight(.semibold))
-                            .accessibilityLabel("Zu heute springen")
-                            .accessibilityIdentifier("toolbar.today")
+                            todayButton
+                                .font(.subheadline.weight(.semibold))
                         }
+                        calendarButton
+                            .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
                     }
-                    .frame(minHeight: 32)
                     dayStrip
                 }
                 .toolbar { overviewToolbar }
                 .sheet(isPresented: $showingTodayCards) {
                     TodayCardsSheet()
-                        .tint(selectedAccentTint)
-                        .environment(\.elyraAccentColor, selectedAccentColor)
-                        .preferredColorScheme(preferredColorScheme)
+                        .vitaAppearance(selectedAccent, colorScheme: preferredColorScheme)
                 }
-                .navigationDestination(item: $overviewMetric) { metric in
-                    healthTrendView(for: metric)
-                        .navigationTransition(.zoom(sourceID: metric, in: overviewZoom))
-                }
+                .navigationDestination(for: OverviewRoute.self, destination: overviewPage)
             }
             .vitaUndoToast()
         }
     }
 
-    /// Der Essen-Tab mit Tagebuch und Rezepten unter einem Umschalter.
-    private var nutrition: some TabContent<AppSection> {
+    @ViewBuilder
+    private func overviewPage(_ route: OverviewRoute) -> some View {
+        switch route {
+        case .meals:
+            NutritionView(
+                selectedDate: selectedDate,
+                calorieGoal: userSettings.first?.calorieGoal ?? 1800,
+                onAddEntry: { mealType, scan in
+                    nutritionRequest = NutritionRequest(mealType: mealType, scan: scan)
+                },
+                onSearch: {
+                    nutritionRequest = NutritionRequest(mealType: .suggested(), scan: false, focusSearch: true)
+                }
+            )
+            .navigationTitle("Mahlzeiten")
+            .navigationBarTitleDisplayMode(.inline)
+            .vitaRootHeader { dayStrip }
+            .toolbar { dayToolbar }
+        case .history:
+            AnalysisView(
+                calorieGoal: userSettings.first?.calorieGoal ?? 1800,
+                waterGoal: userSettings.first?.waterGoalML ?? 2500,
+                zoomNamespace: historyZoom,
+                onOpenMetric: { metric, range in
+                    selectedHealthMetricDate = .now
+                    navigation.show(.trend(metric, range: HealthTrendRange(range), fromHistory: true))
+                }
+            )
+        case let .trend(metric, range, fromHistory):
+            healthTrendView(for: metric, range: range)
+                .navigationTransition(.zoom(sourceID: metric, in: fromHistory ? historyZoom : overviewZoom))
+        }
+    }
+
+    /// Öffnet den Trend einer Karte auf Heute, bis zum gewählten Tag.
+    private func openTrend(_ metric: HealthTrendMetric) {
+        selectedHealthMetricDate = selectedDate
+        navigation.show(.trend(metric, range: .week, fromHistory: false))
+    }
+
+    private var habitsTab: some TabContent<AppSection> {
         Tab(
-            String(localized: AppSection.nutrition.title),
-            systemImage: AppSection.nutrition.icon,
-            value: AppSection.nutrition
+            String(localized: AppSection.habits.title),
+            systemImage: AppSection.habits.icon,
+            value: AppSection.habits
         ) {
             NavigationStack {
-                Group {
-                    switch selectedFoodArea {
-                    case .diary:
-                        NutritionView(
-                            selectedDate: selectedDate,
-                            calorieGoal: userSettings.first?.calorieGoal ?? 1800,
-                            onAddEntry: { mealType, scan in
-                                nutritionRequest = NutritionRequest(mealType: mealType, scan: scan)
-                            },
-                            onSearch: {
-                                nutritionRequest = NutritionRequest(mealType: .suggested(), scan: false, focusSearch: true)
-                            }
-                        )
-                        .toolbar { dayToolbar }
-                    case .recipes:
-                        RecipesView(onProfile: { showingSettings = true })
-                    }
-                }
-                .vitaTabHeader("Essen")
-                .vitaRootHeader {
-                    Picker("Bereich", selection: $selectedFoodArea) {
-                        ForEach(FoodArea.allCases) { area in
-                            Text(area.title).tag(area)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("nutrition.areaPicker")
-                    if selectedFoodArea == .diary {
-                        dayStrip
-                    }
-                }
+                HabitsView(showingNewHabit: $showingNewHabit)
+                    .vitaPageBackground()
+                    .environment(\.editMode, $habitsEditMode)
+                    .vitaTabHeader(String(localized: AppSection.habits.title))
+                    .toolbar { habitsToolbar }
             }
             .vitaUndoToast()
-            // „Gegessen“ aus einem Rezept bucht auf den im Tagebuch gewählten Tag.
+        }
+    }
+
+    private var tasks: some TabContent<AppSection> {
+        Tab(
+            String(localized: AppSection.tasks.title),
+            systemImage: AppSection.tasks.icon,
+            value: AppSection.tasks
+        ) {
+            NavigationStack(path: $navigation.tasks) {
+                TasksView(showingNewList: $showingNewTodoList, showingListOrder: $showingTodoListOrder)
+                    .vitaTabHeader(String(localized: AppSection.tasks.title))
+                    .toolbar { tasksToolbar }
+            }
+            .vitaUndoToast()
+        }
+    }
+
+    private var recipes: some TabContent<AppSection> {
+        Tab(
+            String(localized: AppSection.recipes.title),
+            systemImage: AppSection.recipes.icon,
+            value: AppSection.recipes
+        ) {
+            NavigationStack {
+                RecipesView(onProfile: { showingSettings = true })
+                    .vitaTabHeader(String(localized: AppSection.recipes.title))
+            }
+            .vitaUndoToast()
+            // „Gegessen“ aus einem Rezept bucht auf den auf Heute gewählten Tag.
             .environment(\.bookingDay, selectedDate)
         }
     }
 
-    /// Der Planen-Tab mit Gewohnheiten, Aufgaben und Einkauf.
-    private var planning: some TabContent<AppSection> {
+    private var shopping: some TabContent<AppSection> {
         Tab(
-            String(localized: AppSection.planning.title),
-            systemImage: AppSection.planning.icon,
-            value: AppSection.planning
+            String(localized: AppSection.shopping.title),
+            systemImage: AppSection.shopping.icon,
+            value: AppSection.shopping
         ) {
-            NavigationStack(path: $planningPath) {
-                PlanningView(
-                    selectedArea: $selectedPlanningArea,
-                    showingNewList: $showingNewShoppingList,
-                    showingNewTodoList: $showingNewTodoList,
-                    showingNewHabit: $showingNewHabit,
-                    showingTodoListOrder: $showingTodoListOrder
-                )
-                .environment(\.editMode, $habitsEditMode)
-                .onChange(of: selectedPlanningArea) { habitsEditMode = .inactive }
-                .vitaTabHeader("Planen")
-                .vitaRootHeader {
-                    Picker("Planungsbereich", selection: $selectedPlanningArea) {
-                        ForEach(PlanningArea.allCases) { area in
-                            Text(area.title).tag(area)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("planning.areaPicker")
-                }
-                .toolbar { planningToolbar }
+            NavigationStack(path: $navigation.shopping) {
+                ShoppingView(showingNewList: $showingNewShoppingList)
+                    .vitaTabHeader(String(localized: AppSection.shopping.title))
+                    .toolbar { shoppingToolbar }
             }
             .vitaUndoToast()
         }
     }
 
-    /// Der Analyse-Tab mit eigenem Navigationsverlauf.
-    private var analysis: some TabContent<AppSection> {
-        Tab(
-            String(localized: AppSection.analysis.title),
-            systemImage: AppSection.analysis.icon,
-            value: AppSection.analysis
-        ) {
-            NavigationStack {
-                AnalysisView(
-                    calorieGoal: userSettings.first?.calorieGoal ?? 1800,
-                    waterGoal: userSettings.first?.waterGoalML ?? 2500,
-                    zoomNamespace: analysisZoom,
-                    onOpenMetric: { metric, range in
-                        analysisTrendRange = HealthTrendRange(range)
-                        analysisMetric = metric
-                        selectedHealthMetricDate = .now
-                    }
-                )
-                .toolbar { profileToolbar }
-                .navigationDestination(item: $analysisMetric) { metric in
-                    healthTrendView(for: metric, range: analysisTrendRange)
-                        .navigationTransition(.zoom(sourceID: metric, in: analysisZoom))
-                }
-            }
-            .vitaUndoToast()
-        }
-    }
-
-    /// Abgesetzter Tab rechts: öffnet nur das Blatt „Erfassen“.
-    private var capture: some TabContent<AppSection> {
-        Tab(
-            String(localized: AppSection.capture.title),
-            systemImage: AppSection.capture.icon,
-            value: AppSection.capture,
-            role: captureRole
-        ) {
-            Color.clear
-        }
-    }
-
-    /// Die Rolle, die den Tab einzeln neben die Leiste setzt. Seit iOS 27
-    /// steht der Such-Tab wieder mit in der Leiste.
-    private var captureRole: TabRole {
-        if #available(iOS 27.0, *) {
-            return .prominent
-        }
-        return .search
-    }
-
-    /// Tagesstreifen für Heute und das Tagebuch; beide teilen den Tag.
+    /// Tagesstreifen für Heute und die Mahlzeiten; beide teilen den Tag.
     private var dayStrip: some View {
         DayStrip(
             selectedDate: $selectedDate,
@@ -682,7 +518,6 @@ struct ContentView: View {
         VitaUndoToast.shared.show(
             BookingDayTitle.title("\(VitaFormat.water(amount)) hinzugefügt", for: day),
             systemImage: "drop.fill",
-            color: VitaPalette.water,
             announcement: "\(amount) Milliliter Wasser hinzugefügt"
         ) {
             WaterUndo.remove(entry, in: context)

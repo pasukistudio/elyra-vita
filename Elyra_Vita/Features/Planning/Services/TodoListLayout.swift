@@ -1,6 +1,6 @@
 import Foundation
 
-/// Eigene Reihenfolge und eingeklappte Aufgabenlisten auf der Planungsseite.
+/// Eigene Reihenfolge und eingeklappte Aufgabenlisten im Tab „Aufgaben“.
 ///
 /// Beides gilt nur auf diesem Gerät und für die Person, die es benutzt: Die
 /// Listen haben auf dem Server kein Feld für die Reihenfolge, und wie jemand

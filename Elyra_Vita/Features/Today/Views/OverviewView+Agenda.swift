@@ -100,7 +100,7 @@ extension OverviewView {
         }
     }
 
-    /// Eine Aufgabe mit Punkten: Abhaken und Zurücknehmen wie in Planen.
+    /// Eine Aufgabe mit Punkten: Abhaken und Zurücknehmen wie im Tab Aufgaben.
     private func choreRow(_ chore: TodayAgenda.Chore, listCount: Int) -> some View {
         let state = ChoreRowState.make(
             for: chore.task, completions: taskCompletions, me: ChoreNames.me,
