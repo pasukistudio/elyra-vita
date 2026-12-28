@@ -269,18 +269,17 @@ final class HouseholdService {
 
     /// Teilt ein persönliches Rezeptbuch samt seiner Rezepte in den Haushalt
     /// (`share_recipe_book`). Vorher wird abgeglichen, damit der Server den
-    /// aktuellen Inhalt kopiert.
-    func shareRecipeBook(_ bookID: UUID, into household: UUID) async -> Bool {
+    /// aktuellen Inhalt kopiert. Liefert die ID des neuen Buchs.
+    func shareRecipeBook(_ bookID: UUID, into household: UUID) async -> UUID? {
         await SyncCoordinator.shared.syncIfSignedIn()
-        var shared = false
+        var shared: UUID?
         await run {
-            let _: UUID = try await self.client.rpc("share_recipe_book", params: [
+            shared = try await self.client.rpc("share_recipe_book", params: [
                 "source_book": bookID.uuidString.lowercased(),
                 "target_household": household.uuidString.lowercased(),
             ]).execute().value
-            shared = true
         }
-        if shared { await SyncCoordinator.shared.syncIfSignedIn() }
+        if shared != nil { await SyncCoordinator.shared.syncIfSignedIn() }
         return shared
     }
 

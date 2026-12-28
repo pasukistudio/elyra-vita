@@ -108,8 +108,8 @@ extension CookingModeView {
                 .frame(maxWidth: .infinity, minHeight: min(navigationButtonHeight, 80))
             }
             .buttonStyle(.glassProminent)
-            .tint(accentColor)
-            .foregroundStyle(accentColor.vitaOnColor)
+            .tint(accent.button)
+            .foregroundStyle(accent.buttonText)
             .accessibilityIdentifier("cooking.next")
         }
         .padding(.horizontal, VitaSpacing.page)
@@ -120,25 +120,25 @@ extension CookingModeView {
     var helpersSection: some View {
         DisclosureGroup(isExpanded: $helpersExpanded) {
             VStack(spacing: VitaSpacing.large) {
-                HStack {
-                    Button { scannerPresented = true } label: {
-                        Label("Produkt scannen", systemImage: "barcode.viewfinder")
-                    }
-                    .buttonStyle(.vitaProminent(tint: accentColor))
-                    Spacer()
-                    Text("\(scannedProducts.count) erfasst")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                }
-                if !scannedProducts.isEmpty { scannedProductsList }
                 if !ingredients.isEmpty { ingredientChecklist }
+                if !scannedProducts.isEmpty { scannedProductsList }
+                Button { scannerPresented = true } label: {
+                    Label("Produkt scannen", systemImage: "barcode.viewfinder")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
             }
             .padding(.top, VitaSpacing.medium)
         } label: {
-            Label("Zutaten und Scanner", systemImage: "list.bullet.clipboard")
+            Label("Zutaten für \(RecipeText.servings(servings))", systemImage: "list.bullet.clipboard")
                 .font(.headline)
-                .foregroundStyle(.primary)
+                .foregroundStyle(Color.primary)
+                .multilineTextAlignment(.leading)
+                .frame(minHeight: 32)
         }
-        .tint(accentColor.vitaReadable)
+        .accessibilityIdentifier("cooking.ingredients")
+        .tint(accent.link)
         .vitaCard()
     }
 
@@ -172,7 +172,7 @@ extension CookingModeView {
                     Text(product.unit).foregroundStyle(.secondary)
                     if product.isLogged {
                         Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(accentColor)
+                            .foregroundStyle(VitaTone.done.text)
                             .accessibilityLabel("Eingetragen")
                     }
                 }
@@ -189,9 +189,9 @@ extension CookingModeView {
     private var ingredientChecklist: some View {
         VStack(alignment: .leading, spacing: VitaSpacing.xxSmall) {
             HStack {
-                Text("Zutaten").font(.subheadline.weight(.semibold))
+                Text("Schon verwendet").font(.subheadline.weight(.semibold))
                 Spacer()
-                Text("\(checkedIngredientIDs.count)/\(ingredients.count)")
+                Text("\(checkedIngredientIDs.count) von \(ingredients.count)")
                     .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
             }
             ForEach(ingredients.sorted { $0.position < $1.position }) { ingredient in
@@ -207,7 +207,7 @@ extension CookingModeView {
                         VitaCheckmark(isOn: checked, offStyle: AnyShapeStyle(Color.secondary.opacity(0.6)))
                             .font(.title3)
                         Text(
-                            [ingredient.amount, ingredient.unit, ingredient.name]
+                            [RecipeAmountScaler.quantityText(ingredient, from: max(recipe.servings, 1), to: servings), ingredient.name]
                                 .filter { !$0.isEmpty }
                                 .joined(separator: " ")
                         )

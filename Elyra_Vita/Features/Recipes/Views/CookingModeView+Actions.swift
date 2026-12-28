@@ -94,19 +94,9 @@ extension CookingModeView {
             for index in scannedProducts.indices {
                 scannedProducts[index].isLogged = true
             }
-            scanMessage = "\(pending.count) Produkt(e) wurden als gegessen eingetragen."
+            scanMessage = pending.count == 1 ? "1 Produkt wurde als gegessen eingetragen."
+                : "\(pending.count) Produkte wurden als gegessen eingetragen."
         }
-    }
-
-    /// „Kochen abschließen“ bucht immer das Rezept nach Portionen. Gescannte
-    /// Produkte tragen sich über ihre eigene Schaltfläche ein.
-    /// `date`: Zeitpunkt der Buchung, wie bei „Gegessen“ im gewählten Tag.
-    static func completionEntries(
-        recipe: Recipe,
-        portions: Double,
-        date: Date = .now
-    ) -> [NutritionEntry] {
-        [NutritionEntry.eaten(recipe, portions: max(portions, 0), date: date)]
     }
 
     /// Hält den Schrittindex im gültigen Bereich, auch wenn sich die Schritte ändern.
@@ -114,14 +104,12 @@ extension CookingModeView {
         min(max(step, 0), max(stepCount - 1, 0))
     }
 
-    /// Bucht auf den gewählten Tag wie „Gegessen“ in der Detailansicht und
-    /// schließt nur, wenn das Speichern geklappt hat (sonst kommt die Meldung).
+    /// „Kochen abschließen“ bucht das Rezept nach Portionen auf den gewählten Tag,
+    /// wie „Gegessen“ im Rezept; 0 Portionen schließen ohne Eintrag. Gescannte
+    /// Produkte tragen sich über ihre eigene Schaltfläche ein. Schließt nur, wenn
+    /// das Speichern geklappt hat (sonst kommt die Meldung).
     func finishCooking(portions: Double) {
-        let date = BookingDay.timestamp(on: bookingDay ?? .now)
-        for entry in Self.completionEntries(recipe: recipe, portions: portions, date: date) {
-            modelContext.insert(entry)
-        }
-        if PersistenceErrorReporter.save(modelContext, operation: "Rezept kochen abschließen") {
+        if RecipeStore.logEaten(recipe, portions: portions, day: bookingDay ?? .now, in: modelContext) {
             dismiss()
         }
     }

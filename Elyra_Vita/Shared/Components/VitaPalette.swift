@@ -18,7 +18,6 @@ enum VitaPalette {
     static let carbohydrates = Color.yellow
     static let fat = Color.teal
     static let water = Color.cyan
-    static let recipes = Color(red: 0.95, green: 0.40, blue: 0.30)
     static let favorite = Color.yellow
 
     // Körper und Bewegung

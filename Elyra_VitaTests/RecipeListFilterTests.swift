@@ -103,10 +103,9 @@ final class RecipeListFilterTests: XCTestCase {
         XCTAssertEqual(RecipeListFilter(sort: .calories).apply(to: items), [soup, oats, curry, salad])
     }
 
-    func testEverySortHasTitles() {
+    func testEverySortHasATitle() {
         for sort in RecipeSort.allCases {
             XCTAssertFalse(sort.title.isEmpty)
-            XCTAssertFalse(sort.shortTitle.isEmpty)
         }
     }
 }
@@ -151,5 +150,14 @@ final class RecipeAmountScalerTests: XCTestCase {
     func testSameServingsKeepsOriginalText() {
         XCTAssertEqual(RecipeAmountScaler.scale("1,50", from: 2, to: 2), "1,50")
         XCTAssertEqual(RecipeAmountScaler.scale("200", from: 0, to: 2), "200")
+    }
+
+    /// Kochmodus und Rezept zeigen dieselbe umgerechnete Menge.
+    func testQuantityTextFollowsTheChosenServings() {
+        let flour = RecipeIngredient(recipeID: UUID(), name: "Mehl", amount: "200", unit: "g")
+        XCTAssertEqual(RecipeAmountScaler.quantityText(flour, from: 2, to: 4), "400 g")
+        XCTAssertEqual(RecipeAmountScaler.quantityText(flour, from: 2, to: 2), "200 g")
+        let salt = RecipeIngredient(recipeID: UUID(), name: "Salz")
+        XCTAssertEqual(RecipeAmountScaler.quantityText(salt, from: 2, to: 4), "")
     }
 }

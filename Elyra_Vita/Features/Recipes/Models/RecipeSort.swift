@@ -16,14 +16,4 @@ enum RecipeSort: String, CaseIterable, Identifiable {
         case .calories: "Wenigste Kalorien"
         }
     }
-
-    /// Kurzform für den Knopf über dem Raster.
-    var shortTitle: String {
-        switch self {
-        case .recent: "Neueste"
-        case .title: "Name"
-        case .time: "Zeit"
-        case .calories: "Kalorien"
-        }
-    }
 }
