@@ -69,36 +69,6 @@ extension ContentView {
         profileToolbar
     }
 
-    /// Aufgaben: Plus für eine Liste, ab zwei auch „Listen ordnen“.
-    @ToolbarContentBuilder
-    var tasksToolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            PlusToolbarButton(
-                title: "Neue Aufgabenliste",
-                menuLabel: "Aufgabenliste hinzufügen oder ordnen",
-                identifier: "toolbar.tasks.add",
-                orderTitle: todoLists.count > 1 ? "Listen ordnen" : nil,
-                onOrder: { showingTodoListOrder = true },
-                onAdd: { showingNewTodoList = true }
-            )
-        }
-        ToolbarSpacer(.fixed, placement: .topBarTrailing)
-        profileToolbar
-    }
-
-    @ToolbarContentBuilder
-    var shoppingToolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            PlusToolbarButton(
-                title: "Neue Einkaufsliste",
-                identifier: "toolbar.shopping.add",
-                onAdd: { showingNewShoppingList = true }
-            )
-        }
-        ToolbarSpacer(.fixed, placement: .topBarTrailing)
-        profileToolbar
-    }
-
     /// Ordnen lohnt erst ab zwei aktiven Gewohnheiten.
     private var canReorderHabits: Bool {
         habits.filter { !$0.isArchived }.count > 1

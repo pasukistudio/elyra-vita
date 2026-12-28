@@ -7,31 +7,19 @@ final class AppNavigationTests: XCTestCase {
     private func deep() -> AppNavigation {
         AppNavigation(
             section: .overview,
-            overview: [.history, .trend(.water, range: .month, fromHistory: true)],
-            tasks: [TodoList(name: "Haushalt")],
-            shopping: [ShoppingList(name: "Wocheneinkauf")]
+            overview: [.history, .trend(.water, range: .month, fromHistory: true)]
         )
     }
 
     func testBeginntAufHeuteOhneUnterseiten() {
         let navigation = AppNavigation()
         XCTAssertEqual(navigation.section, .overview)
-        XCTAssertTrue(navigation.overview.isEmpty && navigation.tasks.isEmpty && navigation.shopping.isEmpty)
+        XCTAssertTrue(navigation.overview.isEmpty)
     }
 
     /// Eine offene Unterseite würde das Ziel verdecken.
     func testZielOeffnetVonAnfangAn() {
         var navigation = deep()
-        navigation.open(.shopping)
-        XCTAssertEqual(navigation.section, .shopping)
-        XCTAssertTrue(navigation.shopping.isEmpty)
-
-        navigation = deep()
-        navigation.open(.tasks)
-        XCTAssertEqual(navigation.section, .tasks)
-        XCTAssertTrue(navigation.tasks.isEmpty)
-
-        navigation = deep()
         navigation.open(.overview)
         XCTAssertTrue(navigation.overview.isEmpty)
     }
@@ -42,8 +30,6 @@ final class AppNavigationTests: XCTestCase {
         navigation.open(.habits)
         XCTAssertEqual(navigation.section, .habits)
         XCTAssertEqual(navigation.overview, before.overview)
-        XCTAssertEqual(navigation.tasks, before.tasks)
-        XCTAssertEqual(navigation.shopping, before.shopping)
     }
 
     func testSeitenAufHeuteLiegenUebereinander() {
@@ -62,10 +48,10 @@ final class AppNavigationTests: XCTestCase {
             ("habit-x", [HabitNotificationAction.habitIDKey: "x"], .habits),
         ]
         for (identifier, userInfo, expected) in cases {
-            let section = try XCTUnwrap(HabitNotificationResponder.section(identifier: identifier, userInfo: userInfo))
-            NotificationRoute.request(section, notifying: NotificationCenter())
+            let target = try XCTUnwrap(HabitNotificationResponder.target(identifier: identifier, userInfo: userInfo))
+            NotificationRoute.request(target, notifying: NotificationCenter())
             var navigation = deep()
-            navigation.open(try XCTUnwrap(NotificationRoute.take()))
+            navigation.open(try XCTUnwrap(NotificationRoute.take()).section)
             XCTAssertEqual(navigation.section, expected, identifier)
         }
     }

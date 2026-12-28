@@ -8,11 +8,14 @@ struct ShoppingListEditorView: View {
     @Environment(\.modelContext) private var modelContext
 
     let list: ShoppingList?
+    /// Nach dem Anlegen: Die Seite zeigt die neue Liste.
+    private let onCreated: (UUID) -> Void
     @State private var name: String
     @FocusState private var nameFocused: Bool
 
-    init(list: ShoppingList? = nil) {
+    init(list: ShoppingList? = nil, onCreated: @escaping (UUID) -> Void = { _ in }) {
         self.list = list
+        self.onCreated = onCreated
         _name = State(initialValue: list?.name ?? "")
     }
 
@@ -41,13 +44,17 @@ struct ShoppingListEditorView: View {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty else { return }
 
+        var created: ShoppingList?
         if let list {
             list.update(name: trimmedName)
         } else {
-            modelContext.insert(ShoppingList(name: trimmedName))
+            let newList = ShoppingList(name: trimmedName)
+            modelContext.insert(newList)
+            created = newList
         }
 
         if PersistenceErrorReporter.save(modelContext, operation: "Einkaufsliste speichern") {
+            if let created { onCreated(created.id) }
             dismiss()
         }
     }

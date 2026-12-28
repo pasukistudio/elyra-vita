@@ -22,6 +22,7 @@ struct TodoTaskEditorView: View {
     @State private var points: Int
     @State private var hasReminder: Bool
     @State private var reminderTime: Date
+    @State private var askToDelete = false
     @FocusState private var titleFocused: Bool
     @Environment(\.elyraAccentColor) private var accentColor
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -299,6 +300,17 @@ struct TodoTaskEditorView: View {
                         .labelsHidden()
                     }
                 }
+
+                if task != nil {
+                    VitaDeleteSection(title: "Aufgabe löschen") { askToDelete = true }
+                }
+            }
+            .vitaDeleteConfirmation("Aufgabe löschen?", item: deletion, style: .alert) { task in
+                Text("\"\(task.title)\" wird dauerhaft aus dieser Liste entfernt.")
+            } delete: { task in
+                modelContext.delete(task)
+                PersistenceErrorReporter.save(modelContext, operation: "To-do löschen")
+                dismiss()
             }
             .navigationTitle(task == nil ? "Neue Aufgabe" : "Aufgabe")
             .navigationBarTitleDisplayMode(.inline)
@@ -366,7 +378,7 @@ struct TodoTaskEditorView: View {
             case .interval: Text(["Gezählt ab dem letzten Erledigen.", dueHint].compactMap(\.self).joined(separator: " "))
             case .perWeek, .perMonth: Text(countFooter)
             case .onDemand:
-                Text("Für alles, was anfällt, wenn es anfällt, etwa Waschmaschine oder Spülmaschine. Nie fällig, keine Erinnerung. Jeder Haken bringt die Punkte, auch mehrmals direkt nacheinander. Ein Versehen nimmst du unter „Erledigt heute“ zurück.")
+                Text("Für alles, was anfällt, wenn es anfällt, etwa Waschmaschine oder Spülmaschine. Nie fällig, keine Erinnerung. Jeder Haken bringt die Punkte, auch mehrmals direkt nacheinander. Ein Versehen nimmst du unter „Erledigt“ zurück.")
             }
         }
     }
@@ -496,6 +508,10 @@ struct TodoTaskEditorView: View {
                 Text("Jedes iPhone im Haushalt erinnert am Fälligkeitstag. Hat jemand anderes schon abgehakt und du hast die App seitdem nicht geöffnet, kommt die Erinnerung trotzdem.")
             }
         }
+    }
+
+    private var deletion: Binding<TodoTask?> {
+        Binding(get: { askToDelete ? task : nil }, set: { if $0 == nil { askToDelete = false } })
     }
 
     private func save() {

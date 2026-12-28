@@ -112,8 +112,9 @@ final class PushTests: XCTestCase {
 
     // MARK: - Neues auf der Einkaufsliste (#244)
 
-    private func listNews(_ area: String) -> [AnyHashable: Any] {
-        ["aps": ["alert": ["title": "Einkauf"]], "vita": ["kind": "list_news", "area": area, "household": "x"]]
+    private func listNews(_ area: String, household: UUID = UUID()) -> [AnyHashable: Any] {
+        ["aps": ["alert": ["title": "Einkauf"]],
+         "vita": ["kind": "list_news", "area": area, "household": household.uuidString.lowercased()]]
     }
 
     func testAntippenOeffnetDenPassendenBereich() {
@@ -132,14 +133,16 @@ final class PushTests: XCTestCase {
     }
 
     func testKeinBannerUeberDemEinkauf() {
-        func hidden(_ info: [AnyHashable: Any], _ visible: Bool) -> Bool {
-            HabitNotificationResponder.isAlreadyVisible(userInfo: info, isShoppingVisible: visible)
+        let home = UUID()
+        func hidden(_ info: [AnyHashable: Any], _ visible: Set<UUID>) -> Bool {
+            HabitNotificationResponder.isAlreadyVisible(userInfo: info, households: visible)
         }
-        XCTAssertTrue(hidden(listNews("shopping"), true))
-        XCTAssertFalse(hidden(listNews("shopping"), false))
-        XCTAssertFalse(hidden(listNews("todo"), true))
-        XCTAssertFalse(hidden(["vita": ["kind": "chores"]], true))
-        XCTAssertFalse(hidden([:], true))
+        XCTAssertTrue(hidden(listNews("shopping", household: home), [home]))
+        XCTAssertFalse(hidden(listNews("shopping", household: home), []))
+        XCTAssertFalse(hidden(listNews("shopping"), [home]), "anderer Haushalt")
+        XCTAssertFalse(hidden(listNews("todo", household: home), [home]))
+        XCTAssertFalse(hidden(["vita": ["kind": "chores"]], [home]))
+        XCTAssertFalse(hidden([:], [home]))
     }
 
     func testArtenAendernDieMeldungDesGeraets() {
@@ -175,11 +178,50 @@ final class PushTests: XCTestCase {
         XCTAssertTrue(mark(synced: 5, marked: -500))
     }
 
-    func testHaushalteDerEinkaufslisten() {
-        let household = UUID(), list = UUID(), todo = UUID()
-        XCTAssertEqual(
-            ListNews.households(of: [list, UUID()], sharedWith: [list: household, todo: UUID()]), [household]
-        )
+    /// Banner bleiben nur weg, wenn alles Neue auf der gezeigten Liste stehen muss.
+    func testGanzSichtbarNurBeiEinerGeteiltenListe() {
+        let home = UUID(), a = UUID(), b = UUID(), mine = UUID()
+        func visible(_ list: UUID?, _ households: [UUID: UUID]) -> Set<UUID> {
+            ListNews.fullyVisible(showing: list, lists: [a, b, mine], sharedWith: households)
+        }
+        XCTAssertEqual(visible(a, [a: home]), [home])
+        XCTAssertEqual(visible(a, [a: home, b: UUID()]), [home])
+        XCTAssertEqual(visible(a, [a: home, b: home]), [])
+        XCTAssertEqual(visible(mine, [a: home]), [])
+        XCTAssertEqual(visible(nil, [a: home]), [])
+    }
+
+    /// „Gesehen“ gilt je Haushalt: erst, wenn keine andere Liste Ungesehenes hat.
+    @MainActor
+    func testGesehenErstWennNichtsAufAnderenListenWartet() throws {
+        let name = "ListNewsTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let news = ListNews(defaults: defaults)
+        let home = UUID(), a = UUID(), b = UUID(), mine = UUID(), milk = UUID(), soap = UUID(), new = UUID()
+        let shared = [a: home, b: home]
+        var open: [UUID: Set<UUID>] = [a: [milk], b: [soap], mine: [UUID()]]
+        XCTAssertEqual(news.see(list: a, openItems: open, sharedWith: shared), [], "auf b wartet Seife")
+        XCTAssertEqual(news.see(list: b, openItems: open, sharedWith: shared), [home])
+        XCTAssertEqual(news.see(list: a, openItems: open, sharedWith: shared), [home])
+        // Neues auf b, gezeigt wird a.
+        open[b]?.insert(new)
+        XCTAssertEqual(news.see(list: a, openItems: open, sharedWith: shared), [])
+        XCTAssertEqual(news.see(list: mine, openItems: open, sharedWith: shared), [], "eigene Liste meldet nie")
+        // Erledigt sich ohne Ansehen: b ist gelöscht.
+        open[b] = nil
+        XCTAssertEqual(news.see(list: a, openItems: open, sharedWith: shared), [home])
+    }
+
+    func testZielNenntAufgabenUndHaushalt() throws {
+        let home = UUID(), task = UUID()
+        let shopping = try XCTUnwrap(HabitNotificationResponder.target(
+            identifier: "x", userInfo: listNews("shopping", household: home)))
+        XCTAssertEqual(shopping, NotificationTarget(section: .shopping, household: home))
+        let reminder = try XCTUnwrap(HabitNotificationResponder.target(
+            identifier: "chore-\(task.uuidString)-2026-12-16", userInfo: [:]))
+        XCTAssertEqual(reminder, NotificationTarget(section: .tasks, tasks: [task]))
+        XCTAssertNil(HabitNotificationResponder.target(identifier: "x", userInfo: listNews("spaeter")))
     }
 
     @MainActor

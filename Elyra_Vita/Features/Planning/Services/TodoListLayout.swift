@@ -1,14 +1,13 @@
 import Foundation
 
-/// Eigene Reihenfolge und eingeklappte Aufgabenlisten im Tab „Aufgaben“.
+/// Eigene Reihenfolge der Aufgabenlisten, in der Auswahl und auf der Uhr.
 ///
-/// Beides gilt nur auf diesem Gerät und für die Person, die es benutzt: Die
+/// Sie gilt nur auf diesem Gerät und für die Person, die es benutzt: Die
 /// Listen haben auf dem Server kein Feld für die Reihenfolge, und wie jemand
 /// seine Seite ordnet, soll anderen im Haushalt nichts umstellen. Gespeichert
 /// wird als Text in UserDefaults (`@AppStorage`), je Liste die ID.
 enum TodoListLayout {
     static let orderKey = "todoLists.order"
-    static let collapsedKey = "todoLists.collapsed"
 
     // MARK: - Reihenfolge
 
@@ -35,7 +34,7 @@ enum TodoListLayout {
         return result
     }
 
-    /// Eine Liste um `offset` Plätze verschieben (VoiceOver, Kontextmenü).
+    /// Eine Liste um `offset` Plätze verschieben (VoiceOver).
     /// Am Rand bleibt alles, wie es ist.
     static func moving(_ ids: [UUID], id: UUID, by offset: Int) -> [UUID] {
         guard let index = ids.firstIndex(of: id) else { return ids }
@@ -44,19 +43,6 @@ enum TodoListLayout {
         var result = ids
         result.remove(at: index)
         result.insert(id, at: target)
-        return result
-    }
-
-    // MARK: - Eingeklappt
-
-    /// Klappt eine Liste um. Gemerkte IDs gelöschter Listen fallen dabei weg.
-    static func toggling(_ id: UUID, in collapsed: Set<UUID>, existing: [UUID]) -> Set<UUID> {
-        var result = collapsed.intersection(existing)
-        if result.contains(id) {
-            result.remove(id)
-        } else {
-            result.insert(id)
-        }
         return result
     }
 

@@ -20,19 +20,12 @@ struct AppNavigation: Equatable {
     /// Wird nicht gespeichert; die App beginnt immer auf Heute.
     var section: AppSection = .overview
     var overview: [OverviewRoute] = []
-    var tasks: [TodoList] = []
-    var shopping: [ShoppingList] = []
 
     /// Zeigt einen Bereich von Anfang an. Die anderen Tabs bleiben, wie sie sind.
     mutating func open(_ target: AppSection) {
         section = target
-        switch target {
-        case .overview: overview.removeAll()
-        case .tasks: tasks.removeAll()
-        case .shopping: shopping.removeAll()
-        // Gewohnheiten hat keine Unterseiten, Rezepte ist kein Ziel von außen.
-        case .habits, .recipes: break
-        }
+        // Rezepte ist kein Ziel von außen, die anderen Tabs haben keine Unterseiten.
+        if target == .overview { overview.removeAll() }
     }
 
     /// Öffnet eine Seite auf Heute.

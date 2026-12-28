@@ -78,6 +78,12 @@ Schritt `private.list_notice.notified_at`. Die App meldet mit
 `mark_list_seen()`, dass der Einkauf zu sehen ist und wie alt der gezeigte
 Stand ist; was seitdem kam, gilt nicht als gesehen.
 
+Der Einkauf zeigt eine Liste je Seite, der Server zählt aber je Haushalt. Die
+App meldet einen Haushalt deshalb erst als gesehen, wenn eine seiner Listen
+sichtbar ist und auf keiner anderen Liste desselben Haushalts ein offener
+Artikel steht, der auf diesem Gerät noch nicht zu sehen war. Das Banner bleibt
+nur weg, wenn die gezeigte Liste die einzige geteilte des Haushalts ist.
+
 Weitere Bereiche: `area` erlaubt schon `todo`. Dazu fehlen dann ein Auslöser,
 ein `union all` in `list_news_due()` und der Text in `message.ts`.
 

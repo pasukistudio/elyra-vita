@@ -48,19 +48,6 @@ final class TodoListLayoutTests: XCTestCase {
         XCTAssertEqual(TodoListLayout.moving([a, b, c], id: d, by: 1), [a, b, c])
     }
 
-    // MARK: - Eingeklappt
-
-    func testToggleCollapse() {
-        let once = TodoListLayout.toggling(a, in: [], existing: [a, b])
-        XCTAssertEqual(once, [a])
-        XCTAssertEqual(TodoListLayout.toggling(a, in: once, existing: [a, b]), [])
-    }
-
-    func testToggleDropsDeletedLists() {
-        // c gibt es nicht mehr: fällt beim nächsten Umklappen weg.
-        XCTAssertEqual(TodoListLayout.toggling(b, in: [a, c], existing: [a, b]), [a, b])
-    }
-
     // MARK: - Speichern
 
     func testEncodeDecodeRoundTrip() {

@@ -3,12 +3,10 @@ import SwiftUI
 // MARK: - TodoListOrderView
 
 /// „Listen ordnen“: Aufgabenlisten mit Griffen umsortieren wie die Listen in
-/// „Erinnerungen“. Jede Änderung gilt sofort; „Fertig“ schließt nur. Dazu
-/// alle Listen auf einmal ein- oder ausklappen. Beides nur auf diesem Gerät.
+/// „Erinnerungen“. Jede Änderung gilt sofort; „Fertig“ schließt nur.
 struct TodoListOrderView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(TodoListLayout.orderKey) private var order = ""
-    @AppStorage(TodoListLayout.collapsedKey) private var collapsed = ""
 
     /// Alle Aufgabenlisten in der Grundreihenfolge (neueste oben).
     let lists: [TodoList]
@@ -35,17 +33,6 @@ struct TodoListOrderView: View {
                 } footer: {
                     Text("Ziehe eine Liste an den Griffen an ihren Platz. Gilt nur auf diesem Gerät.")
                 }
-
-                Section {
-                    Button("Alle einklappen", systemImage: "chevron.up") {
-                        collapsed = TodoListLayout.encode(lists.map(\.id))
-                    }
-                    .disabled(allCollapsed)
-                    Button("Alle aufklappen", systemImage: "chevron.down") {
-                        collapsed = ""
-                    }
-                    .disabled(noneCollapsed)
-                }
             }
             .environment(\.editMode, .constant(.active))
             .navigationTitle("Listen ordnen")
@@ -67,18 +54,6 @@ struct TodoListOrderView: View {
             SharedListBadge(listID: list.id)
         }
         .accessibilityElement(children: .combine)
-    }
-
-    private var collapsedIDs: Set<UUID> {
-        Set(TodoListLayout.decode(collapsed)).intersection(lists.map(\.id))
-    }
-
-    private var allCollapsed: Bool {
-        collapsedIDs.count == lists.count
-    }
-
-    private var noneCollapsed: Bool {
-        collapsedIDs.isEmpty
     }
 
     private func move(_ list: TodoList, by offset: Int) {

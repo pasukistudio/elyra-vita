@@ -125,8 +125,8 @@ final class OnceRulesTests: XCTestCase {
         XCTAssertNotNil(SyncLocalStore.row(row, in: .todoTasks, format: 5)["once"])
     }
 
-    /// Ohne Datum unter „Einmalig“, mit Datum ab dem Tag unter „Heute dran“,
-    /// vorher unter „Später“; erledigt am selben Tag unter „Erledigt heute“,
+    /// Ohne Datum unter „Einmalig“, mit Datum ab dem Tag bei den fälligen,
+    /// vorher bei den kommenden; erledigt am selben Tag bei den heutigen Haken,
     /// danach bei den erledigten.
     func testSections() {
         let list = makeList()
@@ -150,8 +150,6 @@ final class OnceRulesTests: XCTestCase {
         XCTAssertEqual(groups.other.map(\.title), ["Glühbirne"])
         XCTAssertEqual(groups.openCount, 3, "Einmalig ohne Datum zählt nicht bei „offen“")
         XCTAssertEqual(groups.ticks(completions: ticks, me: me, today: "2026-12-16").map(\.task.title), ["Bild"])
-        XCTAssertEqual(ChoreSection.once.title, "Einmalig")
-        XCTAssertFalse(ChoreSection.once.countsAsOpen)
 
         // Am Tag danach steht die erledigte bei den erledigten, nicht mehr bei den offenen.
         let index = TaskCompletionIndex(ticks)
@@ -162,7 +160,12 @@ final class OnceRulesTests: XCTestCase {
         let content = TodoListContent(list: list, tasks: tasks, completions: [])
         XCTAssertTrue(content.completed.contains { $0.id == doneBefore.id })
         XCTAssertFalse(content.open.contains { $0.id == doneBefore.id })
-        XCTAssertTrue(content.visibleSections.contains(.once))
+        XCTAssertTrue(content.tasks(in: .anytime).contains { $0.id == desk.id })
+        // Eben erledigt: heute unter „Erledigt“, an einem späteren Tag bei den früheren.
+        XCTAssertTrue(content.completedToday.contains { $0.id == doneBefore.id })
+        let later = TodoListContent(list: list, tasks: tasks, completions: [], today: "2099-01-01")
+        XCTAssertTrue(later.completedEarlier.contains { $0.id == doneBefore.id })
+        XCTAssertTrue(later.completedToday.isEmpty)
     }
 
     func testRowState() {

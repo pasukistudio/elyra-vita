@@ -249,16 +249,18 @@ final class HouseholdService {
     // MARK: - Teilen
 
     /// Teilt eine persönliche Liste in den Haushalt. Vorher wird abgeglichen,
-    /// damit der Server den aktuellen Inhalt kopiert.
+    /// damit der Server den aktuellen Inhalt kopiert. Die Kopie hat eine neue
+    /// ID; wer die Liste gerade zeigt, zeigt danach die Kopie.
     func share(_ kind: ListKind, listID: UUID, into household: UUID) async -> Bool {
         await SyncCoordinator.shared.syncIfSignedIn()
         var shared = false
         await run {
-            let _: UUID = try await self.client.rpc("share_list", params: [
+            let copy: UUID = try await self.client.rpc("share_list", params: [
                 "kind": kind.rawValue,
                 "source_list": listID.uuidString.lowercased(),
                 "target_household": household.uuidString.lowercased(),
             ]).execute().value
+            ListSelection.replace(listID, with: copy)
             shared = true
         }
         if shared { await SyncCoordinator.shared.syncIfSignedIn() }

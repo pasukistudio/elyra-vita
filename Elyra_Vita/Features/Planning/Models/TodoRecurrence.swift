@@ -174,7 +174,7 @@ nonisolated struct ChoreCount: Equatable {
     }
 
     /// Knapp: Es bleiben nicht mehr Tage als offene Haken. Dann gehört die
-    /// Aufgabe zu „Heute dran“ (außer heute ist schon abgehakt).
+    /// Aufgabe zu „Heute“ (außer heute ist schon abgehakt).
     var isTight: Bool {
         !isComplete && !doneToday && daysLeft <= remaining
     }
@@ -582,8 +582,8 @@ struct TaskCompletionIndex {
 }
 
 /// Offene Aufgaben einer Punkte-Liste, getrennt nach dem, was heute dran ist.
-/// Reihenfolge der Trennungen: Heute dran, Diese Woche, Diesen Monat,
-/// Einmalig, Bei Bedarf, Später, Ohne Punkte. Aufgaben mit Anzahl lassen sich an jedem Tag
+/// Die Seite fasst sie zu „Heute“, „Jederzeit“ und „Demnächst“ zusammen
+/// (`TodoGroup`). Aufgaben mit Anzahl lassen sich an jedem Tag
 /// abhaken und stehen deshalb vor den kommenden Runden.
 struct ChoreDayGroups {
     /// Fällige und überfällige Aufgaben mit Punkten, dazu Aufgaben mit Anzahl,
@@ -594,7 +594,7 @@ struct ChoreDayGroups {
     /// x-mal pro Monat, noch nicht knapp; erreichte zuletzt.
     var thisMonth: [TodoTask] = []
     /// Einmalig ohne Datum, noch offen: nie fällig, zählt nicht bei „offen“.
-    /// Mit Datum stehen sie ab dem Tag unter „Heute dran“, vorher unter „Später“.
+    /// Mit Datum stehen sie ab dem Tag unter „Heute“, vorher unter „Demnächst“.
     var once: [TodoTask] = []
     /// Bei Bedarf: immer da, nie fällig, zählt nicht bei „offen“. Heute
     /// abgehakte stehen zusätzlich bei „Erledigt heute“.
@@ -608,13 +608,7 @@ struct ChoreDayGroups {
     /// Gewöhnliche Aufgaben ohne Punkte.
     var other: [TodoTask] = []
 
-    /// Nur mit Aufgaben mit Punkten lohnt sich die Trennung.
-    var isSplit: Bool {
-        !due.isEmpty || !thisWeek.isEmpty || !thisMonth.isEmpty || !once.isEmpty || !onDemand.isEmpty
-            || !later.isEmpty || !doneToday.isEmpty
-    }
-
-    /// Was bei „x offen“ zählt: Heute dran und alles ohne Punkte.
+    /// Was bei „x offen“ zählt: heute Fälliges und alles ohne Punkte.
     var openCount: Int { due.count + other.count }
 
     /// Die Zeilen von „Erledigt heute“: je Haken von heute eine. Erst die
@@ -671,7 +665,7 @@ struct ChoreDayGroups {
             }
             let completions = index[task.id]
             if task.recurrence == .once {
-                // Erledigt: am Tag des Hakens unter „Erledigt heute“, danach
+                // Erledigt: am Tag des Hakens unter „Erledigt“, danach
                 // nicht mehr unter den offenen (sondern bei den erledigten).
                 if task.isOnceDone(completions: completions) {
                     if completions.contains(where: { $0.doneOn == today && !$0.isSkipped && $0.dueOn == task.nextDue }) {

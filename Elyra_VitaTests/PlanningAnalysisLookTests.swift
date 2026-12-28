@@ -44,21 +44,21 @@ final class PlanningAnalysisLookTests: XCTestCase {
 
     // MARK: - Erledigte Aufgaben
 
-    func testCompletedPreviewIsCollapsedByDefaultAndShowsNewestFirst() {
-        let list = UUID()
+    func testCompletedSplitsTodayFromEarlierNewestFirst() {
+        let list = TodoList(name: "Privat")
         let tasks = (0 ..< 8).map { index in
-            let task = TodoTask(listID: list, title: "Aufgabe \(index)", sortOrder: index)
+            let task = TodoTask(listID: list.id, title: "Aufgabe \(index)", sortOrder: index)
             if index > 0 {
                 task.isCompleted = true
                 task.completedAt = date(1 + index)
             }
             return task
         }
-        XCTAssertTrue(TodoCompletedPreview.visible(tasks, expanded: false).isEmpty)
-        let visible = TodoCompletedPreview.visible(tasks, expanded: true)
-        XCTAssertEqual(visible.count, TodoCompletedPreview.limit)
-        XCTAssertEqual(visible.first?.title, "Aufgabe 7")
-        XCTAssertFalse(visible.contains { !$0.isCompleted })
+        let content = TodoListContent(list: list, tasks: tasks, completions: [], today: "2026-12-08")
+        XCTAssertEqual(content.completedToday.map(\.title), ["Aufgabe 7"])
+        XCTAssertEqual(content.completedEarlier.first?.title, "Aufgabe 6")
+        XCTAssertEqual(content.completedEarlier.count, 6)
+        XCTAssertFalse(content.completedEarlier.contains { !$0.isCompleted })
     }
 
     // MARK: - Gewohnheiten
