@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - HabitProgress
 
-/// Reine Rechnungen für die Gewohnheiten-Seite (Tagesfortschritt, Wochen- und
+/// Reine Rechnungen für die Gewohnheiten-Seite (Woche, Serien, Wochen- und
 /// Monatsziele). Ohne Oberfläche, damit sie getestet werden können.
 enum HabitProgress {
     /// Stand eines Wochen- oder Monatsziels: erledigte Tage im laufenden Zeitraum
@@ -14,9 +14,12 @@ enum HabitProgress {
         /// „Woche“ oder „Monat“.
         let unit: String
 
-        /// „1 von 3 diese Woche“.
+        var isReached: Bool { done >= target }
+
+        /// „1 von 3 Mal geschafft“ oder „Wochenziel geschafft“; der Zeitraum
+        /// steht schon in der Überschrift.
         var text: String {
-            "\(min(done, target)) von \(target) \(unit == "Woche" ? "diese Woche" : "diesen Monat")"
+            isReached ? "\(unit)\(unit == "Woche" ? "n" : "s")ziel geschafft" : "\(done) von \(target) Mal geschafft"
         }
     }
 
@@ -49,28 +52,152 @@ enum HabitProgress {
         )
     }
 
-    /// Zusammenfassung für die Karte oben: erledigt, gesamt, längste laufende Serie.
-    struct Day: Equatable {
+    /// Ein Tag der Woche in der Kopfkarte. Es zählen nur Gewohnheiten, die an
+    /// diesem Tag dran waren, dazu dennoch abgehakte (`TodayAgenda.progressHabits`).
+    struct Day: Equatable, Identifiable {
+        let date: Date
         let done: Int
         let total: Int
-        let longestStreak: Int
 
-        var open: Int { max(total - done, 0) }
+        var id: Date { date }
         var fraction: Double { total == 0 ? 0 : Double(done) / Double(total) }
         var allDone: Bool { total > 0 && done >= total }
 
-        /// „Noch 3 offen“, „Alles geschafft“ oder „Heute nichts fällig“.
+        /// „3 von 6 geschafft“, „Alle 6 geschafft“ oder „Heute nichts fällig“.
         var title: String {
             if total == 0 { return "Heute nichts fällig" }
-            return allDone ? "Alles geschafft" : "Noch \(open) offen"
+            guard allDone else { return "\(done) von \(total) geschafft" }
+            return total == 1 ? "Heute geschafft" : "Alle \(total) geschafft"
+        }
+    }
+
+    /// Die letzten sieben Tage bis `today`, der heutige zuletzt.
+    static func week(
+        _ habits: [Habit], index: HabitCompletionIndex, today: Date, calendar: Calendar = .current
+    ) -> [Day] {
+        let counted = habits.filter { !$0.isArchived && $0.hasFixedDays }
+            .map { (habit: $0, days: Set(index.days(for: $0.id))) }
+        return (0 ..< 7).reversed().compactMap { offset in
+            guard let date = calendar.date(byAdding: .day, value: -offset, to: calendar.startOfDay(for: today)) else { return nil }
+            let done = counted.filter { $0.days.contains(date) }.count
+            let open = counted.filter { !$0.days.contains(date) && $0.habit.isDue(on: date, calendar: calendar) }.count
+            return Day(date: date, done: done, total: done + open)
+        }
+    }
+
+    /// „24 Tage“, „1 Woche“ oder „3 Mal“: Die Serie zählt je nach Wiederholung
+    /// Tage, geplante Termine, Wochen oder Monate.
+    static func streakLength(_ count: Int, _ recurrence: HabitRecurrence) -> String {
+        switch recurrence {
+        case .daily: count == 1 ? "1 Tag" : "\(count) Tage"
+        case .selectedDays, .monthDay: "\(count) Mal"
+        case .weekly: count == 1 ? "1 Woche" : "\(count) Wochen"
+        case .monthly: count == 1 ? "1 Monat" : "\(count) Monate"
+        }
+    }
+
+    /// „Längste Serie: Lesen, 24 Tage“; ohne laufende Serie nil.
+    static func longestStreakText(
+        _ habits: [Habit], index: HabitCompletionIndex, today: Date, calendar: Calendar = .current
+    ) -> String? {
+        let streaks = habits.map {
+            (habit: $0, count: $0.currentStreak(on: today, calendar: calendar, completionDays: index.days(for: $0.id)))
+        }
+        guard let best = streaks.max(by: { $0.count < $1.count }), best.count > 0 else { return nil }
+        return "Längste Serie: \(best.habit.name), \(streakLength(best.count, best.habit.recurrence))"
+    }
+}
+
+// MARK: - HabitDayGroups
+
+/// Die Gruppen der Seite Gewohnheiten; jede Gewohnheit steht genau einmal da.
+struct HabitDayGroups {
+    /// Heute dran und noch offen, und heute geschafft.
+    private(set) var open: [Habit] = []
+    private(set) var done: [Habit] = []
+    /// Ziele mit freier Wahl des Tages.
+    private(set) var week: [Habit] = []
+    private(set) var month: [Habit] = []
+    /// Feste Tage, die heute nicht an der Reihe sind.
+    private(set) var resting: [Habit] = []
+    private(set) var paused: [Habit] = []
+
+    /// `habits` in der gewünschten Reihenfolge, `index` für `today`.
+    init(_ habits: [Habit], index: HabitCompletionIndex, today: Date, calendar: Calendar = .current) {
+        for habit in habits where !habit.isArchived {
+            let isDone = index.isDone(habit.id)
+            if habit.isPaused(on: today, calendar: calendar), !(isDone && habit.hasFixedDays) {
+                paused.append(habit)
+            } else if habit.recurrence == .weekly {
+                week.append(habit)
+            } else if habit.recurrence == .monthly {
+                month.append(habit)
+            } else if isDone {
+                done.append(habit)
+            } else if habit.isDue(on: today, calendar: calendar) {
+                open.append(habit)
+            } else {
+                resting.append(habit)
+            }
+        }
+    }
+}
+
+// MARK: - HabitStatus
+
+/// Der Text unter dem Namen einer Gewohnheit, getrennt von der Ansicht und
+/// damit prüfbar.
+struct HabitStatus: Equatable {
+    /// „6 Tage in Folge“, „Gestern fehlt, davor 5 Tage“, „1 von 3 Mal geschafft“ …
+    let text: String
+    /// Uhrzeit der Erinnerung, solange sie heute noch ansteht.
+    var time: String?
+
+    init(habit: Habit, days: [Date], missedYesterday: Bool, today: Date, calendar: Calendar = .current) {
+        let recurrence = habit.recurrence
+        let isDone = days.contains { calendar.isDate($0, inSameDayAs: today) }
+        let streak = habit.currentStreak(on: today, calendar: calendar, completionDays: days)
+        let length = HabitProgress.streakLength(streak, recurrence)
+        let inARow: String? = switch (streak, recurrence) {
+        case (0, _): nil
+        case (1, .selectedDays), (1, .monthDay): isDone ? "Serie gestartet" : "Zuletzt geschafft"
+        default: "\(length) in Folge"
         }
 
-        /// „Längste Serie: 12 in Folge“; ohne Serie ein Hinweis. Ohne
-        /// Einheit „Tage“, weil Wochen- und Monatsziele in Zeiträumen zählen.
-        var subtitle: String {
-            longestStreak == 0
-                ? "Hake heute ab, um eine Serie zu starten."
-                : "Längste Serie: \(longestStreak) in Folge"
+        if let pause = habit.pauseText(on: today, calendar: calendar) {
+            // Die Serie ruht, sie geht nicht verloren.
+            text = [pause, streak > 0 ? "Serie\u{00A0}\(length.replacing(" ", with: "\u{00A0}"))" : nil].compactMap { $0 }.joined(separator: " · ")
+            return
+        }
+        let period = HabitProgress.period(for: habit, on: today, completionDays: days, calendar: calendar)
+        let isOpen = !isDone && habit.isDue(on: today, calendar: calendar, completionDays: days)
+        time = isOpen ? habit.reminderTimeOrNil(on: today, calendar: calendar) : nil
+
+        if let period {
+            text = [period.text, inARow].compactMap { $0 }.joined(separator: " · ")
+        } else if !isOpen, !isDone {
+            // Heute nicht dran: Wichtig ist, wann wieder.
+            let plan = recurrence == .selectedDays
+                ? habit.weekdayScheduleText
+                : [habit.monthDayText, habit.reminderTimeOrNil(on: today, calendar: calendar)]
+                    .compactMap { $0 }.joined(separator: " ")
+            text = [plan, inARow].compactMap { $0 }.joined(separator: " · ")
+        } else {
+            let state: String
+            if missedYesterday, let yesterday = calendar.date(byAdding: .day, value: -1, to: today) {
+                let before = habit.currentStreak(on: yesterday, calendar: calendar, completionDays: days)
+                state = before > 0
+                    ? "Gestern fehlt, davor \(HabitProgress.streakLength(before, recurrence))"
+                    : "Gestern fehlt"
+            } else {
+                state = inARow ?? (days.isEmpty ? "Heute zum ersten Mal" : "Heute beginnt eine neue Serie")
+            }
+            let plan: String? = switch recurrence {
+            case .selectedDays: Habit.weekdayRangeText(habit.selectedWeekdays, calendar: calendar)
+            case .monthDay: habit.monthDayText
+            case .daily, .weekly, .monthly: nil
+            }
+            text = [state, plan].compactMap { $0 }.joined(separator: " · ")
         }
     }
 }

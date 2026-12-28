@@ -58,7 +58,9 @@ struct HabitPauseAllView: View {
                         ? "Gilt für alle \(habits.count) Gewohnheiten. \(HabitPauseFields.explanation)"
                         : "Gilt für alle \(habits.count) Gewohnheiten, bis du die Pause beendest. \(HabitPauseFields.explanation)")
                 }
+                .listRowBackground(VitaPalette.card)
             }
+            .scrollContentBackground(.hidden)
             .navigationTitle("Alle pausieren")
             .navigationBarTitleDisplayMode(.inline)
             .vitaGuardsUnsavedChanges(tracking: [AnyHashable(start), AnyHashable(hasEnd), AnyHashable(end)]) {
