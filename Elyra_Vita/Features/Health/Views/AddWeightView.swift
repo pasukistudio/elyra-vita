@@ -21,7 +21,6 @@ struct AddWeightView: View {
     @FocusState var weightFocused: Bool
 
     let selectedDate: Date
-    @Environment(\.elyraAccentColor) var accentColor
     let entryToEdit: WeightEntry?
 
     // MARK: - Initialisierung
@@ -42,7 +41,7 @@ struct AddWeightView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: VitaSpacing.cards) {
+                VStack(alignment: .leading, spacing: VitaSpacing.small) {
                     inputCard
                     dailyLogCard
                 }
@@ -86,7 +85,7 @@ struct AddWeightView: View {
                 title: inputTitle,
                 detail: lastMeasurementText,
                 systemImage: "scalemass.fill",
-                color: VitaPalette.weight
+                color: VitaTone.weight.solid
             )
 
             HStack(spacing: VitaSpacing.medium) {
@@ -96,13 +95,13 @@ struct AddWeightView: View {
                         .keyboardType(.decimalPad)
                         .focused($weightFocused)
                         .font(.vitaHero)
-                        .foregroundStyle(VitaPalette.weight.vitaReadable)
+                        .foregroundStyle(VitaTone.weight.text)
                         .multilineTextAlignment(.trailing)
                         .fixedSize()
                         .accessibilityLabel("Gewicht in Kilogramm")
                     Text("kg")
                         .font(.title3.weight(.semibold))
-                        .foregroundStyle(VitaPalette.weight.vitaReadable)
+                        .foregroundStyle(VitaTone.weight.text)
                         .accessibilityHidden(true)
                 }
                 .frame(maxWidth: .infinity)
@@ -151,8 +150,8 @@ struct AddWeightView: View {
             Image(systemName: systemImage)
                 .font(.title3.weight(.semibold))
                 .frame(width: 52, height: 52)
-                .background(Color.secondary.opacity(0.12), in: Circle())
-                .foregroundStyle(accentColor)
+                .background(VitaTone.weight.field, in: Circle())
+                .foregroundStyle(VitaTone.weight.text)
         }
         .buttonStyle(.plain)
         .buttonRepeatBehavior(.enabled)

@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - Tagesziel
 
 extension NutritionView {
-    /// Kompakte Tagesziel-Karte: Ring, übrige Kilokalorien, Makros in einer Zeile.
+    /// Kompakte Tagesziel-Karte: Ring, übrige Kilokalorien und darunter die Makros.
     /// Tippen klappt die übrigen Nährwerte auf.
     func calorieSummary(_ day: NutritionDiaryDay) -> some View {
         let consumed = day.calories
@@ -19,7 +19,7 @@ extension NutritionView {
                 layout {
                     DiaryCalorieRing(progress: progress)
                     VStack(alignment: .leading, spacing: VitaSpacing.xxSmall) {
-                        Text("\(VitaFormat.kcal(abs(remaining))) \(remaining >= 0 ? "übrig" : "drüber")")
+                        Text("\(VitaFormat.kcal(abs(remaining))) \(remaining >= 0 ? "übrig" : "über dem Ziel")")
                             .font(.title3.weight(.bold).monospacedDigit())
                             .foregroundStyle(.primary)
                             .lineLimit(1)
@@ -28,10 +28,9 @@ extension NutritionView {
                             .animation(.smooth, value: remaining)
                         Text("\(VitaFormat.number(consumed)) von \(VitaFormat.kcal(calorieGoal))")
                             .font(.subheadline.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(VitaPalette.quietText)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
-                        macroLine(day)
                     }
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.down")
@@ -49,6 +48,8 @@ extension NutritionView {
             .accessibilityHint(showingNutrientDetails ? "Weitere Nährwerte ausblenden" : "Weitere Nährwerte anzeigen")
             .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier("nutrition.summary")
+
+            macroRow(day)
 
             if showingNutrientDetails {
                 nutrientDetails(day)
@@ -68,26 +69,34 @@ extension NutritionView {
             + "Eiweiß \(protein), Kohlenhydrate \(carbohydrates), Fett \(fat)"
     }
 
-    /// „E 42 g  K 180 g  F 22 g“ in den Bedeutungsfarben; bricht bei großer
-    /// Schrift in Zeilen um statt Wörter zu trennen.
-    private func macroLine(_ day: NutritionDiaryDay) -> some View {
-        let items = Group {
-            macroText("E", day.total(\.proteinGrams), color: VitaPalette.protein)
-            macroText("K", day.total(\.carbohydratesGrams), color: VitaPalette.carbohydrates)
-            macroText("F", day.total(\.fatGrams), color: VitaPalette.fat)
+    /// Eiweiß, Kohlenhydrate und Fett ausgeschrieben, mit Farbpunkt.
+    private func macroRow(_ day: NutritionDiaryDay) -> some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: VitaSpacing.small))
+            : AnyLayout(HStackLayout(spacing: VitaSpacing.small))
+        return layout {
+            macro("Eiweiß", day.total(\.proteinGrams), color: VitaPalette.protein)
+            macro("Kohlenhydrate", day.total(\.carbohydratesGrams), color: VitaPalette.carbohydrates)
+            macro("Fett", day.total(\.fatGrams), color: VitaPalette.fat)
         }
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: VitaSpacing.medium) { items }
-            VStack(alignment: .leading, spacing: VitaSpacing.xxSmall) { items }
-        }
+        // Steht schon in der Beschreibung des Knopfs darüber.
+        .accessibilityHidden(true)
     }
 
-    private func macroText(_ letter: String, _ grams: Double, color: Color) -> some View {
-        Text("\(letter) \(VitaFormat.grams(grams))")
-            .font(.subheadline.weight(.semibold).monospacedDigit())
-            .foregroundStyle(color.vitaReadable)
-            .lineLimit(1)
-            .fixedSize()
+    private func macro(_ title: String, _ grams: Double, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: VitaSpacing.xxSmall) {
+                Circle().fill(color).frame(width: 8, height: 8)
+                Text(title)
+                    .font(.caption)
+                    .foregroundStyle(VitaPalette.quietText)
+            }
+            Text(VitaFormat.grams(grams))
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func nutrientDetails(_ day: NutritionDiaryDay) -> some View {
@@ -98,9 +107,6 @@ extension NutritionView {
             alignment: .leading,
             spacing: VitaSpacing.small
         ) {
-            nutrientTile("Eiweiß", day.total(\.proteinGrams))
-            nutrientTile("Kohlenhydrate", day.total(\.carbohydratesGrams))
-            nutrientTile("Fett", day.total(\.fatGrams))
             nutrientTile("Zucker", day.total(\.sugarGrams))
             nutrientTile("Ballaststoffe", day.total(\.fiberGrams))
             nutrientTile("Gesättigte Fettsäuren", day.total(\.saturatedFatGrams))
@@ -125,7 +131,7 @@ extension NutritionView {
 
 // MARK: - DiaryCalorieRing
 
-/// Kleiner Kalorienring mit Flamme für die Tagesziel-Karte.
+/// Kleiner Kalorienring mit Besteck für die Tagesziel-Karte.
 struct DiaryCalorieRing: View {
     let progress: Double
     @ScaledMetric(relativeTo: .title3) private var size: CGFloat = 60
@@ -141,7 +147,7 @@ struct DiaryCalorieRing: View {
                 .stroke(VitaPalette.calories.gradient, style: StrokeStyle(lineWidth: line, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .animation(.smooth, value: progress)
-            Image(systemName: "flame.fill")
+            Image(systemName: "fork.knife")
                 .font(.title3)
                 .foregroundStyle(VitaPalette.calories)
         }

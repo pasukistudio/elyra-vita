@@ -67,8 +67,13 @@ struct VitaRootHeaderSection: View {
 
     var body: some View {
         if let header {
+            // Über die ganze Breite: Sonst schneiden die runden Ecken des
+            // Abschnitts den ersten Tag im Tagesstreifen an.
             Section { header }
-                .listRowInsets(EdgeInsets())
+                .listRowInsets(EdgeInsets(top: 0, leading: VitaSpacing.page, bottom: 0, trailing: VitaSpacing.page))
+                .listSectionMargins(.horizontal, 0)
+                .listRowSeparator(.hidden)
+                .listSectionSeparator(.hidden)
                 .listRowBackground(Color.clear)
         }
     }

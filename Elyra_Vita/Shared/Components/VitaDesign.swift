@@ -1,4 +1,3 @@
-import Charts
 import SwiftUI
 import UIKit
 
@@ -108,8 +107,6 @@ enum VitaSpacing {
 extension Font {
     /// Große Kennzahl einer Karte („1.095“). Skaliert mit Dynamic Type.
     static let vitaHero = Font.largeTitle.weight(.bold).monospacedDigit()
-    /// Wert in Karten („80,6 kg“).
-    static let vitaValue = Font.title2.weight(.bold).monospacedDigit()
     /// Kleine Kennzahl („2.200“ neben dem Ring).
     static let vitaStat = Font.title3.weight(.semibold).monospacedDigit()
     /// Kartentitel.
@@ -156,13 +153,12 @@ extension View {
     }
 }
 
-/// Karte als eigener Baustein, wenn kein Modifier passt.
-struct VitaCard<Content: View>: View {
-    var padding: CGFloat = VitaMetrics.cardPadding
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        content.vitaCard(padding: padding)
+extension View {
+    /// Formular eines Blatts auf dem Seitengrund. Die Zeilen bekommen
+    /// `VitaPalette.card` als `listRowBackground`.
+    func vitaForm() -> some View {
+        scrollContentBackground(.hidden)
+            .background(VitaPalette.background)
     }
 }
 
@@ -327,32 +323,6 @@ struct VitaIconTile: View {
     }
 }
 
-/// Ruhige Variante: Symbol in der Farbe auf zartem Kreis (Listenzeilen).
-/// Wächst mit der Schrift, höchstens auf das 1,6-Fache.
-struct VitaSymbolBadge: View {
-    let systemImage: String
-    let color: Color
-    private let baseSize: CGFloat
-    @ScaledMetric private var size: CGFloat
-
-    init(systemImage: String, color: Color, size: CGFloat = 32) {
-        self.systemImage = systemImage
-        self.color = color
-        baseSize = size
-        _size = ScaledMetric(wrappedValue: size, relativeTo: .body)
-    }
-
-    var body: some View {
-        let side = min(size, baseSize * 1.6)
-        Image(systemName: systemImage)
-            .font(.body)
-            .foregroundStyle(color)
-            .frame(width: side, height: side)
-            .background(color.opacity(0.14), in: Circle())
-            .accessibilityHidden(true)
-    }
-}
-
 // MARK: - Bewegung und Rückmeldung
 
 extension View {
@@ -503,39 +473,5 @@ struct VitaMacroBar: View {
             return "\(VitaFormat.grams(value)) · \(VitaFormat.number(min(max(share, 0), 1) * 100)) %"
         }
         return VitaFormat.grams(value)
-    }
-}
-
-// MARK: - Mini-Diagramm
-
-/// Kleiner Verlauf ohne Achsen (Gewicht auf Heute). Beschnitten, damit die
-/// Fläche nicht über den Kartenrand malt.
-struct VitaSparkline: View {
-    let values: [Double]
-    let color: Color
-
-    var body: some View {
-        let low = (values.min() ?? 0) - 1
-        let high = (values.max() ?? 1) + 1
-        Chart {
-            ForEach(Array(values.enumerated()), id: \.offset) { index, value in
-                AreaMark(
-                    x: .value("Tag", index),
-                    yStart: .value("Min", low),
-                    yEnd: .value("Wert", value)
-                )
-                .interpolationMethod(.catmullRom)
-                .foregroundStyle(LinearGradient(colors: [color.opacity(0.3), .clear], startPoint: .top, endPoint: .bottom))
-                LineMark(x: .value("Tag", index), y: .value("Wert", value))
-                    .interpolationMethod(.catmullRom)
-                    .foregroundStyle(color)
-            }
-        }
-        .chartXAxis(.hidden)
-        .chartYAxis(.hidden)
-        .chartYScale(domain: low ... high)
-        .chartPlotStyle { $0.clipped() }
-        .clipped()
-        .accessibilityHidden(true)
     }
 }

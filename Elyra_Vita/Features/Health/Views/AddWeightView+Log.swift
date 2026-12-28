@@ -34,7 +34,7 @@ extension AddWeightView {
                             weightFocused = true
                         } label: {
                             Image(systemName: "pencil")
-                                .foregroundStyle(accentColor)
+                                .foregroundStyle(.tint)
                                 .frame(width: 44, height: 44)
                         }
                         .buttonStyle(.borderless)

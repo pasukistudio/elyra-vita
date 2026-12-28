@@ -33,7 +33,6 @@ enum VitaPalette {
     static let habits = Color.green
     static let tasks = Color.indigo
     static let shopping = Color.mint
-    static let streak = Color.orange
 }
 
 // MARK: - Kontrast

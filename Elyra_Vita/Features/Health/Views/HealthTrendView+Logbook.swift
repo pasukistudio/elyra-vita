@@ -112,7 +112,7 @@ extension HealthTrendView {
             Button("Löschen", systemImage: "trash", action: onDelete)
                 .tint(.red)
             Button("Bearbeiten", systemImage: "pencil", action: onEdit)
-                .tint(accentColor)
+                .tint(Color(light: 0x56646A, dark: 0x56646A))
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)

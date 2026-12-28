@@ -9,7 +9,7 @@ import SwiftUI
 /// Gewicht, Gewohnheiten sowie Schritte und Schlaf aus Apple Health für 7, 30,
 /// 90 Tage oder alles.
 struct AnalysisView: View {
-    @Environment(\.elyraAccentColor) private var accentColor
+    @Environment(\.vitaAccent) private var accent
     let calorieGoal: Int
     let waterGoal: Int
     /// Für den Zoom-Übergang von der Karte in den Verlauf.
@@ -116,7 +116,7 @@ struct AnalysisView: View {
                     title: "Noch kein Verlauf",
                     systemImage: "chart.bar.xaxis",
                     message: "Trage Mahlzeiten, Wasser, Gewicht oder Gewohnheiten ein. Hier siehst du dann, wie sich deine Woche entwickelt.",
-                    tint: accentColor
+                    tint: accent.link
                 ) {
                     EmptyView()
                 }
@@ -176,7 +176,7 @@ struct AnalysisView: View {
                 title: "Wochenrückblick",
                 detail: "Letzte 7 Tage",
                 systemImage: "sparkles",
-                color: VitaPalette.favorite
+                color: VitaTone.amber.solid
             )
             VStack(alignment: .leading, spacing: VitaSpacing.small) {
                 ForEach(review.lines) { line in
@@ -198,7 +198,7 @@ struct AnalysisView: View {
     private func symbol(for kind: AnalysisWeeklyReview.Kind) -> String {
         switch kind {
         case .water: "drop.fill"
-        case .calories: "flame.fill"
+        case .calories: "fork.knife"
         case .weight: "scalemass.fill"
         case .habits: "checkmark.circle.fill"
         }
@@ -206,10 +206,10 @@ struct AnalysisView: View {
 
     private func color(for kind: AnalysisWeeklyReview.Kind) -> Color {
         switch kind {
-        case .water: VitaPalette.water
+        case .water: VitaTone.water.solid
         case .calories: VitaPalette.calories
-        case .weight: VitaPalette.weight
-        case .habits: VitaPalette.habits
+        case .weight: VitaTone.weight.solid
+        case .habits: VitaTone.habits.solid
         }
     }
 
@@ -217,7 +217,7 @@ struct AnalysisView: View {
         card(
             title: "Wasser",
             symbol: "drop.fill",
-            tint: VitaPalette.water,
+            tint: VitaTone.water.solid,
             value: AnalysisCalculator.averageOfLoggedDays(water).map { VitaFormat.number($0) },
             unit: "ml Ø",
             caption: "Schnitt an Tagen mit Einträgen · Ziel \(VitaFormat.water(waterGoal))",
@@ -226,7 +226,7 @@ struct AnalysisView: View {
             AnalysisBarChart(
                 title: "Wasser",
                 days: chartDays(water, mode: .averageOfLoggedDays),
-                tint: VitaPalette.water,
+                tint: VitaTone.water.solid,
                 goal: Double(waterGoal),
                 unit: "ml",
                 isWeekly: isWeekly(water)
@@ -238,7 +238,7 @@ struct AnalysisView: View {
     private var caloriesCard: some View {
         card(
             title: "Kalorien",
-            symbol: "flame.fill",
+            symbol: "fork.knife",
             tint: VitaPalette.calories,
             value: AnalysisCalculator.averageOfLoggedDays(calories).map { VitaFormat.number($0) },
             unit: "kcal Ø",
@@ -289,14 +289,14 @@ struct AnalysisView: View {
         card(
             title: "Gewicht",
             symbol: "scalemass.fill",
-            tint: VitaPalette.weight,
+            tint: VitaTone.weight.solid,
             value: weight.last.map { VitaFormat.decimal($0.value) },
             unit: "kg",
             caption: weightChangeText,
             metric: .weight
         ) {
             if weight.count >= 2 {
-                AnalysisWeightChart(points: weight, tint: VitaPalette.weight)
+                AnalysisWeightChart(points: weight, tint: VitaTone.weight.solid)
             } else {
                 emptyHint(weightEntries.isEmpty
                     ? "Noch kein Gewicht eingetragen."
@@ -310,7 +310,7 @@ struct AnalysisView: View {
         return card(
             title: "Gewohnheiten",
             symbol: "checkmark.circle.fill",
-            tint: VitaPalette.habits,
+            tint: VitaTone.habits.solid,
             value: VitaFormat.number(total),
             unit: "Mal erledigt",
             caption: "An \(AnalysisCalculator.loggedDayCount(habits)) von \(habits.count) Tagen mindestens eine Gewohnheit erledigt",
@@ -326,7 +326,7 @@ struct AnalysisView: View {
                 AnalysisBarChart(
                     title: "Gewohnheiten",
                     days: chartDays(habits, mode: .sum),
-                    tint: VitaPalette.habits,
+                    tint: VitaTone.habits.solid,
                     goal: nil,
                     unit: "",
                     isWeekly: isWeekly(habits)
@@ -378,14 +378,11 @@ struct AnalysisView: View {
     ) -> some View {
         let content = VStack(alignment: .leading, spacing: VitaSpacing.small) {
             HStack(spacing: VitaSpacing.medium) {
-                VitaIconTile(systemImage: symbol, color: tint)
+                VitaSymbolField(systemImage: symbol, color: tint, size: 36)
                 Text(title).font(.vitaCardTitle)
                 Spacer(minLength: VitaSpacing.small)
                 if metric != nil {
-                    Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.tertiary)
-                        .accessibilityHidden(true)
+                    VitaChevron()
                 }
             }
             VStack(alignment: .leading, spacing: 2) {

@@ -212,7 +212,7 @@ struct HabitEditorView: View {
                 }
                 .listRowBackground(VitaPalette.card)
             })
-            .scrollContentBackground(.hidden)
+            .vitaForm()
             .vitaDeleteConfirmation("Gewohnheit löschen?", item: $deletion, style: .alert) { habit in
                 Text("\"\(habit.name)\" wird mit allen Haken dauerhaft entfernt.")
             } delete: { _ in

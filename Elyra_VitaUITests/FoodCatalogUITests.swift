@@ -25,7 +25,7 @@ final class FoodCatalogUITests: XCTestCase {
     @MainActor
     func testSearchFindsBasicFoods() {
         let app = launch()
-        let meal = app.buttons["Mahlzeit erfassen"]
+        let meal = app.buttons["overview.addMeal.breakfast"]
         XCTAssertTrue(meal.waitForExistence(timeout: 3), app.debugDescription)
         meal.tap()
 

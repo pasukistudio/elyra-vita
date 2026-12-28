@@ -12,8 +12,8 @@ final class TodayCardLayoutTests: XCTestCase {
 
     func testMoveChangesOrderAndSurvivesSaving() {
         var layout = TodayCardLayout.standard
-        // Gewicht (Index 3) ganz nach oben.
-        layout.move(fromOffsets: IndexSet(integer: 3), toOffset: 0)
+        // Gewicht (Index 4) ganz nach oben.
+        layout.move(fromOffsets: IndexSet(integer: 4), toOffset: 0)
         XCTAssertEqual(layout.order, [.weight, .calories, .water, .habits, .tasks, .health])
 
         let restored = TodayCardLayout(data: layout.data)
@@ -25,7 +25,7 @@ final class TodayCardLayoutTests: XCTestCase {
         var layout = TodayCardLayout.standard
         layout.setVisible(false, for: .water)
         layout.setVisible(false, for: .health)
-        XCTAssertEqual(layout.visibleCards, [.calories, .habits, .weight, .tasks])
+        XCTAssertEqual(layout.visibleCards, [.calories, .habits, .tasks, .weight])
         XCTAssertEqual(layout.order, TodayCard.allCases)
 
         let restored = TodayCardLayout(data: layout.data)
@@ -59,8 +59,8 @@ final class TodayCardLayoutTests: XCTestCase {
 
         XCTAssertEqual(Set(layout.order), Set(TodayCard.allCases))
         XCTAssertEqual(layout.order.count, TodayCard.allCases.count)
-        // „habits“ folgt im Standard auf „water“, „tasks“ auf „weight“.
-        XCTAssertEqual(layout.order, [.health, .water, .habits, .calories, .weight, .tasks])
+        // „habits“ folgt im Standard auf „water“, „tasks“ auf „habits“.
+        XCTAssertEqual(layout.order, [.health, .water, .habits, .tasks, .calories, .weight])
         XCTAssertEqual(layout.hidden, [.weight])
     }
 
@@ -73,7 +73,7 @@ final class TodayCardLayoutTests: XCTestCase {
         let json = #"{"order":["health","water"],"hidden":[]}"#
         let layout = TodayCardLayout(data: try XCTUnwrap(json.data(using: .utf8)))
         XCTAssertEqual(layout.order.first, .calories)
-        XCTAssertEqual(layout.order, [.calories, .health, .water, .habits, .weight, .tasks])
+        XCTAssertEqual(layout.order, [.calories, .health, .water, .habits, .tasks, .weight])
     }
 }
 
@@ -225,5 +225,96 @@ final class TodayAgendaTests: XCTestCase {
         )
         XCTAssertEqual(result.map(\.task.title), ["Müll"])
         XCTAssertEqual(result.first?.isDone, true)
+    }
+}
+
+// MARK: - Inhalt der Karten
+
+@MainActor
+final class TodayCardContentTests: XCTestCase {
+    /// Beim Abhaken springt nichts: Es gilt die Reihenfolge vom Öffnen.
+    func testHabitTilesKeepTheirOrderAndLimit() {
+        let habits = ["A", "B", "C", "D", "E"].map { Habit(name: $0) }
+        let order = [habits[2].id, habits[0].id, UUID(), habits[1].id, habits[3].id]
+        XCTAssertEqual(TodayAgenda.tiles(habits, order: order, limit: 4).map(\.name), ["C", "A", "B", "D"])
+        // Ohne Grenze (frühere Tage) stehen alle da, Neues hinten.
+        XCTAssertEqual(TodayAgenda.tiles(habits, order: order, limit: nil).map(\.name), ["C", "A", "B", "D", "E"])
+        XCTAssertEqual(TodayAgenda.tiles(habits, order: [], limit: 2).map(\.name), ["A", "B"])
+    }
+
+    func testTasksSummaryCountsOpenOverdueAndDone() throws {
+        let list = TodoList(name: "Privat")
+        let other = TodoList(name: "Garten")
+        let yesterday = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: -1, to: .now))
+        let overdue = TodoTask(listID: other.id, title: "Rasen", dueDate: yesterday)
+        let open = TodoTask(listID: list.id, title: "Zahnarzt", dueDate: .now)
+        let done = TodoTask(listID: list.id, title: "Paket", dueDate: .now)
+        done.update(isCompleted: true)
+        func summary(_ tasks: [TodoTask], isToday: Bool = true) -> TodayAgenda.Tasks {
+            TodayAgenda.Tasks(tasks, lists: [list, other], completions: [], on: .now, isToday: isToday)
+        }
+
+        XCTAssertEqual(summary([overdue, open, done]).title, "2 Aufgaben offen")
+        XCTAssertEqual(summary([overdue, open, done]).subtitle, "1 überfällig: Rasen, Zahnarzt")
+        XCTAssertEqual(summary([open]).title, "1 Aufgabe offen")
+        XCTAssertEqual(summary([done]).title, "Alle Aufgaben geschafft")
+        XCTAssertEqual(summary([done], isToday: false).title, "1 Aufgabe erledigt")
+        // Nichts dran ist nicht dasselbe wie geschafft.
+        XCTAssertEqual(summary([]).title, "Heute keine Aufgaben")
+        XCTAssertNil(summary([]).subtitle)
+    }
+
+    func testTapOpensAListWithSomethingOpen() {
+        let first = TodoList(name: "Privat"), second = TodoList(name: "Garten"), points = TodoList(name: "Haushalt")
+        points.countsPoints = true
+        let lists = [first, second, points]
+        let ids = lists.map(\.id)
+        let task = TodoTask(listID: second.id, title: "Rasen", dueDate: .now)
+        let open = TodayAgenda.Tasks([task], lists: lists, completions: [], on: .now, isToday: true)
+        XCTAssertEqual(open.listToOpen(ids, selected: second.id, pointsList: points.id), second.id)
+        XCTAssertEqual(open.listToOpen(ids, selected: first.id, pointsList: points.id), second.id)
+        let nothing = TodayAgenda.Tasks([], lists: lists, completions: [], on: .now, isToday: true)
+        XCTAssertEqual(nothing.listToOpen(ids, selected: first.id, pointsList: points.id), points.id)
+        XCTAssertNil(nothing.listToOpen(ids, selected: first.id, pointsList: nil))
+    }
+
+    func testScoreComesFromTheSelectedListIfItCountsPoints() {
+        let plain = TodoList(name: "Privat"), first = TodoList(name: "Haushalt"), second = TodoList(name: "Büro")
+        first.countsPoints = true
+        second.countsPoints = true
+        let lists = [plain, first, second]
+        XCTAssertEqual(TodayAgenda.pointsList(lists, selected: second.id)?.id, second.id)
+        XCTAssertEqual(TodayAgenda.pointsList(lists, selected: plain.id)?.id, first.id)
+        XCTAssertNil(TodayAgenda.pointsList([plain], selected: plain.id))
+    }
+
+    func testShortRankingKeepsMe() {
+        let users = (0 ..< 5).map { _ in UUID() }
+        let standings = users.enumerated().map {
+            ChoreScoreboard.Standing(userID: $1, points: 10 - $0, count: 1, rank: $0 + 1, isWinner: $0 == 0)
+        }
+        XCTAssertEqual(TodayAgenda.shortRanking(standings, me: users[1]).map(\.userID), Array(users[0 ..< 3]))
+        XCTAssertEqual(TodayAgenda.shortRanking(standings, me: users[4]).map(\.userID), Array(users[0 ..< 3]) + [users[4]])
+    }
+
+    func testWeightChangeNamesTheSpan() throws {
+        func entry(_ daysAgo: Int, _ weight: Double) throws -> WeightEntry {
+            let date = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: -daysAgo, to: .now))
+            return WeightEntry(date: date, weightKilograms: weight)
+        }
+        XCTAssertNil(OverviewView.weightChange(in: [try entry(0, 80)]))
+        XCTAssertEqual(OverviewView.weightChange(in: [try entry(12, 81.4), try entry(0, 80.6)]), "−0,8 kg in 12 Tagen")
+        XCTAssertEqual(OverviewView.weightChange(in: [try entry(1, 80), try entry(0, 80)]), "Unverändert in 1 Tag")
+    }
+
+    func testWaterButtonsFillAtMostTwoRows() {
+        XCTAssertEqual((1 ... 7).map { VitaWaterButtons.rowLength(count: $0, isLarge: false) }, [1, 2, 3, 4, 3, 3, 4])
+        XCTAssertEqual(VitaWaterButtons.rowLength(count: 5, isLarge: true), 1)
+    }
+
+    /// Leer heißt „nicht angegeben“, eine eingetippte 0 ist eine Angabe.
+    func testMissingCaloriesAreNotZero() {
+        XCTAssertTrue(AddCustomFoodView.isMissing(" "))
+        XCTAssertFalse(AddCustomFoodView.isMissing("0"))
     }
 }

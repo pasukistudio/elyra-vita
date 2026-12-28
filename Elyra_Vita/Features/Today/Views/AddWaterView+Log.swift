@@ -3,10 +3,10 @@ import SwiftUI
 extension AddWaterView {
     var dailyLogCard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            VitaSectionHeader(title: "Tageslogbuch")
+            VitaSectionHeader(title: "An diesem Tag getrunken")
 
             if entriesForSelectedDay.isEmpty {
-                Text("Für diesen Tag gibt es noch keine Einträge.")
+                Text("Noch nichts eingetragen")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -15,8 +15,8 @@ extension AddWaterView {
                 VStack(spacing: 0) {
                     ForEach(entriesForSelectedDay) { entry in
                         HStack(spacing: 12) {
-                            Image(systemName: "drop")
-                                .foregroundStyle(accentColor)
+                            Image(systemName: "drop.fill")
+                                .foregroundStyle(VitaTone.water.text)
                                 .frame(width: 28)
 
                             Text(VitaFormat.water(entry.amount))

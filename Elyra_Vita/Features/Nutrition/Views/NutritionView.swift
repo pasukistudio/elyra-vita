@@ -6,7 +6,6 @@ import SwiftUI
 /// Tagesansicht des Ernährungstagebuchs.
 struct NutritionView: View {
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
-    @Environment(\.elyraAccentColor) var accentColor
     // MARK: - Abhängigkeiten
 
     @Environment(\.modelContext) private var modelContext
@@ -99,19 +98,10 @@ struct NutritionView: View {
                 ForEach(NutritionDiaryDay.meals) { meal in
                     let mealEntries = day.entries(for: meal)
                     Section {
-                        if mealEntries.isEmpty {
-                            Text("Noch nichts eingetragen")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
-                                // Ohne Fläche: eine leere Zeile darf nicht wie ein Feld oder Knopf aussehen.
-                                .listRowBackground(Color.clear)
-                                .accessibilityLabel("\(meal.title): noch nichts eingetragen")
-                        } else {
-                            ForEach(mealEntries) { entry in
-                                entryRow(entry)
-                            }
+                        ForEach(mealEntries) { entry in
+                            entryRow(entry)
                         }
+                        if !isSelectingEntries { addRow(meal) }
                     } header: {
                         mealHeader(meal, calories: mealEntries.isEmpty ? nil : day.calories(for: meal))
                     }
@@ -197,7 +187,7 @@ struct NutritionView: View {
                     Spacer(minLength: 0)
                 }
                 // Feste Farbe statt `.secondary`: randlose Knöpfe würden sonst die Akzentfarbe nehmen.
-                .foregroundStyle(Color.secondary)
+                .foregroundStyle(VitaPalette.quietText)
                 .padding(.horizontal, VitaSpacing.medium)
                 .padding(.vertical, VitaSpacing.xSmall)
                 .frame(maxWidth: .infinity, minHeight: 44)
@@ -211,9 +201,9 @@ struct NutritionView: View {
             Button { onAddEntry(.suggested(), true) } label: {
                 Image(systemName: "barcode.viewfinder")
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(accentColor.vitaReadable)
+                    .foregroundStyle(.tint)
                     .frame(width: 44, height: 44)
-                    .background(accentColor.opacity(0.14), in: Circle())
+                    .background(.tint.opacity(0.14), in: Circle())
                     .contentShape(Circle())
             }
             .buttonStyle(.borderless)

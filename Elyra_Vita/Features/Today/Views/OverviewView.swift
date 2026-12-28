@@ -25,7 +25,7 @@ struct OverviewView: View {
     /// die Abfragen entstehen im `init`.
     @Query private var waterEntries: [WaterEntry]
 
-    @Query private var nutritionEntries: [NutritionEntry]
+    @Query var nutritionEntries: [NutritionEntry]
 
     @Query var weightEntries: [WeightEntry]
 
@@ -33,17 +33,17 @@ struct OverviewView: View {
     @Query var todoTasks: [TodoTask]
     /// Für die Aufgaben mit Punkten: was heute dran und schon abgehakt ist.
     @Query(sort: \TaskCompletion.createdAt, order: .reverse) var taskCompletions: [TaskCompletion]
-    /// Abhaken mit Punkten geht wie im Tab Aufgaben über den Server.
-    @State var choreActions = ChoreActions()
-    @State var pendingChoreUndo: TaskCompletion?
+    /// Eigene Reihenfolge und gezeigte Liste im Tab Aufgaben.
+    @AppStorage(TodoListLayout.orderKey) var storedListOrder = ""
+    @AppStorage(ListSelection.tasksKey) var storedList = ""
+    /// Reihenfolge der Gewohnheiten seit dem Öffnen (`sortHabits`).
+    @State var habitOrder: [UUID] = []
 
     /// Reihenfolge und Sichtbarkeit der Karten („Karten anpassen“).
     @AppStorage(TodayCardLayout.storageKey) private var cardLayoutData = Data()
 
     /// Schnellwahl-Mengen; werden in den Einstellungen gepflegt.
     @State var waterFavorites = WaterFavorites.load()
-    /// Mindestbreite eines Wasser-Knopfs; bei großer Schrift weniger Spalten.
-    @ScaledMetric(relativeTo: .subheadline) var waterChipWidth: CGFloat = 90
 
     @State private var healthMetrics: HealthMetrics?
     @State private var healthErrorMessage: String?
@@ -54,14 +54,15 @@ struct OverviewView: View {
 
     // MARK: - Eingaben
 
-    @Environment(\.elyraAccentColor) var accentColor
+    @Environment(\.vitaAccent) var accent
     let calorieGoal: Int
     let waterGoal: Int
     /// Öffnet die Mahlzeiten des Tages.
     let onOpenMeals: () -> Void
     let onOpenWaterTrend: () -> Void
     let onOpenHealthMetric: (HealthTrendMetric) -> Void
-    var onAddMeal: () -> Void = {}
+    /// Trägt etwas zu dieser Mahlzeit ein.
+    var onAddMeal: (NutritionMealType) -> Void = { _ in }
     var onQuickWater: (Int) -> Void = { _ in }
     var onOtherWater: () -> Void = {}
     var onAddWeight: () -> Void = {}
@@ -71,18 +72,26 @@ struct OverviewView: View {
     var onChangeDay: (Int) -> Void = { _ in }
     /// Öffnet „Karten anpassen“.
     var onCustomizeCards: () -> Void = {}
+    /// Wechselt in den Tab Gewohnheiten, zum Ansehen oder Anlegen.
+    var onOpenHabits: () -> Void = {}
+    var onNewHabit: () -> Void = {}
+    /// Wechselt in den Tab Aufgaben, wenn möglich zu dieser Liste.
+    var onOpenTasks: (UUID?) -> Void = { _ in }
 
     init(
         selectedDate: Date = .now,
         calorieGoal: Int = 1800,
         waterGoal: Int = 2500,
-        onAddMeal: @escaping () -> Void = {},
+        onAddMeal: @escaping (NutritionMealType) -> Void = { _ in },
         onQuickWater: @escaping (Int) -> Void = { _ in },
         onOtherWater: @escaping () -> Void = {},
         onAddWeight: @escaping () -> Void = {},
         zoomNamespace: Namespace.ID? = nil,
         onChangeDay: @escaping (Int) -> Void = { _ in },
         onCustomizeCards: @escaping () -> Void = {},
+        onOpenHabits: @escaping () -> Void = {},
+        onNewHabit: @escaping () -> Void = {},
+        onOpenTasks: @escaping (UUID?) -> Void = { _ in },
         onOpenMeals: @escaping () -> Void = {},
         onOpenWaterTrend: @escaping () -> Void = {},
         onOpenHealthMetric: @escaping (HealthTrendMetric) -> Void = { _ in }
@@ -96,7 +105,7 @@ struct OverviewView: View {
             predicate: #Predicate { $0.date < end },
             sortBy: [SortDescriptor(\.date, order: .reverse)]
         )
-        // Die Karte zeigt höchstens die letzten 14 Messungen.
+        // Für die Veränderung zählen höchstens die letzten 14 Messungen.
         weights.fetchLimit = 14
         _weightEntries = Query(weights)
         self.onAddMeal = onAddMeal
@@ -106,6 +115,9 @@ struct OverviewView: View {
         self.zoomNamespace = zoomNamespace
         self.onChangeDay = onChangeDay
         self.onCustomizeCards = onCustomizeCards
+        self.onOpenHabits = onOpenHabits
+        self.onNewHabit = onNewHabit
+        self.onOpenTasks = onOpenTasks
         self.calorieGoal = calorieGoal
         self.waterGoal = waterGoal
         self.onOpenMeals = onOpenMeals
@@ -121,28 +133,6 @@ struct OverviewView: View {
             .reduce(0) { $0 + $1.amount }
     }
 
-    /// Summiert die gespeicherten Ernährungseinträge des ausgewählten Tages.
-    var consumedCalories: Int {
-        Int(dayNutritionEntries.reduce(0) { $0 + $1.calories }.rounded())
-    }
-
-    /// Liefert nur die Ernährungseinträge des aktuell ausgewählten Tages.
-    /// Dadurch bleiben Kalorien und Makronährstoffe immer synchron.
-    private var dayNutritionEntries: [NutritionEntry] {
-        nutritionEntries.filter {
-            Calendar.current.isDate($0.date, inSameDayAs: selectedDate)
-        }
-    }
-
-    /// Summiert einen Nährwert des Tages. Ohne Einträge bleibt der Wert nil,
-    /// damit die Übersicht „– g“ statt eines irreführenden Nullwerts zeigt.
-    func nutritionTotal(
-        _ keyPath: KeyPath<NutritionEntry, Double>
-    ) -> Double? {
-        guard !dayNutritionEntries.isEmpty else { return nil }
-        return dayNutritionEntries.reduce(0) { $0 + $1[keyPath: keyPath] }
-    }
-
     /// Wischen nach rechts zeigt den Vortag, nach links den nächsten Tag.
     private var daySwipe: some Gesture {
         DragGesture(minimumDistance: 40)
@@ -156,11 +146,11 @@ struct OverviewView: View {
     var body: some View {
         let cards = TodayCardLayout(data: cardLayoutData).visibleCards
         ScrollView {
-            VStack(spacing: VitaSpacing.cards) {
+            VStack(spacing: VitaSpacing.small) {
                 VitaRootHeader()
                 // Wischen wechselt den Tag nur auf den Karten; der Tagesstreifen
                 // darüber blättert selbst durch die Wochen.
-                VStack(spacing: VitaSpacing.cards) {
+                VStack(spacing: VitaSpacing.small) {
                     ForEach(cards) { card in
                         cardView(card)
                     }
@@ -183,7 +173,8 @@ struct OverviewView: View {
             .animation(.snappy, value: cards)
         }
         .vitaPageBackground()
-        .choreAlerts(actions: choreActions, pendingUndo: $pendingChoreUndo)
+        .onAppear(perform: sortHabits)
+        .onChange(of: selectedDate) { sortHabits() }
         // StoreKit verschickt diese Mitteilung auch aus Hintergrund-Threads.
         .onReceive(
             NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
@@ -201,6 +192,7 @@ struct OverviewView: View {
         .onChange(of: scenePhase) { _, newPhase in
             guard newPhase == .active else { return }
 
+            sortHabits()
             // HealthKit kann während der Hintergrundphase neue Werte erhalten.
             // Beim Zurückkehren werden diese Werte deshalb erneut gelesen.
             Task {
@@ -214,7 +206,7 @@ struct OverviewView: View {
     @ViewBuilder
     private func cardView(_ card: TodayCard) -> some View {
         switch card {
-        case .calories: calorieCard
+        case .calories: foodCard
         case .water: waterCard
         case .habits: habitsCard
         case .weight: weightCard
@@ -253,7 +245,7 @@ struct OverviewView: View {
             title: "Alle Karten ausgeblendet",
             systemImage: "rectangle.stack",
             message: "Blende unter „Karten anpassen“ wieder Karten ein.",
-            tint: accentColor
+            tint: accent.link
         ) {
             Button("Karten anpassen", action: onCustomizeCards)
                 .buttonStyle(.vitaProminent)

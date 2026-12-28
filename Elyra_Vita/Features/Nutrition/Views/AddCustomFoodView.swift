@@ -32,9 +32,11 @@ struct AddCustomFoodView: View {
     @State private var saturatedFat = ""
     @State private var salt = ""
     @State private var saveErrorMessage: String?
+    /// Rückfrage, wenn beim Speichern die Kalorien fehlen.
+    @State private var askingForCalories = false
     @FocusState private var focusedField: Field?
 
-    private enum Field { case name, brand, pieceWeight }
+    private enum Field { case name, brand, pieceWeight, calories }
 
     init(
         foodToEdit: CustomFood? = nil,
@@ -99,68 +101,89 @@ struct AddCustomFoodView: View {
     var body: some View {
         NavigationStack {
             Form {
-                if let barcode = initialBarcode, foodToEdit == nil {
-                    Section {
-                        HStack(spacing: VitaSpacing.medium) {
-                            VitaIconTile(systemImage: "barcode", color: VitaBrand.color)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Barcode \(barcode)")
-                                    .font(.subheadline.weight(.semibold).monospacedDigit())
-                                Text("Wird mit diesem Lebensmittel gespeichert.")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
+                Group {
+                    if let barcode = initialBarcode, foodToEdit == nil {
+                        Section {
+                            HStack(spacing: VitaSpacing.medium) {
+                                VitaIconTile(systemImage: "barcode", color: VitaPalette.calories)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Barcode \(barcode)")
+                                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                                    Text("Wird mit diesem Lebensmittel gespeichert.")
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                }
                             }
+                            .accessibilityElement(children: .combine)
                         }
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-
-                Section {
-                    TextField("Name", text: $name)
-                        .focused($focusedField, equals: .name)
-                        .submitLabel(.next)
-                        .onSubmit { focusedField = .brand }
-                    TextField("Marke (optional)", text: $brand)
-                        .focused($focusedField, equals: .brand)
-                        .submitLabel(.next)
-                        .onSubmit { focusedField = .pieceWeight }
-                    Picker("Basis", selection: $unit) {
-                        Text("Gramm").tag("g")
-                        Text("Milliliter").tag("ml")
                     }
 
-                    HStack {
-                        TextField("Gewicht pro Stück (optional)", text: $pieceWeight)
-                            .keyboardType(.decimalPad)
-                            .focused($focusedField, equals: .pieceWeight)
-                        Text("g")
-                            .foregroundStyle(.secondary)
-                    }
-                } header: {
-                    Text("Beschreibung")
-                } footer: {
-                    Text("Mit Gewicht pro Stück kann das Lebensmittel später auch als Stück erfasst werden.")
-                }
+                    Section {
+                        TextField("Name", text: $name)
+                            .focused($focusedField, equals: .name)
+                            .submitLabel(.next)
+                            .onSubmit { focusedField = .brand }
+                        TextField("Marke (optional)", text: $brand)
+                            .focused($focusedField, equals: .brand)
+                            .submitLabel(.next)
+                            .onSubmit { focusedField = .pieceWeight }
+                        Picker("Basis", selection: $unit) {
+                            Text("Gramm").tag("g")
+                            Text("Milliliter").tag("ml")
+                        }
 
-                Section("Nährwerte pro 100 \(unit)") {
-                    nutrientField("Kalorien", text: $calories, unit: "kcal")
-                    nutrientField("Eiweiß", text: $protein, unit: "g")
-                    nutrientField("Kohlenhydrate", text: $carbohydrates, unit: "g")
-                    nutrientField("Fett", text: $fat, unit: "g")
-                    nutrientField("Zucker", text: $sugar, unit: "g")
-                    nutrientField("Ballaststoffe", text: $fiber, unit: "g")
-                    nutrientField("Gesättigte Fettsäuren", text: $saturatedFat, unit: "g")
-                    nutrientField("Salz", text: $salt, unit: "g")
+                        HStack {
+                            TextField("Gewicht pro Stück (optional)", text: $pieceWeight)
+                                .keyboardType(.decimalPad)
+                                .focused($focusedField, equals: .pieceWeight)
+                            Text("g")
+                                .foregroundStyle(.secondary)
+                        }
+                    } header: {
+                        Text("Beschreibung")
+                    } footer: {
+                        Text("Mit Gewicht pro Stück kann das Lebensmittel später auch als Stück erfasst werden.")
+                    }
+
+                    Section {
+                        nutrientField("Kalorien", text: $calories, unit: "kcal", prompt: "z. B. 52")
+                            .focused($focusedField, equals: .calories)
+                        nutrientField("Eiweiß", text: $protein, unit: "g")
+                        nutrientField("Kohlenhydrate", text: $carbohydrates, unit: "g")
+                        nutrientField("Fett", text: $fat, unit: "g")
+                        nutrientField("Zucker", text: $sugar, unit: "g")
+                        nutrientField("Ballaststoffe", text: $fiber, unit: "g")
+                        nutrientField("Gesättigte Fettsäuren", text: $saturatedFat, unit: "g")
+                        nutrientField("Salz", text: $salt, unit: "g")
+                    } header: {
+                        Text("Nährwerte pro 100 \(unit)")
+                    } footer: {
+                        Text("Wichtig sind die Kalorien. Was du sonst leer lässt, zählt als 0.")
+                    }
                 }
+                .listRowBackground(VitaPalette.card)
             }
+            .vitaForm()
             .navigationTitle("Lebensmittel")
             .navigationBarTitleDisplayMode(.inline)
             .vitaGuardsUnsavedChanges(tracking: [name, brand, unit, pieceWeight, calories, protein, carbohydrates, fat, sugar, fiber, saturatedFat, salt]) { dismiss() }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Speichern", action: save)
-                        .disabled(!canSave)
+                    Button("Speichern") {
+                        if Self.isMissing(calories) {
+                            askingForCalories = true
+                        } else {
+                            save()
+                        }
+                    }
+                    .disabled(!canSave)
                 }
+            }
+            .alert("Kalorien fehlen", isPresented: $askingForCalories) {
+                Button("Kalorien eintragen", role: .cancel) { focusedField = .calories }
+                Button("Mit 0 kcal speichern", action: save)
+            } message: {
+                Text("Ohne Angabe zählt „\(name.trimmingCharacters(in: .whitespacesAndNewlines))“ in deinem Tagebuch mit 0 kcal.")
             }
             .vitaMessageAlert("Lebensmittel konnte nicht gespeichert werden", message: $saveErrorMessage, fallback: "Unbekannter Speicherfehler.")
         }
@@ -168,13 +191,15 @@ struct AddCustomFoodView: View {
 
     // MARK: - Eingabefelder
 
-    private func nutrientField(_ title: String, text: Binding<String>, unit: String) -> some View {
+    private func nutrientField(
+        _ title: String, text: Binding<String>, unit: String, prompt: String = "0"
+    ) -> some View {
         HStack {
             // Der Name hat Vorrang, damit z. B. „Gesättigte Fettsäuren“ nicht getrennt wird.
             Text(title)
                 .layoutPriority(1)
             Spacer(minLength: VitaSpacing.small)
-            TextField("0,0", text: text)
+            TextField(prompt, text: text)
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.trailing)
                 .frame(minWidth: 56, maxWidth: 110)
@@ -182,6 +207,11 @@ struct AddCustomFoodView: View {
             Text(unit)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    /// Leer heißt „nicht angegeben“. Eine eingetippte 0 ist eine Angabe.
+    static func isMissing(_ value: String) -> Bool {
+        value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private func parseNumber(_ value: String) -> Double? {

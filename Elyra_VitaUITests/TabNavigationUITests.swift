@@ -14,7 +14,7 @@ final class TabNavigationUITests: XCTestCase {
     func testEveryEntryOpensFromToday() {
         let app = launch()
         for _ in 1 ... 2 {
-            for (button, title) in [("Mahlzeit erfassen", "Mahlzeit"), ("Andere Wassermenge", "Wasser"), ("Gewicht erfassen", "Gewicht")] {
+            for (button, title) in [("overview.addMeal.lunch", "Mahlzeit"), ("Andere Wassermenge", "Wasser"), ("Gewicht eintragen", "Gewicht")] {
                 tapAfterScrolling(app.buttons[button], in: app)
                 let bar = app.navigationBars[title]
                 XCTAssertTrue(bar.waitForExistence(timeout: 4), "\(title) nicht offen")
@@ -100,8 +100,48 @@ final class TabNavigationUITests: XCTestCase {
         XCTAssertTrue(undo.waitForExistence(timeout: 2), "Rückgängig fehlt")
         undo.tap()
         XCTAssertTrue(undo.waitForNonExistence(timeout: 3))
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Wasser' AND label CONTAINS '0 / '")).firstMatch
-            .waitForExistence(timeout: 3), app.debugDescription)
+        let empty = NSPredicate(format: "value BEGINSWITH '0 von '")
+        expectation(for: empty, evaluatedWith: app.buttons["overview.water"])
+        waitForExpectations(timeout: 3)
+    }
+
+    /// Die Karten für Gewohnheiten und Aufgaben führen in ihren Tab.
+    @MainActor
+    func testTodayLeadsToHabitsAndTasks() {
+        let app = launch(["--demo-today"])
+        let tile = app.buttons["Dehnen"]
+        tapAfterScrolling(tile, in: app)
+        XCTAssertTrue((tile.value as? String)?.hasPrefix("Erledigt") == true, app.debugDescription)
+        for (card, tab) in [("overview.habits", "Gewohnheiten"), ("overview.tasks", "Aufgaben")] {
+            tapAfterScrolling(app.buttons[card], in: app)
+            XCTAssertTrue(app.tabBars.buttons[tab].isSelected, "\(card) öffnet \(tab) nicht")
+            app.tabBars.buttons["Heute"].tap()
+        }
+    }
+
+    /// Ohne Kalorien fragt das Speichern nach, statt still 0 kcal zu nehmen.
+    @MainActor
+    func testCustomFoodAsksForMissingCalories() {
+        let app = launch()
+        app.buttons["overview.meals"].tap()
+        app.buttons["nutrition.customFoods"].tap()
+        app.buttons["Eigenes Lebensmittel anlegen"].tap()
+        let name = app.textFields["Name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 3))
+        name.tap()
+        name.typeText("Testkeks")
+        app.buttons["Speichern"].tap()
+        let alert = app.alerts["Kalorien fehlen"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 3), app.debugDescription)
+        alert.buttons["Kalorien eintragen"].tap()
+        XCTAssertTrue(name.exists, "Das Blatt muss offen bleiben")
+        // Eine echte 0 geht ohne Rückfrage durch.
+        let calories = app.textFields["Kalorien"]
+        calories.tap()
+        calories.typeText("0")
+        app.buttons["Speichern"].tap()
+        XCTAssertTrue(app.staticTexts["Testkeks"].waitForExistence(timeout: 4), app.debugDescription)
+        XCTAssertFalse(alert.exists)
     }
 
     // MARK: - Anlegen in den Tabs

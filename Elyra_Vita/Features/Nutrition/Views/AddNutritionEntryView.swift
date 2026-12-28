@@ -24,7 +24,6 @@ struct AddNutritionEntryView: View {
     // MARK: - Eingaben
 
     let selectedDate: Date
-    @Environment(\.elyraAccentColor) var accentColor
     let entryToEdit: NutritionEntry?
     let initialMealType: NutritionMealType
     let startWithScanner: Bool
@@ -223,7 +222,6 @@ struct AddNutritionEntryView: View {
                 }
                 .vitaMessageAlert("Hinweis", message: $errorMessage)
         }
-        .tint(accentColor.vitaReadable)
     }
 }
 
@@ -284,7 +282,7 @@ extension AddNutritionEntryView {
         NutritionNumberParser.parse(amountText)
     }
 
-    private var canSaveCurrentFood: Bool {
+    var canSaveCurrentFood: Bool {
         selectedFood != nil
             && (parsedAmount ?? 0) > 0
             && nutritionValues != nil
