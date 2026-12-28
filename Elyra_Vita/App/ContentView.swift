@@ -57,7 +57,9 @@ struct ContentView: View {
     @State var showingNewHabit = false
     /// Mitteilung zum Einkauf, deren Liste nach dem nächsten Abgleich noch
     /// einmal gesucht wird: Der neue Artikel kommt oft erst damit an.
-    @State private var pendingTarget: (target: NotificationTarget, selection: String)?
+    @State private var pendingTarget: PendingTarget?
+    /// Im Eingabefeld des Einkaufs steht noch Text.
+    @State private var hasShoppingDraft = false
 
     /// Bearbeitungsmodus der Gewohnheiten-Liste (Reihenfolge ändern).
     @State var habitsEditMode: EditMode = .inactive
@@ -224,16 +226,26 @@ struct ContentView: View {
     private func openRequestedSection() {
         guard let target = NotificationRoute.take() else { return }
         let selection = target.selectList(in: modelContext)
-        pendingTarget = target.section == .shopping ? (target, selection) : nil
         navigation.open(target.section)
+        guard target.section == .shopping else {
+            pendingTarget = nil
+            return
+        }
+        // Ein Abgleich, der schon läuft, kennt das Neue vielleicht noch nicht.
+        pendingTarget = PendingTarget(target: target, selection: selection, runs: SyncCoordinator.shared.isSyncing ? 2 : 1)
+        Task { await SyncCoordinator.shared.syncSoon() }
     }
 
-    /// Nur, solange niemand selbst eine andere Liste gewählt hat.
+    /// Nur, solange niemand selbst eine andere Liste gewählt hat oder gerade
+    /// etwas eintippt: Der Wechsel leert das Feld.
     private func selectPendingTarget() {
-        guard let pending = pendingTarget else { return }
+        guard var pending = pendingTarget else { return }
         pendingTarget = nil
         let stored = UserDefaults.standard.string(forKey: ListSelection.shoppingKey) ?? ""
-        if stored == pending.selection { pending.target.selectList(in: modelContext) }
+        guard stored == pending.selection, !hasShoppingDraft else { return }
+        pending.selection = pending.target.selectList(in: modelContext)
+        pending.runs -= 1
+        if pending.runs > 0 { pendingTarget = pending }
     }
 
     /// Zeigt die Einladung aus einem Link. Offene Blätter schließen zuerst,
@@ -414,7 +426,7 @@ struct ContentView: View {
             value: AppSection.shopping
         ) {
             NavigationStack {
-                ShoppingView(onProfile: { showingSettings = true })
+                ShoppingView(hasDraft: $hasShoppingDraft, onProfile: { showingSettings = true })
                     .vitaTabHeader(String(localized: AppSection.shopping.title))
             }
             .vitaUndoToast()
@@ -532,6 +544,17 @@ struct ContentView: View {
             WaterUndo.remove(entry, in: context)
         }
     }
+}
+
+// MARK: - PendingTarget
+
+/// Ziel einer Mitteilung, das noch auf den Abgleich wartet.
+private struct PendingTarget {
+    let target: NotificationTarget
+    /// Damit gewählte Liste; steht inzwischen eine andere da, gilt die.
+    var selection: String
+    /// So viele Abgleiche lang wird noch gesucht.
+    var runs: Int
 }
 
 // MARK: - WaterUndo

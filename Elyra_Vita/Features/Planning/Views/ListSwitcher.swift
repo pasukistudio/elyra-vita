@@ -114,6 +114,7 @@ struct ListSwitcher: View {
     private var action: some View {
         HStack(spacing: 5) {
             Text(actionTitle)
+                .multilineTextAlignment(.leading)
             Image(systemName: "chevron.up.chevron.down")
                 .font(.footnote.weight(.semibold))
         }

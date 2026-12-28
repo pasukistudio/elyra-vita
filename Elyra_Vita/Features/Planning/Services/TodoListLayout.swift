@@ -7,7 +7,17 @@ import Foundation
 /// seine Seite ordnet, soll anderen im Haushalt nichts umstellen. Gespeichert
 /// wird als Text in UserDefaults (`@AppStorage`), je Liste die ID.
 enum TodoListLayout {
-    static let orderKey = "todoLists.order"
+    // Ohne Punkt: `@AppStorage` bemerkt sonst nicht, wenn Teilen den Wert ändert.
+    static let orderKey = "todoListOrder"
+    private static let formerOrderKey = "todoLists.order"
+
+    /// Übernimmt einmalig die Reihenfolge früherer Versionen. Beim Start, bevor
+    /// eine Ansicht oder die Uhr sie liest.
+    static func adoptFormerOrder(in defaults: UserDefaults = .standard) {
+        guard let former = defaults.string(forKey: formerOrderKey) else { return }
+        if defaults.string(forKey: orderKey) == nil { defaults.set(former, forKey: orderKey) }
+        defaults.removeObject(forKey: formerOrderKey)
+    }
 
     // MARK: - Reihenfolge
 

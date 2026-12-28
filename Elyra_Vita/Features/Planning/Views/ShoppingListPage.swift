@@ -12,6 +12,7 @@ struct ShoppingListPage<Switcher: View>: View {
     let history: [ShoppingListItemHistory]
     let isEditing: Bool
     let presenter: PlanningPresenter
+    @Binding var hasDraft: Bool
     @ViewBuilder var switcher: Switcher
 
     @State private var newItem = ""
@@ -41,6 +42,7 @@ struct ShoppingListPage<Switcher: View>: View {
         }
         .vitaList()
         .animation(.snappy, value: staying)
+        .onChange(of: newItem.isEmpty, initial: true) { hasDraft = !newItem.isEmpty }
     }
 
     // MARK: Kopf

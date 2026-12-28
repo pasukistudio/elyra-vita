@@ -47,7 +47,8 @@ struct HouseholdView: View {
                         }
                         .swipeActions {
                             if household.isOwner, !member.isMe {
-                                Button("Entfernen", role: .destructive) { confirmation = .remove(member, household) }
+                                // Ohne Rolle: Sie nähme die Zeile schon vor der Rückfrage heraus, und die Liste stürzt ab.
+                                Button("Entfernen") { confirmation = .remove(member, household) }
                                     .tint(.red)
                             }
                         }

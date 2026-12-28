@@ -172,6 +172,40 @@ final class TabNavigationUITests: XCTestCase {
         XCTAssertTrue(row("Gurken, 3 Stück", in: app).exists)
     }
 
+    /// Wischen, Löschen und die Rückfrage: Die Zeile bleibt bis zur Bestätigung stehen.
+    @MainActor
+    func testSwipeToDeleteAsksFirst() {
+        let app = launch(["--demo-todo-lists"])
+        // „Haushalt“ zählt Punkte, „Garten“ ist eine einfache Liste.
+        for (tab, switcher, list, title) in [
+            ("Aufgaben", "tasks.lists", "Haushalt", "Bad putzen"), ("Aufgaben", "tasks.lists", "Garten", "Rasen mähen"),
+            ("Einkauf", "shopping.lists", "Wocheneinkauf", "Bananen"),
+        ] {
+            app.tabBars.buttons[tab].tap()
+            if !app.buttons[switcher].label.hasPrefix(list) { choose(list, from: switcher, in: app) }
+            let entry = row(title, in: app)
+            XCTAssertTrue(entry.waitForExistence(timeout: 3) || scroll(to: entry, in: app), "\(title) fehlt")
+            _ = scroll(to: entry, in: app)
+            entry.swipeLeft()
+            app.buttons["Löschen"].firstMatch.tap()
+            let confirm = app.alerts.buttons["Löschen"]
+            XCTAssertTrue(confirm.waitForExistence(timeout: 3), app.debugDescription)
+            confirm.tap()
+            XCTAssertTrue(entry.waitForNonExistence(timeout: 4), "\(title) nicht gelöscht")
+            XCTAssertEqual(app.state, .runningForeground)
+        }
+    }
+
+    /// Der Knopf einer leeren Seite ist groß genug zum Tippen.
+    @MainActor
+    func testEmptyPageButtonIsLargeEnough() {
+        let app = launch()
+        app.tabBars.buttons["Einkauf"].tap()
+        let button = app.buttons["Einkaufsliste anlegen"]
+        XCTAssertTrue(button.waitForExistence(timeout: 3))
+        XCTAssertGreaterThanOrEqual(button.frame.height, 44)
+    }
+
     // MARK: - Hilfen
 
     @MainActor

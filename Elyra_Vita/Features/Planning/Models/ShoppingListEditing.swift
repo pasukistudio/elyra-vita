@@ -178,6 +178,7 @@ enum ShoppingListEditing {
             sortOrder: (items.map(\.sortOrder).max() ?? -1) + 1
         )
         context.insert(item)
+        if SharedLists.isShared(listID) { ListNews.shared.addedHere(item.id, to: listID) }
         return item
     }
 

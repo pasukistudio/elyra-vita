@@ -31,14 +31,13 @@ final class ListSelectionTests: XCTestCase {
     }
 
     func testRueckfallWennDieGewaehlteVerschwindet() {
-        func after(_ stored: String, _ before: [UUID], _ after: [UUID]) -> String {
-            ListSelection.remembered(stored: stored, before: before, after: after)
+        func remembered(_ stored: String, _ lists: [UUID]) -> String {
+            ListSelection.remembered(stored: stored, lists: lists)
         }
-        XCTAssertEqual(after(b.uuidString, [a, b], [a]), a.uuidString, "gelöscht")
-        XCTAssertEqual(after(b.uuidString, [a, b], [c, a, b]), b.uuidString, "neue Liste stört nicht")
-        XCTAssertEqual(after("", [a, b], [a, b]), a.uuidString, "erste Auswahl wird gemerkt")
-        XCTAssertEqual(after(c.uuidString, [a, b], [b]), c.uuidString, "geteilte Kopie kommt erst mit dem Abgleich")
-        XCTAssertEqual(after(b.uuidString, [b], []), b.uuidString)
+        XCTAssertEqual(remembered(b.uuidString, [a]), a.uuidString, "gelöscht, auch vor dem ersten Öffnen")
+        XCTAssertEqual(remembered(b.uuidString, [c, a, b]), b.uuidString, "neue Liste stört nicht")
+        XCTAssertEqual(remembered("", [a, b]), a.uuidString, "erste Auswahl wird gemerkt")
+        XCTAssertEqual(remembered(b.uuidString, []), b.uuidString)
     }
 
     func testTeilenSchreibtAuswahlUndReihenfolgeUm() {
@@ -49,6 +48,9 @@ final class ListSelectionTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: ListSelection.tasksKey), c.uuidString)
         XCTAssertEqual(defaults.string(forKey: ListSelection.shoppingKey), b.uuidString)
         XCTAssertEqual(TodoListLayout.storedOrder(in: defaults), [b, c])
+        XCTAssertEqual(ListSelection.remembered(stored: c.uuidString, lists: [b]), c.uuidString, "Kopie kommt erst mit dem Abgleich")
+        XCTAssertEqual(ListSelection.remembered(stored: c.uuidString, lists: [c, b]), c.uuidString)
+        XCTAssertEqual(ListSelection.remembered(stored: c.uuidString, lists: [b]), b.uuidString, "da gewesen und gelöscht")
     }
 
     // MARK: - Mitteilungen
@@ -95,6 +97,23 @@ final class ListSelectionTests: XCTestCase {
         XCTAssertEqual(target([week.id: home, party.id: home], [old, new], household: home), week.id)
         XCTAssertNil(target([week.id: home], [old], household: UUID()))
         XCTAssertNil(target([week.id: home], [old], household: nil))
+    }
+
+    /// Kaltstart: Welche Listen geteilt sind, ist erst nach dem Abgleich bekannt.
+    func testUnbekannterHaushaltMerktDieGezeigteListe() throws {
+        let context = ModelContext(try TestStore.inMemory())
+        let week = ShoppingList(name: "Woche"), older = ShoppingList(name: "Drogerie")
+        older.createdAt = week.createdAt.addingTimeInterval(-60)
+        [week, older].forEach(context.insert)
+        try context.save()
+        func select(_ stored: String) -> String {
+            defaults.set(stored, forKey: ListSelection.shoppingKey)
+            return NotificationTarget(section: .shopping, household: UUID()).selectList(in: context, defaults: defaults)
+        }
+        XCTAssertEqual(select(""), week.id.uuidString)
+        XCTAssertEqual(defaults.string(forKey: ListSelection.shoppingKey), week.id.uuidString)
+        XCTAssertEqual(select(UUID().uuidString), week.id.uuidString)
+        XCTAssertEqual(select(older.id.uuidString), older.id.uuidString)
     }
 
     // MARK: - Texte der Seiten
@@ -163,6 +182,9 @@ final class ListSelectionTests: XCTestCase {
         XCTAssertEqual(TaskSymbol.name(for: "Bad putzen"), "shower.fill")
         XCTAssertEqual(TaskSymbol.name(for: "Badminton spielen"), TaskSymbol.fallback)
         XCTAssertEqual(TaskSymbol.name(for: "Müll rausbringen"), "trash.fill")
+        XCTAssertEqual(TaskSymbol.name(for: "Auto waschen"), "car.fill")
+        XCTAssertEqual(TaskSymbol.name(for: "Fenster waschen"), "sparkles")
+        XCTAssertEqual(TaskSymbol.name(for: "Handtücher wechseln"), "tshirt.fill")
         for title in ["Spülmaschine", "Wäsche", "Kühlschrank", "Bett", "Staubsaugen", "Rasen", "Küche", "Lampe", "Paket",
                       "Auto", "Hund", "Anruf", "Termin", "Rechnung", "Regal anbringen", "Fenster", "Einkauf"] {
             let symbol = TaskSymbol.name(for: title)

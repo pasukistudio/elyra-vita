@@ -159,12 +159,13 @@ final class HabitNotificationResponder: NSObject, UNUserNotificationCenterDelega
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
         let userInfo = notification.request.content.userInfo
-        guard Self.isAlreadyVisible(userInfo: userInfo, households: ListNews.shared.fullyVisibleHouseholds) else {
-            return [.banner, .list, .sound]
+        // Das Neue gleich holen, damit ein Tipp auch die richtige Liste findet.
+        if PushPayload.listArea(userInfo) != nil {
+            Task { await SyncCoordinator.shared.syncSoon() }
         }
-        // Kein Banner über der Liste selbst; stattdessen gleich das Neue holen.
-        Task { await SyncCoordinator.shared.syncSoon() }
-        return []
+        // Kein Banner über der Liste selbst.
+        let isVisible = Self.isAlreadyVisible(userInfo: userInfo, households: ListNews.shared.fullyVisibleHouseholds)
+        return isVisible ? [] : [.banner, .list, .sound]
     }
 
     /// `households`: Haushalte, deren ganzer Einkauf gerade zu sehen ist.

@@ -208,6 +208,9 @@ final class PushTests: XCTestCase {
         open[b]?.insert(new)
         XCTAssertEqual(news.see(list: a, openItems: open, sharedWith: shared), [])
         XCTAssertEqual(news.see(list: mine, openItems: open, sharedWith: shared), [], "eigene Liste meldet nie")
+        // Selbst hinzugefügt ist nichts Neues.
+        news.addedHere(new, to: b)
+        XCTAssertEqual(news.see(list: a, openItems: open, sharedWith: shared), [home])
         // Erledigt sich ohne Ansehen: b ist gelöscht.
         open[b] = nil
         XCTAssertEqual(news.see(list: a, openItems: open, sharedWith: shared), [home])

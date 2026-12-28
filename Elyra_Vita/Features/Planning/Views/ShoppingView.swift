@@ -20,6 +20,8 @@ struct ShoppingView: View {
     @State private var isEditing = false
     /// Blätter und Rückfragen zu einzelnen Artikeln.
     @State private var presenter = PlanningPresenter()
+    /// Im Eingabefeld steht noch Text.
+    @Binding var hasDraft: Bool
     /// Öffnet Profil und Einstellungen; der Knopf steht wie auf allen Tabs ganz rechts.
     let onProfile: () -> Void
 
@@ -57,8 +59,8 @@ struct ShoppingView: View {
         }
         .onChange(of: list?.id) { isEditing = false }
         .onChange(of: shownItems.isEmpty) { isEditing = false }
-        .onChange(of: lists.map(\.id), initial: true) { before, after in
-            storedSelection = ListSelection.remembered(stored: storedSelection, before: before, after: after)
+        .onChange(of: lists.map(\.id), initial: true) { _, ids in
+            storedSelection = ListSelection.remembered(stored: storedSelection, lists: ids)
         }
         .sheet(isPresented: $showingNewList) {
             ShoppingListEditorView { storedSelection = $0.uuidString }
@@ -95,7 +97,8 @@ struct ShoppingView: View {
         let open = Dictionary(grouping: items.filter { !$0.isCompleted }, by: \.listID)
         let entries = lists.map { ListSwitcher.Entry(id: $0.id, name: $0.name, openCount: open[$0.id]?.count ?? 0) }
         return ShoppingListPage(
-            list: list, items: shownItems, history: history, isEditing: isEditing, presenter: presenter
+            list: list, items: shownItems, history: history, isEditing: isEditing, presenter: presenter,
+            hasDraft: $hasDraft
         ) {
             if let current = entries.first(where: { $0.id == list.id }) {
                 ListSwitcher(

@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - ProfileInitials
 
-/// Kürzel für den Avatar im Profilkopf: „Pascal Smith“ → „PS“, „Mira“ → „M“.
+/// Kürzel für den Avatar im Profilkopf: „Mira Smith“ → „MS“, „Mira“ → „M“.
 enum ProfileInitials {
     static func make(from name: String) -> String? {
         let words = name

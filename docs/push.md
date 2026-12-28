@@ -81,7 +81,9 @@ Stand ist; was seitdem kam, gilt nicht als gesehen.
 Der Einkauf zeigt eine Liste je Seite, der Server zählt aber je Haushalt. Die
 App meldet einen Haushalt deshalb erst als gesehen, wenn eine seiner Listen
 sichtbar ist und auf keiner anderen Liste desselben Haushalts ein offener
-Artikel steht, der auf diesem Gerät noch nicht zu sehen war. Das Banner bleibt
+Artikel steht, der auf diesem Gerät noch nicht zu sehen war (selbst
+Hinzugefügtes zählt nicht). Kommt die Mitteilung bei offener App an oder wird
+sie angetippt, gleicht die App sofort ab. Das Banner bleibt
 nur weg, wenn die gezeigte Liste die einzige geteilte des Haushalts ist.
 
 Weitere Bereiche: `area` erlaubt schon `todo`. Dazu fehlen dann ein Auslöser,

@@ -160,18 +160,33 @@ final class ListNews {
     /// Merkt die offenen Artikel der gezeigten Liste und liefert die Haushalte,
     /// deren Neues jetzt ganz gesehen ist.
     func see(list: UUID, openItems: [UUID: Set<UUID>], sharedWith households: [UUID: UUID]) -> Set<UUID> {
-        var seen = (defaults.dictionary(forKey: Keys.seenItems) as? [String: [String]] ?? [:])
-            .reduce(into: [UUID: Set<UUID>]()) { result, entry in
-                // Nur Listen, die es noch gibt.
-                guard let id = UUID(uuidString: entry.key), openItems[id] != nil else { return }
-                result[id] = Set(entry.value.compactMap(UUID.init(uuidString:)))
-            }
+        // Nur Listen, die es noch gibt.
+        var seen = seenItems.filter { openItems[$0.key] != nil }
         if households[list] != nil { seen[list] = openItems[list] ?? [] }
-        let stored = Dictionary(uniqueKeysWithValues: seen.map { ($0.key.uuidString, $0.value.map(\.uuidString).sorted()) })
-        if stored != defaults.dictionary(forKey: Keys.seenItems) as? [String: [String]] {
-            defaults.set(stored, forKey: Keys.seenItems)
-        }
+        if seen != seenItems { seenItems = seen }
         return Self.seenHouseholds(showing: list, openItems: openItems, seen: seen, sharedWith: households)
+    }
+
+    /// Selbst Hinzugefügtes ist nichts Neues, auch auf einer Liste, die gerade
+    /// nicht zu sehen ist (Zutaten aus einem Rezept).
+    func addedHere(_ item: UUID, to list: UUID) {
+        seenItems[list, default: []].insert(item)
+    }
+
+    private var seenItems: [UUID: Set<UUID>] {
+        get {
+            (defaults.dictionary(forKey: Keys.seenItems) as? [String: [String]] ?? [:])
+                .reduce(into: [:]) { result, entry in
+                    guard let id = UUID(uuidString: entry.key) else { return }
+                    result[id] = Set(entry.value.compactMap(UUID.init(uuidString:)))
+                }
+        }
+        set {
+            defaults.set(
+                Dictionary(uniqueKeysWithValues: newValue.map { ($0.key.uuidString, $0.value.map(\.uuidString).sorted()) }),
+                forKey: Keys.seenItems
+            )
+        }
     }
 
     /// Der Server zählt Neues je Haushalt, nicht je Liste. Steht auf einer

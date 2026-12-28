@@ -11,7 +11,7 @@ import XCTest
 @MainActor
 final class ProfileSettingsTests: XCTestCase {
     func testInitials() {
-        XCTAssertEqual(ProfileInitials.make(from: "Pascal"), "P")
+        XCTAssertEqual(ProfileInitials.make(from: "Mira"), "M")
         XCTAssertEqual(ProfileInitials.make(from: "  mira  lange "), "ML")
         XCTAssertEqual(ProfileInitials.make(from: "Anna-Lena Maria Schulz"), "AS")
         XCTAssertNil(ProfileInitials.make(from: "   "))

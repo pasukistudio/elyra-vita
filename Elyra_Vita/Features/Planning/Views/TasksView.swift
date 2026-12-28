@@ -41,8 +41,8 @@ struct TasksView: View {
         }
         .vitaPageBackground()
         .choreUndoToast()
-        .onChange(of: ordered.map(\.id), initial: true) { before, after in
-            storedSelection = ListSelection.remembered(stored: storedSelection, before: before, after: after)
+        .onChange(of: ordered.map(\.id), initial: true) { _, ids in
+            storedSelection = ListSelection.remembered(stored: storedSelection, lists: ids)
         }
         .sheet(isPresented: $showingNewList) {
             TodoListEditorView { storedSelection = $0.uuidString }

@@ -19,18 +19,27 @@ enum ListSelection {
 
     /// Was nach einer Änderung der Listen gemerkt bleibt. Verschwindet die
     /// gewählte, gilt ab jetzt die gezeigte: Sonst wechselte die Seite von
-    /// selbst, sobald eine neue Liste oben dazukommt. Eine noch nie gesehene
-    /// Kennung bleibt stehen, denn nach dem Teilen kommt die neue Liste erst
-    /// mit dem Abgleich.
-    static func remembered(stored: String, before: [UUID], after: [UUID]) -> String {
-        let known = UUID(uuidString: stored)
-        if let known, after.contains(known) || !before.contains(known) { return stored }
-        return after.first?.uuidString ?? stored
+    /// selbst, sobald eine neue Liste oben dazukommt. Nur eine geteilte Kopie
+    /// darf noch fehlen, sie kommt erst mit dem Abgleich.
+    static func remembered(stored: String, lists: [UUID]) -> String {
+        if let known = UUID(uuidString: stored) {
+            if lists.contains(known) {
+                // Da: Verschwindet sie später, gilt wieder die gezeigte.
+                awaited.remove(known)
+                return stored
+            }
+            if awaited.contains(known) { return stored }
+        }
+        return lists.first?.uuidString ?? stored
     }
+
+    /// Geteilte Kopien, die der Abgleich noch bringt.
+    private static var awaited: Set<UUID> = []
 
     /// Teilen ersetzt eine Liste durch eine neue. Auswahl und eigene
     /// Reihenfolge zeigen danach auf die neue.
     static func replace(_ old: UUID, with new: UUID, in defaults: UserDefaults = .standard) {
+        awaited.insert(new)
         for key in [tasksKey, shoppingKey] where UUID(uuidString: defaults.string(forKey: key) ?? "") == old {
             defaults.set(new.uuidString, forKey: key)
         }
@@ -99,13 +108,16 @@ extension NotificationTarget {
                 current: current
             )
         case .shopping:
+            let lists = (try? context.fetch(FetchDescriptor(sortBy: ShoppingList.pageOrder))) ?? []
+            // Ohne Treffer dieselbe Regel wie auf der Seite. Sonst sähe es nach dem
+            // Abgleich so aus, als hätte jemand selbst eine andere Liste gewählt.
             wanted = Self.shoppingList(
                 for: household,
-                lists: (try? context.fetch(FetchDescriptor(sortBy: ShoppingList.pageOrder))) ?? [],
+                lists: lists,
                 items: (try? context.fetch(FetchDescriptor<ShoppingListItem>())) ?? [],
                 sharedWith: SyncCoordinator.shared.listHouseholds,
                 current: current
-            )
+            ) ?? UUID(uuidString: ListSelection.remembered(stored: stored, lists: lists.map(\.id)))
         case .overview, .habits, .recipes:
             wanted = nil
         }
