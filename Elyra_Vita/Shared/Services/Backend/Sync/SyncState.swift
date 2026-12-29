@@ -49,9 +49,8 @@ struct SyncState: Codable, Equatable {
     /// Dasselbe beim Umstieg auf Format 5: Diese Zeilen bekommen den Plan
     /// „einmalig“ vom Server, bevor sie hochgehen.
     var pendingOnceMerge: Set<String> = []
-    /// Beim Umstieg auf Format 6: Aufgaben mit einem hier schon gewählten Symbol
-    /// (oder einer Farbe) und solche, die hier geändert und noch nicht
-    /// hochgeladen waren. Bei ihnen gilt die Wahl von hier, sonst die vom Server.
+    /// Beim Umstieg auf Format 6: alle Aufgaben, bis sie einmal mit Symbol und
+    /// Farbe neu geladen sind. Bei ihnen gilt die Wahl von hier, sonst die vom Server.
     var pendingStyleMerge: Set<String> = []
     /// Ob der Server das Auslassen einer Runde kennt (`skip_task`, Spalte
     /// `task_completions.skipped`). Ändert keine Fingerabdrücke: Ausgelassene

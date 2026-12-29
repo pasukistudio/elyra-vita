@@ -266,6 +266,65 @@ final class TaskStyleTests: XCTestCase {
         XCTAssertEqual(try serverRow(server, mine.id).string("symbol_name"), "house.fill")
     }
 
+    /// Umstieg bricht ab, bevor die Aufgaben neu geladen sind, danach wird hier
+    /// nur der Titel geändert: Die Wahl des anderen Geräts bleibt.
+    func testEditAfterInterruptedUpgradeKeepsTheServerChoice() async throws {
+        let (server, a, b, mine) = try await twoDevices(knowsStyle: false)
+        server.supportsStyle = true
+        try await b.sync()
+        try task(on: b).update(symbolName: "gift.fill", colorName: "coral")
+        try b.context.save()
+        try await b.sync()
+
+        server.failRowsOnce = .todoTasks
+        do {
+            try await a.sync()
+            XCTFail("sollte abbrechen")
+        } catch {}
+        XCTAssertEqual(a.engine.store.load().format, SyncState.currentFormat)
+        mine.update(title: "Regal anbringen")
+        try a.context.save()
+        try await a.sync()
+
+        let row = try serverRow(server, mine.id)
+        XCTAssertEqual(row.string("title"), "Regal anbringen")
+        XCTAssertEqual(row.string("symbol_name"), "gift.fill")
+        XCTAssertEqual(row.string("color_name"), "coral")
+        XCTAssertEqual(mine.symbolName, "gift.fill")
+        XCTAssertTrue(a.engine.store.load().pendingStyleMerge.isEmpty)
+    }
+
+    /// Bricht der Umstieg erst nach den Aufgaben ab, ist die Wahl der anderen
+    /// schon hier: Wer sie danach auf automatisch stellt, behält recht.
+    func testResetAfterReceivedChoiceIsNotUndone() async throws {
+        let (server, a, b, mine) = try await twoDevices(knowsStyle: false)
+        server.supportsStyle = true
+        try await b.sync()
+        try task(on: b).update(symbolName: "gift.fill", colorName: "coral")
+        try b.context.save()
+        try await b.sync()
+
+        server.supportsRecipes = true
+        server.failRowsOnce = .recipes
+        do {
+            try await a.sync()
+            XCTFail("sollte abbrechen")
+        } catch {}
+        XCTAssertEqual(mine.symbolName, "gift.fill")
+        mine.update(symbolName: "", colorName: "")
+        try a.context.save()
+        // Inzwischen ändert das andere Gerät dieselbe Aufgabe.
+        try task(on: b).update(note: "Dübel")
+        try b.context.save()
+        try await b.sync()
+        try await a.sync()
+
+        let row = try serverRow(server, mine.id)
+        XCTAssertEqual(row.string("symbol_name"), "")
+        XCTAssertEqual(row.string("color_name"), "")
+        XCTAssertEqual(mine.symbolName, "")
+    }
+
     /// Eine andere Person im Haushalt hat die neue App noch nicht: Von ihr ohne
     /// die Spalten geladene Zeilen kommen nach dem Update vollständig nach.
     func testRowsLoadedByTheOldAppCatchUpAfterTheUpdate() async throws {

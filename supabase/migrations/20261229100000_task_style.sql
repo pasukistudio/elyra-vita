@@ -14,8 +14,11 @@
 --    (abhaken, auslassen, zurücknehmen, Konto löschen, leeren) oder lesen
 --    Erledigungen und bleiben, wie sie sind.
 --  * Rechte und Zugriffsregeln gelten für die ganze Zeile und bleiben.
---  * Diese Datei darf vor oder nach der neuen App kommen: Ohne die Spalten
---    bleibt die Wahl auf dem Gerät und geht nach der Migration hoch.
+--  * Diese Datei gehört VOR die neue App. Ältere App-Stände vertragen sie.
+--    Ohne die Spalten läuft die neue App zwar, die Wahl bleibt aber nur auf
+--    dem Gerät und geht erst nach der Migration hoch. Bis dahin geht sie
+--    verloren, wenn die Liste geteilt wird (share_list legt neue Aufgaben an)
+--    oder wenn man sich abmeldet und die lokalen Daten entfernt.
 
 begin;
 

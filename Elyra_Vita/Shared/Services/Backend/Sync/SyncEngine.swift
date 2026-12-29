@@ -192,17 +192,18 @@ struct SyncEngine {
         for table in tables {
             let local = try SyncLocalStore.rows(of: table, in: context, format: target)
             let prefix = "\(table.rawValue)/"
+            let mergesStyle = target >= 6 && SyncLocalStore.styleColumns[table] != nil
             for (key, stored) in state.fingerprints where key.hasPrefix(prefix) {
                 // Hier gelöscht: Das Löschen geht wie bisher hoch.
                 guard let row = local[String(key.dropFirst(prefix.count))] else { continue }
+                // Auch unveränderte: Bricht der Lauf ab und wird hier danach etwas
+                // geändert, darf das die Wahl der anderen nicht leeren.
+                if mergesStyle { state.pendingStyleMerge.insert(key) }
                 if SyncFingerprint.of(SyncLocalStore.row(row, in: table, format: from)) == stored {
                     // Der Server hat noch kein Symbol und keine Farbe.
-                    let known = SyncLocalStore.withoutStyle(row, in: table)
-                    state.fingerprints[key] = SyncFingerprint.of(known)
-                    if known != row { state.pendingStyleMerge.insert(key) }
+                    state.fingerprints[key] = SyncFingerprint.of(SyncLocalStore.withoutStyle(row, in: table))
                     continue
                 }
-                if target >= 6 { state.pendingStyleMerge.insert(key) }
                 if from == 0 {
                     state.pendingPointsMerge.insert(key)
                 } else if from == 1 {
@@ -429,6 +430,8 @@ struct SyncEngine {
                 // Hier gelöscht, noch nicht gemeldet: das Löschen gewinnt.
                 continue
             }
+            // Ab jetzt ist die Wahl der anderen hier bekannt.
+            state.pendingStyleMerge.remove(key)
             toApply.append(row)
             applied[id] = local[id].map(SyncFingerprint.of) ?? ""
         }

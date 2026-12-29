@@ -109,6 +109,15 @@ final class VitaAccentTests: XCTestCase {
         }
     }
 
+    /// Farbkreise der Auswahl: hell trägt die Füllung, dunkel notfalls die Kontur.
+    func testColorDotsStandOutOnTheCard() {
+        let fills = HabitColor.allCases.map(\.color.vitaSymbolFill) + [VitaTone.tasks.solid]
+        for fill in fills {
+            XCTAssertGreaterThanOrEqual(VitaOklch.contrast(hex(fill, .light), hex(VitaPalette.card, .light)), 3)
+        }
+        XCTAssertGreaterThanOrEqual(VitaOklch.contrast(hex(VitaPalette.quietText, .dark), hex(VitaPalette.card, .dark)), 4.5)
+    }
+
     // MARK: Personen
 
     func testPersonColorsAreFixed() {

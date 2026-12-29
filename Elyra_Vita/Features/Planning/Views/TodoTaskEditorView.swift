@@ -245,98 +245,102 @@ struct TodoTaskEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    HStack(spacing: VitaSpacing.medium) {
-                        VitaSymbolField(systemImage: symbol, color: symbolColor, tone: .tasks, size: 52)
-                            .animation(.snappy, value: symbol)
-                        TextField("Was ist zu tun?", text: $title)
-                            .font(.title3.weight(.semibold))
-                            .focused($titleFocused)
+                Group {
+                    Section {
+                        HStack(spacing: VitaSpacing.medium) {
+                            VitaSymbolField(systemImage: symbol, color: symbolColor, tone: .tasks, size: 52)
+                                .animation(.snappy, value: symbol)
+                            TextField("Was ist zu tun?", text: $title)
+                                .font(.title3.weight(.semibold))
+                                .focused($titleFocused)
+                        }
+                        .padding(.vertical, VitaSpacing.xxSmall)
+                        TextField("Notiz (optional)", text: $note, axis: .vertical)
+                            .lineLimit(2 ... 5)
+                    } footer: {
+                        Text("In „\(list.name)“")
                     }
-                    .padding(.vertical, VitaSpacing.xxSmall)
-                    TextField("Notiz (optional)", text: $note, axis: .vertical)
-                        .lineLimit(2 ... 5)
-                } footer: {
-                    Text("In „\(list.name)“")
-                }
 
-                if offersPoints {
-                    recurrenceSection
-                }
+                    if offersPoints {
+                        recurrenceSection
+                    }
 
-                if hasPlan {
-                    pointsSection
-                }
+                    if hasPlan {
+                        pointsSection
+                    }
 
-                // Einmalig mit Punkten hat ein Datum wie gewöhnliche Aufgaben.
-                if !hasPlan || isOnce {
-                Section("Fällig") {
-                    VitaFlowLayout {
-                        ForEach(DueChoice.allCases) { choice in
-                            Button {
-                                withAnimation(.snappy) { apply(choice) }
-                            } label: {
-                                VitaChip(title: choice.title, isSelected: selectedChoice == choice, tint: accentColor)
+                    // Einmalig mit Punkten hat ein Datum wie gewöhnliche Aufgaben.
+                    if !hasPlan || isOnce {
+                        Section("Fällig") {
+                            VitaFlowLayout {
+                                ForEach(DueChoice.allCases) { choice in
+                                    Button {
+                                        withAnimation(.snappy) { apply(choice) }
+                                    } label: {
+                                        VitaChip(title: choice.title, isSelected: selectedChoice == choice, tint: accentColor)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityAddTraits(selectedChoice == choice ? .isSelected : [])
+                                }
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(selectedChoice == choice ? .isSelected : [])
+                            .padding(.vertical, VitaSpacing.xxSmall)
+                            if hasDueDate {
+                                DatePicker("Datum", selection: $dueDate, displayedComponents: .date)
+                            }
                         }
                     }
-                    .padding(.vertical, VitaSpacing.xxSmall)
-                    if hasDueDate {
-                        DatePicker("Datum", selection: $dueDate, displayedComponents: .date)
+
+                    // Bei Bedarf ist nie etwas fällig, einmalig nur mit Datum: sonst
+                    // gibt es nichts zu erinnern.
+                    if offersReminder {
+                        reminderSection
                     }
-                }
-                }
 
-                // Bei Bedarf ist nie etwas fällig, einmalig nur mit Datum: sonst
-                // gibt es nichts zu erinnern.
-                if offersReminder {
-                    reminderSection
-                }
-
-                // Aufgaben mit Punkten ordnen sich nach Fälligkeit, nicht nach Priorität.
-                if !hasPlan {
-                    Section("Priorität") {
-                        Picker("Priorität", selection: $priority) {
-                            Text("Niedrig").tag(0)
-                            Text("Normal").tag(1)
-                            Text("Hoch").tag(2)
+                    // Aufgaben mit Punkten ordnen sich nach Fälligkeit, nicht nach Priorität.
+                    if !hasPlan {
+                        Section("Priorität") {
+                            Picker("Priorität", selection: $priority) {
+                                Text("Niedrig").tag(0)
+                                Text("Normal").tag(1)
+                                Text("Hoch").tag(2)
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
                         }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
                     }
-                }
 
-                Section("Farbe") {
-                    VitaAutomaticRow(detail: "Farbe der Aufgaben", isSelected: symbolColor == nil) {
-                        colorName = ""
-                    } icon: {
-                        Circle().fill(VitaTone.tasks.solid).frame(width: 30, height: 30)
+                    Section("Farbe") {
+                        VitaAutomaticRow(detail: "Farbe der Aufgaben", isSelected: symbolColor == nil) {
+                            colorName = ""
+                        } icon: {
+                            VitaColorDot(color: VitaTone.tasks.solid)
+                        }
+                        .accessibilityIdentifier("task.color.automatic")
+                        VitaColorPicker(selected: HabitColor(rawValue: colorName)) { colorName = $0.rawValue }
                     }
-                    .accessibilityIdentifier("task.color.automatic")
-                    VitaColorPicker(selected: HabitColor(rawValue: colorName)) { colorName = $0.rawValue }
-                }
-                Section("Symbol") {
-                    VitaAutomaticRow(
-                        detail: "Passend zum Namen", isSelected: !HabitSymbols.isAvailable(symbolName)
-                    ) {
-                        symbolName = ""
-                    } icon: {
-                        VitaSymbolField(systemImage: TaskSymbol.name(for: title), color: symbolColor, tone: .tasks)
-                            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                    Section("Symbol") {
+                        VitaAutomaticRow(
+                            detail: "Passend zum Namen", isSelected: !HabitSymbols.isAvailable(symbolName)
+                        ) {
+                            symbolName = ""
+                        } icon: {
+                            VitaSymbolField(systemImage: TaskSymbol.name(for: title), color: symbolColor, tone: .tasks)
+                                .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                        }
+                        .accessibilityIdentifier("task.symbol.automatic")
+                        VitaSymbolPicker(
+                            selection: $symbolName, common: TaskAppearance.commonSymbols, all: TaskAppearance.allSymbols,
+                            color: symbolColor, tone: .tasks, moreIdentifier: "task.symbols.more"
+                        )
                     }
-                    .accessibilityIdentifier("task.symbol.automatic")
-                    VitaSymbolPicker(
-                        selection: $symbolName, common: TaskAppearance.commonSymbols, all: TaskAppearance.allSymbols,
-                        color: symbolColor, tone: .tasks, moreIdentifier: "task.symbols.more"
-                    )
-                }
 
-                if task != nil {
-                    VitaDeleteSection(title: "Aufgabe löschen") { askToDelete = true }
+                    if task != nil {
+                        VitaDeleteSection(title: "Aufgabe löschen") { askToDelete = true }
+                    }
                 }
+                .listRowBackground(VitaPalette.card)
             }
+            .vitaForm()
             .vitaDeleteConfirmation("Aufgabe löschen?", item: deletion, style: .alert) { task in
                 Text("\"\(task.title)\" wird dauerhaft aus dieser Liste entfernt.")
             } delete: { task in

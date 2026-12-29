@@ -87,9 +87,7 @@ struct VitaColorPicker: View {
             ForEach(HabitColor.allCases) { item in
                 let isSelected = selected == item
                 Button { onSelect(item) } label: {
-                    Circle()
-                        .fill(item.color.vitaSymbolFill)
-                        .frame(width: 30, height: 30)
+                    VitaColorDot(color: item.color.vitaSymbolFill)
                         .overlay {
                             if isSelected {
                                 Image(systemName: "checkmark")
@@ -110,6 +108,24 @@ struct VitaColorPicker: View {
         .padding(.vertical, VitaSpacing.xxSmall)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Farbe")
+    }
+}
+
+// MARK: - VitaColorDot
+
+/// Farbkreis der Auswahl. Dunkel mit feiner Kontur, sonst gehen dunkle Farben
+/// wie Marineblau auf der Karte unter.
+struct VitaColorDot: View {
+    let color: Color
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Circle()
+            .fill(color)
+            .overlay {
+                if colorScheme == .dark { Circle().strokeBorder(VitaPalette.quietText, lineWidth: 1) }
+            }
+            .frame(width: 30, height: 30)
     }
 }
 
