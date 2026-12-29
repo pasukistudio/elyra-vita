@@ -29,8 +29,9 @@ struct TodoTaskRow: View {
         let status = TodoTaskStatus(task: task, chore: chore)
         VitaCheckRow(
             title: task.title,
-            systemImage: TaskSymbol.name(for: task.title),
+            systemImage: task.displaySymbol,
             tone: .tasks,
+            symbolColor: task.displayColor,
             isDone: isDone,
             isWorking: chore?.isWorking == true,
             spokenDetails: spokenDetails(status),

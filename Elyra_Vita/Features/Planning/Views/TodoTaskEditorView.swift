@@ -22,6 +22,10 @@ struct TodoTaskEditorView: View {
     @State private var points: Int
     @State private var hasReminder: Bool
     @State private var reminderTime: Date
+    /// Gespeicherter Name; leer oder hier unbekannt heißt automatisch. Ein
+    /// unbekannter bleibt stehen, bis jemand etwas wählt.
+    @State private var symbolName: String
+    @State private var colorName: String
     @State private var askToDelete = false
     @FocusState private var titleFocused: Bool
     @Environment(\.elyraAccentColor) private var accentColor
@@ -179,6 +183,8 @@ struct TodoTaskEditorView: View {
         _intervalDays = State(initialValue: task?.recurrence == .interval ? task?.intervalDays ?? 2 : 2)
         _times = State(initialValue: (task?.recurrence.isCount ?? false) ? task?.times ?? 2 : 2)
         _points = State(initialValue: task?.points ?? 1)
+        _symbolName = State(initialValue: task?.symbolName ?? "")
+        _colorName = State(initialValue: task?.colorName ?? "")
         _hasReminder = State(initialValue: task?.reminderMinutes != nil)
         let minutes = task?.reminderMinutes ?? 9 * 60
         _reminderTime = State(initialValue: Calendar.current.date(
@@ -233,7 +239,7 @@ struct TodoTaskEditorView: View {
     /// Alle Eingaben, um Änderungen vor dem Schließen zu erkennen.
     private var inputs: [AnyHashable] {
         [title, note, hasDueDate, dueDate, priority, recurrence, weekdays, intervalDays, times, points,
-         hasReminder, reminderTime]
+         hasReminder, reminderTime, symbolName, colorName]
     }
 
     var body: some View {
@@ -241,7 +247,8 @@ struct TodoTaskEditorView: View {
             Form {
                 Section {
                     HStack(spacing: VitaSpacing.medium) {
-                        VitaIconTile(systemImage: "checklist", color: VitaPalette.tasks, size: 40)
+                        VitaSymbolField(systemImage: symbol, color: symbolColor, tone: .tasks, size: 52)
+                            .animation(.snappy, value: symbol)
                         TextField("Was ist zu tun?", text: $title)
                             .font(.title3.weight(.semibold))
                             .focused($titleFocused)
@@ -301,6 +308,31 @@ struct TodoTaskEditorView: View {
                     }
                 }
 
+                Section("Farbe") {
+                    VitaAutomaticRow(detail: "Farbe der Aufgaben", isSelected: symbolColor == nil) {
+                        colorName = ""
+                    } icon: {
+                        Circle().fill(VitaTone.tasks.solid).frame(width: 30, height: 30)
+                    }
+                    .accessibilityIdentifier("task.color.automatic")
+                    VitaColorPicker(selected: HabitColor(rawValue: colorName)) { colorName = $0.rawValue }
+                }
+                Section("Symbol") {
+                    VitaAutomaticRow(
+                        detail: "Passend zum Namen", isSelected: !HabitSymbols.isAvailable(symbolName)
+                    ) {
+                        symbolName = ""
+                    } icon: {
+                        VitaSymbolField(systemImage: TaskSymbol.name(for: title), color: symbolColor, tone: .tasks)
+                            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                    }
+                    .accessibilityIdentifier("task.symbol.automatic")
+                    VitaSymbolPicker(
+                        selection: $symbolName, common: TaskAppearance.commonSymbols, all: TaskAppearance.allSymbols,
+                        color: symbolColor, tone: .tasks, moreIdentifier: "task.symbols.more"
+                    )
+                }
+
                 if task != nil {
                     VitaDeleteSection(title: "Aufgabe löschen") { askToDelete = true }
                 }
@@ -324,6 +356,16 @@ struct TodoTaskEditorView: View {
                 }
             }
         }
+    }
+
+    // MARK: - Symbol und Farbe
+
+    private var symbol: String {
+        TaskAppearance.symbol(symbolName, title: title)
+    }
+
+    private var symbolColor: Color? {
+        TaskAppearance.color(colorName)
     }
 
     // MARK: - Haushaltspunkte
@@ -523,7 +565,9 @@ struct TodoTaskEditorView: View {
                 title: trimmedTitle,
                 note: note,
                 dueDate: hasDueDate && (!hasPlan || isOnce) ? dueDate : nil,
-                priority: priority
+                priority: priority,
+                symbolName: symbolName,
+                colorName: colorName
             )
             if offersPoints {
                 task.updateSchedule(
@@ -544,6 +588,8 @@ struct TodoTaskEditorView: View {
                 priority: priority,
                 sortOrder: next
             )
+            created.symbolName = symbolName
+            created.colorName = colorName
             if offersPoints {
                 created.updateSchedule(
                     recurrence: recurrence, weekdays: weekdays, intervalDays: intervalDays, times: times, points: points,

@@ -63,7 +63,7 @@ struct SyncEngine {
             && report == SyncReport()
             && state.pendingPointsMerge.isEmpty && state.pendingWeekdaysMerge.isEmpty
             && state.pendingTimesMerge.isEmpty && state.pendingOnDemandMerge.isEmpty
-            && state.pendingOnceMerge.isEmpty
+            && state.pendingOnceMerge.isEmpty && state.pendingStyleMerge.isEmpty
         try await run(scope: scope, household: nil, state: &state, context: context, report: &report, force: force,
                       uploadOnlyAfterReceiving: uploadOnlyAfterReceiving)
         for household in households {
@@ -78,6 +78,7 @@ struct SyncEngine {
         state.pendingTimesMerge = []
         state.pendingOnDemandMerge = []
         state.pendingOnceMerge = []
+        state.pendingStyleMerge = []
         if Self.mustSave(state, loaded: loaded, now: .now) {
             state.lastSyncAt = .now
             try store.save(state)
@@ -147,12 +148,13 @@ struct SyncEngine {
     // MARK: - Haushaltspunkte
 
     /// Kennt der Server neue Spalten (Haushaltspunkte, mehrere Wochentage,
-    /// Anzahl je Zeitraum), wechseln die Fingerabdrücke auf sie. Zeilen, die
-    /// sich hier seit dem letzten Abgleich nicht geändert haben, bekommen den
+    /// Anzahl je Zeitraum, Symbol und Farbe …), wechseln die Fingerabdrücke auf
+    /// sie. Zeilen, die sich hier seit dem letzten Abgleich nicht geändert haben, bekommen den
     /// neuen Fingerabdruck und gelten nicht als geändert; sonst würden sie die
     /// Angaben der anderen mit leeren oder alten Werten überschreiben
     /// (Wiederholung, Auswahl der Tage, Anzahl). Danach wird alles einmal neu
     /// geladen, weil die Zeilen bisher ohne die neuen Spalten ankamen.
+    /// Ein hier schon gewähltes Symbol (oder eine Farbe) bleibt und geht danach hoch.
     @MainActor
     private func upgradeFormatIfPossible(state: inout SyncState, context: ModelContext) async throws {
         guard state.format < SyncState.currentFormat else { return }
@@ -165,13 +167,19 @@ struct SyncEngine {
         if weekdays {
             // Die Migrationen kommen der Reihe nach: Anzahl nur mit mehreren
             // Wochentagen, „bei Bedarf“ nur mit der Anzahl, „einmalig“ nur mit
-            // „bei Bedarf“.
+            // „bei Bedarf“, Symbol und Farbe nur mit „einmalig“.
             var times = state.includesTimes
             if !times { times = try await backend.supportsTimesPerPeriod() }
             if times {
                 var onDemand = state.includesOnDemand
                 if !onDemand { onDemand = try await backend.supportsOnDemand() }
-                target = onDemand ? (try await backend.supportsOnce() ? 5 : 4) : 3
+                if onDemand {
+                    var once = state.includesOnce
+                    if !once { once = try await backend.supportsOnce() }
+                    target = once ? (try await backend.supportsTaskStyle() ? 6 : 5) : 4
+                } else {
+                    target = 3
+                }
             } else {
                 target = 2
             }
@@ -180,7 +188,7 @@ struct SyncEngine {
         guard target > from else { return }
         let tables = Set(SyncLocalStore.pointsColumns.keys).union(SyncLocalStore.weekdaysColumns.keys)
             .union(SyncLocalStore.timesColumns.keys).union(SyncLocalStore.onDemandColumns.keys)
-            .union(SyncLocalStore.onceColumns.keys)
+            .union(SyncLocalStore.onceColumns.keys).union(SyncLocalStore.styleColumns.keys)
         for table in tables {
             let local = try SyncLocalStore.rows(of: table, in: context, format: target)
             let prefix = "\(table.rawValue)/"
@@ -188,8 +196,14 @@ struct SyncEngine {
                 // Hier gelöscht: Das Löschen geht wie bisher hoch.
                 guard let row = local[String(key.dropFirst(prefix.count))] else { continue }
                 if SyncFingerprint.of(SyncLocalStore.row(row, in: table, format: from)) == stored {
-                    state.fingerprints[key] = SyncFingerprint.of(row)
-                } else if from == 0 {
+                    // Der Server hat noch kein Symbol und keine Farbe.
+                    let known = SyncLocalStore.withoutStyle(row, in: table)
+                    state.fingerprints[key] = SyncFingerprint.of(known)
+                    if known != row { state.pendingStyleMerge.insert(key) }
+                    continue
+                }
+                if target >= 6 { state.pendingStyleMerge.insert(key) }
+                if from == 0 {
                     state.pendingPointsMerge.insert(key)
                 } else if from == 1 {
                     state.pendingWeekdaysMerge.insert(key)
@@ -199,7 +213,7 @@ struct SyncEngine {
                     state.pendingOnDemandMerge.insert(key)
                     // Von 3 gleich auf 5: Auch „einmalig“ kannte die App bis eben nicht.
                     if target >= 5 { state.pendingOnceMerge.insert(key) }
-                } else {
+                } else if from == 4 {
                     state.pendingOnceMerge.insert(key)
                 }
             }
@@ -353,6 +367,8 @@ struct SyncEngine {
         var toApply: [SyncRow] = []
         // ID zum Fingerabdruck davor (leer, wenn die Zeile neu ist).
         var applied: [String: String] = [:]
+        // Symbol und Farbe laut Server, wenn die Wahl von hier bleibt und noch hochgeht.
+        var serverStyles: [String: SyncRow] = [:]
 
         for row in rows {
             guard let id = row.string("id")?.lowercased() else { continue }
@@ -381,6 +397,16 @@ struct SyncEngine {
             if let current = local[id] {
                 // Hier geändert, noch nicht hochgeladen: der lokale Stand gewinnt.
                 if let known, SyncFingerprint.of(current) != known {
+                    if state.pendingStyleMerge.remove(key) != nil {
+                        // Hier wurden nur Symbol oder Farbe gewählt: Alles andere kommt vom Server.
+                        if SyncFingerprint.of(SyncLocalStore.withoutStyle(current, in: table)) == known {
+                            toApply.append(SyncLocalStore.keepingStyle(of: current, in: row, table: table))
+                            applied[id] = SyncFingerprint.of(current)
+                            serverStyles[id] = row
+                            continue
+                        }
+                        try SyncLocalStore.applyStyle(row, to: table, in: context)
+                    }
                     // Vor dem Umstieg geändert: Die Punkte-Spalten kennt nur der Server.
                     if state.pendingPointsMerge.remove(key) != nil {
                         try SyncLocalStore.applyPoints(row, to: table, in: context)
@@ -422,7 +448,9 @@ struct SyncEngine {
             guard let row = local[id] else { continue }
             let after = SyncFingerprint.of(row)
             let key = SyncState.key(table, id)
-            state.fingerprints[key] = after
+            state.fingerprints[key] = serverStyles[id].map {
+                SyncFingerprint.of(SyncLocalStore.withStyle(of: $0, in: row, table: table))
+            } ?? after
             state.householdOf[key] = household
             state.ignored.remove(key)
             state.rememberParents(of: table, id: id, row: row)

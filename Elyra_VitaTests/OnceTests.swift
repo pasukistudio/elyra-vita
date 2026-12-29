@@ -491,7 +491,7 @@ final class OnceSyncTests: XCTestCase {
 
         let first = try await b.sync()
         XCTAssertEqual(first.uploaded, 0, "Beim Umstieg darf nichts hochgehen")
-        XCTAssertEqual(b.engine.store.load().format, 5)
+        XCTAssertEqual(b.engine.store.load().format, SyncState.currentFormat)
         XCTAssertEqual(try serverRow(server, task.id).string("recurrence"), "none")
         let mine = try XCTUnwrap(b.tasks().first)
         XCTAssertEqual(mine.recurrence, TodoRecurrence.none)

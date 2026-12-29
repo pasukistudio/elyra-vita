@@ -120,11 +120,17 @@ enum SyncLocalStore {
         .todoTasks: ["once"],
     ]
 
+    /// Symbol und Farbe einer Aufgabe. Ein Server ohne die Spalten bekommt sie
+    /// nicht, und die Fingerabdrücke enthalten sie dann auch nicht.
+    nonisolated static let styleColumns: [SyncTable: Set<String>] = [
+        .todoTasks: ["symbol_name", "color_name"],
+    ]
+
     /// Die Zeile mit genau den Spalten, die zu einem Stand der Fingerabdrücke
     /// gehören (`SyncState.format`): 0 ohne Haushaltspunkte, 1 mit ihnen, 2
     /// dazu mit den mehreren Wochentagen, 3 dazu mit der Anzahl je Zeitraum,
     /// 4 dazu mit dem Abstand bei „bei Bedarf“, 5 dazu mit dem Kennzeichen
-    /// „einmalig“.
+    /// „einmalig“, 6 dazu mit Symbol und Farbe.
     nonisolated static func row(_ row: SyncRow, in table: SyncTable, format: Int) -> SyncRow {
         var hidden = Set<String>()
         if format < 1 { hidden.formUnion(pointsColumns[table] ?? []) }
@@ -132,6 +138,7 @@ enum SyncLocalStore {
         if format < 3 { hidden.formUnion(timesColumns[table] ?? []) }
         if format < 4 { hidden.formUnion(onDemandColumns[table] ?? []) }
         if format < 5 { hidden.formUnion(onceColumns[table] ?? []) }
+        if format < 6 { hidden.formUnion(styleColumns[table] ?? []) }
         return hidden.isEmpty ? row : row.filter { !hidden.contains($0.key) }
     }
 
@@ -222,6 +229,8 @@ enum SyncLocalStore {
                     "points": SyncFormat.value(model.points),
                     "next_due": model.nextDue.map(SyncFormat.value) ?? .null,
                     "reminder_minutes": model.reminderMinutes.map(SyncFormat.value) ?? .null,
+                    "symbol_name": SyncFormat.value(model.symbolName),
+                    "color_name": SyncFormat.value(model.colorName),
                 ]
             }
         case .recipes, .recipeBooks, .recipeBookEntries:
@@ -308,6 +317,9 @@ enum SyncLocalStore {
             model.createdAt = created
             model.updatedAt = updated
             applyPoints(row, to: model)
+            // Ein Server ohne die Spalten ändert die Wahl hier nicht.
+            if row["symbol_name"] != nil { model.symbolName = row.string("symbol_name") ?? "" }
+            if row["color_name"] != nil { model.colorName = row.string("color_name") ?? "" }
         case .recipes, .recipeBooks, .recipeBookEntries:
             try applyRecipeRows([row], to: table, in: context)
         }
@@ -433,6 +445,43 @@ enum SyncLocalStore {
         if row["reminder_minutes"] != nil { model.reminderMinutes = row.int("reminder_minutes") }
         model.isCompleted = row.bool("is_completed") ?? false
         model.completedAt = SyncFormat.date(fromTimestamp: row.string("completed_at"))
+    }
+
+    // MARK: Symbol und Farbe
+
+    /// Für Zeilen, die beim Umstieg auf Symbol und Farbe hier geändert und noch
+    /// nicht hochgeladen waren: Was hier nicht gewählt ist, kommt vom Server.
+    static func applyStyle(_ row: SyncRow, to table: SyncTable, in context: ModelContext) throws {
+        guard table == .todoTasks, let id = row.uuid("id"),
+              let model = try context.fetch(FetchDescriptor<TodoTask>(predicate: #Predicate { $0.id == id })).first
+        else { return }
+        if model.symbolName.isEmpty { model.symbolName = row.string("symbol_name") ?? "" }
+        if model.colorName.isEmpty { model.colorName = row.string("color_name") ?? "" }
+    }
+
+    /// Die Zeile ohne gewähltes Symbol und Farbe, wie sie der Server nach der
+    /// Migration hat.
+    nonisolated static func withoutStyle(_ row: SyncRow, in table: SyncTable) -> SyncRow {
+        withStyle(of: [:], in: row, table: table)
+    }
+
+    /// `row` mit Symbol und Farbe aus `source` (fehlt dort etwas: leer).
+    /// Spalten, die `row` nicht hat, kommen nicht dazu.
+    nonisolated static func withStyle(of source: SyncRow, in row: SyncRow, table: SyncTable) -> SyncRow {
+        var result = row
+        for column in styleColumns[table] ?? [] where row[column] != nil {
+            result[column] = source[column] ?? .string("")
+        }
+        return result
+    }
+
+    /// Die Serverzeile, darin Symbol und Farbe von hier, soweit hier gewählt.
+    nonisolated static func keepingStyle(of local: SyncRow, in row: SyncRow, table: SyncTable) -> SyncRow {
+        var result = row
+        for column in styleColumns[table] ?? [] {
+            if let value = local.string(column), !value.isEmpty { result[column] = .string(value) }
+        }
+        return result
     }
 
     // MARK: Erledigungen

@@ -10,7 +10,7 @@ struct VitaCheckRow<Details: View, Trailing: View>: View {
     let title: String
     var systemImage: String?
     var tone: VitaTone = .petrol
-    /// Frei gewählte Farbe des Symbols statt des Tons, z. B. die einer Gewohnheit.
+    /// Frei gewählte Farbe des Symbols statt des Tons, z. B. die einer Gewohnheit oder Aufgabe.
     var symbolColor: Color?
     let isDone: Bool
     var isWorking = false
@@ -33,11 +33,7 @@ struct VitaCheckRow<Details: View, Trailing: View>: View {
         Button(action: onEdit ?? onToggle) {
             HStack(spacing: VitaSpacing.medium) {
                 if let systemImage, !isLarge {
-                    if let symbolColor {
-                        VitaSymbolField(systemImage: systemImage, color: symbolColor)
-                    } else {
-                        VitaSymbolField(systemImage: systemImage, tone: tone)
-                    }
+                    VitaSymbolField(systemImage: systemImage, color: symbolColor, tone: tone)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)

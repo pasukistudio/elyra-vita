@@ -34,6 +34,10 @@ protocol SyncBackend {
     /// `todo_tasks.once`). Ohne Netz wirft die Abfrage; "nein" heißt: die
     /// Spalte fehlt dort noch.
     func supportsOnce() async throws -> Bool
+    /// Ob der Server Symbol und Farbe einer Aufgabe kennt (Spalten
+    /// `todo_tasks.symbol_name` und `color_name`). Ohne Netz wirft die Abfrage;
+    /// "nein" heißt: die Spalten fehlen dort noch.
+    func supportsTaskStyle() async throws -> Bool
     /// Ob der Server Rezepte und Rezeptbücher kennt (Tabelle `recipes`). Ohne
     /// Netz wirft die Abfrage; "nein" heißt: die Tabelle fehlt dort noch.
     func supportsRecipes() async throws -> Bool
@@ -141,6 +145,18 @@ struct SupabaseSyncBackend: SyncBackend {
             // „once“ steckt auch in anderen Wörtern, daher mit „column“.
             let message = error.localizedDescription
             if message.contains("once"), message.contains("column") { return false }
+            throw error
+        }
+    }
+
+    func supportsTaskStyle() async throws -> Bool {
+        do {
+            _ = try await client.from("todo_tasks").select("symbol_name,color_name").limit(1).execute()
+            return true
+        } catch {
+            // Wie bei `weekdays`: PostgREST nennt die fehlende Spalte beim Namen.
+            let message = error.localizedDescription
+            if message.contains("symbol_name") || message.contains("color_name") { return false }
             throw error
         }
     }
