@@ -340,8 +340,7 @@ struct HabitEditorView: View {
         switch recurrence {
         case .daily: return "Jeden Tag."
         case .selectedDays: return "Nur an den markierten Tagen."
-        case .weekly: return "An beliebigen Tagen, bis das Wochenziel erreicht ist."
-        case .monthly: return "An beliebigen Tagen, bis das Monatsziel erreicht ist."
+        case .weekly, .monthly: return "An beliebigen Tagen. Mehr als das Ziel zählt auch, höchstens einmal am Tag."
         case .monthDay:
             if monthlyKind == .lastDay { return "Am letzten Tag jedes Monats, auch im Februar." }
             return monthDay > 28 ? "In kürzeren Monaten am letzten Tag." : "Jeden Monat am \(monthDay)."
