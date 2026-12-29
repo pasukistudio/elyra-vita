@@ -425,8 +425,8 @@ final class SchemaMigrationTests: XCTestCase {
     }
 
     func testPickerOffersAvailableSymbolsAndSixteenColors() {
-        XCTAssertEqual(HabitSymbols.all.count, 49)
-        XCTAssertEqual(Set(HabitSymbols.all.map(\.name)).count, 49)
+        XCTAssertEqual(HabitSymbols.all.count, 52)
+        XCTAssertEqual(Set(HabitSymbols.all.map(\.name)).count, 52)
         for item in HabitSymbols.all {
             XCTAssertTrue(HabitSymbols.isAvailable(item.name), item.name)
         }

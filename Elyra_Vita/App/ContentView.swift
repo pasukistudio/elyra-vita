@@ -53,22 +53,16 @@ struct ContentView: View {
     /// Steuert die Navigation zur SettingsView.
     @State var showingSettings = false
 
-    /// Steuert das Anlegen aus der Kopfzeile der Gewohnheiten.
-    @State var showingNewHabit = false
     /// Mitteilung zum Einkauf, deren Liste nach dem nächsten Abgleich noch
     /// einmal gesucht wird: Der neue Artikel kommt oft erst damit an.
     @State private var pendingTarget: PendingTarget?
     /// Im Eingabefeld des Einkaufs steht noch Text.
     @State private var hasShoppingDraft = false
 
-    /// Bearbeitungsmodus der Gewohnheiten-Liste (Reihenfolge ändern).
-    @State var habitsEditMode: EditMode = .inactive
-
     @State private var persistenceErrorMessage: String?
     /// Einladung aus einem Link; das Blatt fragt vor dem Beitreten nach.
     @State private var invitationRequest: InvitationRequest?
     @Environment(\.scenePhase) private var scenePhase
-    @Query(sort: \Habit.updatedAt, order: .reverse) var habits: [Habit]
     @Query private var todoLists: [TodoList]
 
     /// Tag, bis zu dem ein geöffneter Trend zeigt.
@@ -99,7 +93,6 @@ struct ContentView: View {
             openRequestedSection()
         }
         .onChange(of: SyncCoordinator.shared.lastSyncAt) { selectPendingTarget() }
-        .onChange(of: navigation.section) { habitsEditMode = .inactive }
         .sensoryFeedback(.selection, trigger: selectedDate)
         // Auffangnetz: Auf den gewählten Tag wird gebucht, er liegt nie nach heute.
         .onChange(of: selectedDate) { _, newDate in
@@ -378,11 +371,10 @@ struct ContentView: View {
             value: AppSection.habits
         ) {
             NavigationStack {
-                HabitsView(showingNewHabit: $showingNewHabit)
+                HabitsView()
                     .vitaPageBackground()
-                    .environment(\.editMode, $habitsEditMode)
                     .vitaTabHeader(String(localized: AppSection.habits.title))
-                    .toolbar { habitsToolbar }
+                    .toolbar { profileToolbar }
             }
             .vitaUndoToast()
         }

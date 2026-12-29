@@ -10,8 +10,12 @@ struct VitaCheckRow<Details: View, Trailing: View>: View {
     let title: String
     var systemImage: String?
     var tone: VitaTone = .petrol
+    /// Frei gewählte Farbe des Symbols statt des Tons, z. B. die einer Gewohnheit.
+    var symbolColor: Color?
     let isDone: Bool
     var isWorking = false
+    /// Gerade nichts abzuhaken: Pfeil statt Kreis, ein Tipp öffnet (`onEdit`).
+    var isResting = false
     /// Alles unter und neben dem Namen, für VoiceOver in einem Satz.
     var spokenDetails = ""
     /// Zustand für VoiceOver; ohne Angabe „erledigt“ oder „offen“.
@@ -29,7 +33,11 @@ struct VitaCheckRow<Details: View, Trailing: View>: View {
         Button(action: onEdit ?? onToggle) {
             HStack(spacing: VitaSpacing.medium) {
                 if let systemImage, !isLarge {
-                    VitaSymbolField(systemImage: systemImage, tone: tone)
+                    if let symbolColor {
+                        VitaSymbolField(systemImage: systemImage, color: symbolColor)
+                    } else {
+                        VitaSymbolField(systemImage: systemImage, tone: tone)
+                    }
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
@@ -62,6 +70,8 @@ struct VitaCheckRow<Details: View, Trailing: View>: View {
         Group {
             if isWorking {
                 ProgressView()
+            } else if isResting {
+                VitaChevron()
             } else if onEdit != nil {
                 Image(systemName: "pencil")
                     .font(.body.weight(.semibold))

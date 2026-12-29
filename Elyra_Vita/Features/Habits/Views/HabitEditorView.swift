@@ -1,12 +1,16 @@
 import SwiftData
 import SwiftUI
 
+/// Blatt zum Anlegen und Ändern einer Gewohnheit: Name, wie oft, Erinnerung,
+/// dann Aussehen, Health-Automatik und Pause.
 struct HabitEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @Environment(\.elyraAccentColor) private var accentColor
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let habit: Habit?
+    /// Löscht nach der Rückfrage; das Blatt schließt sich dabei selbst.
+    var onDelete: (() -> Void)?
     @State private var name: String
     @State private var note: String
     @State private var frequency: Frequency
@@ -22,7 +26,9 @@ struct HabitEditorView: View {
     @State private var reminderTime: Date
     @State private var symbolName: String
     @State private var colorName: String
-    @State private var symbolsExpanded = false
+    /// Zeigt auch die selteneren Symbole.
+    @State private var showsAllSymbols: Bool
+    @State private var deletion: Habit?
     /// Health-Automatik: an/aus, Kennzahl und Ziel.
     @State private var autoEnabled: Bool
     @State private var autoMetric: HabitAutoMetric
@@ -74,7 +80,7 @@ struct HabitEditorView: View {
         var title: String {
             switch self {
             case .days: "Bestimmte Tage"
-            case .count: "Mehrmals pro Woche"
+            case .count: "Mehrmals"
             }
         }
     }
@@ -124,8 +130,9 @@ struct HabitEditorView: View {
          pauseEnabled, pauseStart, pauseHasEnd, pauseEnd]
     }
 
-    init(habit: Habit? = nil) {
+    init(habit: Habit? = nil, onDelete: (() -> Void)? = nil) {
         self.habit = habit
+        self.onDelete = onDelete
         _name = State(initialValue: habit?.name ?? "")
         _note = State(initialValue: habit?.note ?? "")
         let recurrence = habit?.recurrence ?? .daily
@@ -149,6 +156,11 @@ struct HabitEditorView: View {
         _preset = State(initialValue: habit?.timePreset ?? .morning)
         _symbolName = State(initialValue: habit?.symbolName ?? "")
         _colorName = State(initialValue: habit?.colorName ?? "")
+        // Ein gewähltes seltenes Symbol gleich zeigen.
+        let symbolName = habit?.symbolName ?? ""
+        _showsAllSymbols = State(
+            initialValue: !symbolName.isEmpty && !HabitSymbols.common.contains { $0.name == symbolName }
+        )
         let metric = habit?.autoMetric
         _autoEnabled = State(initialValue: habit?.hasHealthAutomation ?? false)
         _autoMetric = State(initialValue: metric ?? .steps)
@@ -173,32 +185,41 @@ struct HabitEditorView: View {
     var body: some View {
         NavigationStack {
             formObservers(Form {
-                Section {
-                    HStack(spacing: VitaSpacing.medium) {
-                        VitaIconTile(systemImage: symbol, color: selectedColor.color, size: 44)
-                            .animation(.snappy, value: symbol)
-                        TextField("Name, z. B. Lesen", text: $name)
-                            .font(.title3.weight(.semibold))
-                            .focused($focusedField, equals: .name)
-                            .submitLabel(.next)
-                            .onSubmit { focusedField = .note }
+                Group {
+                    Section {
+                        HStack(spacing: VitaSpacing.medium) {
+                            VitaSymbolField(systemImage: symbol, color: previewColor, size: 52)
+                                .animation(.snappy, value: symbol)
+                            TextField("Name", text: $name, prompt: Text("Zum Beispiel Lesen"))
+                                .font(.title3.weight(.semibold))
+                                .focused($focusedField, equals: .name)
+                                .submitLabel(.next)
+                                .onSubmit { focusedField = .note }
+                        }
+                        .padding(.vertical, VitaSpacing.xxSmall)
+                        TextField("Notiz (optional)", text: $note, axis: .vertical)
+                            .focused($focusedField, equals: .note)
                     }
-                    .padding(.vertical, VitaSpacing.xxSmall)
-                    TextField("Notiz (optional)", text: $note, axis: .vertical)
-                        .focused($focusedField, equals: .note)
+                    repeatSection
+                    reminderSection
+                    Section("Farbe") { colorPicker }
+                    Section("Symbol") { symbolPicker }
+                    automationSection
+                    if habit != nil {
+                        pauseSection
+                        VitaDeleteSection(title: "Gewohnheit löschen") { deletion = habit }
+                    }
                 }
-                Section {
-                    symbolPicker
-                    colorPicker
-                }
-                repeatSection
-                reminderSection
-                automationSection
-                if habit != nil {
-                    pauseSection
-                }
+                .listRowBackground(VitaPalette.card)
             })
-            .navigationTitle("Gewohnheit")
+            .scrollContentBackground(.hidden)
+            .vitaDeleteConfirmation("Gewohnheit löschen?", item: $deletion, style: .alert) { habit in
+                Text("\"\(habit.name)\" wird mit allen Haken dauerhaft entfernt.")
+            } delete: { _ in
+                onDelete?()
+                dismiss()
+            }
+            .navigationTitle(habit == nil ? "Gewohnheit" : "Ändern")
             .navigationBarTitleDisplayMode(.inline)
             // Neu: gleich tippen können, wie bei den Listen. Erst wenn das Blatt
             // steht, sonst greift der Fokus nicht.
@@ -210,7 +231,7 @@ struct HabitEditorView: View {
             .vitaGuardsUnsavedChanges(tracking: inputs) { dismiss() }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Speichern", action: save)
+                    Button(habit == nil ? "Anlegen" : "Speichern", action: save)
                         .disabled(
                             name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                 || validationMessage != nil
@@ -229,7 +250,12 @@ struct HabitEditorView: View {
 
     // MARK: Symbol und Farbe
 
-    /// Zwei volle Reihen Farben wie im Prototyp; bei sehr großer Schrift weniger
+    /// Dieselbe Farbe wie auf der Seite: Ohne Wahl das Grün der Gewohnheiten.
+    private var previewColor: Color {
+        colorName.isEmpty ? VitaPalette.habits : selectedColor.color
+    }
+
+    /// Zwei volle Reihen Farben; bei sehr großer Schrift weniger
     /// Spalten, damit jede Fläche 44 Punkte breit bleibt.
     private func gridColumns(_ count: Int) -> [GridItem] {
         Array(repeating: GridItem(.flexible(), spacing: VitaSpacing.xxSmall), count: count)
@@ -239,42 +265,38 @@ struct HabitEditorView: View {
         dynamicTypeSize.isAccessibilitySize
     }
 
+    @ViewBuilder
     private var symbolPicker: some View {
-        DisclosureGroup(isExpanded: $symbolsExpanded) {
-            LazyVGrid(columns: gridColumns(isLargeText ? 4 : 7), spacing: VitaSpacing.xxSmall) {
-                ForEach(HabitSymbols.all, id: \.name) { item in
-                    let selected = symbolName == item.name
-                    Button {
-                        symbolName = item.name
-                        withAnimation(.snappy) { symbolsExpanded = false }
-                    } label: {
-                        Image(systemName: item.name)
-                            .font(.title3)
-                            // Symbole wachsen nur mäßig mit, sonst passen keine Spalten mehr.
-                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .foregroundStyle(selected ? selectedColor.color.vitaReadable : .primary)
-                            .background(selected ? selectedColor.color.opacity(0.22) : .clear, in: Circle())
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(item.title)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
+        LazyVGrid(columns: gridColumns(isLargeText ? 4 : 6), spacing: 10) {
+            ForEach(showsAllSymbols ? HabitSymbols.all : HabitSymbols.common, id: \.name) { item in
+                let selected = symbolName == item.name
+                Button { symbolName = item.name } label: {
+                    VitaSymbolField(systemImage: item.name, color: previewColor)
+                        .overlay {
+                            if selected {
+                                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                                    .strokeBorder(previewColor.vitaReadable, lineWidth: 2.5)
+                                    .padding(-3)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(item.title)
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
-            .padding(.vertical, VitaSpacing.xSmall)
-            if !symbolName.isEmpty {
-                Button("Symbol nach Tageszeit") {
-                    symbolName = ""
-                    withAnimation(.snappy) { symbolsExpanded = false }
-                }
-            }
-        } label: {
-            Label {
-                Text("Symbol ändern")
-            } icon: {
-                Image(systemName: symbol).foregroundStyle(selectedColor.color.vitaReadable)
-            }
+        }
+        // Symbole wachsen nur mäßig mit, sonst passen keine Spalten mehr.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .padding(.vertical, VitaSpacing.xSmall)
+        .sensoryFeedback(.selection, trigger: symbolName)
+        if !showsAllSymbols {
+            Button("Mehr Symbole") { withAnimation(.snappy) { showsAllSymbols = true } }
+                .accessibilityIdentifier("habit.symbols.more")
+        }
+        if !symbolName.isEmpty {
+            Button("Symbol nach Tageszeit") { symbolName = "" }
         }
     }
 
@@ -340,7 +362,7 @@ struct HabitEditorView: View {
                     .foregroundStyle(.red)
             }
         } header: {
-            Text("Wiederholung")
+            Text("Wie oft?")
         } footer: {
             Text(repeatFooter)
         }

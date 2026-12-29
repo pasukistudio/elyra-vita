@@ -111,10 +111,57 @@ final class TabNavigationUITests: XCTestCase {
         let app = launch()
         app.tabBars.buttons["Gewohnheiten"].tap()
         XCTAssertTrue(app.staticTexts["Noch keine Gewohnheit"].waitForExistence(timeout: 3))
-        app.buttons["toolbar.habits.add"].tap()
+        app.buttons["Gewohnheit anlegen"].tap()
         let editor = app.navigationBars["Gewohnheit"]
         XCTAssertTrue(editor.waitForExistence(timeout: 4), "Editor nicht offen")
         closeSheet(app, bar: editor)
+    }
+
+    /// Abhaken mit einem Tipp auf die Zeile, Rückgängig im Hinweis, Gestern nachholen.
+    @MainActor
+    func testHabitChecksOffAndCatchesUp() {
+        let app = launch(["--demo-habits"])
+        app.tabBars.buttons["Gewohnheiten"].tap()
+        XCTAssertTrue(app.staticTexts["2 von 5 geschafft"].waitForExistence(timeout: 4), app.debugDescription)
+        row("Spazieren gehen", in: app).tap()
+        XCTAssertTrue(app.staticTexts["3 von 5 geschafft"].waitForExistence(timeout: 3), app.debugDescription)
+        app.buttons["undoToast.undo"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["2 von 5 geschafft"].waitForExistence(timeout: 3))
+
+        XCTAssertTrue(row("Dehnen, Gestern fehlt, davor 5 Tage", in: app).exists, app.debugDescription)
+        app.buttons["Dehnen für gestern nachholen"].tap()
+        XCTAssertTrue(row("Dehnen, 6 Tage in Folge", in: app).waitForExistence(timeout: 3), app.debugDescription)
+        app.buttons["Dehnen, gestern nachgeholt"].tap()
+        XCTAssertTrue(app.buttons["Dehnen für gestern nachholen"].waitForExistence(timeout: 3))
+    }
+
+    /// Wischen mit Rückfrage, dann „Bearbeiten“ und Löschen im Blatt.
+    @MainActor
+    func testHabitDeletesFromRowAndEditor() {
+        let app = launch(["--demo-habits"])
+        app.tabBars.buttons["Gewohnheiten"].tap()
+        let walk = row("Spazieren gehen", in: app)
+        XCTAssertTrue(walk.waitForExistence(timeout: 4))
+        walk.swipeLeft()
+        app.buttons["Löschen"].firstMatch.tap()
+        XCTAssertTrue(app.alerts.buttons["Löschen"].waitForExistence(timeout: 3))
+        app.alerts.buttons["Löschen"].tap()
+        XCTAssertTrue(walk.waitForNonExistence(timeout: 4))
+
+        app.buttons["Bearbeiten"].firstMatch.tap()
+        // Mit Komma, sonst trifft es den Griff zum Ordnen.
+        let stretch = row("Dehnen,", in: app)
+        stretch.tap()
+        let editor = app.navigationBars["Ändern"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 4))
+        let delete = app.buttons["Gewohnheit löschen"]
+        for _ in 0 ..< 8 where !(delete.exists && delete.isHittable) { app.swipeUp() }
+        delete.tap()
+        XCTAssertTrue(app.alerts.buttons["Löschen"].waitForExistence(timeout: 3))
+        app.alerts.buttons["Löschen"].tap()
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(stretch.waitForNonExistence(timeout: 4), app.debugDescription)
+        XCTAssertEqual(app.state, .runningForeground)
     }
 
     /// Eine Liste je Seite: Die gewählte bleibt beim Tabwechsel stehen, und
