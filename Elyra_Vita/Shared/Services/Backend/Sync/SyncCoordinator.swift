@@ -498,8 +498,9 @@ final class SyncCoordinator {
             let engine = SyncEngine(backend: SupabaseSyncBackend(), store: store,
                                     offersHabits: HabitSyncConsent.isOffered,
                                     syncsHabits: HabitSyncConsent.isEnabled(for: user),
-                                    onHabitsMerged: {
-                                        // An die alten IDs erinnert dieses Gerät nicht mehr.
+                                    onHabitsChanged: {
+                                        // Anderswo abgehakt, geändert oder gelöscht: Die
+                                        // Erinnerungen hier ziehen nach.
                                         Task { await HabitNotificationService.reschedule(in: context) }
                                     })
             let report = try await engine.run(scope: user, context: context, force: force, localChanges: hasLocalChanges)

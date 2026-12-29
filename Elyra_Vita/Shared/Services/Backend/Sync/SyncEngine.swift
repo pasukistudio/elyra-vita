@@ -43,9 +43,11 @@ struct SyncEngine {
     var syncsHabits = false
     /// Hier merkt sich der erste Abgleich die alten IDs zusammengelegter Gewohnheiten.
     var defaults: UserDefaults = .standard
-    /// Gewohnheiten wurden zusammengelegt. Kommt sofort, auch wenn der Lauf
-    /// danach scheitert: Die alten Erinnerungen müssen weg.
-    var onHabitsMerged: (@MainActor () -> Void)?
+    /// Der Abgleich hat hier Gewohnheiten oder Haken geändert oder Gewohnheiten
+    /// zusammengelegt: Die Erinnerungen stimmen nicht mehr. Höchstens einmal je
+    /// Lauf und auch, wenn er danach scheitert. Die eigenen Zeilen, die nur
+    /// zurückkommen, zählen nicht.
+    var onHabitsChanged: (@MainActor () -> Void)?
 
     /// `localChanges`: ob seit dem letzten vollständigen Lauf hier etwas
     /// gespeichert wurde (`SyncLocalChanges`). Ohne lokale Änderung wird ein
@@ -121,6 +123,8 @@ struct SyncEngine {
         let upTo = try await backend.sequence(of: scope)
         var deletedRemotely: Set<String> = []
         var serverHadNews = false
+        var habitsChanged = false
+        defer { if habitsChanged { onHabitsChanged?() } }
 
         // Jede Gruppe ab ihrem eigenen Zählerstand (siehe `SyncTableGroup`).
         for group in state.syncedGroups(household: household) {
@@ -129,8 +133,9 @@ struct SyncEngine {
             serverHadNews = true
             for table in group.tables {
                 let rows = try await backend.rows(table, scope: scope, after: cursor, upTo: upTo)
-                try receive(rows, table: table, household: household, state: &state, context: context,
-                            report: &report, deletedRemotely: &deletedRemotely)
+                let changed = try receive(rows, table: table, household: household, state: &state, context: context,
+                                          report: &report, deletedRemotely: &deletedRemotely)
+                if changed, group == .habits { habitsChanged = true }
                 // Was schon übernommen ist, muss als bekannt gelten, auch wenn es
                 // später abbricht. Der Zählerstand folgt erst am Ende.
                 try store.save(state)
@@ -150,7 +155,8 @@ struct SyncEngine {
             if !merged.isEmpty { serverHadNews = true }
         }
         if household == nil, state.isSynced(.habits), !state.habitsMerged {
-            try mergeHabits(state: &state, context: context, report: &report, deletedRemotely: &deletedRemotely)
+            try mergeHabits(state: &state, context: context, report: &report, deletedRemotely: &deletedRemotely,
+                            habitsChanged: &habitsChanged)
             serverHadNews = true
         }
 
@@ -167,7 +173,8 @@ struct SyncEngine {
     /// Hochladen der Gewohnheiten: Gleiche werden eins (`HabitFirstMerge`).
     @MainActor
     private func mergeHabits(
-        state: inout SyncState, context: ModelContext, report: inout SyncReport, deletedRemotely: inout Set<String>
+        state: inout SyncState, context: ModelContext, report: inout SyncReport, deletedRemotely: inout Set<String>,
+        habitsChanged: inout Bool
     ) throws {
         // Erst die Paare sichern, dann ändern: Nach einem Abbruch gelten dieselben.
         let plan = try state.habitMergePlan ?? HabitFirstMerge.plan(state: state, in: context)
@@ -175,13 +182,13 @@ struct SyncEngine {
         try store.save(state)
         let merged = try HabitFirstMerge.apply(plan, state: state, in: context, defaults: defaults)
         report.merged += merged.habits
+        if merged.habits > 0 { habitsChanged = true }
         // Kam ein solcher Tag eben als zurückgenommen vom Server, gilt er
         // wieder und geht noch in diesem Lauf hoch.
         deletedRemotely.subtract(merged.movedCompletions.map { SyncState.key(.habitCompletions, $0) })
         state.habitsMerged = true
         state.habitMergePlan = nil
         try store.save(state)
-        if merged.habits > 0 { onHabitsMerged?() }
     }
 
     // MARK: - Haushaltspunkte
@@ -410,12 +417,13 @@ struct SyncEngine {
 
     // MARK: - Herunterladen
 
+    /// Übernimmt Zeilen vom Server. `true`, wenn sich hier dadurch etwas geändert hat.
     @MainActor
     private func receive(
         _ rows: [SyncRow], table: SyncTable, household: String?, state: inout SyncState, context: ModelContext,
         report: inout SyncReport, deletedRemotely: inout Set<String>
-    ) throws {
-        guard !rows.isEmpty else { return }
+    ) throws -> Bool {
+        guard !rows.isEmpty else { return false }
         var local = try SyncLocalStore.rows(of: table, in: context, format: state.format)
         var toRemove: [String] = []
         var toApply: [SyncRow] = []
@@ -427,13 +435,22 @@ struct SyncEngine {
         for row in rows {
             guard let id = row.string("id")?.lowercased() else { continue }
             let key = SyncState.key(table, id)
+            let isOwnUncheck = state.sentUnchecks.remove(key) != nil
 
             if row.isDeleted {
+                // Auf einem anderen Gerät zurückgenommen: Heute hakt die Health-Automatik
+                // auch hier nicht mehr ab, und ihr eigener Haken weicht. Von Hand
+                // Abgehaktes, das der Server noch nicht kennt, gilt (unten).
+                var yields = false
+                if table == .habitCompletions, !isOwnUncheck, !state.ignored.contains(key) {
+                    let isUnknown = local[id] != nil && state.fingerprints[key] == nil
+                    yields = try SyncLocalStore.noteRemoteUncheck(row, onlyIfAutoChecked: isUnknown, in: context)
+                }
                 // Feste ID (Bucheintrag, Abschluss), hier neu oder wieder angelegt, ohne dass
                 // dieses Gerät die Zeile auf dem Server als gültig kannte: Das
                 // gilt, auch gegen die eigene Löschung, die gerade zurückkommt.
                 // Es geht danach wieder hoch.
-                if table.isRevivable, local[id] != nil, state.fingerprints[key] == nil, !state.ignored.contains(key) {
+                if !yields, table.isRevivable, local[id] != nil, state.fingerprints[key] == nil, !state.ignored.contains(key) {
                     state.forgetParents(of: table, id: id)
                     state.householdOf[key] = nil
                     continue
@@ -500,6 +517,7 @@ struct SyncEngine {
         if changedLocally?.isEmpty != true {
             local = try SyncLocalStore.rows(of: table, in: context, format: state.format)
         }
+        var changed = !toRemove.isEmpty
         for (id, before) in applied {
             guard let row = local[id] else { continue }
             let after = SyncFingerprint.of(row)
@@ -511,8 +529,12 @@ struct SyncEngine {
             state.ignored.remove(key)
             state.rememberParents(of: table, id: id, row: row)
             // Die eigenen Änderungen kommen noch einmal zurück: sie zählen nicht.
-            if after != before { report.received += 1 }
+            if after != before {
+                report.received += 1
+                changed = true
+            }
         }
+        return changed
     }
 
     // MARK: - Hochladen
@@ -636,6 +658,7 @@ struct SyncEngine {
                     state.fingerprints[SyncState.key(table, id)] = nil
                     state.forgetParents(of: table, id: id)
                     state.householdOf[SyncState.key(table, id)] = nil
+                    if table == .habitCompletions { state.sentUnchecks.insert(SyncState.key(table, id)) }
                 }
                 report.deletedOnServer += ids.count
                 try store.save(state)

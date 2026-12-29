@@ -206,6 +206,190 @@ final class HabitSyncTests: XCTestCase {
                        SyncFormat.timestamp(try completions(on: second)[0].completedAt))
     }
 
+    // MARK: Erinnerungen und Health-Automatik
+
+    /// Nur was sich hier wirklich ändert, plant die Erinnerungen neu.
+    func testOnlyRealChangesFromTheServerAreReported() async throws {
+        let server = FakeSyncBackend()
+        let first = try makeDevice(server)
+        let second = try makeDevice(server)
+        let habit = try makeHabit(on: first)
+        try await first.sync()
+        XCTAssertEqual(first.habitChangeCalls, 0, "hochladen ändert hier nichts")
+        try await second.sync()
+        XCTAssertEqual(second.habitChangeCalls, 1, "neue Gewohnheit")
+
+        // Abgehakt, zurückgenommen, geändert und gelöscht: je einmal.
+        try setDone(true, habit.id, on: first)
+        try await first.sync()
+        try await second.sync()
+        XCTAssertEqual(second.habitChangeCalls, 2)
+        try setDone(false, habit.id, on: first)
+        try await first.sync()
+        try await second.sync()
+        XCTAssertEqual(second.habitChangeCalls, 3)
+        habit.reminderHour = 19
+        try setDone(true, habit.id, on: first)
+        try await first.sync()
+        try await second.sync()
+        XCTAssertEqual(second.habitChangeCalls, 4, "Gewohnheit und Haken zusammen einmal")
+        first.context.insert(ShoppingList(name: "Einkauf"))
+        try first.context.save()
+        try await first.sync()
+        try await second.sync()
+        try await second.sync()
+        XCTAssertEqual(second.habitChangeCalls, 4, "andere Tabellen und ruhige Läufe zählen nicht")
+        try SyncLocalStore.deleteHabitRows(ids: [habit.id], from: .habits, in: first.context)
+        try first.context.save()
+        try await first.sync()
+        try await second.sync()
+        XCTAssertEqual(second.habitChangeCalls, 5)
+        // Eigene Zeilen, die nur zurückkommen.
+        try await first.sync()
+        XCTAssertEqual(first.habitChangeCalls, 0)
+    }
+
+    /// Der Abbruch kommt nach den Gewohnheiten: Sie sind schon hier, also gilt die Meldung.
+    func testChangesAreReportedEvenIfTheRunFailsLater() async throws {
+        let server = FakeSyncBackend()
+        let first = try makeDevice(server)
+        let second = try makeDevice(server)
+        try makeHabit(on: first)
+        try await first.sync()
+        server.failRowsOnce = .habitCompletions
+        do {
+            try await second.sync()
+            XCTFail("Abbruch erwartet")
+        } catch {}
+        XCTAssertEqual(try habits(on: second).count, 1)
+        XCTAssertEqual(second.habitChangeCalls, 1)
+    }
+
+    private func makeWalk(on device: Device) throws -> Habit {
+        let habit = try makeHabit("Spazieren", on: device)
+        habit.autoMetricRaw = HabitAutoMetric.steps.rawValue
+        habit.autoTarget = 8000
+        try device.context.save()
+        return habit
+    }
+
+    /// Die Automatik läuft mit erreichtem Ziel; liefert, ob sie abgehakt hat.
+    @discardableResult
+    private func autoCheck(on device: Device) throws -> Bool {
+        let checked = try HabitAutoCheck.apply(values: [.steps: 9000], in: device.context)
+        try device.context.save()
+        return !checked.isEmpty
+    }
+
+    func testUncheckStopsTheHealthAutomationOnTheOtherDevice() async throws {
+        let server = FakeSyncBackend()
+        let first = try makeDevice(server)
+        let second = try makeDevice(server)
+        let habit = try makeWalk(on: first)
+        XCTAssertTrue(try autoCheck(on: first))
+        try await first.sync()
+        try await second.sync()
+        XCTAssertEqual(try completions(on: second).count, 1)
+
+        try setDone(false, habit.id, on: first)
+        try await first.sync()
+        try await second.sync()
+        XCTAssertFalse(try autoCheck(on: second), "bleibt heute zurückgenommen")
+        for device in [first, second, first, second] { try await device.sync() }
+        XCTAssertTrue(try completions(on: first).isEmpty)
+        XCTAssertTrue(try completions(on: second).isEmpty)
+        XCTAssertTrue(server.liveIDs(.habitCompletions).isEmpty)
+
+        // Von Hand geht es weiter, auf jedem Gerät.
+        try setDone(true, habit.id, on: second)
+        for device in [second, first] { try await device.sync() }
+        XCTAssertEqual(try completions(on: first).count, 1)
+    }
+
+    /// Das zweite Gerät hakt beim Öffnen ab, bevor es vom Zurücknehmen weiß.
+    func testAutomaticCheckBeforeTheSyncYieldsToTheUncheck() async throws {
+        let server = FakeSyncBackend()
+        let first = try makeDevice(server)
+        let second = try makeDevice(server)
+        let habit = try makeWalk(on: first)
+        try await first.sync()
+        try await second.sync()
+        try autoCheck(on: first)
+        try await first.sync()
+        try setDone(false, habit.id, on: first)
+        try await first.sync()
+
+        XCTAssertTrue(try autoCheck(on: second))
+        try await second.sync()
+        XCTAssertTrue(try completions(on: second).isEmpty)
+        XCTAssertFalse(try autoCheck(on: second))
+        for device in [first, second] { try await device.sync() }
+        XCTAssertTrue(server.liveIDs(.habitCompletions).isEmpty)
+        XCTAssertTrue(try completions(on: first).isEmpty)
+    }
+
+    /// Von Hand abgehakt gilt, auch wenn der andere eben zurückgenommen hat.
+    func testManualCheckBeforeTheSyncStays() async throws {
+        let server = FakeSyncBackend()
+        let first = try makeDevice(server)
+        let second = try makeDevice(server)
+        let habit = try makeWalk(on: first)
+        try await first.sync()
+        try await second.sync()
+        try setDone(true, habit.id, on: first)
+        try await first.sync()
+        try setDone(false, habit.id, on: first)
+        try await first.sync()
+
+        try setDone(true, habit.id, on: second)
+        for device in [second, first] { try await device.sync() }
+        XCTAssertEqual(server.liveIDs(.habitCompletions).count, 1)
+        XCTAssertEqual(try completions(on: first).count, 1)
+        XCTAssertNil(try habits(on: second).first?.autoPausedDay)
+    }
+
+    /// Nach dem eigenen Zurücknehmen ein neues Ziel: Die Automatik darf wieder
+    /// abhaken, auch wenn die eigene Löschung erst danach zurückkommt.
+    func testOwnUncheckComingBackDoesNotStopANewGoal() async throws {
+        let server = FakeSyncBackend()
+        let first = try makeDevice(server)
+        let habit = try makeWalk(on: first)
+        try autoCheck(on: first)
+        try await first.sync()
+        try setDone(false, habit.id, on: first)
+        try await first.sync()
+        XCTAssertEqual(state(of: first).sentUnchecks.count, 1)
+
+        habit.autoTarget = 7000
+        habit.autoPausedDay = nil
+        XCTAssertTrue(try autoCheck(on: first))
+        try await first.sync()
+        XCTAssertEqual(try completions(on: first).count, 1)
+        XCTAssertNil(habit.autoPausedDay)
+        XCTAssertEqual(server.liveIDs(.habitCompletions).count, 1)
+        XCTAssertTrue(state(of: first).sentUnchecks.isEmpty)
+    }
+
+    /// Ein Haken von gestern oder ohne Automatik hält nichts an.
+    func testOnlyTodaysUncheckStopsTheAutomation() async throws {
+        let server = FakeSyncBackend()
+        let first = try makeDevice(server)
+        let second = try makeDevice(server)
+        let walk = try makeWalk(on: first)
+        let read = try makeHabit(on: first)
+        try setDone(true, walk.id, daysAgo: 1, on: first)
+        try setDone(true, read.id, on: first)
+        try await first.sync()
+        try await second.sync()
+        try setDone(false, walk.id, daysAgo: 1, on: first)
+        try setDone(false, read.id, on: first)
+        try await first.sync()
+        try await second.sync()
+        XCTAssertTrue(try completions(on: second).isEmpty)
+        XCTAssertTrue(try habits(on: second).allSatisfy { $0.autoPausedDay == nil })
+        XCTAssertTrue(try autoCheck(on: second))
+    }
+
     // MARK: Löschen
 
     func testDeletingAHabitTakesItsCompletionsAlongAndIsNoMassDeletion() async throws {

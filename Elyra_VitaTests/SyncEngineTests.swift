@@ -466,8 +466,8 @@ final class Device {
     /// Eigene `UserDefaults` je Gerät (alte IDs zusammengelegter Gewohnheiten).
     let defaults: UserDefaults
     private let defaultsName = "Device.\(UUID().uuidString)"
-    /// Wie oft das Zusammenlegen gemeldet wurde.
-    private(set) var habitMergeCalls = 0
+    /// Wie oft geänderte Gewohnheiten gemeldet wurden (Erinnerungen neu planen).
+    private(set) var habitChangeCalls = 0
 
     init(backend: FakeSyncBackend, user: UUID, deletionLimit: Int = 20) throws {
         container = try TestStore.inMemory()
@@ -503,7 +503,7 @@ final class Device {
         engine.offersHabits = offersHabits
         engine.syncsHabits = syncsHabits
         engine.defaults = defaults
-        engine.onHabitsMerged = { [weak self] in self?.habitMergeCalls += 1 }
+        engine.onHabitsChanged = { [weak self] in self?.habitChangeCalls += 1 }
         return try await engine.run(scope: user, context: context, force: force, localChanges: localChanges)
     }
 
