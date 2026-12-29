@@ -50,6 +50,7 @@ struct AccountSection: View {
                 }
             } else if account.isSignedIn {
                 signedInSection
+                if sync.habitsAvailable { HabitSyncSection(sync: sync) }
                 deletionSection
             } else {
                 appleSection
@@ -66,7 +67,7 @@ struct AccountSection: View {
                 }
             }
         }
-        .confirmationDialog("Listen und Rezepte auf diesem Gerät behalten?", isPresented: $askAboutSignOut, titleVisibility: .visible) {
+        .confirmationDialog(signOutTitle, isPresented: $askAboutSignOut, titleVisibility: .visible) {
             Button("Behalten") {
                 Task { await signOut(keepingLocalData: true) }
             }
@@ -75,7 +76,7 @@ struct AccountSection: View {
             }
             Button("Abbrechen", role: .cancel) {}
         } message: {
-            Text("Einkaufs- und Aufgabenlisten und abgeglichene Rezepte bleiben auf dem Server in deinem Konto. Behältst du sie hier, werden sie nicht in ein anderes Konto übernommen. Rezepte, die noch nicht abgeglichen sind, bleiben in jedem Fall auf diesem Gerät.")
+            Text(signOutMessage)
         }
         .confirmationDialog(
             "Viele Einträge löschen?", isPresented: deletionConfirmation, titleVisibility: .visible
@@ -92,8 +93,37 @@ struct AccountSection: View {
         } message: {
             Text(account.deletionHint ?? "")
         }
+        .modifier(HabitSyncQuestion(sync: sync, isActive: account.isSignedIn && notice == nil))
         .task { await account.observeSession() }
         .task { await sync.loadLastSync() }
+    }
+
+    /// Ob beim Abmelden auch Gewohnheiten vom Gerät gehen.
+    private var syncsHabits: Bool {
+        sync.habitsAvailable && sync.habitSyncChoice == .on
+    }
+
+    private var signOutTitle: String {
+        syncsHabits
+            ? "Listen, Rezepte und Gewohnheiten auf diesem Gerät behalten?"
+            : "Listen und Rezepte auf diesem Gerät behalten?"
+    }
+
+    private var signOutMessage: String {
+        syncsHabits
+            ? "Einkaufs- und Aufgabenlisten, abgeglichene Rezepte und Gewohnheiten bleiben auf dem Server in deinem Konto. Behältst du sie hier, werden sie nicht in ein anderes Konto übernommen. Rezepte und Gewohnheiten, die noch nicht abgeglichen sind, bleiben in jedem Fall auf diesem Gerät."
+            : "Einkaufs- und Aufgabenlisten und abgeglichene Rezepte bleiben auf dem Server in deinem Konto. Behältst du sie hier, werden sie nicht in ein anderes Konto übernommen. Rezepte, die noch nicht abgeglichen sind, bleiben in jedem Fall auf diesem Gerät."
+    }
+
+    /// Was mit dem Konto abgeglichen wird.
+    private var syncedContentText: String {
+        let content = switch (sync.recipesAvailable, syncsHabits) {
+        case (true, true): "Einkaufs- und Aufgabenlisten, Rezepte, Rezeptbücher und Gewohnheiten"
+        case (true, false): "Einkaufs- und Aufgabenlisten, Rezepte und Rezeptbücher"
+        case (false, true): "Einkaufs- und Aufgabenlisten und Gewohnheiten"
+        case (false, false): "Einkaufs- und Aufgabenlisten"
+        }
+        return "\(content) werden mit deinem Konto abgeglichen. Alles andere bleibt auf diesem Gerät."
     }
 
     private var deletionConfirmation: Binding<Bool> {
@@ -184,9 +214,7 @@ struct AccountSection: View {
         } header: {
             Text("Konto")
         } footer: {
-            Text(sync.recipesAvailable
-                ? "Einkaufs- und Aufgabenlisten, Rezepte und Rezeptbücher werden mit deinem Konto abgeglichen. Alles andere bleibt auf diesem Gerät."
-                : "Einkaufs- und Aufgabenlisten werden mit deinem Konto abgeglichen. Alles andere bleibt auf diesem Gerät.")
+            Text(syncedContentText)
         }
     }
 
