@@ -5,9 +5,9 @@ import UIKit
 // Designsystem von Elyra Vita (Optik 2.0).
 //
 // Regeln in Kürze:
-// - Jede Bedeutung hat überall dieselbe Farbe (`VitaPalette`). „Erledigt“,
-//   Auswahl und Bedienelemente nutzen die Akzentfarbe des Profils
-//   (`elyraAccentColor`).
+// - Jeder Bereich hat überall denselben festen Ton (`VitaTone`), „erledigt“ ist
+//   immer grün. Die Akzentfarbe des Profils (`vitaAccent`) färbt Essen-Karte,
+//   Links, gewählten Tab, Hauptknöpfe und die Meldungsleiste.
 // - Karten: ruhige Fläche ohne Rand und Schatten, Radius 24 (`VitaMetrics`).
 // - Schrift nur über Textstile oder `@ScaledMetric`, damit Dynamic Type bis AX
 //   sauber skaliert.
@@ -33,8 +33,13 @@ enum VitaBrand {
 // Bedeutungsfarben und Kontrastrechnung liegen in `VitaPalette.swift`; die Uhr
 // übersetzt diese Datei mit.
 extension VitaPalette {
-    static let background = Color(uiColor: .systemGroupedBackground)
-    static let card = Color(uiColor: .secondarySystemGroupedBackground)
+    static let backgroundHex: (light: UInt32, dark: UInt32) = (0xF1F5F5, 0x0C1415)
+    static let cardHex: (light: UInt32, dark: UInt32) = (0xFFFFFF, 0x192324)
+
+    static let background = Color(light: backgroundHex.light, dark: backgroundHex.dark)
+    static let card = Color(light: cardHex.light, dark: cardHex.dark)
+    /// Nebentext mit mindestens 4,5:1 auf Karte und Seitengrund.
+    static let quietText = Color(light: 0x56646A, dark: 0xA6B4B6)
 }
 
 extension Color {
@@ -64,8 +69,8 @@ extension Color {
         return Color(uiColor: UIColor { traits in
             let color = base.resolvedColor(with: traits)
             // Gegen beide Flächen prüfen; die kritischere gewinnt.
-            let card = UIColor.secondarySystemGroupedBackground.resolvedColor(with: traits)
-            let page = UIColor.systemGroupedBackground.resolvedColor(with: traits)
+            let card = UIColor(VitaPalette.card).resolvedColor(with: traits)
+            let page = UIColor(VitaPalette.background).resolvedColor(with: traits)
             let onCard = VitaContrast.readable(color, on: card)
             return VitaContrast.readable(onCard, on: page)
         })
@@ -96,10 +101,6 @@ enum VitaSpacing {
     static let cards: CGFloat = 14
     /// Luft zwischen Umschalter/Tagesstreifen und erster Karte.
     static let belowHeader: CGFloat = 6
-    /// Leere Seite ohne Liste: so weit rückt der Kopf ein, damit er genau dort
-    /// steht, wo ihn eine Liste (`vitaList`) hinsetzt. Sonst springt der
-    /// Umschalter in Planen beim Wechsel zwischen leeren und vollen Bereichen.
-    static let emptyPageTop: CGFloat = 17
 }
 
 // MARK: - Typografie
@@ -121,18 +122,27 @@ extension Font {
 
 extension View {
     /// Nur der Kartenhintergrund, wenn der Inhalt eigene Abstände mitbringt.
-    func vitaCardBackground() -> some View {
+    func vitaCardBackground(_ color: Color = VitaPalette.card) -> some View {
         background(
-            VitaPalette.card,
+            color,
             in: RoundedRectangle(cornerRadius: VitaMetrics.cardRadius, style: .continuous)
         )
     }
 
-    /// Ruhige Karte ohne Rahmen und Schatten für alle Seiten.
-    func vitaCard(padding: CGFloat = VitaMetrics.cardPadding) -> some View {
+    /// Ruhige Karte ohne Rahmen und Schatten für alle Seiten. `background` für
+    /// die Karte in der Akzentfarbe und getönte Kopfkarten.
+    func vitaCard(padding: CGFloat = VitaMetrics.cardPadding, background: Color = VitaPalette.card) -> some View {
         self.padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .vitaCardBackground()
+            .vitaCardBackground(background)
+    }
+
+    /// Ruhiger Seitengrund bis an alle Ränder.
+    func vitaPageBackground() -> some View {
+        ZStack {
+            VitaPalette.background.ignoresSafeArea()
+            self
+        }
     }
 
     /// Einheitliche Liste mit Karten-Abschnitten: gruppiert, ruhige Abstände,
@@ -141,6 +151,8 @@ extension View {
         listStyle(.insetGrouped)
             .listSectionSpacing(VitaSpacing.large)
             .contentMargins(.top, VitaSpacing.belowHeader, for: .scrollContent)
+            .scrollContentBackground(.hidden)
+            .background(VitaPalette.background)
     }
 }
 
@@ -157,7 +169,7 @@ struct VitaCard<Content: View>: View {
 // MARK: - Knöpfe
 
 /// Gefüllter Hauptknopf im Systemstil, aber mit lesbarer Schrift auf jeder
-/// Akzentfarbe (Weiß auf Türkis oder Gelb wäre unter 3:1).
+/// Farbe (Weiß auf Türkis oder Gelb wäre unter 3:1).
 struct VitaProminentButtonStyle: PrimitiveButtonStyle {
     /// Füllfarbe; ohne Angabe die Akzentfarbe des Profils.
     var tint: Color?
@@ -169,13 +181,13 @@ struct VitaProminentButtonStyle: PrimitiveButtonStyle {
     private struct VitaProminentButton: View {
         let configuration: Configuration
         let tint: Color?
-        @Environment(\.elyraAccentColor) private var accentColor
+        @Environment(\.vitaAccent) private var accent
 
         var body: some View {
-            let fill = tint ?? accentColor
+            let fill = tint ?? accent.button
             Button(role: configuration.role, action: configuration.trigger) {
                 configuration.label
-                    .foregroundStyle(fill.vitaOnColor)
+                    .foregroundStyle(tint?.vitaOnColor ?? accent.buttonText)
             }
             .buttonStyle(.borderedProminent)
             .tint(fill)

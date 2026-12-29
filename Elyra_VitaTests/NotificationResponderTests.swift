@@ -28,7 +28,7 @@ final class NotificationResponderTests: XCTestCase {
             try XCTUnwrap(class_getMethodImplementation(HabitNotificationResponder.self, selector)),
             to: DidReceive.self
         )
-        let opened = expectation(forNotification: HabitNotificationAction.openPlanningNotification, object: nil)
+        let opened = expectation(forNotification: HabitNotificationAction.openSectionNotification, object: nil)
         let done = expectation(description: "Abschluss")
         nonisolated(unsafe) var onMain = false
         call(HabitNotificationResponder.shared, selector, .current(), response) {

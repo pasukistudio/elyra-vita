@@ -56,7 +56,7 @@ enum TodoDue {
 
 // MARK: - TodoCompletedPreview
 
-/// Erledigte Aufgaben auf der Planungsseite: standardmäßig eingeklappt, aufgeklappt
+/// Erledigte Aufgaben im Tab „Aufgaben“: standardmäßig eingeklappt, aufgeklappt
 /// nur die zuletzt erledigten. Alle stehen weiter in der Liste selbst.
 enum TodoCompletedPreview {
     static let limit = 5

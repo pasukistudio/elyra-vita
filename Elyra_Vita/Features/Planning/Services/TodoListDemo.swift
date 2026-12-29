@@ -22,7 +22,7 @@ enum TodoListDemo {
         ]
         for (offset, entry) in lists.enumerated() {
             let list = TodoList(name: entry.0)
-            // Ältere zuerst anlegen: die Planungsseite zeigt neueste oben.
+            // Ältere zuerst anlegen: der Tab zeigt neueste oben.
             list.createdAt = Date.now.addingTimeInterval(Double(offset - lists.count) * 60)
             context.insert(list)
             for (order, title) in entry.1.enumerated() {

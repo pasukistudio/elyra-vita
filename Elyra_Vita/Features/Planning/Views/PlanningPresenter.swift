@@ -1,9 +1,10 @@
 import SwiftData
 import SwiftUI
 
-/// Blätter und Rückfragen aus den Listen der Planungsseite.
+/// Blätter und Rückfragen aus den Listen in „Aufgaben“ und „Einkauf“; jeder
+/// Tab hat seinen eigenen.
 ///
-/// Sie hängen an der Planungsseite und nicht an den Listenabschnitten: Ein
+/// Sie hängen an der Seite und nicht an den Listenabschnitten: Ein
 /// Modifier an einer `Section` landet auf jeder ihrer Zeilen, und das Blatt
 /// ging dann sofort wieder zu.
 @MainActor @Observable

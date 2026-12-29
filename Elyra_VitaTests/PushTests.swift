@@ -117,13 +117,13 @@ final class PushTests: XCTestCase {
     }
 
     func testAntippenOeffnetDenPassendenBereich() {
-        func area(_ identifier: String, _ info: [AnyHashable: Any]) -> PlanningArea? {
-            HabitNotificationResponder.area(identifier: identifier, userInfo: info)
+        func area(_ identifier: String, _ info: [AnyHashable: Any]) -> AppSection? {
+            HabitNotificationResponder.section(identifier: identifier, userInfo: info)
         }
         XCTAssertEqual(area("shopping-1", listNews("shopping")), .shopping)
-        XCTAssertEqual(area("todo-1", listNews("todo")), .todos)
-        XCTAssertEqual(area("abc", ["vita": ["kind": "chores"]]), .todos)
-        XCTAssertEqual(area("chore-x-2026-12-16", [:]), .todos)
+        XCTAssertEqual(area("todo-1", listNews("todo")), .tasks)
+        XCTAssertEqual(area("abc", ["vita": ["kind": "chores"]]), .tasks)
+        XCTAssertEqual(area("chore-x-2026-12-16", [:]), .tasks)
         XCTAssertEqual(area("habit-x", [HabitNotificationAction.habitIDKey: "x"]), .habits)
         XCTAssertEqual(area("snooze-habit-x", [:]), .habits)
         // Neuere Arten und Bereiche: nur die App öffnen, nicht die Gewohnheiten.

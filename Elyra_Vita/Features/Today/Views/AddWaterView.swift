@@ -28,7 +28,7 @@ struct AddWaterView: View {
     /// Übergibt eine neue Menge an den Aufrufer, der sie speichert.
     let onAddWater: (Int) -> Void
 
-    /// Die eigenen Favoriten wie auf Heute, in Erfassen und auf der Uhr.
+    /// Die eigenen Favoriten wie auf Heute und auf der Uhr.
     private let quickAmounts = WaterFavorites.load()
 
     // MARK: - Initialisierung
@@ -62,7 +62,7 @@ struct AddWaterView: View {
                 .padding(.vertical, 20)
             }
             .scrollIndicators(.hidden)
-            .background(Color(.systemGroupedBackground))
+            .background(VitaPalette.background)
             .navigationTitle(BookingDayTitle.title("Wasser", for: selectedDate))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

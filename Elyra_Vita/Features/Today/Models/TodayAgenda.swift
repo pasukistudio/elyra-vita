@@ -28,7 +28,7 @@ enum TodayAgenda {
 
     /// Gewohnheiten, die für den Tagesfortschritt zählen: nur die an diesem Tag
     /// fälligen. Wochen- und Monatsziele sind keine Tagesaufgaben und zählen
-    /// nicht mit. Heute, Erfassen und Planen verwenden dieselbe Zählung.
+    /// nicht mit. Heute und der Tab Gewohnheiten verwenden dieselbe Zählung.
     static func progressHabits(
         _ habits: [Habit],
         completions: [HabitCompletion],
@@ -98,7 +98,7 @@ enum TodayAgenda {
     }
 
     /// Aufgaben mit Punkten, die heute dran sind (überfällige eingeschlossen),
-    /// nach derselben Einteilung wie in Planen (`ChoreDayGroups.due`). Heute
+    /// nach derselben Einteilung wie im Tab Aufgaben (`ChoreDayGroups.due`). Heute
     /// abgehakte bleiben durchgestrichen stehen; „Bei Bedarf“ ist nie dran und
     /// fehlt deshalb, auch abgehakt. Offene zuerst, dann erledigte.
     @MainActor

@@ -2,7 +2,8 @@ import Foundation
 
 /// Wie frisch die Daten anderer dort sein müssen, wo die Person gerade hinschaut.
 nonisolated enum SyncFreshness: Equatable, Sendable {
-    /// Geteilte Listen sind offen (Planen).
+    /// Aufgaben, Einkauf oder Gewohnheiten sind offen: Haken anderer Personen
+    /// und Geräte sollen gleich zu sehen sein.
     case live
     /// Geteiltes steht am Rand (Aufgaben auf Heute, geteilte Rezepte).
     case glance
@@ -11,12 +12,11 @@ nonisolated enum SyncFreshness: Equatable, Sendable {
 
     /// Welche Frische die sichtbare Seite braucht. Der Haushalt in den
     /// Einstellungen lädt beim Öffnen selbst und danach alle fünf Minuten.
-    static func of(section: AppSection, showsRecipes: Bool, sharesTasks: Bool, sharesRecipes: Bool) -> SyncFreshness {
+    static func of(section: AppSection, sharesTasks: Bool, sharesRecipes: Bool) -> SyncFreshness {
         switch section {
-        case .planning: .live
+        case .habits, .tasks, .shopping: .live
         case .overview: sharesTasks ? .glance : .idle
-        case .nutrition: showsRecipes && sharesRecipes ? .glance : .idle
-        default: .idle
+        case .recipes: sharesRecipes ? .glance : .idle
         }
     }
 }

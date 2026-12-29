@@ -152,7 +152,7 @@ final class ListNews {
 
     /// Ob dieser Abgleich dem Server als „gesehen“ gemeldet wird. Je Besuch
     /// einmal mit einem Stand von jetzt, danach nur, wenn etwas Neues kam:
-    /// Der Abgleich läuft in Planen alle 45 Sekunden, das wäre sonst jedes Mal
+    /// Der Abgleich läuft im Einkauf alle 45 Sekunden, das wäre sonst jedes Mal
     /// eine Anfrage mehr.
     nonisolated static func shouldMark(
         visibleSince: Date, syncedAt: Date?, markedSync: Date?, receivedNews: Bool
@@ -207,7 +207,7 @@ final class ListNews {
 
 /// Merkt, wann der Einkauf zu sehen ist, und meldet es nach dem Abgleich.
 struct ListNewsVisibilityModifier: ViewModifier {
-    /// Planen > Einkauf ist die gewählte Seite.
+    /// Der Einkauf ist der gewählte Tab.
     let isSelected: Bool
     @Environment(\.scenePhase) private var scenePhase
     @Query private var lists: [ShoppingList]

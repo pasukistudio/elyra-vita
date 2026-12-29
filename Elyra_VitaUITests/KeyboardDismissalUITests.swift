@@ -12,11 +12,11 @@ final class KeyboardDismissalUITests: XCTestCase {
         app.launchArguments += ["--disable-healthkit", "--uitest-in-memory"]
         app.launch()
 
-        let captureTab = app.tabBars.buttons["Erfassen"]
-        XCTAssertTrue(captureTab.waitForExistence(timeout: 3))
-        captureTab.tap()
-        let water = app.buttons["capture.water"]
+        let water = app.buttons["Andere Wassermenge"]
         XCTAssertTrue(water.waitForExistence(timeout: 3), app.debugDescription)
+        for _ in 0 ..< 3 where !water.isHittable || water.frame.maxY > app.tabBars.firstMatch.frame.minY {
+            app.swipeUp(velocity: .slow)
+        }
         water.tap()
 
         let field = app.textFields.firstMatch
@@ -57,7 +57,7 @@ final class KeyboardDismissalUITests: XCTestCase {
     }
 }
 
-// MARK: - Planung
+// MARK: - Einkauf
 
 extension KeyboardDismissalUITests {
     @MainActor
@@ -66,8 +66,7 @@ extension KeyboardDismissalUITests {
         app.launchArguments += ["--disable-healthkit", "--uitest-in-memory"]
         app.launch()
 
-        app.tabBars.buttons["Planen"].tap()
-        app.buttons["Einkauf"].tap()
+        app.tabBars.buttons["Einkauf"].tap()
         let newList = app.buttons["Neue Einkaufsliste"]
         XCTAssertTrue(newList.waitForExistence(timeout: 3),
                       "Knöpfe: \(app.buttons.allElementsBoundByIndex.map { "\($0.identifier)|\($0.label)" })")

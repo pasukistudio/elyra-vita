@@ -516,7 +516,7 @@ struct TodoTaskEditorView: View {
                 )
             }
         } else {
-            // Wie auf der Planungsseite: neue Aufgaben kommen ans Ende der Liste.
+            // Wie im Tab „Aufgaben“: neue Aufgaben kommen ans Ende der Liste.
             let listID = list.id
             let existing = (try? modelContext.fetch(FetchDescriptor<TodoTask>(predicate: #Predicate { $0.listID == listID }))) ?? []
             let next = (existing.map(\.sortOrder).max() ?? -1) + 1

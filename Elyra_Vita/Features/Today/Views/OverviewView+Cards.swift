@@ -10,6 +10,22 @@ extension OverviewView {
         let remaining = calorieGoal - consumedCalories
         let progress = calorieGoal > 0 ? Double(consumedCalories) / Double(calorieGoal) : 0
         return VStack(alignment: .leading, spacing: VitaSpacing.large) {
+            Button(action: onOpenMeals) {
+                HStack(spacing: VitaSpacing.small) {
+                    VitaSectionHeader(
+                        title: "Essen",
+                        detail: "Mahlzeiten",
+                        systemImage: "fork.knife",
+                        color: VitaPalette.calories
+                    )
+                    VitaChevron()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Zeigt alle Mahlzeiten des Tages")
+            .accessibilityIdentifier("overview.meals")
+
             Button { onOpenHealthMetric(.calories) } label: {
                 // Bei sehr großer Schrift stehen die Zahlen unter dem Ring statt daneben.
                 let layout = dynamicTypeSize.isAccessibilitySize
@@ -112,10 +128,7 @@ extension OverviewView {
                         systemImage: TodayCard.water.systemImage,
                         color: VitaPalette.water
                     )
-                    Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.tertiary)
-                        .accessibilityHidden(true)
+                    VitaChevron()
                 }
                 .contentShape(Rectangle())
             }

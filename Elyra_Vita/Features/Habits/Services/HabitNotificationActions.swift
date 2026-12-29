@@ -8,8 +8,8 @@ enum HabitNotificationAction {
     static let done = "habit-done"
     static let snooze = "habit-snooze"
     nonisolated static let habitIDKey = "habitID"
-    /// Ein Tipp auf eine Mitteilung: die App öffnet den Bereich aus `NotificationRoute`.
-    static let openPlanningNotification = Notification.Name("de.pasukistudio.elyra-vita.openPlanning")
+    /// Ein Tipp auf eine Mitteilung: die App öffnet den Tab aus `NotificationRoute`.
+    static let openSectionNotification = Notification.Name("de.pasukistudio.elyra-vita.openSection")
     static let snoozeMinutes = 10
     /// Beginnt bewusst nicht mit „habit-“: Das neue Planen der Erinnerungen
     /// entfernt alle „habit-“-Anfragen und würde die spätere Erinnerung löschen.
@@ -120,18 +120,18 @@ enum HabitNotificationActionHandler {
     }
 }
 
-/// Bereich, den ein Tipp auf eine Mitteilung öffnen soll. Beim Kaltstart kommt
+/// Tab, den ein Tipp auf eine Mitteilung öffnen soll. Beim Kaltstart kommt
 /// die Antwort, bevor die Oberfläche zuhört; sie holt den Wunsch beim Erscheinen ab.
 @MainActor
 enum NotificationRoute {
-    private(set) static var pending: PlanningArea?
+    private(set) static var pending: AppSection?
 
-    static func request(_ area: PlanningArea, notifying center: NotificationCenter = .default) {
-        pending = area
-        center.post(name: HabitNotificationAction.openPlanningNotification, object: nil)
+    static func request(_ section: AppSection, notifying center: NotificationCenter = .default) {
+        pending = section
+        center.post(name: HabitNotificationAction.openSectionNotification, object: nil)
     }
 
-    static func take() -> PlanningArea? {
+    static func take() -> AppSection? {
         defer { pending = nil }
         return pending
     }
@@ -176,10 +176,10 @@ final class HabitNotificationResponder: NSObject, UNUserNotificationCenterDelega
         PushPayload.isChores(userInfo) || identifier.hasPrefix(ChoreReminders.prefix)
     }
 
-    /// Bereich, den ein Tipp öffnet. Bei einer Art vom Server, die diese
+    /// Tab, den ein Tipp öffnet. Bei einer Art vom Server, die diese
     /// Version nicht kennt, öffnet sich nur die App.
-    nonisolated static func area(identifier: String, userInfo: [AnyHashable: Any]) -> PlanningArea? {
-        if opensTasks(identifier: identifier, userInfo: userInfo) { return .todos }
+    nonisolated static func section(identifier: String, userInfo: [AnyHashable: Any]) -> AppSection? {
+        if opensTasks(identifier: identifier, userInfo: userInfo) { return .tasks }
         return PushPayload.kind(userInfo) == nil ? .habits : PushPayload.listArea(userInfo)
     }
 
@@ -194,8 +194,8 @@ final class HabitNotificationResponder: NSObject, UNUserNotificationCenterDelega
         let content = response.notification.request.content
         let identifier = response.notification.request.identifier
         if action == UNNotificationDefaultActionIdentifier {
-            if let area = Self.area(identifier: identifier, userInfo: content.userInfo) {
-                NotificationRoute.request(area)
+            if let section = Self.section(identifier: identifier, userInfo: content.userInfo) {
+                NotificationRoute.request(section)
             }
             return
         }

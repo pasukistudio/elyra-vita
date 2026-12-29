@@ -6,7 +6,7 @@ import UIKit
 // MARK: - Farbsystem
 
 /// Feste Bedeutungsfarben: jeder Bereich hat überall dieselbe Farbe.
-/// „Erledigt“ ist dagegen immer die Akzentfarbe des Profils.
+/// Auf dem iPhone kommen feste Töne für Schrift und Flächen aus `VitaTone`.
 ///
 /// Diese Farben sind für Flächen, Balken, Ringe und Symbole gedacht. Als
 /// Schriftfarbe `vitaReadable` anhängen (z. B. `VitaPalette.calories.vitaReadable`),

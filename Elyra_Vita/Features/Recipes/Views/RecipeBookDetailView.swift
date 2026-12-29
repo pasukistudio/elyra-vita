@@ -49,7 +49,7 @@ struct RecipeBookDetailView: View {
                 }
             }
         }
-        .appBackground()
+        .vitaPageBackground()
     }
 
     private func bookRecipeRow(_ recipe: Recipe) -> some View {

@@ -4,14 +4,13 @@ final class HouseholdDraftUITests: XCTestCase {
     /// Neue Aufgabe in einer Punkte-Liste: Der Editor muss offen bleiben und
     /// „Speichern“ die Aufgabe anlegen.
     @MainActor
-    func testNewChoreFromPlanningPageKeepsEditorOpen() {
+    func testNewChoreFromTasksTabKeepsEditorOpen() {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["--uitest-in-memory", "--disable-healthkit", "--demo-household-points"]
         app.launch()
 
-        app.tabBars.buttons["Planen"].tap()
-        app.buttons["Aufgaben"].firstMatch.tap()
+        app.tabBars.buttons["Aufgaben"].tap()
 
         let field = app.textFields["Neue Aufgabe"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))

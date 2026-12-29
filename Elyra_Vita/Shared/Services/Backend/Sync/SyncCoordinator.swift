@@ -72,7 +72,7 @@ final class SyncCoordinator {
     /// Gescheiterte Läufe in Folge.
     @ObservationIgnored private var failures = 0
     /// Hier gespeichert und noch nicht hochgeladen (oder seit dem Öffnen noch
-    /// kein Lauf geglückt): Dann wird auf jeder Seite so oft versucht wie in Planen.
+    /// kein Lauf geglückt): Dann wird auf jeder Seite so oft versucht wie bei offenen Listen.
     @ObservationIgnored private var hasUnsentSave = false
     @ObservationIgnored private var wasInBackground = true
     @ObservationIgnored private var inactiveSince: Date?

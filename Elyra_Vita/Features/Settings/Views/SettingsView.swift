@@ -50,26 +50,29 @@ struct SettingsView: View {
 
     var body: some View {
         List {
-            profileHeader
-            goalsSection
-            appearanceSection
-            remindersSection
-            healthSection
-            watchSection
+            Group {
+                profileHeader
+                goalsSection
+                appearanceSection
+                remindersSection
+                healthSection
+                watchSection
                 accountSection
-            proSection
-            PasukiSupportSection(supportURL: url(configuration.supportURL))
-            PasukiLegalSection(
-                privacyURL: url(configuration.privacyURL),
-                eulaURL: url(configuration.eulaURL)
-            )
-            dataSourcesSection
-            PasukiAboutSection(
-                appName: configuration.appName,
-                appVersion: appVersion,
-                projectURL: url(configuration.projectURL),
-                issuesURL: url(configuration.issuesURL)
-            )
+                proSection
+                PasukiSupportSection(supportURL: url(configuration.supportURL))
+                PasukiLegalSection(
+                    privacyURL: url(configuration.privacyURL),
+                    eulaURL: url(configuration.eulaURL)
+                )
+                dataSourcesSection
+                PasukiAboutSection(
+                    appName: configuration.appName,
+                    appVersion: appVersion,
+                    projectURL: url(configuration.projectURL),
+                    issuesURL: url(configuration.issuesURL)
+                )
+            }
+            .listRowBackground(VitaPalette.card)
         }
         .vitaList()
         .scrollDismissesKeyboard(.interactively)

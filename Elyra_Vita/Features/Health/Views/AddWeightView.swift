@@ -317,7 +317,6 @@ enum WeightUndo {
         VitaUndoToast.shared.show(
             BookingDayTitle.title("\(VitaFormat.kilograms(entry.weightKilograms)) gespeichert", for: entry.date),
             systemImage: "scalemass.fill",
-            color: VitaPalette.weight,
             announcement: "\(VitaFormat.kilograms(entry.weightKilograms)) gespeichert"
         ) {
             guard entry.modelContext != nil, !entry.isDeleted else { return }
@@ -333,7 +332,6 @@ enum WeightUndo {
         VitaUndoToast.shared.show(
             "\(VitaFormat.kilograms(entry.weightKilograms)) statt \(VitaFormat.kilograms(previous))",
             systemImage: "scalemass.fill",
-            color: VitaPalette.weight,
             announcement: "Gewicht auf \(VitaFormat.kilograms(entry.weightKilograms)) geändert"
         ) {
             guard entry.modelContext != nil, !entry.isDeleted else { return }

@@ -43,46 +43,23 @@ final class Elyra_VitaUITestsLaunchTests: XCTestCase {
 
     // MARK: - Navigation
 
-    func testTabBarHasFourTabsAndCapture() {
+    func testTabBarHasFiveTabs() {
         let app = launchedApp()
 
-        for title in ["Heute", "Essen", "Planen", "Analyse", "Erfassen"] {
+        for title in ["Heute", "Gewohnheiten", "Aufgaben", "Rezepte", "Einkauf"] {
             XCTAssertTrue(app.tabBars.buttons[title].waitForExistence(timeout: 3), "Tab \(title) fehlt")
         }
-        XCTAssertFalse(app.tabBars.buttons["Rezepte"].exists)
-    }
-
-    func testCaptureTabOpensQuickActions() {
-        let app = launchedApp()
-
-        app.tabBars.buttons["Erfassen"].tap()
-
-        XCTAssertTrue(app.buttons["capture.meal"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.buttons["capture.water"].exists)
-        XCTAssertTrue(app.buttons["capture.weight"].exists)
-        XCTAssertTrue(app.buttons["capture.habits"].exists)
-        XCTAssertTrue(app.buttons["capture.scan"].exists)
-        // Der zuvor gewählte Tab bleibt aktiv.
+        XCTAssertEqual(app.tabBars.buttons.count, 5)
         XCTAssertTrue(app.tabBars.buttons["Heute"].isSelected)
     }
 
     func testEveryTabHasProfileButton() {
         let app = launchedApp()
 
-        for title in ["Heute", "Essen", "Planen", "Analyse"] {
+        for title in ["Heute", "Gewohnheiten", "Aufgaben", "Rezepte", "Einkauf"] {
             app.tabBars.buttons[title].tap()
             XCTAssertTrue(app.buttons["toolbar.profile"].waitForExistence(timeout: 3), "Profil fehlt auf \(title)")
         }
-    }
-
-    func testCaptureShowsWaterQuickChoice() {
-        let app = launchedApp()
-
-        app.tabBars.buttons["Erfassen"].tap()
-
-        // Standard-Favoriten oder eigene Mengen: mindestens eine Schnellwahl.
-        let quickWater = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'capture.quickWater.'"))
-        XCTAssertTrue(quickWater.firstMatch.waitForExistence(timeout: 3), app.debugDescription)
     }
 
     func testProfileShowsGroupedSettings() {
@@ -104,25 +81,18 @@ final class Elyra_VitaUITestsLaunchTests: XCTestCase {
         XCTAssertTrue(health.exists, app.debugDescription)
     }
 
-    func testRecipesLiveUnderFood() {
+    func testRecipesHaveTheirOwnTab() {
         let app = launchedApp()
 
-        app.tabBars.buttons["Essen"].tap()
-        let recipes = app.segmentedControls["nutrition.areaPicker"].buttons["Rezepte"]
-        XCTAssertTrue(recipes.waitForExistence(timeout: 3), app.debugDescription)
-        recipes.tap()
-
-        XCTAssertTrue(app.buttons["Neues Rezept"].waitForExistence(timeout: 3))
+        app.tabBars.buttons["Rezepte"].tap()
+        XCTAssertTrue(app.buttons["Neues Rezept"].waitForExistence(timeout: 3), app.debugDescription)
         XCTAssertTrue(app.buttons["toolbar.profile"].exists)
     }
 
     func testRecipesShowSearchAndFilterWithoutPullingDown() throws {
         let app = launchedApp()
 
-        app.tabBars.buttons["Essen"].tap()
-        let recipes = app.segmentedControls["nutrition.areaPicker"].buttons["Rezepte"]
-        XCTAssertTrue(recipes.waitForExistence(timeout: 3))
-        recipes.tap()
+        app.tabBars.buttons["Rezepte"].tap()
 
         // Ohne Rezepte gibt es nur den Leerzustand; dann ist nichts zu filtern.
         if app.buttons["Rezept anlegen"].waitForExistence(timeout: 2) {
@@ -143,7 +113,7 @@ final class Elyra_VitaUITestsLaunchTests: XCTestCase {
     func testDiaryHasOneSearchEntryAndPlusPerMeal() {
         let app = launchedApp()
 
-        app.tabBars.buttons["Essen"].tap()
+        app.buttons["overview.meals"].tap()
         XCTAssertTrue(app.buttons["nutrition.search"].waitForExistence(timeout: 3), app.debugDescription)
         XCTAssertTrue(app.buttons["nutrition.scan"].exists)
         XCTAssertTrue(app.buttons["nutrition.add.breakfast"].exists)

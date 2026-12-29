@@ -49,10 +49,6 @@ struct HabitsView: View {
         let index = HabitCompletionIndex(completions, day: selectedDate)
         Group {
             if activeHabits.isEmpty {
-                VStack(spacing: 0) {
-                VitaRootHeader()
-                    .padding(.horizontal, VitaSpacing.page)
-                    .padding(.top, VitaSpacing.emptyPageTop)
                 VitaEmptyState(
                     title: "Noch keine Gewohnheit",
                     systemImage: "sun.max.fill",
@@ -62,18 +58,21 @@ struct HabitsView: View {
                     Button("Gewohnheit anlegen") { showingNewHabit = true }
                         .buttonStyle(.vitaProminent)
                 }
-                }
             } else {
             List {
-                VitaRootHeaderSection()
                 Section { progressCard(index) }
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
                 yesterdaySection(index)
+                    .listRowBackground(VitaPalette.card)
                 habitSection("Täglich", habits: dailyHabits, index: index)
+                    .listRowBackground(VitaPalette.card)
                 habitSection("Wöchentlich", habits: weeklyHabits, index: index)
+                    .listRowBackground(VitaPalette.card)
                 habitSection("Monatlich", habits: monthlyHabits, index: index)
+                    .listRowBackground(VitaPalette.card)
                 pauseSection
+                    .listRowBackground(VitaPalette.card)
             }
             .vitaList()
             .onDisappear { caughtUpIDs = [] }

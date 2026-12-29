@@ -179,13 +179,13 @@ struct DailyMetricsSummaryCard: View {
 #Preview("Tageswerte – Leerzustand") {
     DailyMetricsSummaryCard()
         .padding()
-        .background(Color(.systemGroupedBackground))
+        .background(VitaPalette.background)
 }
 
 #Preview("Tageswerte – Dunkelmodus") {
     DailyMetricsSummaryCard()
         .padding()
-        .background(Color(.systemGroupedBackground))
+        .background(VitaPalette.background)
         .preferredColorScheme(.dark)
 }
 
@@ -193,5 +193,5 @@ struct DailyMetricsSummaryCard: View {
     DailyMetricsSummaryCard()
         .frame(width: 340)
         .padding()
-        .background(Color(.systemGroupedBackground))
+        .background(VitaPalette.background)
 }

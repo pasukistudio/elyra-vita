@@ -128,7 +128,7 @@ extension TodoTask {
         dueDate ?? (isRecurring && recurrence != .onDemand ? nextDueDate : nil)
     }
 
-    /// Reihenfolge offener Aufgaben, gemeinsam für Planungsseite und Detailansicht:
+    /// Reihenfolge offener Aufgaben, gemeinsam für den Tab und die Listenansicht:
     /// Aufgaben mit Datum zuerst (frühestes oben), dann `sortOrder`, dann Anlagedatum.
     static func isInOpenOrder(_ first: TodoTask, _ second: TodoTask) -> Bool {
         switch (first.sortDate, second.sortDate) {

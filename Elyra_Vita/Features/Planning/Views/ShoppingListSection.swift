@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - ShoppingListSection
 
-/// Eine Einkaufsliste direkt auf der Planungsseite, nach Abteilungen sortiert:
+/// Eine Einkaufsliste direkt im Tab, nach Abteilungen sortiert:
 /// abhaken und eintippen, ohne die Liste erst zu öffnen.
 struct ShoppingListSection: View {
     @Environment(\.modelContext) private var modelContext
@@ -37,7 +37,7 @@ struct ShoppingListSection: View {
             ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast)
         }
         Section {
-            NavigationLink(value: PlanningRoute.shoppingList(list)) {
+            NavigationLink(value: list) {
                 VitaListHeader(
                     title: list.name,
                     systemImage: "cart.fill",

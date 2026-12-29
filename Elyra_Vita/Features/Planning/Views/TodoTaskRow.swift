@@ -8,7 +8,7 @@ struct TodoTaskRow: View {
     @Environment(\.elyraAccentColor) private var accentColor
 
     let task: TodoTask
-    /// Notiz und Priorität; nur in der Liste selbst, nicht auf der Planungsseite.
+    /// Notiz und Priorität; nur in der Liste selbst, nicht im Tab.
     var showsDetails = false
     /// Gesetzt bei Aufgaben mit Punkten: Abhaken läuft über den Server.
     var chore: ChoreRowState?
