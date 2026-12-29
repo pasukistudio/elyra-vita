@@ -124,6 +124,7 @@ struct SyncEngine {
         var deletedRemotely: Set<String> = []
         var serverHadNews = false
         var habitsChanged = false
+        // Auch, wenn das Herunterladen mittendrin scheitert.
         defer { if habitsChanged { onHabitsChanged?() } }
 
         // Jede Gruppe ab ihrem eigenen Zählerstand (siehe `SyncTableGroup`).
@@ -158,6 +159,12 @@ struct SyncEngine {
             try mergeHabits(state: &state, context: context, report: &report, deletedRemotely: &deletedRemotely,
                             habitsChanged: &habitsChanged)
             serverHadNews = true
+        }
+
+        // Gleich, nicht erst nach dem Hochladen.
+        if habitsChanged {
+            habitsChanged = false
+            onHabitsChanged?()
         }
 
         // Nichts geändert, hier wie dort: Das Lesen und Vergleichen aller
