@@ -1,5 +1,6 @@
 @testable import Elyra_Vita
 import Foundation
+import SwiftUI
 import XCTest
 
 @MainActor
@@ -475,8 +476,14 @@ final class TodayCardContentTests: XCTestCase {
     }
 
     func testWaterButtonsStayInOneRowUpToFive() {
-        XCTAssertEqual((1 ... 7).map { VitaWaterButtons.rowLength(count: $0, isLarge: false) }, [1, 2, 3, 4, 5, 3, 4])
-        XCTAssertEqual(VitaWaterButtons.rowLength(count: 5, isLarge: true), 1)
+        func lengths(_ amounts: [Int], _ size: DynamicTypeSize) -> [Int] {
+            (1 ... 7).map { VitaWaterButtons.rowLength(count: $0, amounts: amounts, size: size) }
+        }
+        XCTAssertEqual(lengths([250, 500], .large), [1, 2, 3, 4, 5, 3, 4])
+        // Große Schrift und lange Mengen brauchen mehr Reihen.
+        XCTAssertEqual(lengths([250, 500], .xxxLarge), [1, 2, 3, 2, 3, 3, 3])
+        XCTAssertEqual(VitaWaterButtons.rowLength(count: 5, amounts: [250, 1000], size: .large), 3)
+        XCTAssertEqual(VitaWaterButtons.rowLength(count: 5, amounts: [250], size: .accessibility1), 1)
     }
 
     /// Leer heißt „nicht angegeben“, eine eingetippte 0 ist eine Angabe.

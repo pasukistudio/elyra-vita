@@ -30,41 +30,11 @@ extension HealthTrendView {
         }
     }
 
-    private var chartPoints: [HealthTrendPoint] {
-        guard !points.isEmpty else { return [] }
-        let calendar = Calendar.current
-        let grouped = Dictionary(grouping: points) {
-            chartBucketStart(for: $0.date, calendar: calendar)
-        }
-
-        return grouped.keys.sorted().compactMap { bucketDate in
-            guard let bucketPoints = grouped[bucketDate], !bucketPoints.isEmpty else { return nil }
-            let value: Double
-            if metric == .weight {
-                value = bucketPoints.max { $0.date < $1.date }?.value ?? 0
-            } else {
-                value = bucketPoints.map(\.value).reduce(0, +) / Double(bucketPoints.count)
-            }
-            return HealthTrendPoint(date: bucketDate, value: value)
-        }
+    private var chartBuckets: HealthTrendBuckets {
+        HealthTrendBuckets(points: points, range: selectedRange, rangeStart: rangeStart, usesLatest: metric == .weight)
     }
 
-    private func chartBucketStart(for date: Date, calendar: Calendar) -> Date {
-        switch selectedRange {
-        case .week:
-            return calendar.startOfDay(for: date)
-        case .month:
-            let start = calendar.startOfDay(for: rangeStart)
-            let current = calendar.startOfDay(for: date)
-            let dayOffset = calendar.dateComponents([.day], from: start, to: current).day ?? 0
-            let bucketOffset = (dayOffset / 2) * 2
-            return calendar.date(byAdding: .day, value: bucketOffset, to: start) ?? start
-        case .threeMonths:
-            return calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? date
-        case .year:
-            return calendar.dateInterval(of: .month, for: date)?.start ?? date
-        }
-    }
+    private var chartPoints: [HealthTrendPoint] { chartBuckets.points }
 
     private var chartAxisPoints: [HealthTrendPoint] {
         let maximumPoints = 7
@@ -81,6 +51,10 @@ extension HealthTrendView {
         return Array(chartAxisPoints.dropFirst().dropLast())
     }
 
+    /// Auch mehrere Messungen am selben Tag ergeben noch keinen Verlauf.
+    private static let singleDayHint =
+        "In diesem Zeitraum gibt es erst Werte von einem Tag. Ab zwei Tagen siehst du hier den Verlauf."
+
     @ViewBuilder
     var trendChart: some View {
         if chartPoints.isEmpty && !isLoading {
@@ -95,13 +69,16 @@ extension HealthTrendView {
         } else if chartPoints.count == 1 {
             VStack(alignment: .leading, spacing: VitaSpacing.medium) {
                 headline
-                Text("In diesem Zeitraum gibt es erst einen Wert. Ab zwei Werten siehst du hier den Verlauf.")
+                Text(Self.singleDayHint)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.bottom, VitaSpacing.small)
-            .accessibilityElement(children: .combine)
+            // Der Kopfwert ist sonst für VoiceOver ausgeblendet, er steht am Diagramm.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(metric.title)
+            .accessibilityValue("\(headlineText). \(Self.singleDayHint)")
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 headline
@@ -278,7 +255,7 @@ extension HealthTrendView {
     }
 
     private var aggregationHint: String {
-        switch selectedRange {
+        switch chartBuckets.range {
         case .week:
             metric == .weight ? "Tageswerte · Gewicht: letzte Messung des Tages" : "Tageswerte"
         case .month:

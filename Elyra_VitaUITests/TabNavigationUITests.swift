@@ -157,6 +157,42 @@ final class TabNavigationUITests: XCTestCase {
         XCTAssertEqual(parcel.value as? String, "offen")
     }
 
+    /// Wischen, das auf demselben Knopf endet, trägt kein Wasser ein, hakt keine
+    /// Gewohnheit ab und öffnet nichts, auch wenn der Finger am Ende kurz liegen bleibt.
+    @MainActor
+    func testDaySwipeDoesNotPressButtons() {
+        let app = launch(["--demo-today"])
+        let today = app.buttons["overview.today"]
+        let names = ["250 Milliliter", "Dehnen", "Wasser"]
+        for (name, hold) in names.flatMap({ [($0, 0.0), ($0, 0.6)] }) {
+            let button = name == "Wasser" ? app.buttons["overview.water"] : row(name, in: app)
+            XCTAssertTrue(scroll(to: button, in: app), app.debugDescription)
+            button.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).press(
+                forDuration: 0.02, thenDragTo: button.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)),
+                withVelocity: .default, thenHoldForDuration: hold
+            )
+            XCTAssertTrue(today.waitForExistence(timeout: 3), "Kein Tageswechsel über \(name), \(hold) s")
+            XCTAssertFalse(app.buttons["undoToast.undo"].waitForExistence(timeout: 1), "\(name) ausgelöst, \(hold) s")
+            today.tap()
+            XCTAssertTrue(today.waitForNonExistence(timeout: 3))
+        }
+    }
+
+    /// Auf Heute führt Wischen nach links nirgendwohin: Abgehaktes bleibt stehen.
+    @MainActor
+    func testSwipeForwardOnTodayKeepsCheckedTask() {
+        let app = launch(["--demo-today"], withPoints: false)
+        let parcel = row("Paket abholen", in: app)
+        tapAfterScrolling(parcel, in: app)
+        XCTAssertTrue(app.buttons["undoToast.undo"].waitForExistence(timeout: 3))
+        let header = app.buttons["overview.tasks"]
+        header.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+            .press(forDuration: 0.02, thenDragTo: header.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)))
+        XCTAssertFalse(parcel.waitForNonExistence(timeout: 2), "Erledigte Aufgabe verschwunden")
+        XCTAssertTrue((parcel.value as? String)?.hasPrefix("erledigt") == true, app.debugDescription)
+        XCTAssertTrue(app.tabBars.buttons["Heute"].isSelected)
+    }
+
     /// Gewohnheit und Aufgabe auf Heute abhaken und im Hinweis zurücknehmen.
     @MainActor
     func testTodayChecksOffWithUndo() {

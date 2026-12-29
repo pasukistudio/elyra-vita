@@ -38,7 +38,7 @@ extension OverviewView {
 
     private func foodSummary(_ day: NutritionDiaryDay) -> some View {
         let remaining = day.remainingCalories(goal: calorieGoal)
-        return Button(action: onOpenMeals) {
+        return Button(action: unlessSwiping(onOpenMeals)) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: VitaSpacing.xSmall) {
                     Text("Essen").font(.vitaCardTitle)
@@ -72,7 +72,7 @@ extension OverviewView {
     }
 
     private func calorieTrendButton(_ day: NutritionDiaryDay, @ViewBuilder label: () -> some View) -> some View {
-        Button { onOpenHealthMetric(.calories) } label: {
+        Button(action: unlessSwiping { onOpenHealthMetric(.calories) }) {
             label().contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -121,7 +121,7 @@ extension OverviewView {
         let layout = isLarge
             ? AnyLayout(HStackLayout(spacing: 18))
             : AnyLayout(VStackLayout(spacing: VitaSpacing.small))
-        return Button { onAddMeal(meal) } label: {
+        return Button(action: unlessSwiping { onAddMeal(meal) }) {
             layout {
                 VitaMealField(systemImage: meal.icon, isLogged: isLogged, side: 50)
                 VStack(alignment: isLarge ? .leading : .center, spacing: 1) {
@@ -155,7 +155,7 @@ extension OverviewView {
             tone: .water
         )
         return VStack(alignment: .leading, spacing: 10) {
-            Button(action: onOpenWaterTrend) {
+            Button(action: unlessSwiping(onOpenWaterTrend)) {
                 HStack(spacing: VitaSpacing.medium) {
                     VitaSymbolField(systemImage: TodayCard.water.systemImage, tone: .water)
                     VStack(alignment: .leading, spacing: 1) {
@@ -187,7 +187,11 @@ extension OverviewView {
 
             if isLarge { bar }
 
-            VitaWaterButtons(amounts: waterFavorites, onAdd: onQuickWater, onOther: onOtherWater)
+            VitaWaterButtons(
+                amounts: waterFavorites,
+                onAdd: { amount in unlessSwiping { onQuickWater(amount) }() },
+                onOther: unlessSwiping(onOtherWater)
+            )
         }
         .vitaCard()
     }
@@ -204,7 +208,7 @@ extension OverviewView {
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: VitaSpacing.medium))
                     : AnyLayout(HStackLayout(spacing: VitaSpacing.medium))
                 layout {
-                    Button { onOpenHealthMetric(.weight) } label: {
+                    Button(action: unlessSwiping { onOpenHealthMetric(.weight) }) {
                         HStack(spacing: VitaSpacing.medium) {
                             symbol
                             VStack(alignment: .leading, spacing: 1) {
@@ -231,7 +235,7 @@ extension OverviewView {
                     .vitaZoomSource(id: HealthTrendMetric.weight, in: zoomNamespace)
                     .accessibilityHint("Verlauf anzeigen")
 
-                    Button("Eintragen", action: onAddWeight)
+                    Button("Eintragen", action: unlessSwiping(onAddWeight))
                         .buttonStyle(.vitaTone(.weight))
                         .fixedSize()
                         .accessibilityLabel("Gewicht eintragen")
@@ -241,7 +245,7 @@ extension OverviewView {
                     symbol
                     VitaEmptyRow(
                         message: "Noch kein Gewicht", actionTitle: "Eintragen", tone: .weight,
-                        actionLabel: "Gewicht eintragen", action: onAddWeight
+                        actionLabel: "Gewicht eintragen", action: unlessSwiping(onAddWeight)
                     )
                 }
             }
@@ -273,7 +277,7 @@ extension OverviewView {
 // MARK: - VitaWaterButtons
 
 /// Schnellwahl fürs Wasser, auf Heute und im Wasser-Blatt: die eigenen Mengen
-/// und auf Heute „Andere“. Bis fünf Knöpfe in einer Reihe, sonst zwei; jede
+/// und auf Heute „Andere“. Bis fünf Knöpfe in einer Reihe, sonst mehrere; jede
 /// füllt die Breite.
 struct VitaWaterButtons: View {
     let amounts: [Int]
@@ -286,13 +290,18 @@ struct VitaWaterButtons: View {
         amounts.map(Optional.some) + (onOther == nil ? [] : [nil])
     }
 
-    static func rowLength(count: Int, isLarge: Bool) -> Int {
-        if isLarge { return 1 }
+    /// Knöpfe je Reihe, so viele wie ohne abgeschnittenen Text nebeneinander passen.
+    static func rowLength(count: Int, amounts: [Int], size: DynamicTypeSize) -> Int {
+        if size.isAccessibilitySize { return 1 }
+        // Große Schrift: höchstens drei, vier Knöpfe zu zweit untereinander.
+        if size > .xLarge, count > 3 { return count == 4 ? 2 : 3 }
+        // „1.000 ml“ braucht mehr Platz, als zu fünft bleibt.
+        if count == 5, amounts.contains(where: { $0 >= 1000 }) { return 3 }
         return count <= 5 ? max(count, 1) : (count + 1) / 2
     }
 
     var body: some View {
-        let length = Self.rowLength(count: items.count, isLarge: dynamicTypeSize.isAccessibilitySize)
+        let length = Self.rowLength(count: items.count, amounts: amounts, size: dynamicTypeSize)
         VStack(spacing: VitaSpacing.small) {
             ForEach(Array(stride(from: 0, to: items.count, by: length)), id: \.self) { start in
                 HStack(spacing: VitaSpacing.small) {

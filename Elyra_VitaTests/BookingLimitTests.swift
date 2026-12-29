@@ -31,6 +31,16 @@ final class BookingLimitTests: XCTestCase {
         XCTAssertEqual(BookingLimit.clamped(day: yesterday, now: now, calendar: berlin), yesterday)
     }
 
+    /// Von heute nach vorn bleibt es derselbe Tag, die Seite Heute darf sich nicht neu ordnen.
+    func testMovingForwardFromTodayChangesNothing() {
+        let now = date(18, 13, in: berlin)
+        let morning = date(18, 8, in: berlin)
+        XCTAssertNil(BookingLimit.day(morning, movedBy: 1, now: now, calendar: berlin))
+        XCTAssertNil(BookingLimit.day(morning, movedBy: 0, now: now, calendar: berlin))
+        XCTAssertEqual(BookingLimit.day(morning, movedBy: -1, now: now, calendar: berlin), date(17, 8, in: berlin))
+        XCTAssertEqual(BookingLimit.day(date(14, 8, in: berlin), movedBy: 7, now: now, calendar: berlin), now)
+    }
+
     func testBookingTimestampForTomorrowIsToday() {
         let now = date(18, 13, 5, in: berlin)
         let stamp = BookingDay.timestamp(on: date(19, 9, in: berlin), now: now, calendar: berlin)

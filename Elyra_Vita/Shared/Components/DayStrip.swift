@@ -115,9 +115,7 @@ struct DayStrip: View {
 
     /// Nach vorn höchstens bis heute: Wischen zur nächsten Woche landet auf heute.
     private func move(by days: Int) {
-        guard days != 0, let next = calendar.date(byAdding: .day, value: days, to: selectedDate) else { return }
-        let date = BookingLimit.clamped(day: next, calendar: calendar)
-        guard !calendar.isDate(date, inSameDayAs: selectedDate) else { return }
+        guard let date = BookingLimit.day(selectedDate, movedBy: days, calendar: calendar) else { return }
         withAnimation(.snappy) {
             selectedDate = date
         }

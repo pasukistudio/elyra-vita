@@ -515,15 +515,8 @@ struct ContentView: View {
     /// Negative Werte gehen zurueck, positive Werte hoechstens bis heute:
     /// Auf diesen Tag wird gebucht, und Buchungen in der Zukunft gibt es nicht.
     func moveSelectedDate(by days: Int) {
-        guard let newDate = Calendar.current.date(
-            byAdding: .day,
-            value: days,
-            to: selectedDate
-        ) else {
-            return
-        }
-
-        selectedDate = BookingLimit.clamped(day: newDate)
+        guard let date = BookingLimit.day(selectedDate, movedBy: days) else { return }
+        selectedDate = date
     }
 
     // MARK: - Wasser speichern

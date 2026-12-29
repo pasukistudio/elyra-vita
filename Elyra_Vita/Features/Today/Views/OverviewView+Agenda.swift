@@ -27,7 +27,8 @@ extension OverviewView {
                 } else {
                     Text("Gewohnheiten").font(.vitaCardTitle)
                     VitaEmptyRow(
-                        message: "Noch keine Gewohnheiten", actionTitle: "Neue Gewohnheit", tone: .habits, action: onNewHabit
+                        message: "Noch keine Gewohnheiten", actionTitle: "Neue Gewohnheit", tone: .habits,
+                        action: unlessSwiping(onNewHabit)
                     )
                 }
             }
@@ -54,7 +55,7 @@ extension OverviewView {
     @ViewBuilder
     private func habitsHeader(detail: String?) -> some View {
         if isToday {
-            Button(action: onOpenHabits) {
+            Button(action: unlessSwiping(onOpenHabits)) {
                 HStack(spacing: VitaSpacing.small) {
                     VitaSectionHeader(title: "Gewohnheiten", detail: detail)
                     VitaChevron()
@@ -86,7 +87,7 @@ extension OverviewView {
         let done = isDone(habit)
         let health = healthDetail(habit)
         let time = habit.reminderTimeOrNil(on: selectedDate)
-        return Button { toggle(habit) } label: {
+        return Button(action: unlessSwiping { toggle(habit) }) {
             VStack(spacing: 7) {
                 VitaSymbolField(
                     systemImage: habit.displaySymbol, color: habit.displayColor, mark: done ? .done : .open, size: 46
@@ -156,7 +157,7 @@ extension OverviewView {
     /// Legt die Zeilen der Aufgaben neu fest. Nur beim Öffnen und beim
     /// Tageswechsel, damit beim Abhaken nichts nachrückt.
     func sortTasks() {
-        shownTasks = .init(day: selectedDate, ids: tasksAgenda(activeLists).rows().map(\.id))
+        shownTasks = .init(day: selectedDay, ids: tasksAgenda(activeLists).rows().map(\.id))
     }
 
     /// Wie viel am gewählten Tag offen ist, wie es um die Punkte steht und bis zu
@@ -167,13 +168,13 @@ extension OverviewView {
         let lists = activeLists
         if !lists.isEmpty {
             let agenda = tasksAgenda(lists)
-            let rows = agenda.rows(shown: shownTasks?.day == selectedDate ? shownTasks?.ids ?? [] : [])
+            let rows = agenda.rows(shown: shownTasks?.day == selectedDay ? shownTasks?.ids ?? [] : [])
             let selected = UUID(uuidString: storedList)
             let pointsList = isToday ? TodayAgenda.pointsList(lists, selected: selected) : nil
             VStack(alignment: .leading, spacing: VitaSpacing.small) {
-                Button {
+                Button(action: unlessSwiping {
                     onOpenTasks(agenda.listToOpen(lists.map(\.id), selected: selected, pointsList: pointsList?.id))
-                } label: {
+                }) {
                     TodayTasksLabel(
                         title: agenda.title(rows: rows), overdue: agenda.overdueText, list: pointsList,
                         completions: taskCompletions
@@ -188,13 +189,13 @@ extension OverviewView {
                     Divider()
                     taskRow(item, lists: lists) {
                         // Auch später Dazugekommenes (Abgleich) behält so seinen Platz.
-                        shownTasks = .init(day: selectedDate, ids: rows.map(\.id))
+                        shownTasks = .init(day: selectedDay, ids: rows.map(\.id))
                     }
                 }
                 moreTasks(agenda.hidden(besides: rows))
             }
             // Gemerkte Höhen gelten nur für den Tag.
-            .id(selectedDate)
+            .id(selectedDay)
             .vitaCard()
             // Namen und Personen für den Punktestand.
             .task(id: pointsList?.id) {
@@ -209,9 +210,7 @@ extension OverviewView {
     private func moreTasks(_ hidden: [TodayAgenda.Item]) -> some View {
         if let first = hidden.first {
             Divider()
-            Button {
-                onOpenTasks(first.task.listID)
-            } label: {
+            Button(action: unlessSwiping { onOpenTasks(first.task.listID) }) {
                 HStack(spacing: VitaSpacing.small) {
                     Text(hidden.count == 1 ? "1 weitere Aufgabe" : "\(hidden.count) weitere Aufgaben")
                         .font(.subheadline.weight(.medium))

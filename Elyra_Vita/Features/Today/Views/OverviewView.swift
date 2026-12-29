@@ -43,7 +43,7 @@ struct OverviewView: View {
     /// Abhaken von Aufgaben mit Punkten.
     @State var choreActions = ChoreActions()
     @State var pendingChoreUndo: TaskCompletion?
-    /// Damit ein Wisch zum Tageswechsel keine Aufgabe abhakt.
+    /// Damit ein Wisch zum Tageswechsel nichts antippt (`unlessSwiping`).
     @State var lastDaySwipe = DaySwipeMoment()
 
     /// Reihenfolge und Sichtbarkeit der Karten („Karten anpassen“).
@@ -140,6 +140,19 @@ struct OverviewView: View {
             .reduce(0) { $0 + $1.amount }
     }
 
+    /// Beginn des gewählten Tags. Die Uhrzeit in `selectedDate` kann sich ändern,
+    /// ohne dass der Tag wechselt.
+    var selectedDay: Date { Calendar.current.startOfDay(for: selectedDate) }
+
+    /// Für alle Knöpfe auf den Karten: Endet ein Wisch zum Tageswechsel auf dem
+    /// Knopf, auf dem er begann, zählt das nicht als Tipp.
+    func unlessSwiping(_ action: @escaping () -> Void) -> () -> Void {
+        {
+            guard !lastDaySwipe.isRecent else { return }
+            action()
+        }
+    }
+
     /// Wischen nach rechts zeigt den Vortag, nach links den nächsten Tag.
     private var daySwipe: some Gesture {
         DragGesture(minimumDistance: 40)
@@ -172,7 +185,7 @@ struct OverviewView: View {
                     if cards.isEmpty {
                         allHiddenHint
                     } else {
-                        Button("Karten anpassen", systemImage: "rectangle.3.group", action: onCustomizeCards)
+                        Button("Karten anpassen", systemImage: "rectangle.3.group", action: unlessSwiping(onCustomizeCards))
                             .font(.subheadline.weight(.semibold))
                             .frame(minHeight: 44)
                             .accessibilityIdentifier("overview.customizeCards")
@@ -191,7 +204,7 @@ struct OverviewView: View {
         .choreAlerts(actions: choreActions, pendingUndo: $pendingChoreUndo)
         .choreUndoToast()
         .onAppear(perform: sortEntries)
-        .onChange(of: selectedDate) { sortEntries() }
+        .onChange(of: selectedDay) { sortEntries() }
         // StoreKit verschickt diese Mitteilung auch aus Hintergrund-Threads.
         .onReceive(
             NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
@@ -247,14 +260,14 @@ struct OverviewView: View {
                 ForEach(hidden) { card in
                     switch card {
                     case .calories:
-                        Button("Mahlzeiten", systemImage: "fork.knife", action: onOpenMeals)
+                        Button("Mahlzeiten", systemImage: "fork.knife", action: unlessSwiping(onOpenMeals))
                             .buttonStyle(.vitaTone(.food))
                             .accessibilityIdentifier("overview.hidden.meals")
                     case .water:
-                        Button("Wasser eintragen", systemImage: "drop.fill", action: onOtherWater)
+                        Button("Wasser eintragen", systemImage: "drop.fill", action: unlessSwiping(onOtherWater))
                             .buttonStyle(.vitaTone(.water))
                     default:
-                        Button("Gewicht eintragen", systemImage: "scalemass.fill", action: onAddWeight)
+                        Button("Gewicht eintragen", systemImage: "scalemass.fill", action: unlessSwiping(onAddWeight))
                             .buttonStyle(.vitaTone(.weight))
                     }
                 }
@@ -269,7 +282,7 @@ struct OverviewView: View {
             message: "Blende unter „Karten anpassen“ wieder Karten ein.",
             tint: accent.link
         ) {
-            Button("Karten anpassen", action: onCustomizeCards)
+            Button("Karten anpassen", action: unlessSwiping(onCustomizeCards))
                 .buttonStyle(.vitaProminent)
         }
     }
@@ -290,8 +303,8 @@ struct OverviewView: View {
                     healthMetrics: healthMetrics,
                     isConnected: healthIntroShown,
                     zoomNamespace: zoomNamespace,
-                    onConnect: connectHealth,
-                    onMetricTap: onOpenHealthMetric
+                    onConnect: unlessSwiping(connectHealth),
+                    onMetricTap: { metric in unlessSwiping { onOpenHealthMetric(metric) }() }
                 )
             }
 
@@ -320,9 +333,9 @@ struct OverviewView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             HStack(spacing: 12) {
-                Button("Weiter", action: connectHealth)
+                Button("Weiter", action: unlessSwiping(connectHealth))
                     .buttonStyle(.vitaProminent)
-                Button("Später") { healthIntroDeferred = true }
+                Button("Später", action: unlessSwiping { healthIntroDeferred = true })
                     .buttonStyle(.bordered)
             }
         }
@@ -382,7 +395,7 @@ struct OverviewView: View {
 // MARK: - DaySwipeMoment
 
 /// Wann zuletzt waagerecht gewischt wurde. Der Finger endet dabei oft noch auf
-/// derselben Zeile, die das sonst als Tipp nähme. Nicht beobachtet, damit das
+/// demselben Knopf, der das sonst als Tipp nähme. Nicht beobachtet, damit das
 /// Wischen nichts neu zeichnet.
 final class DaySwipeMoment {
     var date = Date.distantPast
