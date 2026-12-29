@@ -60,7 +60,7 @@ struct HabitPauseAllView: View {
                 }
                 .listRowBackground(VitaPalette.card)
             }
-            .scrollContentBackground(.hidden)
+            .vitaForm()
             .navigationTitle("Alle pausieren")
             .navigationBarTitleDisplayMode(.inline)
             .vitaGuardsUnsavedChanges(tracking: [AnyHashable(start), AnyHashable(hasEnd), AnyHashable(end)]) {

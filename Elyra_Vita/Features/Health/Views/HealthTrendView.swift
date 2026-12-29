@@ -27,7 +27,6 @@ struct HealthTrendView: View {
     @State var deletingWeightEntry: WeightEntry?
 
     let metric: HealthTrendMetric
-    @Environment(\.elyraAccentColor) var accentColor
     let referenceDate: Date
     let onAddWater: () -> Void
     /// Plus in der Leiste beim Gewicht; ohne Wert kein Knopf.

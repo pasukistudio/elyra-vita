@@ -23,7 +23,7 @@ struct TodayCardsSheet: View {
             List {
                 Section {
                     ForEach(layout.order) { card in
-                        row(card)
+                        row(card).listRowBackground(VitaPalette.card)
                     }
                     .onMove { source, destination in
                         change { $0.move(fromOffsets: source, toOffset: destination) }
@@ -31,7 +31,7 @@ struct TodayCardsSheet: View {
                 } header: {
                     Text("Ziehen zum Sortieren")
                 } footer: {
-                    Text("Der Tagesstreifen bleibt immer oben. Gewohnheiten erscheinen nur, wenn am Tag welche fällig sind, Aufgaben nur, wenn es eine Liste gibt.")
+                    Text("Der Tagesstreifen bleibt immer oben. Aufgaben erscheinen nur, wenn es eine Liste gibt.")
                 }
 
                 Section {
@@ -65,7 +65,7 @@ struct TodayCardsSheet: View {
             }
         )) {
             HStack(spacing: VitaSpacing.medium) {
-                VitaIconTile(systemImage: card.systemImage, color: card.color)
+                VitaSymbolField(systemImage: card.systemImage, color: card.color, size: 36)
                 Text(card.title)
                     .foregroundStyle(visible ? .primary : .secondary)
             }

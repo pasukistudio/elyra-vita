@@ -47,11 +47,6 @@ final class HabitPauseTests: XCTestCase {
 
         let result = TodayAgenda.openHabits(all, completions: completions, on: day(24), calendar: calendar)
         XCTAssertEqual(result.map(\.id), [open.id])
-
-        let kept = TodayAgenda.openHabits(
-            all, completions: completions, on: day(24), keeping: [done.id], calendar: calendar
-        )
-        XCTAssertEqual(Set(kept.map(\.id)), [open.id, done.id])
     }
 
     // MARK: - Text

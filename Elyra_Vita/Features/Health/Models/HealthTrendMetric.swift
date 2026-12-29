@@ -80,13 +80,13 @@ enum HealthTrendMetric: String, CaseIterable, Identifiable {
 
     var systemImage: String {
         switch self {
-        case .calories: "flame.fill"
+        case .calories: "fork.knife"
         case .steps: "shoeprints.fill"
         case .walkingRunningDistance: "mappin.and.ellipse"
         case .activeEnergy: "figure.run"
         case .basalEnergy: "figure.mind.and.body"
         case .totalEnergy: "bolt.fill"
-        case .protein: "fork.knife"
+        case .protein: "fish.fill"
         case .carbohydrates: "leaf.fill"
         case .fat: "drop.triangle.fill"
         case .weight: "scalemass"
@@ -104,8 +104,8 @@ enum HealthTrendMetric: String, CaseIterable, Identifiable {
         case .protein: VitaPalette.protein
         case .carbohydrates: VitaPalette.carbohydrates
         case .fat: VitaPalette.fat
-        case .weight: VitaPalette.weight
-        case .water: VitaPalette.water
+        case .weight: VitaTone.weight.solid
+        case .water: VitaTone.water.solid
         }
     }
 

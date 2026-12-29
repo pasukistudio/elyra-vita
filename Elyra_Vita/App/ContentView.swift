@@ -53,6 +53,9 @@ struct ContentView: View {
     /// Steuert die Navigation zur SettingsView.
     @State var showingSettings = false
 
+    /// Steuert das Anlegen der ersten Gewohnheit von Heute aus.
+    @State private var showingFirstHabit = false
+
     /// Mitteilung zum Einkauf, deren Liste nach dem nächsten Abgleich noch
     /// einmal gesucht wird: Der neue Artikel kommt oft erst damit an.
     @State private var pendingTarget: PendingTarget?
@@ -246,13 +249,14 @@ struct ContentView: View {
     private func openInvitation(_ url: URL) {
         guard let code = InvitationLink.code(from: url) else { return }
         let sheetWasOpen = showingSettings || showingDatePicker || showingAddWater || showingAddWeight
-            || nutritionRequest != nil || showingTodayCards || invitationRequest != nil
+            || nutritionRequest != nil || showingTodayCards || showingFirstHabit || invitationRequest != nil
         showingSettings = false
         showingDatePicker = false
         showingAddWater = false
         showingAddWeight = false
         nutritionRequest = nil
         showingTodayCards = false
+        showingFirstHabit = false
         invitationRequest = nil
         Task {
             // Beim Kaltstart kommt der Link, bevor das Fenster steht; ein sofort
@@ -283,13 +287,16 @@ struct ContentView: View {
                     selectedDate: selectedDate,
                     calorieGoal: userSettings.first?.calorieGoal ?? 1800,
                     waterGoal: userSettings.first?.waterGoalML ?? 2500,
-                    onAddMeal: { nutritionRequest = NutritionRequest(mealType: .suggested(), scan: false) },
+                    onAddMeal: { nutritionRequest = NutritionRequest(mealType: $0, scan: false) },
                     onQuickWater: { addWater($0, for: selectedDate) },
                     onOtherWater: { showingAddWater = true },
                     onAddWeight: { showingAddWeight = true },
                     zoomNamespace: overviewZoom,
                     onChangeDay: { moveSelectedDate(by: $0) },
                     onCustomizeCards: { showingTodayCards = true },
+                    onOpenHabits: { navigation.open(.habits) },
+                    onNewHabit: { showingFirstHabit = true },
+                    onOpenTasks: openTasks,
                     onOpenMeals: { navigation.show(.meals) },
                     onOpenWaterTrend: { openTrend(.water) },
                     onOpenHealthMetric: { openTrend($0) }
@@ -316,6 +323,11 @@ struct ContentView: View {
                 .toolbar { overviewToolbar }
                 .sheet(isPresented: $showingTodayCards) {
                     TodayCardsSheet()
+                        .vitaAppearance(selectedAccent, colorScheme: preferredColorScheme)
+                }
+                .sheet(isPresented: $showingFirstHabit) {
+                    HabitEditorView()
+                        .vitaSheet([.large])
                         .vitaAppearance(selectedAccent, colorScheme: preferredColorScheme)
                 }
                 .navigationDestination(for: OverviewRoute.self, destination: overviewPage)
@@ -362,6 +374,12 @@ struct ContentView: View {
     private func openTrend(_ metric: HealthTrendMetric) {
         selectedHealthMetricDate = selectedDate
         navigation.show(.trend(metric, range: .week, fromHistory: false))
+    }
+
+    /// Wechselt von Heute in den Tab Aufgaben und zeigt dort diese Liste.
+    private func openTasks(_ list: UUID?) {
+        if let list { UserDefaults.standard.set(list.uuidString, forKey: ListSelection.tasksKey) }
+        navigation.open(.tasks)
     }
 
     private var habitsTab: some TabContent<AppSection> {

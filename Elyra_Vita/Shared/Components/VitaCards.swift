@@ -137,7 +137,8 @@ struct VitaToneButtonStyle: ButtonStyle {
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             .foregroundStyle(tone.text)
-            .padding(.horizontal, 14)
+            // In voller Breite zählt der Platz für den Text, nicht der Rand.
+            .padding(.horizontal, isWide ? 6 : 14)
             .frame(maxWidth: isWide ? .infinity : nil, minHeight: 44)
             .background(tone.field, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
             .contentShape(Rectangle())
@@ -173,6 +174,8 @@ struct VitaEmptyRow: View {
     let message: String
     let actionTitle: String
     let tone: VitaTone
+    /// Vorgelesener Name, wenn der Knopf allein zu wenig sagt.
+    var actionLabel: String?
     let action: () -> Void
 
     var body: some View {
@@ -195,7 +198,9 @@ struct VitaEmptyRow: View {
     }
 
     private var button: some View {
-        Button(actionTitle, action: action).buttonStyle(.vitaTone(tone))
+        Button(actionTitle, action: action)
+            .buttonStyle(.vitaTone(tone))
+            .accessibilityLabel(actionLabel ?? actionTitle)
     }
 }
 
