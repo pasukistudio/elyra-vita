@@ -393,22 +393,24 @@ final class SyncCoordinator {
         }
         do {
             let user = try? await BackendClient.shared.auth.session.user.id
-            // Rezepte nur, soweit der Server sie hat; was nur hier liegt, bleibt.
             var removedHabits = 0
-            if let user {
-                var state = SyncStateStore(user: user).load()
-                try SyncLocalStore.removeSyncedRecipes(known: state, in: context)
-                // Gewohnheiten ebenso, und nur, wenn sie hier gerade abgeglichen werden.
-                state.habitsEnabled = HabitSyncConsent.isEnabled(for: user)
-                removedHabits = try SyncLocalStore.removeSyncedHabits(known: state, in: context)
+            // Ein Abgleich, der gerade läuft oder hier dazwischenkommt, hielte das
+            // Entfernte für gelöscht und löschte es auch auf dem Server.
+            try await withoutSync {
+                // Rezepte nur, soweit der Server sie hat; was nur hier liegt, bleibt.
+                if let user {
+                    var state = SyncStateStore(user: user).load()
+                    try SyncLocalStore.removeSyncedRecipes(known: state, in: context)
+                    // Gewohnheiten ebenso, und nur, wenn sie hier gerade abgeglichen werden.
+                    state.habitsEnabled = HabitSyncConsent.isEnabled(for: user)
+                    removedHabits = try SyncLocalStore.removeSyncedHabits(known: state, in: context)
+                }
+                try SyncLocalStore.removeAll(in: context)
+                // Ohne Warten dazwischen: Zeilen und Abgleichstand gehen zusammen.
+                if let user { SyncStateStore(user: user).remove() }
             }
-            try SyncLocalStore.removeAll(in: context)
             // An entfernte Gewohnheiten erinnert dieses Gerät nicht mehr.
-            if removedHabits > 0 { await HabitNotificationService.reschedule(in: context) }
-            if let user {
-                SyncStateStore(user: user).remove()
-            }
-            forgetDisplayState()
+            if removedHabits > 0 { Task { await HabitNotificationService.reschedule(in: context) } }
         } catch {
             context.rollback()
             logger.error("Lokale Listen entfernen fehlgeschlagen: \(error.localizedDescription)")
