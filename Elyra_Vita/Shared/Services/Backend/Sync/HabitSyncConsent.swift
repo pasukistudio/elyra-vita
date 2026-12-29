@@ -10,10 +10,13 @@ nonisolated enum HabitSyncConsent {
         case off
     }
 
-    /// Ob die App den Abgleich überhaupt anbietet. Bis der erste Abgleich
-    /// gleiche Gewohnheiten zusammenlegt (nächster Schritt in #27), würden zwei
-    /// Geräte mit denselben Gewohnheiten sie doppelt zeigen: vorerst nur in
-    /// Entwicklungsversionen.
+    /// Was beim Einschalten mit gleichen Gewohnheiten geschieht
+    /// (`HabitFirstMerge`). Steht überall, wo sich der Abgleich einschalten lässt.
+    static let mergeNotice = "Gewohnheiten mit gleichem Namen und gleicher Wiederholung werden eins. Alle Haken bleiben. Uhrzeit, Farbe, Health-Ziel, Pausen und Notiz gelten dann so, wie sie schon in deinem Konto stehen."
+
+    /// Ob die App den Abgleich überhaupt anbietet. Vorerst nur in
+    /// Entwicklungsversionen: Vor der Freigabe fehlen noch das Löschen der
+    /// Gewohnheiten vom Server und die rechtliche Klärung (#27).
     static var isOffered: Bool {
         #if DEBUG
             true

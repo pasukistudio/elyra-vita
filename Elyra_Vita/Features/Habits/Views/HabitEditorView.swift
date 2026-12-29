@@ -539,13 +539,18 @@ struct HabitEditorView: View {
     /// Bis 14 Tage zurück; eine schon länger laufende Pause behält ihren Beginn.
     private var earliestPauseStart: Date {
         let earliest = Habit.earliestPauseStart()
-        guard let running = habit?.currentOrUpcomingPause() else { return earliest }
+        guard let running = liveHabit?.currentOrUpcomingPause() else { return earliest }
         return min(running.start, earliest)
     }
 
     /// Ob die Gewohnheit heute pausiert ist (gespeicherter Stand).
     private var isPausedToday: Bool {
-        habit?.isPaused(on: .now) ?? false
+        liveHabit?.isPaused(on: .now) ?? false
+    }
+
+    /// Die geöffnete Gewohnheit, solange der Abgleich sie nicht entfernt hat.
+    private var liveHabit: Habit? {
+        habit.flatMap { HabitMergeAliases.isLive($0) ? $0 : nil }
     }
 
     private var pauseSection: some View {
@@ -626,6 +631,12 @@ struct HabitEditorView: View {
     }
 
     private func save() {
+        // Während das Blatt offen war, kann der Abgleich sie gelöscht oder zusammengelegt haben.
+        let habit = habit.flatMap { try? HabitMergeAliases.live($0, in: modelContext) }
+        if self.habit != nil, habit == nil {
+            saveErrorMessage = "Diese Gewohnheit wurde auf einem anderen Gerät gelöscht."
+            return
+        }
         let components = Calendar.current.dateComponents([.hour, .minute], from: reminderTime)
         let hour = components.hour ?? 8
         let minute = components.minute ?? 0
