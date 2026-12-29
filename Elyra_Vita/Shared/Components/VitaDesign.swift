@@ -29,18 +29,8 @@ enum VitaBrand {
 
 // MARK: - Flächen
 
-// Bedeutungsfarben und Kontrastrechnung liegen in `VitaPalette.swift`; die Uhr
-// übersetzt diese Datei mit.
-extension VitaPalette {
-    static let backgroundHex: (light: UInt32, dark: UInt32) = (0xF1F5F5, 0x0C1415)
-    static let cardHex: (light: UInt32, dark: UInt32) = (0xFFFFFF, 0x192324)
-
-    static let background = Color(light: backgroundHex.light, dark: backgroundHex.dark)
-    static let card = Color(light: cardHex.light, dark: cardHex.dark)
-    /// Nebentext mit mindestens 4,5:1 auf Karte und Seitengrund.
-    static let quietText = Color(light: 0x56646A, dark: 0xA6B4B6)
-}
-
+// Bedeutungsfarben, Töne, Karte und Grund sowie die Kontrastrechnung liegen in
+// `VitaPalette.swift`; die Uhr übersetzt diese Datei mit.
 extension Color {
     /// Schriftfarbe für Text und Symbole **auf** einer Fläche in dieser Farbe:
     /// Weiß oder fast Schwarz, je nach Kontrast. Passt sich Hell/Dunkel an.

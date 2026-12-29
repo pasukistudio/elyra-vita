@@ -41,6 +41,12 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
         if let stored = WatchDefaults.load(WatchWeightState.self, key: Self.stateKey) {
             state = stored
         }
+        #if DEBUG
+        if WatchChoreDemo.isRequested {
+            state = WatchChoreDemo.isNotLoaded ? .init(kilograms: nil, date: nil) : WatchChoreDemo.weightState()
+            lastReceivedAt = WatchChoreDemo.isNotLoaded ? nil : .now
+        }
+        #endif
     }
 
     // MARK: - Start der Crown
@@ -165,6 +171,10 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
     }
 
     func start() {
+        #if DEBUG
+        // Sonst ersetzt der Stand eines gekoppelten iPhones die Beispieldaten.
+        if WatchChoreDemo.isRequested { return }
+        #endif
         guard WCSession.isSupported() else { return }
         WCSession.default.delegate = self
         WCSession.default.activate()

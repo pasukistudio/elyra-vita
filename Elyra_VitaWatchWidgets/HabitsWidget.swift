@@ -37,7 +37,7 @@ struct HabitsWidgetView: View {
         switch glance.state {
         case .notLoaded: return "Nicht geladen"
         case .nothingDue: return "Nichts fällig"
-        case .allDone: return "Alles erledigt"
+        case .allDone: return "Alles geschafft"
         case let .now(items):
             let first = items.first?.name ?? ""
             return items.count > 1 ? "Jetzt: \(first) +\(items.count - 1)" : "Jetzt: \(first)"
@@ -46,8 +46,14 @@ struct HabitsWidgetView: View {
         }
     }
 
+    /// Symbol der Gewohnheiten wie in der App; der Haken erst, wenn alles geschafft ist.
+    private var symbol: String {
+        if case .allDone = glance.state { return "checkmark" }
+        return "repeat"
+    }
+
     private var progressText: String {
-        "\(glance.done) von \(glance.total) erledigt"
+        "\(glance.done) von \(glance.total) geschafft"
     }
 
     var body: some View {
@@ -57,9 +63,9 @@ struct HabitsWidgetView: View {
         case .accessoryRectangular:
             rectangular
         case .accessoryCorner:
-            Image(systemName: "checkmark.circle.fill")
+            Image(systemName: symbol)
                 .font(.title2)
-                .foregroundStyle(VitaPalette.habits)
+                .foregroundStyle(VitaTone.habits.text)
                 .widgetAccentable()
                 .widgetLabel {
                     Text(summary).privacySensitive()
@@ -76,16 +82,16 @@ struct HabitsWidgetView: View {
             Label {
                 Text("Nächste \(HabitAgenda.clockText(minutes: minute)) \(item.name)").privacySensitive()
             } icon: {
-                Image(systemName: "checkmark.circle")
+                Image(systemName: symbol)
             }
         } else if case .now = glance.state {
             Label {
                 Text(summary).privacySensitive()
             } icon: {
-                Image(systemName: "checkmark.circle")
+                Image(systemName: symbol)
             }
         } else {
-            Label("Gewohnheiten: \(summary)", systemImage: "checkmark.circle")
+            Label("Gewohnheiten: \(summary)", systemImage: symbol)
         }
     }
 
@@ -93,12 +99,12 @@ struct HabitsWidgetView: View {
 
     private var circular: some View {
         Gauge(value: glance.fraction) {
-            Image(systemName: "checkmark")
+            Image(systemName: symbol)
         } currentValueLabel: {
             circularCenter
         }
-        .gaugeStyle(.accessoryCircular)
-        .tint(VitaPalette.habits)
+        .gaugeStyle(.accessoryCircularCapacity)
+        .tint(VitaTone.habits.text)
         .accessibilityLabel("Gewohnheiten: \(summary), \(progressText)")
     }
 
@@ -108,26 +114,37 @@ struct HabitsWidgetView: View {
         case .notLoaded:
             Text("–")
         case .allDone, .nothingDue:
-            Image(systemName: "checkmark")
+            Image(systemName: symbol)
+                .fontWeight(.semibold)
                 .widgetAccentable()
         case .now:
-            Text("\(glance.nowCount)")
+            nowCount(glance.nowCount)
                 .widgetAccentable()
-                .minimumScaleFactor(0.5)
         case .next:
             // Nichts dran: ohne Akzent.
-            Text("0")
+            nowCount(0)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    /// Mit „dran“, sonst sieht die Zahl im Ring wie der Fortschritt aus.
+    private func nowCount(_ count: Int) -> some View {
+        VStack(spacing: -2) {
+            Text("\(count)")
+                .font(.system(size: 18, weight: .semibold))
+            Text("dran")
+                .font(.system(size: 10, weight: .medium))
+        }
+        .minimumScaleFactor(0.5)
     }
 
     // MARK: Rechteckig
 
     private var rectangular: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Label(rectangularTitle, systemImage: "checkmark.circle.fill")
+            Label(rectangularTitle, systemImage: symbol)
                 .font(.headline)
-                .foregroundStyle(VitaPalette.habits)
+                .foregroundStyle(VitaTone.habits.text)
                 .widgetAccentable()
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -141,7 +158,7 @@ struct HabitsWidgetView: View {
         switch glance.state {
         case .notLoaded: return "Gewohnheiten"
         case .nothingDue: return "Nichts fällig"
-        case .allDone: return "Alles erledigt"
+        case .allDone: return "Alles geschafft"
         case let .now(items): return "Jetzt dran · \(items.count)"
         case let .next(_, minute): return "Nächste \(HabitAgenda.clockText(minutes: minute))"
         }

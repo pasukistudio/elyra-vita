@@ -22,7 +22,7 @@ final class WatchHabitStore {
         }
         #if DEBUG
         if WatchChoreDemo.isRequested {
-            state = WatchChoreDemo.habitState()
+            state = WatchChoreDemo.isNotLoaded ? nil : WatchChoreDemo.habitState()
         }
         #endif
         publishWidgets()
