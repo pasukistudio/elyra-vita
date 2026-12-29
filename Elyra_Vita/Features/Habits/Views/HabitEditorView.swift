@@ -26,8 +26,6 @@ struct HabitEditorView: View {
     @State private var reminderTime: Date
     @State private var symbolName: String
     @State private var colorName: String
-    /// Zeigt auch die selteneren Symbole.
-    @State private var showsAllSymbols: Bool
     @State private var deletion: Habit?
     /// Health-Automatik: an/aus, Kennzahl und Ziel.
     @State private var autoEnabled: Bool
@@ -156,11 +154,6 @@ struct HabitEditorView: View {
         _preset = State(initialValue: habit?.timePreset ?? .morning)
         _symbolName = State(initialValue: habit?.symbolName ?? "")
         _colorName = State(initialValue: habit?.colorName ?? "")
-        // Ein gewähltes seltenes Symbol gleich zeigen.
-        let symbolName = habit?.symbolName ?? ""
-        _showsAllSymbols = State(
-            initialValue: !symbolName.isEmpty && !HabitSymbols.common.contains { $0.name == symbolName }
-        )
         let metric = habit?.autoMetric
         _autoEnabled = State(initialValue: habit?.hasHealthAutomation ?? false)
         _autoMetric = State(initialValue: metric ?? .steps)
@@ -255,79 +248,23 @@ struct HabitEditorView: View {
         colorName.isEmpty ? VitaPalette.habits : selectedColor.color
     }
 
-    /// Zwei volle Reihen Farben; bei sehr großer Schrift weniger
-    /// Spalten, damit jede Fläche 44 Punkte breit bleibt.
-    private func gridColumns(_ count: Int) -> [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: VitaSpacing.xxSmall), count: count)
-    }
-
     private var isLargeText: Bool {
         dynamicTypeSize.isAccessibilitySize
     }
 
     @ViewBuilder
     private var symbolPicker: some View {
-        LazyVGrid(columns: gridColumns(isLargeText ? 4 : 6), spacing: 10) {
-            ForEach(showsAllSymbols ? HabitSymbols.all : HabitSymbols.common, id: \.name) { item in
-                let selected = symbolName == item.name
-                Button { symbolName = item.name } label: {
-                    VitaSymbolField(systemImage: item.name, color: previewColor)
-                        .overlay {
-                            if selected {
-                                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                                    .strokeBorder(previewColor.vitaReadable, lineWidth: 2.5)
-                                    .padding(-3)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(item.title)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-            }
-        }
-        // Symbole wachsen nur mäßig mit, sonst passen keine Spalten mehr.
-        .dynamicTypeSize(...DynamicTypeSize.xLarge)
-        .padding(.vertical, VitaSpacing.xSmall)
-        .sensoryFeedback(.selection, trigger: symbolName)
-        if !showsAllSymbols {
-            Button("Mehr Symbole") { withAnimation(.snappy) { showsAllSymbols = true } }
-                .accessibilityIdentifier("habit.symbols.more")
-        }
+        VitaSymbolPicker(
+            selection: $symbolName, common: HabitSymbols.common, all: HabitSymbols.all,
+            color: previewColor, tone: .habits, moreIdentifier: "habit.symbols.more"
+        )
         if !symbolName.isEmpty {
             Button("Symbol nach Tageszeit") { symbolName = "" }
         }
     }
 
     private var colorPicker: some View {
-        LazyVGrid(columns: gridColumns(isLargeText ? 4 : 8), spacing: VitaSpacing.xxSmall) {
-            ForEach(HabitColor.allCases) { item in
-                let selected = selectedColor == item
-                Button { colorName = item.rawValue } label: {
-                    Circle()
-                        .fill(item.color.vitaSymbolFill)
-                        .frame(width: 30, height: 30)
-                        .overlay {
-                            if selected {
-                                Image(systemName: "checkmark")
-                                    .font(.caption.bold())
-                                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                                    .foregroundStyle(.white)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(item.title)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .sensoryFeedback(.selection, trigger: selected)
-            }
-        }
-        .padding(.vertical, VitaSpacing.xxSmall)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Farbe")
+        VitaColorPicker(selected: selectedColor) { colorName = $0.rawValue }
     }
 
     // MARK: Wiederholung

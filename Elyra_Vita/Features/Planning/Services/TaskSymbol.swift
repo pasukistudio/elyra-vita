@@ -1,7 +1,7 @@
 import Foundation
 
-/// Passendes Symbol zu einer Aufgabe, am Namen erkannt. Nur Schmuck: Nichts
-/// davon wird gespeichert, ohne Treffer gibt es das allgemeine Symbol.
+/// Passendes Symbol zu einer Aufgabe, am Namen erkannt: gilt, solange keins
+/// gewählt ist, und wird nicht gespeichert. Ohne Treffer das allgemeine Symbol.
 enum TaskSymbol {
     static let fallback = "checklist"
 

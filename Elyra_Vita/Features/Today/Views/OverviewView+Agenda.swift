@@ -288,8 +288,9 @@ private struct TodayTaskRow: View {
         let (text, spoken) = texts(status)
         VitaCheckRow(
             title: item.task.title,
-            systemImage: TaskSymbol.name(for: item.task.title),
+            systemImage: item.task.displaySymbol,
             tone: .tasks,
+            symbolColor: item.task.displayColor,
             isDone: item.isDone,
             isWorking: chore?.isWorking == true,
             spokenDetails: [

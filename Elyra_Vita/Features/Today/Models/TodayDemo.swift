@@ -53,7 +53,9 @@ enum TodayDemo {
         let list = TodoList(name: "Privat")
         list.createdAt = .now.addingTimeInterval(60)
         context.insert(list)
-        context.insert(TodoTask(listID: list.id, title: "Paket abholen", dueDate: date(-2)))
+        let parcel = TodoTask(listID: list.id, title: "Paket abholen", dueDate: date(-2))
+        parcel.colorName = "coral"
+        context.insert(parcel)
         context.insert(TodoTask(listID: list.id, title: "Zahnarzt anrufen", dueDate: date(0)))
         try? context.save()
     }

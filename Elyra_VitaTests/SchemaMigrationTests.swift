@@ -164,9 +164,10 @@ final class SchemaMigrationTests: XCTestCase {
             Schema.Version(6, 0, 0),
             Schema.Version(7, 0, 0),
             Schema.Version(8, 0, 0),
+            Schema.Version(9, 0, 0),
         ])
-        XCTAssertEqual(AppMigrationPlan.stages.count, 7)
-        XCTAssertTrue(AppSchemaCurrent.self == AppSchemaV8.self)
+        XCTAssertEqual(AppMigrationPlan.stages.count, 8)
+        XCTAssertTrue(AppSchemaCurrent.self == AppSchemaV9.self)
     }
 
     // MARK: - V2 nach V3
@@ -422,6 +423,68 @@ final class SchemaMigrationTests: XCTestCase {
         XCTAssertTrue(reloaded.isPaused(on: .now))
         XCTAssertFalse(reloaded.isDue(on: .now))
         XCTAssertEqual(try again.fetchCount(FetchDescriptor<HabitCompletion>()), 5)
+    }
+
+    // MARK: - V8 nach V9
+
+    /// Speicher im Stand V8: Aufgaben behalten Plan, Punkte und Haken; Symbol
+    /// und Farbe sind automatisch und lassen sich danach wählen.
+    func testV8StoreMigratesToV9WithAutomaticAppearance() throws {
+        let url = directory.appendingPathComponent("v8.store")
+        let schema = Schema(versionedSchema: AppSchemaV8.self)
+        let listID = UUID()
+        do {
+            let container = try ModelContainer(
+                for: schema,
+                configurations: [ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)]
+            )
+            let context = ModelContext(container)
+            let vacuum = AppSchemaV8.TodoTask(listID: listID, title: "Staubsaugen")
+            vacuum.recurrenceRawValue = "per_week"
+            vacuum.timesPerPeriod = 2
+            vacuum.points = 4
+            vacuum.nextDue = "2026-12-14"
+            vacuum.reminderMinutes = 540
+            let done = AppSchemaV8.TodoTask(listID: listID, title: "Paket abholen")
+            done.note = "Filiale"
+            done.isCompleted = true
+            done.sortOrder = 3
+            let trash = AppSchemaV8.TodoTask(listID: listID, title: "Müll")
+            trash.recurrenceRawValue = "weekly"
+            trash.weekday = 1
+            trash.weekdaysMask = 9
+            [vacuum, done, trash].forEach(context.insert)
+            try context.save()
+        }
+
+        let context = ModelContext(try AppModelContainer.make(storeURL: url, inMemory: false))
+        let tasks = try context.fetch(FetchDescriptor<TodoTask>())
+        XCTAssertEqual(Set(tasks.map(\.title)), ["Staubsaugen", "Paket abholen", "Müll"])
+        for task in tasks {
+            XCTAssertEqual(task.listID, listID)
+            XCTAssertEqual(task.symbolName, "")
+            XCTAssertEqual(task.colorName, "")
+            XCTAssertEqual(task.displaySymbol, TaskSymbol.name(for: task.title))
+            XCTAssertNil(task.displayColor)
+        }
+        let vacuum = try XCTUnwrap(tasks.first { $0.title == "Staubsaugen" })
+        XCTAssertEqual(vacuum.recurrence, .perWeek)
+        XCTAssertEqual(vacuum.timesPerPeriod, 2)
+        XCTAssertEqual(vacuum.points, 4)
+        XCTAssertEqual(vacuum.nextDue, "2026-12-14")
+        XCTAssertEqual(vacuum.reminderMinutes, 540)
+        let done = try XCTUnwrap(tasks.first { $0.title == "Paket abholen" })
+        XCTAssertTrue(done.isCompleted)
+        XCTAssertEqual(done.note, "Filiale")
+        XCTAssertEqual(done.sortOrder, 3)
+        XCTAssertEqual(tasks.first { $0.title == "Müll" }?.weekdaysMask, 9)
+
+        vacuum.update(symbolName: "house.fill", colorName: "teal")
+        try context.save()
+        let again = ModelContext(try AppModelContainer.make(storeURL: url, inMemory: false))
+        let reloaded = try XCTUnwrap(try again.fetch(FetchDescriptor<TodoTask>()).first { $0.title == "Staubsaugen" })
+        XCTAssertEqual(reloaded.displaySymbol, "house.fill")
+        XCTAssertEqual(reloaded.displayColor, HabitColor.teal.color)
     }
 
     func testPickerOffersAvailableSymbolsAndSixteenColors() {

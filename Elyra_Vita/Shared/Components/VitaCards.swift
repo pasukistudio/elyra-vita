@@ -51,6 +51,15 @@ struct VitaSymbolField: View {
         self.size = size
     }
 
+    /// Frei gewählte Farbe, ohne Wahl der Ton des Bereichs.
+    init(systemImage: String, color: Color?, tone: VitaTone, mark: Mark? = nil, size: CGFloat = 44) {
+        if let color {
+            self.init(systemImage: systemImage, color: color, mark: mark, size: size)
+        } else {
+            self.init(systemImage: systemImage, tone: tone, mark: mark, size: size)
+        }
+    }
+
     var body: some View {
         let side = size * min(scale, 1.5)
         Image(systemName: systemImage)

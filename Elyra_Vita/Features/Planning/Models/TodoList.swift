@@ -68,6 +68,10 @@ final class TodoTask {
     var nextDue: String?
     /// Uhrzeit der Erinnerung in Minuten nach Mitternacht; nil = keine.
     var reminderMinutes: Int?
+    /// Gewähltes SF-Symbol. Leer heißt automatisch nach dem Namen (`TaskSymbol`).
+    var symbolName: String = ""
+    /// Schlüssel aus `HabitColor` (z. B. "blue"). Leer heißt Farbe der Aufgaben.
+    var colorName: String = ""
 
     init(
         listID: UUID,
@@ -94,7 +98,9 @@ final class TodoTask {
         note: String? = nil,
         dueDate: Date?? = nil,
         priority: Int? = nil,
-        isCompleted: Bool? = nil
+        isCompleted: Bool? = nil,
+        symbolName: String? = nil,
+        colorName: String? = nil
     ) {
         if let title {
             let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -114,6 +120,12 @@ final class TodoTask {
         if let isCompleted {
             self.isCompleted = isCompleted
             completedAt = isCompleted ? .now : nil
+        }
+        if let symbolName {
+            self.symbolName = symbolName
+        }
+        if let colorName {
+            self.colorName = colorName
         }
         updatedAt = .now
     }
