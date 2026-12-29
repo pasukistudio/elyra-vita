@@ -26,10 +26,7 @@ enum TodoListDemo {
             list.createdAt = Date.now.addingTimeInterval(Double(offset - lists.count) * 60)
             context.insert(list)
             for (order, title) in entry.1.enumerated() {
-                let task = TodoTask(listID: list.id, title: title, sortOrder: order)
-                // Eine ist heute dran und steht damit auch auf Heute.
-                if title == "Paket abholen" { task.dueDate = .now }
-                context.insert(task)
+                context.insert(TodoTask(listID: list.id, title: title, sortOrder: order))
             }
         }
         let weekly = ShoppingList(name: "Wocheneinkauf")

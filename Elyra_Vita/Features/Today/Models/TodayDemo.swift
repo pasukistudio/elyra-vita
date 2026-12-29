@@ -50,6 +50,11 @@ enum TodayDemo {
             context.insert(habit)
             if index == 0 { context.insert(HabitCompletion(habitID: habit.id, day: today)) }
         }
+        let list = TodoList(name: "Privat")
+        list.createdAt = .now.addingTimeInterval(60)
+        context.insert(list)
+        context.insert(TodoTask(listID: list.id, title: "Paket abholen", dueDate: date(-2)))
+        context.insert(TodoTask(listID: list.id, title: "Zahnarzt anrufen", dueDate: date(0)))
         try? context.save()
     }
 }

@@ -143,33 +143,59 @@ extension OverviewView {
 
     // MARK: Aufgaben
 
-    /// Wie viel am gewählten Tag offen ist, wie es um die Punkte steht und bis
-    /// zu drei Aufgaben zum Abhaken. Der Kopf öffnet die passende Liste. Ohne
-    /// Listen bleibt die Karte weg.
+    private var activeLists: [TodoList] {
+        TodoListLayout.ordered(
+            todoLists.filter { !$0.isArchived }, order: TodoListLayout.decode(storedListOrder), id: \.id
+        )
+    }
+
+    private func tasksAgenda(_ lists: [TodoList]) -> TodayAgenda.Tasks {
+        TodayAgenda.Tasks(todoTasks, lists: lists, completions: taskCompletions, on: selectedDate, isToday: isToday)
+    }
+
+    /// Legt die Zeilen der Aufgaben neu fest. Nur beim Öffnen und beim
+    /// Tageswechsel, damit beim Abhaken nichts nachrückt.
+    func sortTasks() {
+        shownTasks = .init(day: selectedDate, ids: tasksAgenda(activeLists).rows().map(\.id))
+    }
+
+    /// Wie viel am gewählten Tag offen ist, wie es um die Punkte steht und bis zu
+    /// drei fällige Aufgaben zum Abhaken, an anderen Tagen alle. Ein Tipp auf den
+    /// Kopf öffnet die passende Liste. Ohne Listen bleibt die Karte weg.
     @ViewBuilder
     var tasksCard: some View {
         let lists = activeLists
         if !lists.isEmpty {
-            let agenda = agenda(of: lists)
+            let agenda = tasksAgenda(lists)
+            let rows = agenda.rows(shown: shownTasks?.day == selectedDate ? shownTasks?.ids ?? [] : [])
             let selected = UUID(uuidString: storedList)
             let pointsList = isToday ? TodayAgenda.pointsList(lists, selected: selected) : nil
-            VStack(alignment: .leading, spacing: VitaSpacing.xSmall) {
+            VStack(alignment: .leading, spacing: VitaSpacing.small) {
                 Button {
                     onOpenTasks(agenda.listToOpen(lists.map(\.id), selected: selected, pointsList: pointsList?.id))
                 } label: {
-                    TodayTasksLabel(agenda: agenda, list: pointsList, completions: taskCompletions)
-                        .contentShape(Rectangle())
+                    TodayTasksLabel(
+                        title: agenda.title(rows: rows), overdue: agenda.overdueText, list: pointsList,
+                        completions: taskCompletions
+                    )
+                    .modifier(HeldHeight(isHeld: rows.contains(where: \.isDone)))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Zeigt die Aufgaben")
                 .accessibilityIdentifier("overview.tasks")
-                ForEach(agenda.rows(order: taskOrder)) { entry in
+                ForEach(rows) { item in
                     Divider()
-                    taskRow(entry, listName: lists.count > 1 ? entry.list.name : nil)
+                    taskRow(item, lists: lists) {
+                        // Auch später Dazugekommenes (Abgleich) behält so seinen Platz.
+                        shownTasks = .init(day: selectedDate, ids: rows.map(\.id))
+                    }
                 }
+                moreTasks(agenda.hidden(besides: rows))
             }
+            // Gemerkte Höhen gelten nur für den Tag.
+            .id(selectedDate)
             .vitaCard()
-            .choreAlerts(actions: choreActions, pendingUndo: $pendingChoreUndo)
             // Namen und Personen für den Punktestand.
             .task(id: pointsList?.id) {
                 guard pointsList != nil, HouseholdService.shared.households.isEmpty else { return }
@@ -178,62 +204,151 @@ extension OverviewView {
         }
     }
 
-    private var activeLists: [TodoList] {
-        TodoListLayout.ordered(
-            todoLists.filter { !$0.isArchived }, order: TodoListLayout.decode(storedListOrder), id: \.id
-        )
+    /// Führt zur Liste der ersten Aufgabe, die hier keinen Platz hat.
+    @ViewBuilder
+    private func moreTasks(_ hidden: [TodayAgenda.Item]) -> some View {
+        if let first = hidden.first {
+            Divider()
+            Button {
+                onOpenTasks(first.task.listID)
+            } label: {
+                HStack(spacing: VitaSpacing.small) {
+                    Text(hidden.count == 1 ? "1 weitere Aufgabe" : "\(hidden.count) weitere Aufgaben")
+                        .font(.subheadline.weight(.medium))
+                        .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                    VitaChevron()
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.bottom, -VitaSpacing.small)
+            .accessibilityHint("Zeigt die Aufgaben")
+            .accessibilityIdentifier("overview.tasks.more")
+        }
     }
 
-    private func agenda(of lists: [TodoList]) -> TodayAgenda.Tasks {
-        TodayAgenda.Tasks(
-            todoTasks, lists: lists, completions: taskCompletions, on: selectedDate, isToday: isToday,
-            working: choreActions.working
-        )
+    @ViewBuilder
+    private func taskRow(
+        _ item: TodayAgenda.Item, lists: [TodoList], willToggle: @escaping () -> Void
+    ) -> some View {
+        if let list = lists.first(where: { $0.id == item.task.listID }) {
+            let chore = item.isChore ? ChoreRowState.make(
+                for: item.task, completions: taskCompletions, me: ChoreNames.me,
+                isWorking: choreActions.working.contains(item.id)
+            ) : nil
+            TodayTaskRow(item: item, chore: chore, listName: lists.count > 1 ? list.name : nil) {
+                guard !lastDaySwipe.isRecent else { return }
+                willToggle()
+                withAnimation(.snappy) {
+                    TodoListEditing.toggle(
+                        item.task, chore: chore, in: list, actions: choreActions, context: modelContext
+                    ) { pendingChoreUndo = $0 }
+                }
+                // Aufgaben mit Punkten melden sich selbst (`ChoreUndoToast`).
+                guard chore == nil else { return }
+                TodoListEditing.offerUndo(of: item.task, in: list, context: modelContext)
+            }
+        }
     }
+}
 
-    /// Legt fest, welche Aufgaben zum Abhaken dastehen, wie `sortHabits`.
-    func sortTasks() {
-        taskOrder = agenda(of: activeLists).open.map(\.id)
+// MARK: - HeldHeight
+
+/// Hält nach dem Abhaken mindestens die Höhe von vorher, damit darunter nichts
+/// hochrückt, wenn Text wegfällt.
+private struct HeldHeight: ViewModifier {
+    let isHeld: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var height: CGFloat?
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { new in
+                if !isHeld { height = new }
+            }
+            .frame(minHeight: isHeld ? height : nil)
+            .onChange(of: dynamicTypeSize) { height = nil }
     }
+}
 
-    private func taskRow(_ entry: TodayAgenda.Tasks.Entry, listName: String?) -> some View {
-        let status = TodoTaskStatus(task: entry.task, chore: entry.chore)
-        let points = entry.chore.map { ChoreFormat.points($0.doneToday?.points ?? entry.task.points) }
-        // Von gestern liegen geblieben ist wichtiger als der Name der Liste.
-        let detail = status.isWaiting && !entry.isDone ? status.text : listName
-        return VitaCheckRow(
-            title: entry.task.title,
-            isDone: entry.isDone,
-            isWorking: entry.chore?.isWorking == true,
-            spokenDetails: [status.isWaiting ? status.spoken : nil, listName, points]
-                .compactMap(\.self).joined(separator: ", ")
+// MARK: - TodayTaskRow
+
+/// Eine fällige Aufgabe zum Abhaken, wie auf der Seite „Aufgaben“, aber knapper:
+/// darunter nur, was wartet oder wer sie erledigt hat, und bei mehreren die Liste.
+private struct TodayTaskRow: View {
+    let item: TodayAgenda.Item
+    /// Gesetzt bei Aufgaben mit Punkten.
+    let chore: ChoreRowState?
+    let listName: String?
+    let onToggle: () -> Void
+
+    var body: some View {
+        let status = TodoTaskStatus(task: item.task, chore: chore)
+        let (text, spoken) = texts(status)
+        VitaCheckRow(
+            title: item.task.title,
+            systemImage: TaskSymbol.name(for: item.task.title),
+            tone: .tasks,
+            isDone: item.isDone,
+            isWorking: chore?.isWorking == true,
+            spokenDetails: [
+                spoken, listName,
+                chore.map { ChorePointsLabel.spoken(item.task, chore: $0) },
+            ].compactMap(\.self).joined(separator: ", "),
+            hint: item.isDone && chore?.undoable != nil ? "Bietet das Zurücknehmen an" : "",
+            onToggle: onToggle
         ) {
-            toggle(entry)
-        } details: {
-            if let detail {
-                Text(detail)
-                    .font(.subheadline.weight(status.isWaiting ? .semibold : .regular))
-                    .foregroundStyle(status.isWaiting && !entry.isDone ? VitaTone.amber.text : VitaPalette.quietText)
+            let line = HStack(alignment: .firstTextBaseline, spacing: 4) {
+                details(text, isWaiting: status.isWaiting, separator: "· ")
             }
+            ViewThatFits(in: .horizontal) {
+                line
+                if item.isDone, chore != nil, let text {
+                    // Wer es war, darf die Zeile nicht höher machen als vorher:
+                    // Dann fehlt eher die Liste.
+                    Text(text).foregroundStyle(VitaPalette.quietText).lineLimit(1)
+                } else {
+                    // Was nicht nebeneinander passt, steht untereinander.
+                    VStack(alignment: .leading, spacing: 2) {
+                        details(text, isWaiting: status.isWaiting)
+                    }
+                }
+            }
+            .font(.subheadline)
+            .monospacedDigit()
         } trailing: {
-            if let points {
-                Text(points)
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(entry.isDone ? VitaPalette.quietText : VitaTone.tasks.text)
-            }
+            if let chore { ChorePointsLabel(task: item.task, chore: chore) }
         }
+        .modifier(HeldHeight(isHeld: item.isDone))
     }
 
-    private func toggle(_ entry: TodayAgenda.Tasks.Entry) {
-        let (task, list, context) = (entry.task, entry.list, modelContext)
-        withAnimation(.snappy) {
-            TodoListEditing.toggle(task, chore: entry.chore, in: list, actions: choreActions, context: context) {
-                pendingChoreUndo = $0
+    /// Text unter dem Namen und dasselbe für VoiceOver.
+    private func texts(_ status: TodoTaskStatus) -> (String?, String?) {
+        guard let chore else { return item.isOverdue ? (status.text, status.spoken) : (nil, nil) }
+        if status.isWaiting || chore.doneToday != nil { return (status.text, status.spoken) }
+        if item.isDone { return (status.last, status.last) }
+        // Ohne Listenname steht hier der Plan, wie auf der Seite „Aufgaben“: So
+        // ist nach dem Abhaken schon Platz dafür, wer es war.
+        return listName == nil ? (status.text ?? "Heute", status.spoken ?? "Heute") : (nil, nil)
+    }
+
+    @ViewBuilder
+    private func details(_ text: String?, isWaiting: Bool, separator: String = "") -> some View {
+        if let text {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                if isWaiting {
+                    Image(systemName: "clock.fill").font(.footnote)
+                }
+                Text(text).fontWeight(isWaiting ? .semibold : .regular)
             }
+            .foregroundStyle(isWaiting ? VitaTone.amber.text : VitaPalette.quietText)
         }
-        // Aufgaben mit Punkten melden sich selbst (`ChoreUndoToast`).
-        guard entry.chore == nil else { return }
-        TodoListEditing.offerUndo(of: task, in: list, context: context)
+        if let listName {
+            Text((text == nil ? "" : separator) + listName)
+                .foregroundStyle(VitaPalette.quietText)
+        }
     }
 }
 
@@ -242,7 +357,9 @@ extension OverviewView {
 /// Kopf der Aufgaben-Karte: offene Aufgaben und wer im Monat führt. Zu zweit
 /// steht der Punktestand daneben, ab drei Personen als kurze Rangliste darunter.
 private struct TodayTasksLabel: View {
-    let agenda: TodayAgenda.Tasks
+    let title: String
+    /// „2 überfällig“, sonst nil.
+    let overdue: String?
     /// Liste, deren Punkte gezeigt werden; nil ohne Punkte.
     let list: TodoList?
     let completions: [TaskCompletion]
@@ -266,17 +383,17 @@ private struct TodayTasksLabel: View {
                     VitaSymbolField(systemImage: TodayCard.tasks.systemImage, tone: .tasks)
                 }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(agenda.title)
+                    Text(title)
                         .font(.vitaCardTitle)
                         .contentTransition(.numericText())
-                    if let overdue = agenda.overdueText {
+                    if let overdue {
                         Label(overdue, systemImage: "clock.fill")
                             .labelIconToTitleSpacing(VitaSpacing.xxSmall)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(VitaTone.amber.text)
                     }
                     // Zu zweit steht der Punktestand schon rechts, Überfälliges geht dann vor.
-                    if let month, agenda.overdueText == nil || duel == nil || isLarge {
+                    if let month, overdue == nil || duel == nil || isLarge {
                         Text(scoreText(month, me: me))
                             .font(.subheadline)
                             .foregroundStyle(VitaPalette.quietText)

@@ -156,68 +156,98 @@ enum TodayAgenda {
         return Array(top) + [mine]
     }
 
+    /// Eine Aufgabe der Karte, mit oder ohne Punkte.
+    struct Item: Identifiable {
+        let task: TodoTask
+        /// Mit Punkten: Abhaken läuft über den Server.
+        var isChore = false
+        let isDone: Bool
+        /// Vor dem gewählten Tag fällig und noch offen.
+        var isOverdue = false
+
+        var id: UUID { task.id }
+    }
+
+    /// Welche Aufgaben seit dem Öffnen auf der Karte stehen.
+    struct ShownTasks: Equatable {
+        var day: Date
+        var ids: [UUID]
+    }
+
     /// Offenes und Erledigtes eines Tages aus allen Listen.
     @MainActor
     struct Tasks {
-        struct Entry: Identifiable {
-            let task: TodoTask
-            let list: TodoList
-            /// Gesetzt bei Aufgaben mit Punkten: Abhaken läuft über den Server.
-            let chore: ChoreRowState?
-            let isDone: Bool
-            let isOverdue: Bool
+        /// So viele Zeilen stehen heute höchstens auf der Karte.
+        static let rowLimit = 3
 
-            var id: UUID { task.id }
-        }
-
-        /// Offenes zuerst, darin Überfälliges vorn.
-        let entries: [Entry]
+        /// Überfälliges zuerst (das älteste oben), dann was am Tag dran ist.
+        private(set) var open: [Item] = []
+        private(set) var done: [Item] = []
+        private let tasks: [TodoTask]
+        private let completions: [TaskCompletion]
+        private let pointLists: Set<UUID>
         let isToday: Bool
 
         /// Punkte gibt es nur für heute: Abhaken zählt immer für den heutigen Tag.
-        init(
-            _ tasks: [TodoTask], lists: [TodoList], completions: [TaskCompletion], on date: Date, isToday: Bool,
-            working: Set<UUID> = []
-        ) {
+        init(_ tasks: [TodoTask], lists: [TodoList], completions: [TaskCompletion], on date: Date, isToday: Bool) {
+            self.tasks = tasks
+            self.completions = completions
+            pointLists = Set(lists.filter(\.countsPoints).map(\.id))
             self.isToday = isToday
-            var all: [Entry] = []
+            var items: [Item] = []
             if isToday {
-                let index = TaskCompletionIndex(completions)
-                for chore in TodayAgenda.dueChores(tasks, lists: lists, completions: completions) {
-                    let state = ChoreRowState.make(
-                        for: chore.task, completions: index[chore.id], me: ChoreNames.me,
-                        isWorking: working.contains(chore.id)
+                let start = Calendar.current.startOfDay(for: date)
+                items += TodayAgenda.dueChores(tasks, lists: lists, completions: completions).map { chore in
+                    // Bei x-mal pro Woche oder Monat wird es knapp, aber nichts überfällig.
+                    let due = chore.task.recurrence.isCount ? nil : chore.task.choreDueDate
+                    return Item(
+                        task: chore.task, isChore: true, isDone: chore.isDone,
+                        isOverdue: !chore.isDone && due.map { $0 < start } ?? false
                     )
-                    all.append(Entry(
-                        task: chore.task, list: chore.list, chore: state, isDone: chore.isDone,
-                        isOverdue: !chore.isDone && state.isOverdue
-                    ))
                 }
             }
-            let byID = Dictionary(lists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            for task in TodayAgenda.dueTasks(tasks, lists: lists, on: date) {
-                guard let list = byID[task.listID] else { continue }
-                all.append(Entry(
-                    task: task, list: list, chore: nil, isDone: task.isCompleted,
-                    isOverdue: TodayAgenda.isOverdue(task, on: date)
-                ))
+            items += TodayAgenda.dueTasks(tasks, lists: lists, on: date).map {
+                Item(task: $0, isDone: $0.isCompleted, isOverdue: TodayAgenda.isOverdue($0, on: date))
             }
-            let open = all.filter { !$0.isDone }
-            entries = open.filter(\.isOverdue) + open.filter { !$0.isOverdue } + all.filter(\.isDone)
+            done = items.filter(\.isDone)
+            let waiting = items.filter { !$0.isDone }
+            // Gleich alte behalten ihre Reihenfolge.
+            let overdue = waiting.filter(\.isOverdue).enumerated().sorted { left, right in
+                let days = [left, right].map { Calendar.current.startOfDay(for: $0.element.task.sortDate ?? date) }
+                return days[0] == days[1] ? left.offset < right.offset : days[0] < days[1]
+            }
+            open = overdue.map(\.element) + waiting.filter { !$0.isOverdue }
         }
 
-        var open: [Entry] { entries.filter { !$0.isDone } }
-        private var doneCount: Int { entries.count { $0.isDone } }
-
-        /// Zeilen zum Abhaken. `order` sind die beim Öffnen offenen: Abgehaktes
-        /// bleibt mit Haken stehen, damit nichts unter dem Finger nachrückt.
-        func rows(order: [UUID], limit: Int = 3) -> [Entry] {
-            let known = order.compactMap { id in entries.first { $0.id == id } }
-            return Array((known + open.filter { !order.contains($0.id) }).prefix(limit))
+        /// Die Zeilen der Karte. Was seit dem Öffnen dasteht (`shown`), behält auch
+        /// abgehakt seinen Platz; Offenes füllt nur freie Plätze auf. An anderen Tagen
+        /// stehen alle da, auch die dort erledigten.
+        func rows(shown: [UUID] = []) -> [Item] {
+            let kept = shown.compactMap { id in
+                open.first { $0.id == id } ?? done.first { $0.id == id } ?? doneOnAnotherDay(id)
+            }
+            let all = kept + (isToday ? open : open + done).filter { !shown.contains($0.id) }
+            return isToday ? Array(all.prefix(Self.rowLimit)) : all
         }
 
-        var title: String {
-            switch open.count {
+        /// Der Haken zählt für einen anderen Tag: am früheren Tag heute abgehakt
+        /// oder gestern von jemand anderem, und der Abgleich kam erst jetzt.
+        private func doneOnAnotherDay(_ id: UUID) -> Item? {
+            guard let task = tasks.first(where: { $0.id == id }),
+                  task.isCompleted || task.isOnceDone(completions: completions) else { return nil }
+            return Item(task: task, isChore: task.hasPointsPlan && pointLists.contains(task.listID), isDone: true)
+        }
+
+        /// Offenes, für das in `rows` kein Platz ist.
+        func hidden(besides rows: [Item]) -> [Item] {
+            let ids = Set(rows.map(\.id))
+            return open.filter { !ids.contains($0.id) }
+        }
+
+        /// Zählt auch Erledigtes mit, das nur noch in `rows` steht.
+        func title(rows: [Item] = []) -> String {
+            let doneCount = Set((done + rows.filter(\.isDone)).map(\.id)).count
+            return switch open.count {
             case 0 where doneCount == 0: isToday ? "Heute keine Aufgaben" : "Keine Aufgaben"
             case 0 where isToday: "Alle Aufgaben geschafft"
             case 0: doneCount == 1 ? "1 Aufgabe erledigt" : "\(doneCount) Aufgaben erledigt"
@@ -228,14 +258,14 @@ enum TodayAgenda {
 
         /// „2 überfällig“, sonst nil. Steht zusätzlich zum Punktestand da.
         var overdueText: String? {
-            let count = entries.count { $0.isOverdue }
+            let count = open.count(where: \.isOverdue)
             return count > 0 ? "\(count) überfällig" : nil
         }
 
         /// Die Liste, die ein Tipp zeigen soll: die gewählte, wenn dort etwas offen
         /// ist, sonst die erste mit Offenem, sonst die mit dem Punktestand.
         func listToOpen(_ lists: [UUID], selected: UUID?, pointsList: UUID?) -> UUID? {
-            let openLists = Set(open.map(\.list.id))
+            let openLists = Set(open.map(\.task.listID))
             if let selected, openLists.contains(selected) { return selected }
             return lists.first(where: openLists.contains) ?? pointsList
         }

@@ -13,8 +13,8 @@ final class ChoreUndoToast {
     private(set) var completion: TaskCompletion?
     @ObservationIgnored private var expiry: Task<Void, Never>?
 
-    /// Läuft hier ab und nicht in der Ansicht: Nur „Aufgaben“ zeigt den Hinweis,
-    /// nach einem Tabwechsel stünde er sonst Stunden später noch da.
+    /// Läuft hier ab und nicht in der Ansicht: Nur Heute und Aufgaben zeigen den
+    /// Hinweis, nach einem Tabwechsel stünde er sonst Stunden später noch da.
     func show(_ completion: TaskCompletion, for duration: Duration? = nil) {
         self.completion = completion
         VitaUndoToast.shared.hide()

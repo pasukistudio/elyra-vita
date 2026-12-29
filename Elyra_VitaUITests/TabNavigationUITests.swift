@@ -119,10 +119,48 @@ final class TabNavigationUITests: XCTestCase {
         }
     }
 
+    /// Fällige Aufgaben lassen sich auf Heute abhaken und zurücknehmen; die
+    /// Zeile bleibt stehen, erst beim nächsten Öffnen rückt etwas nach.
+    @MainActor
+    func testTasksCheckOffOnToday() {
+        let app = launch(["--demo-today"])
+        let parcel = row("Paket abholen", in: app), towels = row("Handtücher wechseln", in: app)
+        XCTAssertTrue(scroll(to: parcel, in: app), app.debugDescription)
+        XCTAssertGreaterThanOrEqual(parcel.frame.height, 44)
+        let place = parcel.frame, next = towels.frame
+        for state in ["erledigt", "offen", "erledigt"] {
+            parcel.tap()
+            expectation(for: NSPredicate(format: "value == %@", state), evaluatedWith: parcel)
+            waitForExpectations(timeout: 3)
+            XCTAssertEqual(parcel.frame.minY, place.minY, accuracy: 1)
+            XCTAssertEqual(towels.frame.minY, next.minY, accuracy: 1)
+        }
+        XCTAssertTrue(app.tabBars.buttons["Heute"].isSelected, "Abhaken darf die Seite nicht wechseln")
+
+        tapAfterScrolling(app.buttons["overview.tasks.more"], in: app)
+        XCTAssertTrue(app.tabBars.buttons["Aufgaben"].isSelected)
+        app.tabBars.buttons["Heute"].tap()
+        XCTAssertTrue(app.buttons["overview.tasks"].waitForExistence(timeout: 3))
+        XCTAssertTrue(parcel.waitForNonExistence(timeout: 3), app.debugDescription)
+    }
+
+    /// Wischen über eine Aufgabe wechselt den Tag und hakt sie nicht ab.
+    @MainActor
+    func testDaySwipeDoesNotCheckOffTask() {
+        let app = launch(["--demo-today"])
+        let parcel = row("Paket abholen", in: app)
+        XCTAssertTrue(scroll(to: parcel, in: app), app.debugDescription)
+        parcel.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
+            .press(forDuration: 0.02, thenDragTo: parcel.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)))
+        XCTAssertTrue(app.buttons["overview.today"].waitForExistence(timeout: 3), app.debugDescription)
+        XCTAssertFalse(app.buttons["undoToast.undo"].exists)
+        XCTAssertEqual(parcel.value as? String, "offen")
+    }
+
     /// Gewohnheit und Aufgabe auf Heute abhaken und im Hinweis zurücknehmen.
     @MainActor
     func testTodayChecksOffWithUndo() {
-        let app = launch(["--demo-today", "--demo-todo-lists"], withPoints: false)
+        let app = launch(["--demo-today"], withPoints: false)
         let undo = app.buttons["undoToast.undo"].firstMatch
         for (name, open, done) in [("Dehnen", "Offen", "Erledigt"), ("Paket abholen", "offen", "erledigt")] {
             let entry = row(name, in: app)

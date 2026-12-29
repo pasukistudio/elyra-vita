@@ -38,11 +38,13 @@ struct OverviewView: View {
     @AppStorage(ListSelection.tasksKey) var storedList = ""
     /// Reihenfolge der Gewohnheiten seit dem Öffnen (`sortHabits`).
     @State var habitOrder: [UUID] = []
-    /// Beim Öffnen offene Aufgaben (`sortTasks`).
-    @State var taskOrder: [UUID] = []
+    /// Zeilen der Aufgaben-Karte seit dem Öffnen (`sortTasks`).
+    @State var shownTasks: TodayAgenda.ShownTasks?
     /// Abhaken von Aufgaben mit Punkten.
     @State var choreActions = ChoreActions()
     @State var pendingChoreUndo: TaskCompletion?
+    /// Damit ein Wisch zum Tageswechsel keine Aufgabe abhakt.
+    @State var lastDaySwipe = DaySwipeMoment()
 
     /// Reihenfolge und Sichtbarkeit der Karten („Karten anpassen“).
     @AppStorage(TodayCardLayout.storageKey) private var cardLayoutData = Data()
@@ -141,11 +143,19 @@ struct OverviewView: View {
     /// Wischen nach rechts zeigt den Vortag, nach links den nächsten Tag.
     private var daySwipe: some Gesture {
         DragGesture(minimumDistance: 40)
+            .onChanged { value in
+                if isHorizontal(value) { lastDaySwipe.date = .now }
+            }
             .onEnded { value in
+                guard isHorizontal(value) else { return }
+                lastDaySwipe.date = .now
                 let horizontal = value.translation.width
-                guard abs(horizontal) > abs(value.translation.height) * 2 else { return }
                 onChangeDay(horizontal > 0 ? -1 : 1)
             }
+    }
+
+    private func isHorizontal(_ value: DragGesture.Value) -> Bool {
+        abs(value.translation.width) > abs(value.translation.height) * 2
     }
 
     var body: some View {
@@ -178,6 +188,7 @@ struct OverviewView: View {
             .animation(.snappy, value: cards)
         }
         .vitaPageBackground()
+        .choreAlerts(actions: choreActions, pendingUndo: $pendingChoreUndo)
         .choreUndoToast()
         .onAppear(perform: sortEntries)
         .onChange(of: selectedDate) { sortEntries() }
@@ -366,6 +377,16 @@ struct OverviewView: View {
             healthErrorMessage = error.localizedDescription
         }
     }
+}
+
+// MARK: - DaySwipeMoment
+
+/// Wann zuletzt waagerecht gewischt wurde. Der Finger endet dabei oft noch auf
+/// derselben Zeile, die das sonst als Tipp nähme. Nicht beobachtet, damit das
+/// Wischen nichts neu zeichnet.
+final class DaySwipeMoment {
+    var date = Date.distantPast
+    var isRecent: Bool { Date.now.timeIntervalSince(date) < 0.3 }
 }
 
 // MARK: - Preview
