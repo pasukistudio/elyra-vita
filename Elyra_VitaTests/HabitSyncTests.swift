@@ -380,7 +380,7 @@ final class HabitSyncTests: XCTestCase {
         XCTAssertEqual(report.uploaded, 1)
         XCTAssertEqual(try habits(on: first).count, 1)
         XCTAssertFalse(state(of: first).habitsAvailable)
-        XCTAssertEqual(state(of: first).format, 5)
+        XCTAssertEqual(state(of: first).format, SyncState.currentFormat)
 
         server.supportsHabits = true
         let later = try await first.sync(localChanges: false)
@@ -465,7 +465,7 @@ final class HabitSyncTests: XCTestCase {
         state.habitsEnabled = true
         XCTAssertEqual(state.syncedGroups(household: nil), [.lists, .habits])
         XCTAssertEqual(state.syncedGroups(household: "h"), [.lists])
-        XCTAssertEqual(SyncState.currentFormat, 5)
+        XCTAssertEqual(SyncState.currentFormat, 6)
     }
 
     func testHabitsOfAnotherAccountStayOnTheDevice() async throws {
