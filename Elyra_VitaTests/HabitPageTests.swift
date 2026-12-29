@@ -98,6 +98,52 @@ final class HabitPageTests: XCTestCase {
         sport.targetCount = 2
         XCTAssertEqual(status(sport, [8]).text, "1 von 2 Mal geschafft")
         XCTAssertEqual(status(sport, [8, 9]).text, "Wochenziel geschafft · 1 Woche in Folge")
+        // Mehr als das Ziel wird genannt, verlängert die Serie aber nicht.
+        XCTAssertEqual(status(sport, [8, 9, 11]).text, "3 Mal geschafft, Ziel war 2 · 1 Woche in Folge")
+        // Die neue Woche beginnt wieder bei null.
+        XCTAssertEqual(status(sport, [1, 2, 3]).text, "0 von 2 Mal geschafft · 1 Woche in Folge")
+        let photos = habit("Fotos", .monthly)
+        XCTAssertEqual(status(photos, [2, 9]).text, "2 Mal geschafft, Ziel war 1 · 1 Monat in Folge")
+    }
+
+    func testReachedGoalCanStillBeChecked() {
+        func isResting(_ habit: Habit, _ days: [Int]) -> Bool {
+            HabitProgress.isResting(habit, on: day(11), days: days.map(day), calendar: calendar)
+        }
+        for recurrence in [HabitRecurrence.weekly, .monthly] {
+            let goal = habit("Ziel", recurrence)
+            XCTAssertFalse(isResting(goal, []))
+            XCTAssertFalse(isResting(goal, [9]))
+            XCTAssertFalse(isResting(goal, [9, 11]))
+            // Fällig ist es nicht mehr: keine Erinnerung, nicht auf Heute.
+            XCTAssertFalse(goal.isDue(on: day(11), calendar: calendar, completionDays: [day(9)]))
+            XCTAssertTrue(isResting(habit("Später", recurrence, start: 12), []))
+        }
+        // Freie Tage bleiben frei.
+        let monday = habit("Montags", .selectedDays)
+        monday.selectedWeekdaysMask = 1 << 1
+        XCTAssertTrue(isResting(monday, [7]))
+    }
+
+    func testExtraCheckCountsOncePerDayAndCanBeTakenBack() throws {
+        let container = try ModelContainer(
+            for: Habit.self, HabitCompletion.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let context = container.mainContext
+        let goal = habit("Ziel", .weekly)
+        context.insert(goal)
+        func set(_ done: Bool, _ date: Int) throws -> Bool {
+            try HabitCompletionStore.setDone(
+                done, habit: goal, day: day(date), completions: context.fetch(FetchDescriptor<HabitCompletion>()),
+                in: context, calendar: calendar, now: day(11)
+            )
+        }
+        XCTAssertTrue(try set(true, 9))
+        XCTAssertTrue(try set(true, 11))
+        XCTAssertFalse(try set(true, 11))
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<HabitCompletion>()), 2)
+        XCTAssertTrue(try set(false, 11))
+        XCTAssertEqual(try context.fetch(FetchDescriptor<HabitCompletion>()).map { $0.calendarDay(in: calendar) }, [day(9)])
     }
 
     func testFixedDaysNameTheirPlan() {
