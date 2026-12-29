@@ -1,5 +1,6 @@
 @testable import Elyra_Vita
 import Foundation
+import SwiftUI
 import XCTest
 
 @MainActor
@@ -254,14 +255,181 @@ final class TodayCardContentTests: XCTestCase {
             TodayAgenda.Tasks(tasks, lists: [list, other], completions: [], on: .now, isToday: isToday)
         }
 
-        XCTAssertEqual(summary([overdue, open, done]).title, "2 Aufgaben offen")
-        XCTAssertEqual(summary([overdue, open, done]).subtitle, "1 überfällig: Rasen, Zahnarzt")
-        XCTAssertEqual(summary([open]).title, "1 Aufgabe offen")
-        XCTAssertEqual(summary([done]).title, "Alle Aufgaben geschafft")
-        XCTAssertEqual(summary([done], isToday: false).title, "1 Aufgabe erledigt")
+        XCTAssertEqual(summary([overdue, open, done]).title(), "2 Aufgaben offen")
+        XCTAssertEqual(summary([overdue, open, done]).overdueText, "1 überfällig")
+        XCTAssertNil(summary([open]).overdueText)
+        XCTAssertEqual(summary([open]).title(), "1 Aufgabe offen")
+        XCTAssertEqual(summary([done]).title(), "Alle Aufgaben geschafft")
+        XCTAssertEqual(summary([done], isToday: false).title(), "1 Aufgabe erledigt")
         // Nichts dran ist nicht dasselbe wie geschafft.
-        XCTAssertEqual(summary([]).title, "Heute keine Aufgaben")
-        XCTAssertNil(summary([]).subtitle)
+        XCTAssertEqual(summary([]).title(), "Heute keine Aufgaben")
+        XCTAssertNil(summary([]).overdueText)
+    }
+
+    private func plain(_ list: TodoList, _ title: String, days: Int?) -> TodoTask {
+        TodoTask(listID: list.id, title: title, dueDate: days.flatMap {
+            Calendar.current.date(byAdding: .day, value: $0, to: .now)
+        })
+    }
+
+    private func chore(_ list: TodoList, _ title: String, days: Int, recurrence: String = "interval") -> TodoTask {
+        let task = TodoTask(listID: list.id, title: title)
+        task.recurrenceRawValue = recurrence
+        task.nextDue = PlainDay.adding(days, to: PlainDay.string(from: .now))
+        return task
+    }
+
+    private func pointsList() -> TodoList {
+        let list = TodoList(name: "Haushalt")
+        list.countsPoints = true
+        return list
+    }
+
+    func testRowsShowOverdueFirstAndAtMostThree() {
+        let home = pointsList(), list = TodoList(name: "Privat")
+        let tasks = [
+            plain(list, "Heute", days: 0), chore(home, "Bad", days: 0), chore(home, "Fenster", days: -1),
+            plain(list, "Paket", days: -3), chore(home, "Gleich alt", days: -3), plain(list, "Morgen", days: 1),
+            plain(list, "Ohne Datum", days: nil), chore(home, "Bei Bedarf", days: -5, recurrence: "on_demand"),
+        ]
+        func agenda(_ tasks: [TodoTask], isToday: Bool = true) -> TodayAgenda.Tasks {
+            TodayAgenda.Tasks(tasks, lists: [home, list], completions: [], on: .now, isToday: isToday)
+        }
+        let all = agenda(tasks)
+        XCTAssertEqual(all.open.map(\.task.title), ["Gleich alt", "Paket", "Fenster", "Bad", "Heute"])
+        XCTAssertEqual(all.open.map(\.isOverdue), [true, true, true, false, false])
+        XCTAssertEqual(all.rows().map(\.task.title), ["Gleich alt", "Paket", "Fenster"])
+        XCTAssertEqual(all.hidden(besides: all.rows()).map(\.task.title), ["Bad", "Heute"])
+        // Punkte gibt es nur für heute.
+        XCTAssertEqual(agenda(tasks, isToday: false).open.map(\.task.title), ["Paket", "Heute"])
+
+        let three = agenda(Array(tasks.prefix(3)))
+        XCTAssertEqual(three.rows().count, 3)
+        XCTAssertTrue(three.hidden(besides: three.rows()).isEmpty)
+        XCTAssertTrue(agenda([]).rows().isEmpty)
+    }
+
+    /// Abgehaktes bleibt an seinem Platz, nachgerückt wird erst beim nächsten Öffnen.
+    func testRowsStayAfterCheckingOff() {
+        let home = pointsList(), list = TodoList(name: "Privat")
+        let window = chore(home, "Fenster", days: -2), parcel = plain(list, "Paket", days: -1)
+        let tasks = [window, parcel, plain(list, "Arzt", days: 0), plain(list, "Brief", days: 0)]
+        var completions: [TaskCompletion] = []
+        func agenda() -> TodayAgenda.Tasks {
+            TodayAgenda.Tasks(tasks, lists: [home, list], completions: completions, on: .now, isToday: true)
+        }
+        let shown = agenda().rows().map(\.id)
+        XCTAssertEqual(agenda().rows().map(\.task.title), ["Fenster", "Paket", "Arzt"])
+
+        parcel.update(isCompleted: true)
+        let tick = TaskCompletion(householdID: UUID(), listID: home.id, taskID: window.id)
+        tick.doneOn = PlainDay.string(from: .now)
+        tick.dueOn = window.nextDue ?? ""
+        completions = [tick]
+        // Der Server setzt die nächste Runde.
+        window.nextDue = PlainDay.adding(3, to: tick.doneOn)
+        let rows = agenda().rows(shown: shown)
+        XCTAssertEqual(rows.map(\.id), shown)
+        XCTAssertEqual(rows.map(\.isDone), [true, true, false])
+        XCTAssertEqual(agenda().hidden(besides: rows).map(\.task.title), ["Brief"])
+
+        parcel.update(isCompleted: false)
+        XCTAssertEqual(agenda().rows(shown: shown).map(\.isDone), [true, false, false])
+        parcel.update(isCompleted: true)
+        XCTAssertEqual(agenda().rows().map(\.task.title), ["Arzt", "Brief"])
+    }
+
+    /// An einem früheren Tag zählt der Haken für heute; die Zeile bleibt trotzdem stehen.
+    func testRowStaysOnAnEarlierDay() throws {
+        let list = TodoList(name: "Privat")
+        let task = plain(list, "Paket", days: -3)
+        let yesterday = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: -1, to: .now))
+        func agenda() -> TodayAgenda.Tasks {
+            TodayAgenda.Tasks([task], lists: [list], completions: [], on: yesterday, isToday: false)
+        }
+        XCTAssertEqual(agenda().rows().map(\.isOverdue), [true])
+        task.update(isCompleted: true)
+        let rows = agenda().rows(shown: [task.id])
+        XCTAssertEqual(rows.map(\.isDone), [true])
+        XCTAssertEqual(agenda().title(rows: rows), "1 Aufgabe erledigt")
+        XCTAssertTrue(agenda().rows().isEmpty)
+        XCTAssertEqual(agenda().title(), "Keine Aufgaben")
+    }
+
+    /// Andere Tage zeigen alles, auch das dort Erledigte.
+    func testEarlierDayShowsEverything() throws {
+        let list = TodoList(name: "Privat")
+        let yesterday = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: -1, to: .now))
+        let done = plain(list, "Erledigt", days: -1)
+        done.update(isCompleted: true)
+        done.completedAt = yesterday
+        let tasks = [done] + (1 ... 4).map { plain(list, "Offen \($0)", days: -1) }
+        let agenda = TodayAgenda.Tasks(tasks, lists: [list], completions: [], on: yesterday, isToday: false)
+        XCTAssertEqual(agenda.rows().count, 5)
+        XCTAssertEqual(agenda.rows().last?.task.title, "Erledigt")
+        XCTAssertEqual(agenda.rows().last?.isDone, true)
+        XCTAssertTrue(agenda.hidden(besides: agenda.rows()).isEmpty)
+    }
+
+    /// Gestern von jemand anderem erledigt, der Abgleich kommt erst, wenn Heute
+    /// schon offen ist: Die Zeile bleibt eine mit Punkten und geht über den Server.
+    func testOnceDoneYesterdayStaysAChore() {
+        let home = pointsList()
+        let shelf = chore(home, "Regal", days: -1, recurrence: "once")
+        shelf.dueDate = Calendar.current.date(byAdding: .day, value: -1, to: .now)
+        var completions: [TaskCompletion] = []
+        func agenda() -> TodayAgenda.Tasks {
+            TodayAgenda.Tasks([shelf], lists: [home], completions: completions, on: .now, isToday: true)
+        }
+        XCTAssertEqual(agenda().rows().map(\.isChore), [true])
+
+        let tick = TaskCompletion(householdID: UUID(), listID: home.id, taskID: shelf.id)
+        tick.doneOn = PlainDay.adding(-1, to: PlainDay.string(from: .now)) ?? ""
+        tick.dueOn = shelf.nextDue ?? ""
+        completions = [tick]
+        // Erst nur der Haken, dann auch die Aufgabe vom Server.
+        for isCompleted in [false, true] {
+            shelf.isCompleted = isCompleted
+            let rows = agenda().rows(shown: [shelf.id])
+            XCTAssertEqual(rows.map(\.isDone), [true])
+            XCTAssertEqual(rows.map(\.isChore), [true])
+            XCTAssertEqual(agenda().title(rows: rows), "Alle Aufgaben geschafft")
+        }
+        XCTAssertTrue(agenda().rows().isEmpty)
+    }
+
+    /// Haushaltsaufgaben von gestern zählen als überfällig, nach dem Haken nicht mehr.
+    func testOverdueChoresAreCounted() {
+        let list = TodoList(name: "Haushalt")
+        list.countsPoints = true
+        let chore = TodoTask(listID: list.id, title: "Handtücher")
+        let today = PlainDay.string(from: .now), yesterday = PlainDay.adding(-1, to: today) ?? today
+        chore.updateSchedule(recurrence: .interval, weekdays: 0, intervalDays: 2, points: 1, reminderMinutes: nil, today: today)
+        chore.nextDue = yesterday
+        let open = TodayAgenda.Tasks([chore], lists: [list], completions: [], on: .now, isToday: true)
+        XCTAssertEqual(open.title(), "1 Aufgabe offen")
+        XCTAssertEqual(open.overdueText, "1 überfällig")
+
+        let tick = TaskCompletion(householdID: UUID(), listID: list.id, taskID: chore.id)
+        tick.dueOn = yesterday
+        tick.doneOn = today
+        let done = TodayAgenda.Tasks([chore], lists: [list], completions: [tick], on: .now, isToday: true)
+        XCTAssertEqual(done.title(), "Alle Aufgaben geschafft")
+        XCTAssertNil(done.overdueText)
+    }
+
+    /// Der Streifen endet heute, auch montags; ältere Tage stehen in Blöcken davor.
+    func testDayStripAlwaysShowsYesterday() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Berlin"))
+        let monday = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 28, hour: 9)))
+        func strip(_ daysAgo: Int) throws -> [Int] {
+            let selected = try XCTUnwrap(calendar.date(byAdding: .day, value: -daysAgo, to: monday))
+            return DayStrip.days(showing: selected, now: monday, calendar: calendar).map { calendar.component(.day, from: $0) }
+        }
+        XCTAssertEqual(try strip(0), Array(22 ... 28))
+        XCTAssertEqual(try strip(6), Array(22 ... 28))
+        XCTAssertEqual(try strip(7), Array(15 ... 21))
     }
 
     func testTapOpensAListWithSomethingOpen() {
@@ -307,9 +475,15 @@ final class TodayCardContentTests: XCTestCase {
         XCTAssertEqual(OverviewView.weightChange(in: [try entry(1, 80), try entry(0, 80)]), "Unverändert in 1 Tag")
     }
 
-    func testWaterButtonsFillAtMostTwoRows() {
-        XCTAssertEqual((1 ... 7).map { VitaWaterButtons.rowLength(count: $0, isLarge: false) }, [1, 2, 3, 4, 3, 3, 4])
-        XCTAssertEqual(VitaWaterButtons.rowLength(count: 5, isLarge: true), 1)
+    func testWaterButtonsStayInOneRowUpToFive() {
+        func lengths(_ amounts: [Int], _ size: DynamicTypeSize) -> [Int] {
+            (1 ... 7).map { VitaWaterButtons.rowLength(count: $0, amounts: amounts, size: size) }
+        }
+        XCTAssertEqual(lengths([250, 500], .large), [1, 2, 3, 4, 5, 3, 4])
+        // Große Schrift und lange Mengen brauchen mehr Reihen.
+        XCTAssertEqual(lengths([250, 500], .xxxLarge), [1, 2, 3, 2, 3, 3, 3])
+        XCTAssertEqual(VitaWaterButtons.rowLength(count: 5, amounts: [250, 1000], size: .large), 3)
+        XCTAssertEqual(VitaWaterButtons.rowLength(count: 5, amounts: [250], size: .accessibility1), 1)
     }
 
     /// Leer heißt „nicht angegeben“, eine eingetippte 0 ist eine Angabe.

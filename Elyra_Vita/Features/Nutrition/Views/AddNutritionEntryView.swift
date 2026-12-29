@@ -11,6 +11,7 @@ struct AddNutritionEntryView: View {
 
     @Environment(\.dismiss) var dismiss
     @Environment(\.modelContext) var modelContext
+    @Environment(\.dynamicTypeSize) var dynamicTypeSize
 
     @Query(sort: \CustomFood.name)
     var customFoods: [CustomFood]
@@ -98,16 +99,6 @@ struct AddNutritionEntryView: View {
                 .navigationTitle(BookingDayTitle.title("Mahlzeit", for: selectedDate))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItemGroup(placement: .keyboard) {
-                        Spacer()
-                        Button("Fertig") {
-                            UIApplication.shared.sendAction(
-                                #selector(UIResponder.resignFirstResponder),
-                                to: nil, from: nil, for: nil
-                            )
-                        }
-                    }
-
                     ToolbarItem(placement: .confirmationAction) {
                         Button(entryToEdit == nil && savedFoodCount > 0 ? "Fertig" : "Speichern") {
                             if selectedFood == nil && entryToEdit == nil {

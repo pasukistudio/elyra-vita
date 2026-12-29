@@ -67,10 +67,12 @@ struct HealthTrendView: View {
 
     var body: some View {
         List {
+            // Über die ganze Breite wie im Verlauf, damit alle vier in eine Zeile passen.
+            Section { rangePicker }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
             Group {
                 Section {
-                    rangePicker
-                        .listRowSeparator(.hidden)
                     trendChart
                         .listRowSeparator(.hidden)
                 }

@@ -135,12 +135,8 @@ struct TodoListPage<Switcher: View>: View {
             }
         }
         // Aufgaben mit Punkten melden sich selbst (`ChoreUndoToast`).
-        guard chore == nil, task.isCompleted else { return }
-        let (list, context) = (list, modelContext)
-        VitaUndoToast.shared.show("„\(task.title)“ erledigt", systemImage: "checkmark.circle.fill") {
-            guard task.modelContext != nil, !task.isDeleted, task.isCompleted else { return }
-            TodoListEditing.toggle(task, chore: nil, in: list, actions: ChoreActions(), context: context) { _ in }
-        }
+        guard chore == nil else { return }
+        TodoListEditing.offerUndo(of: task, in: list, context: modelContext)
     }
 
     // MARK: Neue Aufgabe

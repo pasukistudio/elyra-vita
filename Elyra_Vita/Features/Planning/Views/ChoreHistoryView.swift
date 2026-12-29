@@ -8,7 +8,6 @@ import SwiftUI
 /// eigene Haken und eigenes Auslassen lassen sich 48 Stunden lang zurücknehmen.
 struct ChoreHistoryView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.elyraAccentColor) private var accentColor
     @Query(sort: \TaskCompletion.createdAt, order: .reverse) private var allCompletions: [TaskCompletion]
     @State private var actions = ChoreActions()
     @State private var pendingUndo: TaskCompletion?
@@ -88,7 +87,7 @@ struct ChoreHistoryView: View {
             } else {
                 Text("+\(completion.points)")
                     .font(.subheadline.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(accentColor)
+                    .foregroundStyle(.tint)
             }
         }
         .accessibilityElement(children: .combine)

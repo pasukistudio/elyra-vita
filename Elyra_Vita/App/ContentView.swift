@@ -147,8 +147,8 @@ struct ContentView: View {
                 startWithScanner: request.scan,
                 startWithSearch: request.focusSearch
             )
-            // Mit Tastatur gleich groß, sonst springt das Blatt beim Fokus.
-            .vitaSheet(request.focusSearch ? [.large] : [.medium, .large])
+            // Halb hoch wäre von den Lebensmitteln kaum etwas zu sehen.
+            .vitaSheet([.large])
             .vitaAppearance(selectedAccent, colorScheme: preferredColorScheme)
         }
         .sheet(item: $invitationRequest) { request in
@@ -303,22 +303,19 @@ struct ContentView: View {
                 )
                 .vitaTabHeader(headerDayTitle)
                 .vitaRootHeader {
-                    HStack {
-                        Text(overviewSubtitle)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .accessibilityIdentifier("overview.greeting")
-                        Spacer(minLength: VitaSpacing.small)
-                        if !Calendar.current.isDateInToday(selectedDate) {
-                            todayButton
-                                .font(.subheadline.weight(.semibold))
-                        }
-                        calendarButton
-                            .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-                    }
+                    Text(overviewSubtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(VitaPalette.quietText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        // Dicht unter den Titel, damit der Punktestand noch auf den Bildschirm passt.
+                        .padding(.top, -10)
+                        .padding(.bottom, -VitaSpacing.xxSmall)
+                        .accessibilityIdentifier("overview.greeting")
                     dayStrip
+                    // Unter dem Streifen: So bleibt er beim Tageswechsel stehen.
+                    if !Calendar.current.isDateInToday(selectedDate) {
+                        backToTodayButton
+                    }
                 }
                 .toolbar { overviewToolbar }
                 .sheet(isPresented: $showingTodayCards) {
@@ -348,7 +345,8 @@ struct ContentView: View {
                 },
                 onSearch: {
                     nutritionRequest = NutritionRequest(mealType: .suggested(), scan: false, focusSearch: true)
-                }
+                },
+                onOpenMetric: openTrend
             )
             .navigationTitle("Mahlzeiten")
             .navigationBarTitleDisplayMode(.inline)
@@ -517,15 +515,8 @@ struct ContentView: View {
     /// Negative Werte gehen zurueck, positive Werte hoechstens bis heute:
     /// Auf diesen Tag wird gebucht, und Buchungen in der Zukunft gibt es nicht.
     func moveSelectedDate(by days: Int) {
-        guard let newDate = Calendar.current.date(
-            byAdding: .day,
-            value: days,
-            to: selectedDate
-        ) else {
-            return
-        }
-
-        selectedDate = BookingLimit.clamped(day: newDate)
+        guard let date = BookingLimit.day(selectedDate, movedBy: days) else { return }
+        selectedDate = date
     }
 
     // MARK: - Wasser speichern

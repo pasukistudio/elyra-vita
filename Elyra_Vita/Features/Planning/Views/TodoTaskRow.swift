@@ -5,8 +5,6 @@ import SwiftUI
 /// Eine Aufgabe als Listenzeile: Ein Tipp hakt ab, rechts stehen die Punkte.
 /// Darunter, ob sie wartet, wie oft sie dran ist und wer sie zuletzt gemacht hat.
 struct TodoTaskRow: View {
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
     let task: TodoTask
     /// Gesetzt bei Aufgaben mit Punkten: Abhaken läuft über den Server.
     var chore: ChoreRowState?
@@ -42,7 +40,7 @@ struct TodoTaskRow: View {
         ) {
             details(status)
         } trailing: {
-            if let chore { points(chore) } else { priority }
+            if let chore { ChorePointsLabel(task: task, chore: chore) } else { priority }
         }
         .swipeActions(allowsFullSwipe: false) {
             // Ohne Rolle: Sie nähme die Zeile schon vor der Rückfrage heraus, und die Liste stürzt ab.
@@ -96,8 +94,7 @@ struct TodoTaskRow: View {
     private func spokenDetails(_ status: TodoTaskStatus) -> String {
         var parts = [status.spoken, status.last]
         if let chore {
-            let points = ChoreFormat.points(chore.doneToday?.points ?? task.points)
-            parts.append(chore.doneToday == nil ? points : "plus \(points)")
+            parts.append(ChorePointsLabel.spoken(task, chore: chore))
         } else {
             parts.append(task.note.isEmpty ? nil : task.note)
             if !task.isCompleted {
@@ -108,27 +105,6 @@ struct TodoTaskRow: View {
     }
 
     // MARK: Rechts
-
-    @ViewBuilder
-    private func points(_ chore: ChoreRowState) -> some View {
-        let points = chore.doneToday?.points ?? task.points
-        Group {
-            if dynamicTypeSize.isAccessibilitySize {
-                Text((chore.doneToday == nil ? "" : "+") + ChoreFormat.points(points))
-                    .font(.subheadline.bold())
-            } else {
-                VStack(spacing: 0) {
-                    Text(chore.doneToday == nil ? "\(points)" : "+\(points)")
-                        .font(.title3.bold())
-                    Text(points == 1 ? "Punkt" : "Punkte")
-                        .font(.caption2.weight(.medium))
-                }
-                .fixedSize()
-            }
-        }
-        .monospacedDigit()
-        .foregroundStyle(VitaTone.tasks.text)
-    }
 
     @ViewBuilder
     private var priority: some View {
@@ -167,6 +143,41 @@ struct TodoTaskRow: View {
             )
         }
         Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
+    }
+}
+
+// MARK: - ChorePointsLabel
+
+/// Die Punkte rechts in der Zeile, nach dem Abhaken mit Plus. Auch auf Heute.
+struct ChorePointsLabel: View {
+    let task: TodoTask
+    let chore: ChoreRowState
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        let points = chore.doneToday?.points ?? task.points
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                Text((chore.doneToday == nil ? "" : "+") + ChoreFormat.points(points))
+                    .font(.subheadline.bold())
+            } else {
+                VStack(spacing: 0) {
+                    Text(chore.doneToday == nil ? "\(points)" : "+\(points)")
+                        .font(.title3.bold())
+                    Text(points == 1 ? "Punkt" : "Punkte")
+                        .font(.caption2.weight(.medium))
+                }
+                .fixedSize()
+            }
+        }
+        .monospacedDigit()
+        .foregroundStyle(VitaTone.tasks.text)
+    }
+
+    /// Für VoiceOver: „3 Punkte“, abgehakt „plus 3 Punkte“.
+    static func spoken(_ task: TodoTask, chore: ChoreRowState) -> String {
+        let points = ChoreFormat.points(chore.doneToday?.points ?? task.points)
+        return chore.doneToday == nil ? points : "plus \(points)"
     }
 }
 

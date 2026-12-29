@@ -8,14 +8,19 @@ struct CustomStepTimerSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Eigener Schritt-Timer") {
-                    TextField("Minuten", text: $minutes)
-                        .keyboardType(.numberPad)
-                    Text("Der Timer gilt nur für den aktuell angezeigten Zubereitungsschritt.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                Section {
+                    LabeledContent("Minuten") {
+                        TextField("Anzahl", text: $minutes)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .accessibilityLabel("Minuten")
+                    }
+                } footer: {
+                    Text("Wenn die Zeit um ist, bekommst du eine Mitteilung.")
                 }
+                .listRowBackground(VitaPalette.card)
             }
+            .vitaList()
             .navigationTitle("Timer")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -33,5 +38,6 @@ struct CustomStepTimerSheet: View {
                 }
             }
         }
+        .vitaSheet([.medium])
     }
 }

@@ -176,6 +176,15 @@ enum TodoListEditing {
         PersistenceErrorReporter.save(context, operation: "To-do aktualisieren")
     }
 
+    /// Hinweis mit „Rückgängig“ nach dem Abhaken einer Aufgabe ohne Punkte.
+    static func offerUndo(of task: TodoTask, in list: TodoList, context: ModelContext) {
+        guard task.isCompleted else { return VitaUndoToast.shared.hide() }
+        VitaUndoToast.shared.show("„\(task.title)“ erledigt", systemImage: "checkmark.circle.fill") {
+            guard task.modelContext != nil, !task.isDeleted, task.isCompleted else { return }
+            toggle(task, chore: nil, in: list, actions: ChoreActions(), context: context) { _ in }
+        }
+    }
+
     /// Neue Reihenfolge nach dem Ziehen; `rows` in der gezeigten Reihenfolge.
     static func move(
         _ rows: [TodoTask], from source: IndexSet, to destination: Int, in list: TodoList, context: ModelContext

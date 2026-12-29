@@ -41,6 +41,14 @@ enum BookingLimit {
         allows(day: day, now: now, calendar: calendar) ? day : now
     }
 
+    /// Der Tag, zu dem Blättern um `days` führt, höchstens heute. nil, wenn es
+    /// derselbe Tag bleibt: Dann ändert sich nichts.
+    static func day(_ day: Date, movedBy days: Int, now: Date = .now, calendar: Calendar = .current) -> Date? {
+        guard let next = calendar.date(byAdding: .day, value: days, to: day) else { return nil }
+        let date = clamped(day: next, now: now, calendar: calendar)
+        return calendar.isDate(date, inSameDayAs: day) ? nil : date
+    }
+
     /// Zeitpunkt höchstens `now` plus Spielraum; sonst `now`.
     static func clamped(timestamp: Date, now: Date = .now) -> Date {
         timestamp <= now.addingTimeInterval(tolerance) ? timestamp : now

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Auswahl im Rezepte-Raster: Rezeptbuch oder Favoriten als Chip.
+/// Woraus eine Seite ihre Rezepte zeigt: alle, die Favoriten oder ein Buch.
 enum RecipeCollection: Hashable {
     case all
     case favorites
@@ -84,6 +84,22 @@ struct RecipeListFilter {
             return details.matchAllIngredients ? hits.allSatisfy { $0 } : hits.contains(true)
         }
         return sorted(matching).map(\.id)
+    }
+
+    /// Dasselbe mit den Rezepten selbst.
+    func recipes(
+        from recipes: [Recipe], ingredients: [RecipeIngredient], bookRecipeIDs: Set<UUID> = []
+    ) -> [Recipe] {
+        let names = Dictionary(grouping: ingredients, by: \.recipeID).mapValues { $0.map(\.name) }
+        let byID = Dictionary(recipes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let items = recipes.map { recipe in
+            Item(
+                id: recipe.id, title: recipe.title, prepMinutes: recipe.prepMinutes,
+                calories: recipe.caloriesPerServing, isFavorite: recipe.isFavorite, updatedAt: recipe.updatedAt,
+                ingredientNames: names[recipe.id] ?? []
+            )
+        }
+        return apply(to: items, bookRecipeIDs: bookRecipeIDs).compactMap { byID[$0] }
     }
 
     private func sorted(_ items: [Item]) -> [Item] {

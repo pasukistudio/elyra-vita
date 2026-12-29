@@ -2,9 +2,11 @@ import SwiftUI
 
 /// Einheitliche Kopfzeile: rechts eine Aktion für die Seite, ganz rechts das Profil.
 extension ContentView {
-    /// Heute: der Verlauf aller Werte, dann das Profil.
+    /// Heute: Kalender, der Verlauf aller Werte, dann das Profil.
     @ToolbarContentBuilder
     var overviewToolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) { calendarButton }
+        ToolbarSpacer(.fixed, placement: .topBarTrailing)
         ToolbarItem(placement: .topBarTrailing) {
             Button("Verlauf") { navigation.show(.history) }
                 .accessibilityIdentifier("toolbar.history")
@@ -28,6 +30,16 @@ extension ContentView {
         }
         .accessibilityLabel("Zu heute springen")
         .accessibilityIdentifier("toolbar.today")
+    }
+
+    /// Auf Heute, solange ein anderer Tag gewählt ist.
+    var backToTodayButton: some View {
+        Button("Zurück zu heute", systemImage: "arrow.uturn.backward") {
+            withAnimation(.snappy) { selectedDate = .now }
+        }
+        .font(.subheadline.weight(.semibold))
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .accessibilityIdentifier("overview.today")
     }
 
     /// Springt an einen beliebigen Tag.

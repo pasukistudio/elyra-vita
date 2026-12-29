@@ -25,10 +25,11 @@ struct RecipeFilterSheet: View {
                     .pickerStyle(.segmented)
                     .disabled(filter.ingredientTerms.count < 2)
                 } header: {
-                    Text("Gewünschte Zutaten")
+                    VitaListTitle(title: "Gewünschte Zutaten")
                 } footer: {
                     Text("Mehrere Zutaten mit Komma trennen.")
                 }
+                .listRowBackground(VitaPalette.card)
 
                 Section {
                     Picker(selection: $filter.maximumMinutes) {
@@ -48,10 +49,11 @@ struct RecipeFilterSheet: View {
                         Label("Kalorien pro Portion", systemImage: "flame")
                     }
                 } header: {
-                    Text("Zeit und Kalorien")
+                    VitaListTitle(title: "Zeit und Kalorien")
                 } footer: {
                     Text("Rezepte ohne Zeit- oder Kalorienangabe werden bei diesen Filtern ausgeblendet.")
                 }
+                .listRowBackground(VitaPalette.card)
 
                 if filter.isActive {
                     Section {
@@ -62,6 +64,7 @@ struct RecipeFilterSheet: View {
                     }
                 }
             }
+            .vitaList()
             .navigationTitle("Filter")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -80,15 +83,15 @@ struct RecipeFilterSheet: View {
                 .controlSize(.large)
                 .padding(.horizontal, VitaSpacing.page)
                 .padding(.bottom, VitaSpacing.small)
+                // Über dem Inhalt: Größer verdeckte der Knopf die Filter.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .accessibilityIdentifier("recipeFilter.show")
             }
         }
-        .presentationDetents([.medium, .large])
-        .vitaSheetBackground()
+        .vitaSheet([.medium, .large])
     }
 
     private var resultTitle: String {
-        let count = matchingCount(filter)
-        return count == 1 ? "1 Rezept anzeigen" : "\(count) Rezepte anzeigen"
+        "\(RecipeText.recipes(matchingCount(filter))) anzeigen"
     }
 }

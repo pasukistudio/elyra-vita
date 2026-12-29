@@ -65,8 +65,8 @@ struct AnalysisBarChart: View {
                 AxisMarks(values: days.map { $0.day.addingTimeInterval(12 * 3600) }) {
                     AxisValueLabel(format: .dateTime.weekday(.abbreviated).locale(VitaFormat.locale), anchor: .top)
                 }
-            } else {
-                AxisMarks(values: .automatic(desiredCount: dynamicTypeSize.isAccessibilitySize ? 2 : 4)) {
+            } else if !dynamicTypeSize.isAccessibilitySize {
+                AxisMarks(values: .automatic(desiredCount: 4)) {
                     AxisValueLabel(format: .dateTime.day().month(.defaultDigits))
                 }
             }
@@ -86,6 +86,9 @@ struct AnalysisBarChart: View {
         .sensoryFeedback(.selection, trigger: selectedDay?.id)
         .accessibilityLabel("\(title), Balkendiagramm")
         .accessibilityValue(summary)
+        if dynamicTypeSize.isAccessibilitySize {
+            AnalysisEdgeDates(first: days.first?.day, last: days.last?.day)
+        }
     }
 
     private var barUnit: Calendar.Component { isWeekly ? .weekOfYear : .day }
@@ -170,19 +173,48 @@ struct AnalysisWeightChart: View {
         .chartXSelection(value: $selectedDate)
         .chartYScale(domain: .automatic(includesZero: false))
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: dynamicTypeSize.isAccessibilitySize ? 2 : 4)) {
-                AxisValueLabel(format: .dateTime.day().month(.defaultDigits))
+            if !dynamicTypeSize.isAccessibilitySize {
+                AxisMarks(values: .automatic(desiredCount: 4)) {
+                    AxisValueLabel(format: .dateTime.day().month(.defaultDigits))
+                }
             }
         }
         .frame(height: dynamicTypeSize.isAccessibilitySize ? 240 : 150)
         .sensoryFeedback(.selection, trigger: selectedPoint?.id)
         .accessibilityLabel("Gewicht, Liniendiagramm")
         .accessibilityValue(summary)
+        if dynamicTypeSize.isAccessibilitySize {
+            AnalysisEdgeDates(first: points.first?.day, last: points.last?.day)
+        }
     }
 
     private var summary: String {
         guard let first = points.first, let last = points.last else { return "Keine Daten" }
         return "\(points.count) Messungen, von \(VitaFormat.decimal(first.value)) auf \(VitaFormat.decimal(last.value)) Kilogramm"
+    }
+}
+
+// MARK: - Erster und letzter Tag
+
+/// Ersetzt bei sehr großer Schrift die Datumsachse, die dort nur „28…“ zeigt.
+private struct AnalysisEdgeDates: View {
+    let first: Date?
+    let last: Date?
+
+    var body: some View {
+        HStack {
+            if let first { text(first) }
+            Spacer(minLength: VitaSpacing.small)
+            if let last { text(last) }
+        }
+        .font(.caption2)
+        .foregroundStyle(.secondary)
+        .padding(.top, VitaSpacing.small)
+        .accessibilityHidden(true)
+    }
+
+    private func text(_ day: Date) -> some View {
+        Text(day, format: .dateTime.day().month(.defaultDigits).locale(VitaFormat.locale)).fixedSize()
     }
 }
 

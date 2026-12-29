@@ -119,6 +119,116 @@ final class TabNavigationUITests: XCTestCase {
         }
     }
 
+    /// Fällige Aufgaben lassen sich auf Heute abhaken und zurücknehmen; die
+    /// Zeile bleibt stehen, erst beim nächsten Öffnen rückt etwas nach.
+    @MainActor
+    func testTasksCheckOffOnToday() {
+        let app = launch(["--demo-today"])
+        let parcel = row("Paket abholen", in: app), towels = row("Handtücher wechseln", in: app)
+        XCTAssertTrue(scroll(to: parcel, in: app), app.debugDescription)
+        XCTAssertGreaterThanOrEqual(parcel.frame.height, 44)
+        let place = parcel.frame, next = towels.frame
+        for state in ["erledigt", "offen", "erledigt"] {
+            parcel.tap()
+            expectation(for: NSPredicate(format: "value == %@", state), evaluatedWith: parcel)
+            waitForExpectations(timeout: 3)
+            XCTAssertEqual(parcel.frame.minY, place.minY, accuracy: 1)
+            XCTAssertEqual(towels.frame.minY, next.minY, accuracy: 1)
+        }
+        XCTAssertTrue(app.tabBars.buttons["Heute"].isSelected, "Abhaken darf die Seite nicht wechseln")
+
+        tapAfterScrolling(app.buttons["overview.tasks.more"], in: app)
+        XCTAssertTrue(app.tabBars.buttons["Aufgaben"].isSelected)
+        app.tabBars.buttons["Heute"].tap()
+        XCTAssertTrue(app.buttons["overview.tasks"].waitForExistence(timeout: 3))
+        XCTAssertTrue(parcel.waitForNonExistence(timeout: 3), app.debugDescription)
+    }
+
+    /// Wischen über eine Aufgabe wechselt den Tag und hakt sie nicht ab.
+    @MainActor
+    func testDaySwipeDoesNotCheckOffTask() {
+        let app = launch(["--demo-today"])
+        let parcel = row("Paket abholen", in: app)
+        XCTAssertTrue(scroll(to: parcel, in: app), app.debugDescription)
+        parcel.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
+            .press(forDuration: 0.02, thenDragTo: parcel.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)))
+        XCTAssertTrue(app.buttons["overview.today"].waitForExistence(timeout: 3), app.debugDescription)
+        XCTAssertFalse(app.buttons["undoToast.undo"].exists)
+        XCTAssertEqual(parcel.value as? String, "offen")
+    }
+
+    /// Wischen, das auf demselben Knopf endet, trägt kein Wasser ein, hakt keine
+    /// Gewohnheit ab und öffnet nichts, auch wenn der Finger am Ende kurz liegen bleibt.
+    @MainActor
+    func testDaySwipeDoesNotPressButtons() {
+        let app = launch(["--demo-today"])
+        let today = app.buttons["overview.today"]
+        let names = ["250 Milliliter", "Dehnen", "Wasser"]
+        for (name, hold) in names.flatMap({ [($0, 0.0), ($0, 0.6)] }) {
+            let button = name == "Wasser" ? app.buttons["overview.water"] : row(name, in: app)
+            XCTAssertTrue(scroll(to: button, in: app), app.debugDescription)
+            button.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).press(
+                forDuration: 0.02, thenDragTo: button.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)),
+                withVelocity: .default, thenHoldForDuration: hold
+            )
+            XCTAssertTrue(today.waitForExistence(timeout: 3), "Kein Tageswechsel über \(name), \(hold) s")
+            XCTAssertFalse(app.buttons["undoToast.undo"].waitForExistence(timeout: 1), "\(name) ausgelöst, \(hold) s")
+            today.tap()
+            XCTAssertTrue(today.waitForNonExistence(timeout: 3))
+        }
+    }
+
+    /// Auf Heute führt Wischen nach links nirgendwohin: Abgehaktes bleibt stehen.
+    @MainActor
+    func testSwipeForwardOnTodayKeepsCheckedTask() {
+        let app = launch(["--demo-today"], withPoints: false)
+        let parcel = row("Paket abholen", in: app)
+        tapAfterScrolling(parcel, in: app)
+        XCTAssertTrue(app.buttons["undoToast.undo"].waitForExistence(timeout: 3))
+        let header = app.buttons["overview.tasks"]
+        header.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+            .press(forDuration: 0.02, thenDragTo: header.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)))
+        XCTAssertFalse(parcel.waitForNonExistence(timeout: 2), "Erledigte Aufgabe verschwunden")
+        XCTAssertTrue((parcel.value as? String)?.hasPrefix("erledigt") == true, app.debugDescription)
+        XCTAssertTrue(app.tabBars.buttons["Heute"].isSelected)
+    }
+
+    /// Gewohnheit und Aufgabe auf Heute abhaken und im Hinweis zurücknehmen.
+    @MainActor
+    func testTodayChecksOffWithUndo() {
+        let app = launch(["--demo-today"], withPoints: false)
+        let undo = app.buttons["undoToast.undo"].firstMatch
+        for (name, open, done) in [("Dehnen", "Offen", "Erledigt"), ("Paket abholen", "offen", "erledigt")] {
+            let entry = row(name, in: app)
+            tapAfterScrolling(entry, in: app)
+            XCTAssertTrue(undo.waitForExistence(timeout: 3), "Rückgängig fehlt nach \(name)")
+            XCTAssertTrue((entry.value as? String)?.hasPrefix(done) == true, app.debugDescription)
+            undo.tap()
+            XCTAssertTrue(undo.waitForNonExistence(timeout: 3))
+            XCTAssertTrue((entry.value as? String)?.hasPrefix(open) == true, app.debugDescription)
+        }
+    }
+
+    /// Ein früherer Tag und der Weg zurück, dazu der Verlauf eines Nährwerts.
+    @MainActor
+    func testDayStripAndNutrientTrend() {
+        let app = launch(["--demo-today"])
+        let days = app.descendants(matching: .any)["dayStrip"].firstMatch.buttons
+        XCTAssertEqual(days.count, 7)
+        XCTAssertTrue(days.element(boundBy: 6).label.hasPrefix("Heute"))
+        days.element(boundBy: 5).tap()
+        let back = app.buttons["overview.today"]
+        XCTAssertTrue(back.waitForExistence(timeout: 3), app.debugDescription)
+        back.tap()
+        XCTAssertTrue(back.waitForNonExistence(timeout: 3))
+
+        app.buttons["overview.meals"].tap()
+        let protein = app.buttons["nutrition.macro.protein"]
+        XCTAssertTrue(protein.waitForExistence(timeout: 3), app.debugDescription)
+        protein.tap()
+        XCTAssertTrue(app.navigationBars["Eiweiß"].waitForExistence(timeout: 3), app.debugDescription)
+    }
+
     /// Ohne Kalorien fragt das Speichern nach, statt still 0 kcal zu nehmen.
     @MainActor
     func testCustomFoodAsksForMissingCalories() {
@@ -296,9 +406,10 @@ final class TabNavigationUITests: XCTestCase {
     // MARK: - Hilfen
 
     @MainActor
-    private func launch(_ arguments: [String] = []) -> XCUIApplication {
+    private func launch(_ arguments: [String] = [], withPoints: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments += ["--disable-healthkit", "--uitest-in-memory", "--demo-household-points"] + arguments
+        app.launchArguments += ["--disable-healthkit", "--uitest-in-memory"] + arguments
+        if withPoints { app.launchArguments.append("--demo-household-points") }
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["Heute"].waitForExistence(timeout: 5))
         return app

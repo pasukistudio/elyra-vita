@@ -76,7 +76,7 @@ struct ShoppingStapleBar: View {
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
                             .background(accentColor.opacity(0.14), in: Capsule())
-                            .foregroundStyle(accentColor)
+                            .foregroundStyle(.tint)
                     }
                     .buttonStyle(.borderless)
                     .contextMenu {

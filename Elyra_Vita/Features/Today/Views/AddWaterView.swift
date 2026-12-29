@@ -10,6 +10,7 @@ struct AddWaterView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var customAmountText = ""
     @State private var editingEntry: WaterEntry?
     @State var entryToDelete: WaterEntry?
@@ -94,22 +95,26 @@ struct AddWaterView: View {
                 title: editingEntry == nil ? "Andere Menge" : "Menge bearbeiten"
             )
 
-            HStack(spacing: 12) {
-                TextField("z. B. 330", text: $customAmountText)
-                    .keyboardType(.decimalPad)
-                    .focused($customAmountFocused)
-                    .submitLabel(.done)
-                    .textFieldStyle(.plain)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 48)
-                    .background(
-                        VitaPalette.background,
-                        in: RoundedRectangle(cornerRadius: VitaMetrics.innerRadius, style: .continuous)
-                    )
+            let isLarge = dynamicTypeSize.isAccessibilitySize
+            let layout = isLarge ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+            layout {
+                HStack(spacing: 12) {
+                    TextField("z. B. 330", text: $customAmountText)
+                        .keyboardType(.decimalPad)
+                        .focused($customAmountFocused)
+                        .submitLabel(.done)
+                        .textFieldStyle(.plain)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 48)
+                        .background(
+                            VitaPalette.background,
+                            in: RoundedRectangle(cornerRadius: VitaMetrics.innerRadius, style: .continuous)
+                        )
 
-                Text("ml")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    Text("ml")
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.secondary)
+                }
 
                 Button {
                     if editingEntry == nil {
@@ -120,7 +125,7 @@ struct AddWaterView: View {
                 } label: {
                     Text(editingEntry == nil ? "Eintragen" : "Sichern")
                 }
-                .buttonStyle(.vitaTone(.water))
+                .buttonStyle(.vitaTone(.water, isWide: isLarge))
                 .opacity(customAmount == nil ? 0.5 : 1)
                 .disabled(customAmount == nil)
                 .accessibilityLabel(

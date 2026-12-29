@@ -7,12 +7,12 @@ extension OverviewView {
     // MARK: Essen
 
     /// Tiefe Karte in der Akzentfarbe: übrige Kalorien, ein Feld je Mahlzeit
-    /// zum Eintragen und die Nährwerte des Tages.
+    /// zum Eintragen. Die Nährwerte stehen auf der Seite Mahlzeiten.
     var foodCard: some View {
         let day = NutritionDiaryDay(entries: nutritionEntries, day: selectedDate)
         let isLarge = dynamicTypeSize.isAccessibilitySize
         let progress = calorieGoal > 0 ? min(1, Double(day.calories) / Double(calorieGoal)) : 0
-        return VStack(alignment: .leading, spacing: VitaSpacing.medium) {
+        return VStack(alignment: .leading, spacing: isLarge ? VitaSpacing.medium : 10) {
             if isLarge {
                 foodSummary(day)
                 // Bei sehr großer Schrift ersetzt ein Balken den Ring.
@@ -31,18 +31,14 @@ extension OverviewView {
                 // Die äußeren Felder stehen so näher am Kartenrand, die Namen haben Platz.
                 .padding(.horizontal, -VitaSpacing.small)
             }
-            Rectangle()
-                .fill(.white.opacity(0.16))
-                .frame(height: 1)
-            macroRow(day)
         }
         .foregroundStyle(.white)
-        .vitaCard(padding: 18, background: accent.card)
+        .vitaCard(background: accent.card)
     }
 
     private func foodSummary(_ day: NutritionDiaryDay) -> some View {
         let remaining = day.remainingCalories(goal: calorieGoal)
-        return Button(action: onOpenMeals) {
+        return Button(action: unlessSwiping(onOpenMeals)) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: VitaSpacing.xSmall) {
                     Text("Essen").font(.vitaCardTitle)
@@ -54,7 +50,6 @@ extension OverviewView {
                     .minimumScaleFactor(0.6)
                     .contentTransition(.numericText(value: Double(remaining)))
                     .animation(.smooth, value: remaining)
-                    .padding(.top, VitaSpacing.xxSmall)
                 Text(remaining >= 0 ? "Kalorien übrig" : "Kalorien über dem Ziel")
                     .font(.body.weight(.medium))
                 Text(dynamicTypeSize.isAccessibilitySize
@@ -77,7 +72,7 @@ extension OverviewView {
     }
 
     private func calorieTrendButton(_ day: NutritionDiaryDay, @ViewBuilder label: () -> some View) -> some View {
-        Button { onOpenHealthMetric(.calories) } label: {
+        Button(action: unlessSwiping { onOpenHealthMetric(.calories) }) {
             label().contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -103,7 +98,7 @@ extension OverviewView {
             .minimumScaleFactor(0.6)
             .padding(.horizontal, 18)
         }
-        .frame(width: 112, height: 112)
+        .frame(width: 106, height: 106)
     }
 
     private func calorieBar(_ progress: Double) -> some View {
@@ -126,9 +121,9 @@ extension OverviewView {
         let layout = isLarge
             ? AnyLayout(HStackLayout(spacing: 18))
             : AnyLayout(VStackLayout(spacing: VitaSpacing.small))
-        return Button { onAddMeal(meal) } label: {
+        return Button(action: unlessSwiping { onAddMeal(meal) }) {
             layout {
-                VitaMealField(systemImage: meal.icon, isLogged: isLogged)
+                VitaMealField(systemImage: meal.icon, isLogged: isLogged, side: 50)
                 VStack(alignment: isLarge ? .leading : .center, spacing: 1) {
                     Text(meal.title).font(.caption.weight(.semibold))
                     Text(isLogged ? VitaFormat.kcal(day.calories(for: meal)) : "Eintragen")
@@ -149,46 +144,6 @@ extension OverviewView {
         .accessibilityIdentifier("overview.addMeal.\(meal.rawValue)")
     }
 
-    private func macroRow(_ day: NutritionDiaryDay) -> some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 0))
-            : AnyLayout(HStackLayout(spacing: 0))
-        return layout {
-            macro(.protein, grams: day.total(\.proteinGrams))
-            macro(.carbohydrates, grams: day.total(\.carbohydratesGrams))
-            macro(.fat, grams: day.total(\.fatGrams))
-        }
-        // Die Knöpfe sind 44 pt hoch, die Karte braucht den Rand nicht noch einmal.
-        .padding(.vertical, -VitaSpacing.xSmall)
-    }
-
-    private func macro(_ metric: HealthTrendMetric, grams: Double) -> some View {
-        let isLarge = dynamicTypeSize.isAccessibilitySize
-        let layout = isLarge
-            ? AnyLayout(HStackLayout(spacing: VitaSpacing.small))
-            : AnyLayout(VStackLayout(spacing: 1))
-        return Button { onOpenHealthMetric(metric) } label: {
-            layout {
-                Text(metric.title)
-                    .font(.caption)
-                    .foregroundStyle(accent.secondaryText)
-                if isLarge { Spacer(minLength: 0) }
-                Text(VitaFormat.grams(grams))
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
-                    .contentTransition(.numericText(value: grams))
-            }
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .vitaZoomSource(id: metric, in: zoomNamespace)
-        .accessibilityLabel(metric.title)
-        .accessibilityValue(VitaFormat.grams(grams))
-        .accessibilityHint("Verlauf anzeigen")
-    }
-
     // MARK: Wasser
 
     var waterCard: some View {
@@ -199,8 +154,8 @@ extension OverviewView {
             filled: waterGoal > 0 ? min(10, Double(consumedWater) / Double(waterGoal) * 10) : 0,
             tone: .water
         )
-        return VStack(alignment: .leading, spacing: VitaSpacing.medium) {
-            Button(action: onOpenWaterTrend) {
+        return VStack(alignment: .leading, spacing: 10) {
+            Button(action: unlessSwiping(onOpenWaterTrend)) {
                 HStack(spacing: VitaSpacing.medium) {
                     VitaSymbolField(systemImage: TodayCard.water.systemImage, tone: .water)
                     VStack(alignment: .leading, spacing: 1) {
@@ -232,7 +187,11 @@ extension OverviewView {
 
             if isLarge { bar }
 
-            VitaWaterButtons(amounts: waterFavorites, onAdd: onQuickWater, onOther: onOtherWater)
+            VitaWaterButtons(
+                amounts: waterFavorites,
+                onAdd: { amount in unlessSwiping { onQuickWater(amount) }() },
+                onOther: unlessSwiping(onOtherWater)
+            )
         }
         .vitaCard()
     }
@@ -249,7 +208,7 @@ extension OverviewView {
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: VitaSpacing.medium))
                     : AnyLayout(HStackLayout(spacing: VitaSpacing.medium))
                 layout {
-                    Button { onOpenHealthMetric(.weight) } label: {
+                    Button(action: unlessSwiping { onOpenHealthMetric(.weight) }) {
                         HStack(spacing: VitaSpacing.medium) {
                             symbol
                             VStack(alignment: .leading, spacing: 1) {
@@ -276,7 +235,7 @@ extension OverviewView {
                     .vitaZoomSource(id: HealthTrendMetric.weight, in: zoomNamespace)
                     .accessibilityHint("Verlauf anzeigen")
 
-                    Button("Eintragen", action: onAddWeight)
+                    Button("Eintragen", action: unlessSwiping(onAddWeight))
                         .buttonStyle(.vitaTone(.weight))
                         .fixedSize()
                         .accessibilityLabel("Gewicht eintragen")
@@ -286,7 +245,7 @@ extension OverviewView {
                     symbol
                     VitaEmptyRow(
                         message: "Noch kein Gewicht", actionTitle: "Eintragen", tone: .weight,
-                        actionLabel: "Gewicht eintragen", action: onAddWeight
+                        actionLabel: "Gewicht eintragen", action: unlessSwiping(onAddWeight)
                     )
                 }
             }
@@ -318,7 +277,8 @@ extension OverviewView {
 // MARK: - VitaWaterButtons
 
 /// Schnellwahl fürs Wasser, auf Heute und im Wasser-Blatt: die eigenen Mengen
-/// und auf Heute „Andere“. Höchstens zwei Reihen, jede füllt die Breite.
+/// und auf Heute „Andere“. Bis fünf Knöpfe in einer Reihe, sonst mehrere; jede
+/// füllt die Breite.
 struct VitaWaterButtons: View {
     let amounts: [Int]
     let onAdd: (Int) -> Void
@@ -330,17 +290,24 @@ struct VitaWaterButtons: View {
         amounts.map(Optional.some) + (onOther == nil ? [] : [nil])
     }
 
-    static func rowLength(count: Int, isLarge: Bool) -> Int {
-        if isLarge { return 1 }
-        return count <= 4 ? max(count, 1) : (count + 1) / 2
+    /// Knöpfe je Reihe, so viele wie ohne abgeschnittenen Text nebeneinander passen.
+    static func rowLength(count: Int, amounts: [Int], size: DynamicTypeSize) -> Int {
+        if size.isAccessibilitySize { return 1 }
+        // Große Schrift: höchstens drei, vier Knöpfe zu zweit untereinander.
+        if size > .xLarge, count > 3 { return count == 4 ? 2 : 3 }
+        // „1.000 ml“ braucht mehr Platz, als zu fünft bleibt.
+        if count == 5, amounts.contains(where: { $0 >= 1000 }) { return 3 }
+        return count <= 5 ? max(count, 1) : (count + 1) / 2
     }
 
     var body: some View {
-        let length = Self.rowLength(count: items.count, isLarge: dynamicTypeSize.isAccessibilitySize)
+        let length = Self.rowLength(count: items.count, amounts: amounts, size: dynamicTypeSize)
         VStack(spacing: VitaSpacing.small) {
             ForEach(Array(stride(from: 0, to: items.count, by: length)), id: \.self) { start in
                 HStack(spacing: VitaSpacing.small) {
-                    ForEach(items[start ..< min(start + length, items.count)], id: \.self) { button($0) }
+                    ForEach(items[start ..< min(start + length, items.count)], id: \.self) {
+                        button($0, showsPlus: length < 5)
+                    }
                 }
             }
         }
@@ -348,9 +315,10 @@ struct VitaWaterButtons: View {
     }
 
     @ViewBuilder
-    private func button(_ amount: Int?) -> some View {
+    private func button(_ amount: Int?, showsPlus: Bool) -> some View {
         if let amount {
-            Button("+ \(VitaFormat.water(amount))") { onAdd(amount) }
+            // Zu fünft in einer Reihe zählt der Platz für die Menge.
+            Button((showsPlus ? "+ " : "") + VitaFormat.water(amount)) { onAdd(amount) }
                 .accessibilityLabel("\(VitaFormat.number(amount)) Milliliter Wasser hinzufügen")
         } else if let onOther {
             Button("Andere", action: onOther)

@@ -1,419 +1,453 @@
-import PasukiUI
 import SwiftData
 import SwiftUI
 
+// MARK: - RecipePage
+
+/// Ein Rezept als Seite. Verschwindet es, etwa auf einem anderen Gerät
+/// gelöscht, steht das da, statt dass die Seite Gelöschtes zeigt.
+struct RecipePage: View {
+    @Query private var recipes: [Recipe]
+
+    init(id: UUID) {
+        _recipes = Query(filter: #Predicate { $0.id == id })
+    }
+
+    var body: some View {
+        if let recipe = recipes.first {
+            RecipeDetailView(recipe: recipe)
+        } else {
+            VitaEmptyState(
+                title: "Dieses Rezept gibt es nicht mehr", systemImage: "fork.knife",
+                message: "Es wurde gelöscht oder nicht mehr mit dir geteilt.", tint: VitaPalette.quietText
+            ) {}
+                .vitaPageBackground()
+        }
+    }
+}
+
+// MARK: - RecipeDetailView
+
 struct RecipeDetailView: View {
-    @Environment(\.elyraAccentColor) private var accentColor
-    @ScaledMetric(relativeTo: .headline) private var stepBadgeSize: CGFloat = 30
-    @Environment(\.modelContext) var modelContext
-    @Environment(\.dismiss) var dismiss
-    /// Der im Essen-Tab gewählte Tag; „Gegessen“ wird darauf gebucht.
-    @Environment(\.bookingDay) var bookingDay
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+    /// Der auf Heute gewählte Tag; „Gegessen“ wird darauf gebucht.
+    @Environment(\.bookingDay) private var bookingDay
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Query(sort: \ShoppingList.updatedAt, order: .reverse) private var shoppingLists: [ShoppingList]
+    @Query private var ingredients: [RecipeIngredient]
+    @Query private var steps: [RecipeStep]
+    @Query(sort: \RecipeBook.createdAt) private var books: [RecipeBook]
+    @Query private var memberships: [RecipeBookMembership]
+    @Query(sort: ShoppingList.pageOrder) private var shoppingLists: [ShoppingList]
+    @Query private var shoppingItems: [ShoppingListItem]
     let recipe: Recipe
-    let ingredients: [RecipeIngredient]
-    let steps: [RecipeStep]
-    @State private var cookingModePresented = false
-    @State var confirmationMessage: String?
-    @State private var portionsSheetPresented = false
-    @State private var editorPresented = false
-    @State private var deleteConfirmationPresented = false
-
-    @State private var displayedServings: Int?
+    @State private var showingCookingMode = false
+    @State private var showingPortions = false
+    @State private var showingEditor = false
+    @State private var confirmsDeletion = false
+    @State private var chosenServings: Int?
+    /// Zutaten, die schon zu Hause sind.
     @State private var checkedIngredientIDs = Set<UUID>()
+    /// Zutat und Artikel, den sie in diesem Besuch auf die Einkaufsliste gebracht hat.
+    @State private var addedItems: [UUID: UUID] = [:]
 
-    private var servings: Int { displayedServings ?? max(recipe.servings, 1) }
-    private var sortedIngredients: [RecipeIngredient] { ingredients.sorted { $0.position < $1.position } }
-    private var sortedSteps: [RecipeStep] { steps.sorted { $0.position < $1.position } }
+    init(recipe: Recipe) {
+        self.recipe = recipe
+        let id = recipe.id
+        _ingredients = Query(filter: #Predicate { $0.recipeID == id }, sort: \.position)
+        _steps = Query(filter: #Predicate { $0.recipeID == id }, sort: \.position)
+        _memberships = Query(filter: #Predicate { $0.recipeID == id })
+    }
+
+    private var baseServings: Int { max(recipe.servings, 1) }
+    private var servings: Int { chosenServings ?? baseServings }
     private var hasNutrition: Bool {
         recipe.caloriesPerServing > 0 || recipe.proteinPerServing > 0
             || recipe.carbohydratesPerServing > 0 || recipe.fatPerServing > 0
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: VitaSpacing.cards) {
-                hero
-                if !recipe.note.isEmpty {
+        List {
+            head
+            ingredientSection
+            stepSection
+            if hasNutrition { nutritionSection }
+            if !recipe.note.isEmpty {
+                Section {
                     Text(recipe.note)
-                        .font(.body)
-                        .vitaCard()
+                } header: {
+                    VitaListTitle(title: "Notiz")
                 }
-                if hasNutrition { nutritionCard }
-                actionButtons
-                ingredientsCard
-                stepsCard
-                if let source = RecipeSource(recipe.sourceURL) {
-                    sourceLink(source)
-                }
+                .listRowBackground(VitaPalette.card)
             }
-            .padding(.horizontal, VitaSpacing.page)
-            .padding(.top, VitaSpacing.small)
-            .padding(.bottom, VitaSpacing.xLarge)
+            if let source = RecipeSource(recipe.sourceURL) {
+                Section { sourceLink(source) }
+                    .listRowBackground(VitaPalette.card)
+            }
         }
-        .scrollIndicators(.hidden)
-        .background(VitaPalette.background)
+        .vitaList()
         .navigationTitle(recipe.title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    Button("Bearbeiten", systemImage: "pencil") { editorPresented = true }
-                    Button(
-                        recipe.isFavorite ? "Aus Favoriten entfernen" : "Zu Favoriten",
-                        systemImage: recipe.isFavorite ? "star.slash" : "star"
-                    ) { toggleFavorite() }
-                    Button("Löschen", systemImage: "trash", role: .destructive) {
-                        deleteConfirmationPresented = true
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
-                }
-                .accessibilityLabel("Mehr")
-                .accessibilityIdentifier("recipeDetail.menu")
-            }
-        }
-        .sheet(isPresented: $portionsSheetPresented) {
+        .toolbar { toolbar }
+        .sheet(isPresented: $showingPortions) {
             RecipePortionsSheet(recipeTitle: recipe.title, caloriesPerServing: recipe.caloriesPerServing, day: bookingDay ?? .now) {
-                logAsEaten(portions: $0)
+                RecipeStore.logEaten(recipe, portions: $0, day: bookingDay ?? .now, in: modelContext)
             }
         }
-        .sheet(isPresented: $editorPresented) {
+        .sheet(isPresented: $showingEditor) {
             RecipeEditorView(recipe: recipe, ingredients: ingredients, steps: steps)
         }
-        .confirmationDialog("Rezept löschen?", isPresented: $deleteConfirmationPresented, titleVisibility: .visible) {
-            Button("Löschen", role: .destructive) { deleteRecipe() }
+        .confirmationDialog("Rezept löschen?", isPresented: $confirmsDeletion, titleVisibility: .visible) {
+            Button("Löschen", role: .destructive) { delete() }
             Button("Abbrechen", role: .cancel) {}
         } message: {
             Text("\"\(recipe.title)\" wird dauerhaft entfernt."
                 + SharedRecipes.deletionNote(for: recipe.id, kind: "Das Rezept"))
         }
-        .fullScreenCover(isPresented: $cookingModePresented) {
-            CookingModeView(recipe: recipe, ingredients: ingredients, steps: steps)
+        .fullScreenCover(isPresented: $showingCookingMode) {
+            CookingModeView(recipe: recipe, ingredients: ingredients, steps: steps, servings: servings)
         }
-        .vitaMessageAlert("Rezept", message: $confirmationMessage)
     }
 
-    // MARK: - Bausteine
+    // MARK: - Leiste
 
-    /// Bild mit Zeit, Portionen und Favorit darüber; bei sehr großer Schrift
-    /// stehen die Angaben unter dem Bild, damit sie es nicht verdecken.
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button { RecipeStore.toggleFavorite(recipe, in: modelContext) } label: {
+                Image(systemName: recipe.isFavorite ? "star.fill" : "star")
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .accessibilityLabel(recipe.isFavorite ? "Aus Favoriten entfernen" : "Zu Favoriten")
+            .accessibilityIdentifier("recipeDetail.favorite")
+        }
+        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu {
+                Button("Bearbeiten", systemImage: "pencil") { showingEditor = true }
+                bookToggles
+                Button("Rezept löschen", systemImage: "trash", role: .destructive) { confirmsDeletion = true }
+            } label: {
+                Image(systemName: "ellipsis")
+            }
+            .accessibilityLabel("Mehr")
+            .accessibilityIdentifier("recipeDetail.menu")
+        }
+    }
+
+    /// Bücher, die zum Rezept passen (siehe `RecipeBookScopes`).
     @ViewBuilder
-    private var hero: some View {
-        let image = RecipeImageView(imageURL: recipe.imageURL, appearance: RecipeAppearance(recipe), symbolFont: .largeTitle)
-            .frame(height: min(heroHeight, dynamicTypeSize.isAccessibilitySize ? 180 : 260))
-            .frame(maxWidth: .infinity)
-            .clipShape(RoundedRectangle(cornerRadius: VitaMetrics.cardRadius, style: .continuous))
-            .overlay(alignment: .topTrailing) {
-                if recipe.isFavorite {
-                    RecipeFavoriteBadge().padding(VitaSpacing.medium)
+    private var bookToggles: some View {
+        let selectable = RecipeBookScopes.selectable(books, recipe: recipe.id, household: SharedRecipes.household(of:))
+        if !selectable.isEmpty {
+            let selected = Set(memberships.map(\.bookID))
+            Section("In diesen Rezeptbüchern") {
+                ForEach(selectable) { book in
+                    Toggle(book.name, isOn: Binding(
+                        get: { selected.contains(book.id) },
+                        set: { RecipeStore.setMembership($0, of: recipe.id, in: book.id, context: modelContext) }
+                    ))
                 }
             }
-        if dynamicTypeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: VitaSpacing.small) {
-                image
-                heroFacts
-            }
-        } else {
-            image.overlay(alignment: .bottomLeading) { heroFacts.padding(VitaSpacing.medium) }
         }
     }
 
-    @ScaledMetric(relativeTo: .largeTitle) private var heroHeight: CGFloat = 180
-
-    @ViewBuilder
-    private var heroFacts: some View {
-        let facts = heroFactItems
-        if !facts.isEmpty {
-            VitaFlowLayout(spacing: VitaSpacing.xSmall) {
-                ForEach(facts, id: \.title) { fact in
-                    Label(fact.title, systemImage: fact.symbol)
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, VitaSpacing.small + 2)
-                        .padding(.vertical, VitaSpacing.xSmall)
-                        .background(.regularMaterial, in: Capsule())
-                }
-            }
-            .accessibilityElement(children: .combine)
+    /// Schließt die Seite zuerst und löscht danach, damit sie beim Zurückgehen
+    /// nicht leer wird.
+    private func delete() {
+        let (context, target) = (modelContext, recipe)
+        dismiss()
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(500))
+            RecipeStore.delete(target, in: context)
         }
     }
 
-    private var heroFactItems: [(title: String, symbol: String)] {
-        var items: [(title: String, symbol: String)] = []
-        if recipe.prepMinutes > 0 { items.append(("\(recipe.prepMinutes) Min.", "clock")) }
-        items.append((recipe.servings == 1 ? "1 Portion" : "\(recipe.servings) Portionen", "person.2"))
-        if !recipe.category.isEmpty { items.append((recipe.category, "tag")) }
-        return items
-    }
+    // MARK: - Kopf
 
-    /// Nährwerte pro Portion in den Bedeutungsfarben.
-    private var nutritionCard: some View {
-        VStack(alignment: .leading, spacing: VitaSpacing.medium) {
-            VitaSectionHeader(title: "Pro Portion", systemImage: "flame.fill", color: VitaPalette.calories)
-            if dynamicTypeSize.isAccessibilitySize {
-                VStack(spacing: VitaSpacing.small) { nutritionValues }
-            } else {
-                HStack(spacing: VitaSpacing.small) { nutritionValues }
-            }
-        }
-        .vitaCard()
-    }
+    @ScaledMetric(relativeTo: .largeTitle) private var heroHeight: CGFloat = 190
 
-    @ViewBuilder
-    private var nutritionValues: some View {
-        nutrient(
-            dynamicTypeSize.isAccessibilitySize
-                ? VitaFormat.kcal(recipe.caloriesPerServing)
-                : VitaFormat.number(recipe.caloriesPerServing),
-            dynamicTypeSize.isAccessibilitySize ? "Kalorien" : "kcal",
-            VitaPalette.calories
-        )
-        nutrient(VitaFormat.grams(recipe.proteinPerServing), "Eiweiß", VitaPalette.protein)
-        nutrient(VitaFormat.grams(recipe.carbohydratesPerServing), "Kohlenhydrate", VitaPalette.carbohydrates)
-        nutrient(VitaFormat.grams(recipe.fatPerServing), "Fett", VitaPalette.fat)
-    }
-
-    /// Woher das Rezept stammt, mit Verweis auf das Original.
-    private func sourceLink(_ source: RecipeSource) -> some View {
-        Link(destination: source.url) {
-            Label {
+    private var head: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 0) {
+                RecipeImageView(imageURL: recipe.imageURL, appearance: RecipeAppearance(recipe), plate: 104)
+                    .frame(height: min(heroHeight, dynamicTypeSize.isAccessibilitySize ? 190 : 240))
                 VStack(alignment: .leading, spacing: VitaSpacing.xxSmall) {
-                    Text("Quelle: \(source.name)")
-                    Text("Originalrezept öffnen")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    Text(recipe.title)
+                        .font(.title2.bold())
+                        .accessibilityAddTraits(.isHeader)
+                    Text(headFacts)
+                        .foregroundStyle(VitaPalette.quietText)
+                    actions
+                        .padding(.top, VitaSpacing.medium)
                 }
-            } icon: {
-                Image(systemName: "safari")
+                .padding(VitaSpacing.large)
             }
-            .font(.subheadline)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(VitaPalette.card)
         }
-        .padding(.horizontal, VitaSpacing.xxSmall)
-        .accessibilityHint("Öffnet das Originalrezept im Browser")
+    }
+
+    private var headFacts: String {
+        recipe.category.isEmpty ? RecipeText.summary(recipe) : "\(RecipeText.summary(recipe)), \(recipe.category)"
+    }
+
+    private var actions: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: VitaSpacing.small)) : AnyLayout(HStackLayout(spacing: VitaSpacing.medium))
+        return layout { actionItems }
     }
 
     @ViewBuilder
-    private func nutrient(_ value: String, _ title: String, _ color: Color) -> some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            // Große Schrift: Zeile mit Name links und Wert rechts statt vier Spalten.
-            HStack(alignment: .firstTextBaseline) {
-                Text(title).foregroundStyle(.secondary)
-                Spacer(minLength: VitaSpacing.small)
-                Text(value)
-                    .font(.headline.monospacedDigit())
-                    .foregroundStyle(color.vitaReadable)
-            }
-            .accessibilityElement(children: .combine)
-        } else {
-            nutrientColumn(value, title, color)
-        }
-    }
-
-    private func nutrientColumn(_ value: String, _ title: String, _ color: Color) -> some View {
-        VStack(spacing: 2) {
-            Text(value)
-                .font(.headline.monospacedDigit())
-                .foregroundStyle(color.vitaReadable)
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
-    }
-
-    private var actionButtons: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: VitaSpacing.medium) { actionButtonItems }
-            VStack(spacing: VitaSpacing.small) { actionButtonItems }
-        }
-    }
-
-    @ViewBuilder
-    private var actionButtonItems: some View {
-        Button { cookingModePresented = true } label: {
-            Label("Kochen", systemImage: "play.fill")
-                .frame(maxWidth: .infinity)
+    private var actionItems: some View {
+        Button { showingCookingMode = true } label: {
+            actionLabel("Kochen", systemImage: "play.fill")
         }
         .buttonStyle(.vitaProminent)
         .controlSize(.large)
-        .accessibilityHint("Startet den Kochmodus Schritt für Schritt")
+        .accessibilityHint("Zeigt das Rezept Schritt für Schritt")
         .accessibilityIdentifier("recipeDetail.cook")
-        Button { portionsSheetPresented = true } label: {
-            Label("Gegessen", systemImage: "fork.knife")
-                .frame(maxWidth: .infinity)
+        Button { showingPortions = true } label: {
+            actionLabel("Gegessen", systemImage: "fork.knife")
         }
         .buttonStyle(.bordered)
         .controlSize(.large)
+        .accessibilityHint("Trägt Portionen bei den Mahlzeiten ein")
         .accessibilityIdentifier("recipeDetail.eaten")
     }
 
-    private var ingredientsCard: some View {
-        VStack(alignment: .leading, spacing: VitaSpacing.small) {
-            ViewThatFits(in: .horizontal) {
-                HStack {
-                    ingredientsTitle
-                    Spacer(minLength: VitaSpacing.small)
-                    servingsStepper
-                }
-                VStack(alignment: .leading, spacing: VitaSpacing.small) {
-                    ingredientsTitle
-                    servingsStepper
-                }
+    /// Bei sehr großer Schrift gehört die Breite dem Wort.
+    private func actionLabel(_ title: String, systemImage: String) -> some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                Text(title)
+            } else {
+                Label(title, systemImage: systemImage)
             }
-            if sortedIngredients.isEmpty {
-                Text("Keine Zutaten hinterlegt.")
-                    .foregroundStyle(.secondary)
-            }
-            ForEach(sortedIngredients) { ingredient in
-                ingredientRow(ingredient)
-                if ingredient.id != sortedIngredients.last?.id {
-                    Divider().padding(.leading, 44)
-                }
-            }
-            Menu {
-                if shoppingLists.isEmpty {
-                    Button("Neue Liste anlegen") { addIngredientsToNewList() }
-                } else {
-                    ForEach(shoppingLists) { list in
-                        Button(list.name) { addIngredients(to: list) }
-                    }
-                }
-            } label: {
-                Label("Zur Einkaufsliste", systemImage: "cart.badge.plus")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(minHeight: 44)
-            }
-            .foregroundStyle(accentColor)
-            .disabled(sortedIngredients.isEmpty)
         }
-        .vitaCard()
+        .lineLimit(1)
+        .frame(maxWidth: .infinity)
     }
 
-    private var ingredientsTitle: some View {
-        Text("Zutaten")
-            .font(.vitaCardTitle)
+    // MARK: - Zutaten
+
+    @ViewBuilder
+    private var ingredientSection: some View {
+        Section {
+            if ingredients.isEmpty {
+                VitaEmptyRow(message: "Noch keine Zutaten", actionTitle: "Eintragen", tone: .food) { showingEditor = true }
+            } else {
+                servingsStepper
+                ForEach(ingredients) { ingredientRow($0) }
+                shoppingButton
+            }
+        } header: {
+            VitaListTitle(title: "Zutaten")
+        } footer: {
+            if !ingredients.isEmpty {
+                Text("Hake ab, was du schon hast. Es kommt dann nicht auf die Einkaufsliste.")
+            }
+        }
+        .listRowBackground(VitaPalette.card)
     }
 
     private var servingsStepper: some View {
         Stepper(value: Binding(
             get: { servings },
-            set: { newValue in withAnimation(.snappy) { displayedServings = newValue } }
-        ), in: 1 ... 50) {
-            Text(servings == 1 ? "1 Portion" : "\(servings) Portionen")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+            set: { newValue in withAnimation(.snappy) { chosenServings = newValue } }
+        ), in: 1 ... max(50, baseServings)) {
+            Text("Für \(RecipeText.servings(servings))")
+                .fontWeight(.medium)
                 .monospacedDigit()
         }
-        .fixedSize()
         .accessibilityLabel("Portionen")
         .accessibilityValue("\(servings)")
         .accessibilityIdentifier("recipeDetail.servings")
     }
 
     private func ingredientRow(_ ingredient: RecipeIngredient) -> some View {
-        let checked = checkedIngredientIDs.contains(ingredient.id)
-        let amount = RecipeAmountScaler.scale(ingredient.amount, from: recipe.servings, to: servings)
-        let quantity = [amount, ingredient.unit].filter { !$0.isEmpty }.joined(separator: " ")
-        return Button {
+        let isChecked = checkedIngredientIDs.contains(ingredient.id)
+        let quantity = RecipeAmountScaler.quantityText(ingredient, from: baseServings, to: servings)
+        return VitaCheckRow(
+            title: ingredient.name,
+            isDone: isChecked,
+            spokenDetails: quantity,
+            spokenState: isChecked ? "schon da" : "fehlt noch",
+            hint: isChecked ? "Kommt wieder auf die Einkaufsliste" : "Merkt, dass du das schon hast"
+        ) {
             withAnimation(.snappy) {
-                if checked { checkedIngredientIDs.remove(ingredient.id) } else { checkedIngredientIDs.insert(ingredient.id) }
+                if isChecked { checkedIngredientIDs.remove(ingredient.id) } else { checkedIngredientIDs.insert(ingredient.id) }
             }
-        } label: {
-            HStack(alignment: .firstTextBaseline, spacing: VitaSpacing.medium) {
-                VitaCheckmark(isOn: checked, offStyle: AnyShapeStyle(Color.secondary.opacity(0.6)))
-                    .font(.title3)
-                    .frame(width: 32)
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline) {
-                        ingredientName(ingredient, checked: checked)
-                        Spacer(minLength: VitaSpacing.small)
-                        quantityText(quantity)
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        ingredientName(ingredient, checked: checked)
-                        quantityText(quantity)
-                    }
-                }
-            }
-            .padding(.vertical, VitaSpacing.xSmall)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
+        } details: {
+            EmptyView()
+        } trailing: {
+            Text(quantity)
+                .foregroundStyle(VitaPalette.quietText)
+                .monospacedDigit()
+                .contentTransition(.numericText())
         }
-        .buttonStyle(.plain)
-        .accessibilityValue(checked ? "Abgehakt" : "")
+        .listRowInsets(.vertical, 2)
+        .accessibilityIdentifier("recipeDetail.ingredient")
     }
 
-    private func ingredientName(_ ingredient: RecipeIngredient, checked: Bool) -> some View {
-        Text(ingredient.name)
-            .strikethrough(checked)
-            .foregroundStyle(checked ? .secondary : .primary)
-            .multilineTextAlignment(.leading)
-    }
+    // MARK: - Einkaufsliste
 
-    private func quantityText(_ quantity: String) -> some View {
-        Text(quantity)
-            .foregroundStyle(.secondary)
-            .monospacedDigit()
-            .contentTransition(.numericText())
-    }
-
-    private var stepsCard: some View {
-        VStack(alignment: .leading, spacing: VitaSpacing.medium) {
-            Text("Zubereitung").font(.vitaCardTitle)
-            if sortedSteps.isEmpty {
-                Text("Keine Zubereitungsschritte hinterlegt.")
-                    .foregroundStyle(.secondary)
+    @ViewBuilder
+    private var shoppingButton: some View {
+        // Wieder von der Liste verschwunden: Die Zutat lässt sich erneut aufsetzen.
+        let existing = Set(shoppingItems.map(\.id))
+        let added = Set(addedItems.filter { existing.contains($0.value) }.keys)
+        let missing = RecipeShopping.missing(ingredients, checked: checkedIngredientIDs, added: added)
+        Group {
+            if missing.isEmpty {
+                Label(added.isEmpty ? "Alles schon da" : "Steht auf der Einkaufsliste", systemImage: "checkmark")
+                    .foregroundStyle(VitaPalette.quietText)
+            } else if shoppingLists.count > 1 {
+                Menu {
+                    Section("Auf welche Liste?") {
+                        ForEach(shoppingLists) { list in
+                            Button(list.name) { add(missing, to: list) }
+                        }
+                    }
+                } label: {
+                    shoppingLabel(missing.count)
+                }
+            } else {
+                Button { add(missing, to: shoppingLists.first) } label: { shoppingLabel(missing.count) }
             }
-            ForEach(Array(sortedSteps.enumerated()), id: \.element.id) { index, step in
+        }
+        .fontWeight(.medium)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .accessibilityIdentifier("recipeDetail.shopping")
+    }
+
+    private func shoppingLabel(_ count: Int) -> some View {
+        Label("\(RecipeText.ingredients(count)) auf die Einkaufsliste", systemImage: "cart.badge.plus")
+            .foregroundStyle(.tint)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+    }
+
+    private func add(_ missing: [RecipeIngredient], to list: ShoppingList?) {
+        let context = modelContext
+        guard let addition = RecipeShopping.add(
+            missing, baseServings: baseServings, servings: servings, to: list, in: context
+        ) else { return }
+        for line in addition.lines { addedItems[line.ingredientID] = line.itemID }
+        VitaUndoToast.shared.show(
+            "\(RecipeText.ingredients(addition.lines.count)) auf „\(list?.name ?? "Einkaufsliste")“",
+            systemImage: "cart.fill"
+        ) { [$addedItems] in
+            RecipeShopping.undo(addition, in: context)
+            for line in addition.lines { $addedItems.wrappedValue[line.ingredientID] = nil }
+        }
+    }
+
+    // MARK: - Zubereitung
+
+    private var stepSection: some View {
+        Section {
+            if steps.isEmpty {
+                VitaEmptyRow(message: "Noch keine Schritte", actionTitle: "Eintragen", tone: .food) { showingEditor = true }
+            }
+            ForEach(Array(steps.enumerated()), id: \.element.id) { index, step in
                 // Bei sehr großer Schrift steht die Nummer über dem Text, damit er die volle Breite hat.
                 let layout = dynamicTypeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: VitaSpacing.small))
-                    : AnyLayout(HStackLayout(alignment: .top, spacing: VitaSpacing.medium))
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: VitaSpacing.xxSmall))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 14))
                 layout {
                     Text("\(index + 1)")
-                        .font(.subheadline.weight(.bold).monospacedDigit())
-                        .foregroundStyle(RecipeAppearance(recipe).color.vitaSymbolFill.vitaOnColor)
-                        .frame(width: min(stepBadgeSize, 56), height: min(stepBadgeSize, 56))
-                        .background(RecipeAppearance(recipe).color.vitaSymbolFill, in: Circle())
+                        .font(.title3.bold().monospacedDigit())
+                        .foregroundStyle(VitaTone.food.text)
+                        .frame(minWidth: 18, alignment: .leading)
                         .accessibilityLabel("Schritt \(index + 1)")
                     VStack(alignment: .leading, spacing: VitaSpacing.xxSmall) {
                         Text(step.instruction)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
                         if step.durationSeconds > 0 {
-                            Label("\(max(step.durationSeconds / 60, 1)) Min. Timer", systemImage: "timer")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                            HStack(spacing: VitaSpacing.xSmall) {
+                                Image(systemName: "timer").accessibilityHidden(true)
+                                Text(RecipeText.minutes(max(step.durationSeconds / 60, 1)))
+                            }
+                            .font(.footnote)
+                            .foregroundStyle(VitaPalette.quietText)
                         }
                     }
+                    .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 }
+                .padding(.vertical, VitaSpacing.xxSmall)
                 .accessibilityElement(children: .combine)
             }
+        } header: {
+            VitaListTitle(title: "So geht es")
         }
-        .vitaCard()
+        .listRowBackground(VitaPalette.card)
     }
 
-    private func addIngredientsToNewList() {
-        let list = ShoppingList(name: "Rezeptzutaten")
-        modelContext.insert(list)
-        addIngredients(to: list)
+    // MARK: - Nährwerte und Quelle
+
+    /// Nährwerte pro Portion in den Bedeutungsfarben.
+    private var nutritionSection: some View {
+        let isLarge = dynamicTypeSize.isAccessibilitySize
+        let layout = isLarge
+            ? AnyLayout(VStackLayout(spacing: VitaSpacing.small)) : AnyLayout(HStackLayout(spacing: VitaSpacing.small))
+        return Section {
+            layout {
+                nutrient(
+                    isLarge ? VitaFormat.kcal(recipe.caloriesPerServing) : VitaFormat.number(recipe.caloriesPerServing),
+                    isLarge ? "Kalorien" : "kcal", VitaPalette.calories
+                )
+                nutrient(VitaFormat.grams(recipe.proteinPerServing), "Eiweiß", VitaPalette.protein)
+                nutrient(VitaFormat.grams(recipe.carbohydratesPerServing), "Kohlenhydrate", VitaPalette.carbohydrates)
+                nutrient(VitaFormat.grams(recipe.fatPerServing), "Fett", VitaPalette.fat)
+            }
+        } header: {
+            VitaListTitle(title: "Pro Portion")
+        }
+        .listRowBackground(VitaPalette.card)
     }
 
-    private func addIngredients(to list: ShoppingList) {
-        for ingredient in ingredients {
-            let name = ingredient.name.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !name.isEmpty else { continue }
-            let unit = ingredient.unit.isEmpty ? "Stück" : ingredient.unit
-            let amount = RecipeAmountScaler.quantity(ingredient.amount, from: recipe.servings, to: servings)
-            ShoppingListEditing.add(name: name, quantity: amount, unit: unit, to: list.id, in: modelContext)
+    @ViewBuilder
+    private func nutrient(_ value: String, _ title: String, _ color: Color) -> some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                // Große Schrift: Zeile mit Name links und Wert rechts statt vier Spalten.
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title).foregroundStyle(VitaPalette.quietText)
+                    Spacer(minLength: VitaSpacing.small)
+                    Text(value).font(.headline.monospacedDigit()).foregroundStyle(color.vitaReadable)
+                }
+            } else {
+                VStack(spacing: 2) {
+                    Text(value).font(.headline.monospacedDigit()).foregroundStyle(color.vitaReadable)
+                    Text(title)
+                        .font(.caption)
+                        .foregroundStyle(VitaPalette.quietText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .frame(maxWidth: .infinity)
+            }
         }
-        list.updatedAt = .now
-        if PersistenceErrorReporter.save(modelContext, operation: "Rezeptzutaten zur Einkaufsliste hinzufügen") {
-            confirmationMessage = "Die Zutaten wurden zur Liste „\(list.name)“ hinzugefügt."
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Woher das Rezept stammt, mit Verweis auf das Original.
+    private func sourceLink(_ source: RecipeSource) -> some View {
+        Link(destination: source.url) {
+            Label {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Originalrezept öffnen")
+                    Text(source.name)
+                        .font(.footnote)
+                        .foregroundStyle(VitaPalette.quietText)
+                }
+            } icon: {
+                Image(systemName: "safari")
+            }
+            .frame(minHeight: 44)
         }
+        .accessibilityHint("Öffnet das Originalrezept im Browser")
     }
 }
 
