@@ -118,7 +118,7 @@ final class WatchListStore {
         waiting.fillFirstSent(now: .now)
         #if DEBUG
         if WatchChoreDemo.isRequested {
-            state = WatchChoreDemo.state()
+            state = WatchChoreDemo.isNotLoaded ? nil : WatchChoreDemo.state()
         }
         #endif
     }
@@ -148,6 +148,15 @@ final class WatchListStore {
     /// oder früher fällig und noch nicht abgehakt sind.
     func openCount(in group: WatchListGroup, now: Date = .now) -> Int {
         group.items.filter { !$0.isDone }.count + chores(in: group, now: now).filter(\.countsAsOpen).count
+    }
+
+    /// „2 überfällig“ auf der Startseite und der Aufgabenseite.
+    var overdueCount: Int {
+        groups(.todo).reduce(0) { $0 + overdueCount(in: $1) }
+    }
+
+    func overdueCount(in group: WatchListGroup) -> Int {
+        chores(in: group).count { $0.countsAsOpen && $0.label.urgency == .overdue }
     }
 
     // MARK: - Aufgaben mit Punkten

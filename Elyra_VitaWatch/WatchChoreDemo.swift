@@ -1,13 +1,47 @@
 #if DEBUG
-import Foundation
+import SwiftUI
 
-/// Beispielliste „Haushalt“ und Gewohnheiten für Bildschirmfotos im Simulator,
-/// ohne iPhone. Nur mit `--demo-household-points`; in Release-Builds gibt es das nicht.
+/// Beispieldaten für alle Seiten, für Bildschirmfotos im Simulator ohne iPhone.
+/// Nur mit `--demo-household-points`; in Release-Builds gibt es das nicht.
+/// Dazu wahlweise: `--demo-not-loaded` (noch kein Stand vom iPhone),
+/// `--demo-page <gewohnheiten>` (Seite wie bei den Komplikationen),
+/// `--demo-large-text` (größte Schrift der Uhr), `--demo-small` (Ausschnitt wie 40 mm).
 enum WatchChoreDemo {
     static let launchArgument = "--demo-household-points"
 
     static var isRequested: Bool {
         ProcessInfo.processInfo.arguments.contains(launchArgument)
+    }
+
+    static var isNotLoaded: Bool {
+        ProcessInfo.processInfo.arguments.contains("--demo-not-loaded")
+    }
+
+    /// Seite, die gleich nach dem Start offen ist.
+    static var page: WatchRoute? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: "--demo-page"), index + 1 < arguments.count else { return nil }
+        return WatchRoute(rawValue: arguments[index + 1])
+    }
+
+    static var textSize: DynamicTypeSize? {
+        ProcessInfo.processInfo.arguments.contains("--demo-large-text") ? .accessibility3 : nil
+    }
+
+    /// Ausschnitt so groß wie die kleinste Uhr (40 mm), um Umbrüche grob zu prüfen.
+    static var isSmall: Bool {
+        ProcessInfo.processInfo.arguments.contains("--demo-small")
+    }
+
+    static func waterState(now: Date = .now) -> WatchWaterState {
+        WatchWaterState(
+            totalMilliliters: 750, day: Calendar.current.startOfDay(for: now),
+            favorites: [150, 250, 330, 500], goalMilliliters: 2500
+        )
+    }
+
+    static func weightState(now: Date = .now) -> WatchWeightState {
+        WatchWeightState(kilograms: 72.4, date: Calendar.current.date(byAdding: .day, value: -1, to: now))
     }
 
     static func state(now: Date = .now) -> WatchListState {
@@ -16,7 +50,7 @@ enum WatchChoreDemo {
             PlainDay.string(from: Calendar.current.date(byAdding: .day, value: offset, to: now) ?? now)
         }
         let chores = [
-            WatchChoreItem(id: UUID(), title: "Clara gassi Mittags", nextDue: today, earliest: today, points: 3, isDone: false),
+            WatchChoreItem(id: UUID(), title: "Mit dem Hund raus", nextDue: today, earliest: today, points: 3, isDone: false),
             WatchChoreItem(id: UUID(), title: "Handtücher wechseln", nextDue: day(-1), earliest: day(-1), points: 1, isDone: false),
             WatchChoreItem(id: UUID(), title: "Staubsaugen", nextDue: day(3), earliest: today, points: 2, isDone: false,
                            progress: "1 von 2 diese Woche", period: "week"),
@@ -59,16 +93,17 @@ enum WatchChoreDemo {
         return WatchListState(shopping: [shopping, drugstore], todos: [list])
     }
 
-    /// Gewohnheiten von heute: offen mit und ohne Uhrzeit, eine erledigt, ein langer Name.
+    /// Gewohnheiten von heute: eine jetzt dran, offen mit und ohne Uhrzeit, eine erledigt, ein langer Name.
     static func habitState(now: Date = .now) -> WatchHabitState {
-        WatchHabitState(day: Calendar.current.startOfDay(for: now), items: [
-            WatchHabitItem(id: UUID(), name: "Wiegen", isDone: false, time: "07:00",
-                           symbolName: "scalemass.fill", minutes: 7 * 60),
+        let due = max(0, HabitAgenda.minuteOfDay(now) - 20)
+        return WatchHabitState(day: Calendar.current.startOfDay(for: now), items: [
+            WatchHabitItem(id: UUID(), name: "Wiegen", isDone: false, time: HabitAgenda.clockText(minutes: due),
+                           symbolName: "scalemass.fill", minutes: due),
             WatchHabitItem(id: UUID(), name: "Vitamine nehmen", isDone: true, time: "08:00",
-                           symbolName: "pills.fill", minutes: 8 * 60),
+                           symbolName: "pills.fill", colorName: "orange", minutes: 8 * 60),
             WatchHabitItem(id: UUID(), name: "Abends zehn Minuten spazieren gehen", isDone: false, time: "21:30",
                            symbolName: "figure.walk", minutes: 21 * 60 + 30),
-            WatchHabitItem(id: UUID(), name: "Lesen", isDone: false, symbolName: "book.fill"),
+            WatchHabitItem(id: UUID(), name: "Lesen", isDone: false, symbolName: "book.fill", colorName: "blue"),
         ])
     }
 }

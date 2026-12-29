@@ -1,12 +1,12 @@
 import SwiftUI
-import UIKit
 
 /// Heute fällige Gewohnheiten: der Kreis hakt ab oder nimmt zurück, die Zeile
 /// öffnet das Detail. Oben, was jetzt dran ist, darunter Späteres gedimmt,
-/// erledigte zuletzt (gleiche Regel wie das Widget). Eine eben abgehakte
-/// Gewohnheit bleibt kurz an ihrem Platz, bevor sie zu „Erledigt“ rückt.
+/// geschaffte zuletzt (gleiche Regel wie das Widget). Eine eben abgehakte
+/// Gewohnheit bleibt kurz an ihrem Platz, bevor sie zu „Geschafft“ rückt.
 struct HabitsListView: View {
     @Environment(WatchWeightStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var opened: UUID?
     /// Eben abgehakt, steht noch an ihrem Platz (Wert unbenutzt: Der Abschnitt
     /// ergibt sich aus der Uhrzeit).
@@ -29,21 +29,23 @@ struct HabitsListView: View {
         )) { HabitAgenda.slot(isDone: placedDone($0), minutes: $0.clockMinutes, atMinute: minute) }
         return List {
             if habits.isStale {
-                Label("Noch nicht für heute geladen. Öffne Elyra Vita einmal auf dem iPhone.", systemImage: "iphone.gen3.radiowaves.left.and.right")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                WatchHintCard(
+                    title: "Noch nicht für heute geladen", message: "Öffne Elyra Vita einmal auf dem iPhone.", tone: .habits
+                )
             } else if habits.items.isEmpty {
-                Text("Heute ist nichts fällig. Wochen- und Monatsziele findest du auf dem iPhone.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                WatchHintCard(
+                    title: "Heute nichts fällig", message: "Wochen- und Monatsziele findest du auf dem iPhone.",
+                    systemImage: "repeat", tone: .habits
+                )
             } else {
                 progress
                 section("Jetzt dran", groups[.now])
                 section("Später", groups[.later], isLater: true)
-                section("Erledigt", groups[.done])
+                section("Geschafft", groups[.done])
             }
-            WatchStandLabel()
+            if !habits.isStale { WatchStandLabel() }
         }
+        .watchDenseList()
         // "Gewohnheiten" würde neben der Uhrzeit auf kleinen Uhren abgeschnitten.
         .navigationTitle("Heute")
         .navigationBarTitleDisplayMode(.inline)
@@ -63,59 +65,54 @@ struct HabitsListView: View {
         }
     }
 
+    /// „3 von 6 geschafft“, gleiche Worte wie auf dem iPhone.
+    static func headline(done: Int, total: Int) -> String {
+        if total == 0 { return "Heute nichts fällig" }
+        guard done >= total else { return "\(done) von \(total) geschafft" }
+        return total == 1 ? "Heute geschafft" : "Alle \(total) geschafft"
+    }
+
     private var progress: some View {
         let done = store.habits.doneCount
         let total = store.habits.items.count
-        return ZStack {
-            WatchProgressRing(done: done, total: total, lineWidth: 8)
-            VStack(spacing: 0) {
-                Text("\(done)")
-                    .font(.title2.weight(.bold).monospacedDigit())
-                    .contentTransition(.numericText(value: Double(done)))
-                Text("von \(total)")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .frame(width: 82, height: 82)
-        .frame(maxWidth: .infinity)
-        .listRowBackground(Color.clear)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(done) von \(total) erledigt")
+        return WatchProgressHeader(title: Self.headline(done: done, total: total), done: done, total: total, tone: .habits)
+            .watchHeaderRow()
     }
 
     @ViewBuilder
     private func section(_ title: String, _ items: [WatchHabitItem]?, isLater: Bool = false) -> some View {
         if let items, !items.isEmpty {
-            Section(title) {
-                ForEach(items) { item in
-                    row(item)
-                        // Später: sichtbar, aber zurückgenommen.
-                        .opacity(isLater ? 0.6 : 1)
-                }
+            Section {
+                ForEach(items) { row($0, isLater: isLater) }
+            } header: {
+                WatchSectionTitle(text: title)
             }
         }
     }
 
-    private func row(_ item: WatchHabitItem) -> some View {
+    private func row(_ item: WatchHabitItem, isLater: Bool) -> some View {
         WatchCheckRow(
             check: WatchCheckButton(isDone: item.isDone, title: item.name) { check(item) },
             accessibilityValue: [item.isDone ? "erledigt" : "offen", item.time.map { "\($0) Uhr" }]
                 .compactMap { $0 }.joined(separator: ", "),
             open: { opened = item.id }
         ) {
-            HStack(spacing: 6) {
-                // Kleiner als auf der Startseite, damit Namen auch auf kleinen Uhren passen.
-                WatchIconTile(systemImage: item.displaySymbol, color: item.displayColor, size: 22)
+            HStack(spacing: 8) {
+                // Kleiner als auf der Startseite, damit Namen auch auf kleinen Uhren
+                // passen; bei sehr großer Schrift gehört die Breite dem Namen.
+                if !dynamicTypeSize.isAccessibilitySize {
+                    WatchSymbolField(systemImage: item.displaySymbol, color: item.displayColor, size: 28)
+                }
                 VStack(alignment: .leading, spacing: 0) {
                     Text(item.name)
-                        .foregroundStyle(item.isDone ? .secondary : .primary)
+                        // Späteres und Geschafftes: gut lesbar, aber zurückgenommen.
+                        .foregroundStyle(item.isDone || isLater ? VitaPalette.quietText : .primary)
                         .lineLimit(3)
                         .minimumScaleFactor(0.85)
                     if let time = item.time {
                         Text(time)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .font(.footnote)
+                            .foregroundStyle(VitaPalette.quietText)
                     }
                 }
             }
@@ -134,36 +131,30 @@ private struct HabitDetailView: View {
     var body: some View {
         // Immer der aktuelle Stand; ist die Gewohnheit weg, bleibt nur der Hinweis.
         if let item = store.habits.items.first(where: { $0.id == habitID }) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
-                        WatchIconTile(systemImage: item.displaySymbol, color: item.displayColor)
-                        Text(item.name)
-                            .font(.headline)
-                            .lineLimit(4)
-                            .minimumScaleFactor(0.8)
+            WatchDetailPage {
+                WatchDetailTitle(title: item.name) {
+                    WatchSymbolField(systemImage: item.displaySymbol, color: item.displayColor)
+                }
+                Group {
+                    if let time = item.time {
+                        Text("\(item.isDone ? "Geschafft" : "Offen") · \(time) Uhr")
+                    } else {
+                        Text(item.isDone ? "Heute geschafft" : "Heute offen")
                     }
-                    Group {
-                        if let time = item.time {
-                            Text("\(item.isDone ? "Erledigt" : "Offen") · \(time) Uhr")
-                        } else {
-                            Text(item.isDone ? "Heute erledigt" : "Heute offen")
-                        }
-                    }
-                    .font(.footnote)
-                    .foregroundStyle(item.isDone ? Color.accentColor : .secondary)
-                    WatchDetailCheckButton(title: item.isDone ? "Zurücknehmen" : "Abhaken", isDone: item.isDone) {
-                        store.habits.toggle(item)
-                        dismiss()
-                    }
-                    .padding(.top, 4)
+                }
+                .font(.footnote)
+                .foregroundStyle(item.isDone ? VitaTone.done.text : VitaPalette.quietText)
+            } action: {
+                WatchDetailCheckButton(title: item.isDone ? "Zurücknehmen" : "Abhaken", isDone: item.isDone, tone: .habits) {
+                    store.habits.toggle(item)
+                    dismiss()
                 }
             }
             // Ohne Titel: „Gewohnheit“ würde bei großer Schrift abgeschnitten, der Name steht groß darunter.
         } else {
             Text("Diese Gewohnheit ist heute nicht mehr fällig.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(VitaPalette.quietText)
         }
     }
 }
@@ -177,7 +168,7 @@ extension WatchHabitItem {
 
     /// Eigene Farbe, sonst das Grün der Gewohnheiten.
     var displayColor: Color {
-        guard let colorName else { return VitaPalette.habits }
+        guard let colorName else { return VitaTone.habits.text }
         return HabitColor.resolved(colorName).color
     }
 }
