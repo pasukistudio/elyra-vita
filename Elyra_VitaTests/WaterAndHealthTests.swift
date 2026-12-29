@@ -545,11 +545,10 @@ final class WaterAndHealthTests: XCTestCase {
 
     // MARK: - Gemeinsame UI-Konfiguration
 
-    /// Vier Bereiche plus Erfassen; Rezepte sind ein Bereich unter Essen.
+    /// Fünf Bereiche; kein eigener Tab zum Erfassen.
     func testTabSectionsMatchNavigationConcept() {
-        XCTAssertEqual(AppSection.allCases, [.overview, .nutrition, .planning, .analysis, .capture])
-        XCTAssertEqual(AppSection.allCases.map { String(localized: $0.title) }, ["Heute", "Essen", "Planen", "Analyse", "Erfassen"])
-        XCTAssertEqual(FoodArea.allCases.map(\.title), ["Tagebuch", "Rezepte"])
+        XCTAssertEqual(AppSection.allCases, [.overview, .habits, .tasks, .recipes, .shopping])
+        XCTAssertEqual(AppSection.allCases.map { String(localized: $0.title) }, ["Heute", "Gewohnheiten", "Aufgaben", "Rezepte", "Einkauf"])
     }
 
     // MARK: - Gesundheitstrends
@@ -560,6 +559,29 @@ final class WaterAndHealthTests: XCTestCase {
         XCTAssertEqual(HealthTrendRange.month.days, 30)
         XCTAssertEqual(HealthTrendRange.threeMonths.days, 90)
         XCTAssertEqual(HealthTrendRange.year.days, 365)
+    }
+
+    /// Der erste Monat ergäbe bei „1 Jahr“ nur einen Punkt und zeigt deshalb Tageswerte.
+    func testTrendShowsDaysWhenEverythingFallsIntoOneBucket() throws {
+        let calendar = Calendar.current
+        func point(_ month: Int, _ day: Int, _ value: Double, hour: Int = 9) throws -> HealthTrendPoint {
+            let parts = DateComponents(year: 2026, month: month, day: day, hour: hour)
+            return HealthTrendPoint(date: try XCTUnwrap(calendar.date(from: parts)), value: value)
+        }
+        func buckets(_ points: [HealthTrendPoint], usesLatest: Bool = false) -> HealthTrendBuckets {
+            HealthTrendBuckets(points: points, range: .year, rangeStart: .distantPast, usesLatest: usesLatest)
+        }
+        let december = try [point(12, 1, 1000), point(12, 2, 2000), point(12, 29, 3000)]
+        XCTAssertEqual(buckets(december).points.map(\.value), [1000, 2000, 3000])
+        XCTAssertEqual(buckets(december).range, .week)
+
+        let twoMonths = try buckets([point(11, 30, 500)] + december)
+        XCTAssertEqual(twoMonths.points.map(\.value), [500, 2000])
+        XCTAssertEqual(twoMonths.range, .year)
+
+        let sameDay = try buckets([point(12, 1, 80), point(12, 1, 81, hour: 20)], usesLatest: true)
+        XCTAssertEqual(sameDay.points.map(\.value), [81])
+        XCTAssertTrue(buckets([]).points.isEmpty)
     }
 
     /// Prüft, dass lokale und Apple-Health-Metriken klar getrennt bleiben.

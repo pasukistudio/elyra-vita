@@ -8,8 +8,8 @@ enum HabitNotificationAction {
     static let done = "habit-done"
     static let snooze = "habit-snooze"
     nonisolated static let habitIDKey = "habitID"
-    /// Ein Tipp auf eine Mitteilung: die App öffnet den Bereich aus `NotificationRoute`.
-    static let openPlanningNotification = Notification.Name("de.pasukistudio.elyra-vita.openPlanning")
+    /// Ein Tipp auf eine Mitteilung: die App öffnet das Ziel aus `NotificationRoute`.
+    static let openSectionNotification = Notification.Name("de.pasukistudio.elyra-vita.openSection")
     static let snoozeMinutes = 10
     /// Beginnt bewusst nicht mit „habit-“: Das neue Planen der Erinnerungen
     /// entfernt alle „habit-“-Anfragen und würde die spätere Erinnerung löschen.
@@ -120,18 +120,18 @@ enum HabitNotificationActionHandler {
     }
 }
 
-/// Bereich, den ein Tipp auf eine Mitteilung öffnen soll. Beim Kaltstart kommt
+/// Ziel, das ein Tipp auf eine Mitteilung öffnen soll. Beim Kaltstart kommt
 /// die Antwort, bevor die Oberfläche zuhört; sie holt den Wunsch beim Erscheinen ab.
 @MainActor
 enum NotificationRoute {
-    private(set) static var pending: PlanningArea?
+    private(set) static var pending: NotificationTarget?
 
-    static func request(_ area: PlanningArea, notifying center: NotificationCenter = .default) {
-        pending = area
-        center.post(name: HabitNotificationAction.openPlanningNotification, object: nil)
+    static func request(_ target: NotificationTarget, notifying center: NotificationCenter = .default) {
+        pending = target
+        center.post(name: HabitNotificationAction.openSectionNotification, object: nil)
     }
 
-    static func take() -> PlanningArea? {
+    static func take() -> NotificationTarget? {
         defer { pending = nil }
         return pending
     }
@@ -158,12 +158,40 @@ final class HabitNotificationResponder: NSObject, UNUserNotificationCenterDelega
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+        let userInfo = notification.request.content.userInfo
+        // Das Neue gleich holen, damit ein Tipp auch die richtige Liste findet.
+        if PushPayload.listArea(userInfo) != nil {
+            Task { await SyncCoordinator.shared.syncSoon() }
+        }
+        // Kein Banner über der Liste selbst.
+        let isVisible = Self.isAlreadyVisible(userInfo: userInfo, households: ListNews.shared.fullyVisibleHouseholds)
+        return isVisible ? [] : [.banner, .list, .sound]
+    }
+
+    /// `households`: Haushalte, deren ganzer Einkauf gerade zu sehen ist.
+    nonisolated static func isAlreadyVisible(userInfo: [AnyHashable: Any], households: Set<UUID>) -> Bool {
+        guard PushPayload.listArea(userInfo) == .shopping, let household = PushPayload.household(userInfo) else { return false }
+        return households.contains(household)
     }
 
     /// Haushaltsaufgaben: Push vom Server oder lokale Erinnerung („chore-…“).
     nonisolated static func opensTasks(identifier: String, userInfo: [AnyHashable: Any]) -> Bool {
         PushPayload.isChores(userInfo) || identifier.hasPrefix(ChoreReminders.prefix)
+    }
+
+    /// Tab, den ein Tipp öffnet. Bei einer Art vom Server, die diese
+    /// Version nicht kennt, öffnet sich nur die App.
+    nonisolated static func section(identifier: String, userInfo: [AnyHashable: Any]) -> AppSection? {
+        if opensTasks(identifier: identifier, userInfo: userInfo) { return .tasks }
+        return PushPayload.kind(userInfo) == nil ? .habits : PushPayload.listArea(userInfo)
+    }
+
+    /// Tab und Angaben, mit denen sich die passende Liste finden lässt.
+    nonisolated static func target(identifier: String, userInfo: [AnyHashable: Any]) -> NotificationTarget? {
+        guard let section = section(identifier: identifier, userInfo: userInfo) else { return nil }
+        var tasks = PushPayload.done(from: userInfo).map(\.taskID)
+        if let task = ChoreReminders.task(inIdentifier: identifier) { tasks.append(task) }
+        return NotificationTarget(section: section, tasks: tasks, household: PushPayload.household(userInfo))
     }
 
     /// Aktionen wie „Erledigt“ arbeiten erst zu Ende; danach erst gibt iOS
@@ -177,8 +205,9 @@ final class HabitNotificationResponder: NSObject, UNUserNotificationCenterDelega
         let content = response.notification.request.content
         let identifier = response.notification.request.identifier
         if action == UNNotificationDefaultActionIdentifier {
-            let opensTasks = Self.opensTasks(identifier: identifier, userInfo: content.userInfo)
-            NotificationRoute.request(opensTasks ? .todos : .habits)
+            if let target = Self.target(identifier: identifier, userInfo: content.userInfo) {
+                NotificationRoute.request(target)
+            }
             return
         }
         _ = await HabitNotificationActionHandler.handle(

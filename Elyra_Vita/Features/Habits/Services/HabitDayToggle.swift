@@ -4,7 +4,7 @@ import SwiftUI
 // MARK: - HabitDayToggle
 
 /// Hakt eine Gewohnheit für einen Tag ab oder nimmt den Haken zurück. Heute
-/// und das Blatt aus „Erfassen“ verwenden dieselbe Regel.
+/// und „Gestern noch offen“ verwenden dieselbe Regel.
 @MainActor
 enum HabitDayToggle {
     /// Ist die Gewohnheit an diesem Tag abgehakt?

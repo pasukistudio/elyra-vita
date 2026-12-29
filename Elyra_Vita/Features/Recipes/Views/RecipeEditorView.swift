@@ -4,6 +4,7 @@ import SwiftUI
 struct RecipeEditorView: View {
     @Environment(\.dismiss) var dismiss
     @Environment(\.modelContext) var modelContext
+    @Environment(\.dynamicTypeSize) var dynamicTypeSize
     @Query(sort: \RecipeBook.createdAt) private var recipeBooks: [RecipeBook]
     @Query private var memberships: [RecipeBookMembership]
     @Query var existingRecipes: [Recipe]
@@ -11,6 +12,8 @@ struct RecipeEditorView: View {
     @Query(sort: \FavoriteFood.updatedAt, order: .reverse) private var favoriteFoods: [FavoriteFood]
 
     let recipe: Recipe?
+    /// Buch, in das ein neues Rezept gleich kommt.
+    private let defaultBookID: UUID?
     @State var title: String
     @FocusState var focusedField: EditorField?
 
@@ -47,9 +50,11 @@ struct RecipeEditorView: View {
         steps: [RecipeStep] = [],
         defaultTitle: String = "",
         defaultServings: Int = 2,
-        prefilledNutrition: RecipeNutritionTotals? = nil
+        prefilledNutrition: RecipeNutritionTotals? = nil,
+        defaultBookID: UUID? = nil
     ) {
         self.recipe = recipe
+        self.defaultBookID = defaultBookID
         _title = State(initialValue: recipe?.title ?? defaultTitle)
         _note = State(initialValue: recipe?.note ?? "")
         _servings = State(initialValue: recipe?.servings ?? defaultServings)
@@ -84,54 +89,37 @@ struct RecipeEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
-                if !canSave, recipe != nil || hasRecipeInput {
-                    Section {
-                        Label {
-                            Text("Fehlt noch: \(missingRequirements.joined(separator: ", "))")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.primary)
-                        } icon: {
-                            Image(systemName: "exclamationmark.circle.fill")
-                                .foregroundStyle(VitaPalette.calories)
-                        }
-                        .accessibilityIdentifier("recipeEditor.missing")
+                Section {
+                    RecipeImageView(imageURL: imageURL, appearance: RecipeAppearance(title: title, category: category, id: recipe?.id))
+                        .frame(height: 132)
+                        .listRowInsets(EdgeInsets())
+                        .listRowSeparator(.hidden)
+                    TextField("Name", text: $title)
+                        .font(.title3.weight(.semibold))
+                        .focused($focusedField, equals: .title)
+                        .submitLabel(.done)
+                        .frame(minHeight: 32)
+                        .accessibilityIdentifier("recipeEditor.title")
+                } footer: {
+                    if recipe == nil {
+                        Text("Der Name genügt. Alles andere kannst du später ergänzen.")
                     }
-                    .listRowBackground(VitaPalette.calories.opacity(0.14))
                 }
+                .listRowBackground(VitaPalette.card)
 
                 if recipe == nil { importSection }
 
                 Section {
-                    if !imageURL.trimmingCharacters(in: .whitespaces).isEmpty {
-                        RecipeImageView(imageURL: imageURL)
-                            .frame(height: 140)
-                            .listRowInsets(EdgeInsets())
-                    }
-                    TextField("Name", text: $title)
-                        .font(.headline)
-                        .focused($focusedField, equals: .title)
-                        .submitLabel(.next)
-                        .onSubmit { focusedField = .category }
-                        .accessibilityIdentifier("recipeEditor.title")
-                    Stepper(value: $servings, in: 1 ... 50) {
-                        Label(servings == 1 ? "1 Portion" : "\(servings) Portionen", systemImage: "person.2")
+                    Stepper(value: $servings, in: 1 ... max(50, servings)) {
+                        Label(RecipeText.servings(servings), systemImage: "person.2")
                             .monospacedDigit()
                     }
-                    Stepper(value: $prepMinutes, in: 0 ... 600, step: 5) {
+                    Stepper(value: $prepMinutes, in: 0 ... max(600, prepMinutes), step: 5) {
                         Label(prepMinutes == 0 ? "Zeit offen" : "\(prepMinutes) Min.", systemImage: "clock")
                             .monospacedDigit()
                     }
-                    TextField("Kategorie (optional)", text: $category)
-                        .focused($focusedField, equals: .category)
-                        .submitLabel(.next)
-                        .onSubmit { focusedField = .note }
-                    TextField("Notiz (optional)", text: $note, axis: .vertical)
-                        .focused($focusedField, equals: .note)
-                } header: {
-                    Text("Rezept")
                 }
-
-                recipeBookSection
+                .listRowBackground(VitaPalette.card)
 
                 Section {
                     ForEach($ingredients) { $ingredient in
@@ -140,14 +128,15 @@ struct RecipeEditorView: View {
                     .onDelete { ingredients.remove(atOffsets: $0) }
 
                     Button { addIngredient() } label: {
-                        Label("Zutat hinzufügen", systemImage: "plus.circle.fill")
+                        Label("Zutat hinzufügen", systemImage: "plus")
                     }
                     .accessibilityIdentifier("recipeEditor.addIngredient")
                 } header: {
-                    Text("Zutaten")
+                    VitaListTitle(title: "Zutaten")
                 } footer: {
-                    Text("Menge, Einheit und Lebensmittel, z. B. 200 g Rote Linsen.")
+                    Text("Menge, Einheit und Zutat, zum Beispiel 200 g Rote Linsen.")
                 }
+                .listRowBackground(VitaPalette.card)
 
                 Section {
                     ForEach($steps) { $step in
@@ -156,16 +145,27 @@ struct RecipeEditorView: View {
                     .onDelete { steps.remove(atOffsets: $0) }
 
                     Button { steps.append(StepDraft(position: steps.count)) } label: {
-                        Label("Schritt hinzufügen", systemImage: "plus.circle.fill")
+                        Label("Schritt hinzufügen", systemImage: "plus")
                     }
                     .accessibilityIdentifier("recipeEditor.addStep")
                 } header: {
-                    Text("Zubereitung")
-                } footer: {
-                    if !canSave {
-                        Text("Zum Speichern braucht das Rezept einen Namen, mindestens eine Zutat und einen Schritt.")
-                    }
+                    VitaListTitle(title: "So geht es")
                 }
+                .listRowBackground(VitaPalette.card)
+
+                recipeBookSection
+
+                Section {
+                    TextField("Kategorie", text: $category)
+                        .focused($focusedField, equals: .category)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .note }
+                    TextField("Notiz", text: $note, axis: .vertical)
+                        .focused($focusedField, equals: .note)
+                } header: {
+                    VitaListTitle(title: "Kategorie und Notiz")
+                }
+                .listRowBackground(VitaPalette.card)
 
                 Section {
                     nutrientTextField("Kalorien", text: $caloriesPerServingText, unit: "kcal", color: VitaPalette.calories)
@@ -185,30 +185,33 @@ struct RecipeEditorView: View {
                             .foregroundStyle(.secondary)
                     }
                 } header: {
-                    Text("Nährwerte pro Portion (optional)")
+                    VitaListTitle(title: "Nährwerte pro Portion")
                 }
+                .listRowBackground(VitaPalette.card)
 
                 Section {
-                    TextField("Bild-URL (optional)", text: $imageURL)
+                    TextField("Internetadresse des Fotos", text: $imageURL)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .focused($focusedField, equals: .imageURL)
                         .submitLabel(.next)
                         .onSubmit { focusedField = .sourceURL }
-                    TextField("Quelle (URL, optional)", text: $sourceURL)
+                    TextField("Internetadresse des Rezepts", text: $sourceURL)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .focused($focusedField, equals: .sourceURL)
                         .submitLabel(.done)
                 } header: {
-                    Text("Bild und Quelle")
+                    VitaListTitle(title: "Foto und Quelle")
                 }
+                .listRowBackground(VitaPalette.card)
 
                 if recipe != nil { importSection }
             }
-            .navigationTitle("Rezept")
+            .vitaList()
+            .navigationTitle(recipe == nil ? "Neues Rezept" : "Bearbeiten")
             .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $showingNewBook) {
                 RecipeBookEditorView { book in
@@ -231,7 +234,7 @@ struct RecipeEditorView: View {
             .vitaMessageAlert("Rezept konnte nicht gespeichert werden", message: $errorMessage, fallback: "Bitte versuche es erneut.")
             .overlay {
                 if isImporting {
-                    SwiftUI.ProgressView("Rezept wird importiert…")
+                    SwiftUI.ProgressView("Rezept wird übernommen …")
                         .padding(24)
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
                 }
@@ -242,6 +245,8 @@ struct RecipeEditorView: View {
                 guard initialSignature == nil else { return }
                 if let recipe {
                     selectedBookIDs = Set(memberships.filter { $0.recipeID == recipe.id }.map(\.bookID))
+                } else if let defaultBookID {
+                    selectedBookIDs = [defaultBookID]
                 }
                 initialSignature = currentSignature
             }
@@ -336,7 +341,7 @@ private extension RecipeEditorView {
                 Image(systemName: "link")
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
-                TextField("Rezept-URL", text: $importURL)
+                TextField("Internetadresse einfügen", text: $importURL)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -348,20 +353,22 @@ private extension RecipeEditorView {
             Button {
                 requestImport()
             } label: {
-                Label("Rezept aus URL importieren", systemImage: "square.and.arrow.down")
+                Label("Rezept übernehmen", systemImage: "square.and.arrow.down")
+                    .foregroundStyle(canImport ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
             }
             .disabled(!canImport)
-            .confirmationDialog("Rezept importieren?", isPresented: $confirmsImport, titleVisibility: .visible) {
-                Button("Importieren und ersetzen", role: .destructive) { importRecipe() }
+            .confirmationDialog("Rezept übernehmen?", isPresented: $confirmsImport, titleVisibility: .visible) {
+                Button("Übernehmen und ersetzen", role: .destructive) { importRecipe() }
                 Button("Abbrechen", role: .cancel) {}
             } message: {
-                Text("Name, Zutaten und Schritte werden durch das importierte Rezept ersetzt.")
+                Text("Name, Zutaten und Schritte werden durch das Rezept aus dem Internet ersetzt.")
             }
         } header: {
-            Text(recipe == nil ? "Schnellstart" : "Neu importieren")
+            VitaListTitle(title: "Aus dem Internet")
         } footer: {
-            Text("Die importierten Angaben kannst du vor dem Speichern bearbeiten.")
+            Text("Füllt Name, Zutaten und Schritte aus. Du kannst vor dem Speichern alles ändern.")
         }
+        .listRowBackground(VitaPalette.card)
     }
 
     var canImport: Bool {
@@ -382,26 +389,28 @@ private extension RecipeEditorView {
                                                                     household: SharedRecipes.household(of:))
                     } label: {
                         HStack {
-                            Label(book.name, systemImage: "book")
+                            Label(book.name, systemImage: "book.closed")
                             SharedRecipeBookBadge(bookID: book.id)
                             Spacer()
                             VitaCheckmark(isOn: selectedBookIDs.contains(book.id), feedback: false)
                         }
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(selectedBookIDs.contains(book.id) ? .isSelected : [])
                 }
             }
             Button { showingNewBook = true } label: {
-                Label("Neues Rezeptbuch", systemImage: "plus.circle.fill")
+                Label("Neues Rezeptbuch", systemImage: "plus")
             }
             .accessibilityIdentifier("recipeEditor.newBook")
         } header: {
-            Text("Rezeptbücher")
+            VitaListTitle(title: "Rezeptbücher")
         } footer: {
             if recipeBooks.contains(where: { SharedRecipes.isShared($0.id) }) {
                 Text(recipeBookFooter)
             }
         }
+        .listRowBackground(VitaPalette.card)
     }
 
     private var recipeBookFooter: String {
@@ -409,7 +418,7 @@ private extension RecipeEditorView {
             return "Das Rezept gehört deinem Haushalt und liegt nur in Büchern des Haushalts."
         }
         if recipe != nil {
-            return "Um ein Rezept mit dem Haushalt zu teilen, teile sein Buch unter Bücher."
+            return "Um ein Rezept mit dem Haushalt zu teilen, öffne sein Buch und teile es im Menü oben rechts."
         }
         return "In einem geteilten Buch gehört das Rezept dem ganzen Haushalt. Es liegt entweder in deinen "
             + "Büchern oder in denen des Haushalts."

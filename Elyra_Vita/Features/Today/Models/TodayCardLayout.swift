@@ -8,30 +8,30 @@ enum TodayCard: String, CaseIterable, Identifiable {
     case calories
     case water
     case habits
-    case weight
     case tasks
+    case weight
     case health
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .calories: "Kalorien und Makros"
+        case .calories: "Essen"
         case .water: "Wasser"
         case .habits: "Gewohnheiten"
         case .weight: "Gewicht"
-        case .tasks: "Aufgaben heute"
+        case .tasks: "Aufgaben und Punkte"
         case .health: "Tageswerte aus Apple Health"
         }
     }
 
     var systemImage: String {
         switch self {
-        case .calories: "flame.fill"
+        case .calories: "fork.knife"
         case .water: "drop.fill"
-        case .habits: "checkmark.seal.fill"
+        case .habits: "repeat"
         case .weight: "scalemass.fill"
-        case .tasks: "list.bullet"
+        case .tasks: "checklist"
         case .health: "heart.fill"
         }
     }
@@ -39,10 +39,10 @@ enum TodayCard: String, CaseIterable, Identifiable {
     var color: Color {
         switch self {
         case .calories: VitaPalette.calories
-        case .water: VitaPalette.water
-        case .habits: VitaPalette.habits
-        case .weight: VitaPalette.weight
-        case .tasks: VitaPalette.tasks
+        case .water: VitaTone.water.solid
+        case .habits: VitaTone.habits.solid
+        case .weight: VitaTone.weight.solid
+        case .tasks: VitaTone.tasks.solid
         case .health: VitaPalette.health
         }
     }

@@ -266,12 +266,11 @@ struct ChoreRowState {
 
     @MainActor
     /// `skipping`: Der Server kennt das Auslassen (`SyncCoordinator.skippingAvailable`).
-    /// `section`: Abschnitt der Zeile. Eine Aufgabe „bei Bedarf“ steht unter
-    /// „Bei Bedarf“ immer offen da und nur unter „Erledigt heute“ als erledigt.
-    /// `tick`: der Haken, für den die Zeile unter „Erledigt heute“ steht.
+    /// `tick`: der Haken, für den die Zeile unter „Erledigt“ steht. Eine
+    /// Aufgabe „bei Bedarf“ steht nur dort als erledigt, sonst immer offen.
     static func make(
         for task: TodoTask, completions: [TaskCompletion], me: UUID?, isWorking: Bool, skipping: Bool = false,
-        section: ChoreSection? = nil, tick: TaskCompletion? = nil, now: Date = .now, calendar: Calendar = .current
+        tick: TaskCompletion? = nil, now: Date = .now, calendar: Calendar = .current
     ) -> ChoreRowState {
         let all = completions.filter { $0.taskID == task.id }
         // Ausgelassene Runden sind keine Erledigungen: nicht „zuletzt“, nicht „heute erledigt“.
@@ -286,7 +285,7 @@ struct ChoreRowState {
             : count?.isComplete ?? task.nextDue.map { due in mine.contains { $0.dueOn == due } } ?? false
         // Schon ausgelassen, aber die neue Fälligkeit ist noch nicht da.
         let skippedCurrent = task.nextDue.map { due in all.contains { $0.isSkipped && $0.dueOn == due } } ?? false
-        let doneToday = tick ?? (isOnDemand && section != .doneToday ? nil
+        let doneToday = tick ?? (isOnDemand ? nil
             : mine.filter { $0.doneOn == today }.max { $0.createdAt < $1.createdAt })
         return ChoreRowState(
             isDoneForCurrentDue: done,

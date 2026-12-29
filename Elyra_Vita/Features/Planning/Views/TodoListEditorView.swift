@@ -6,6 +6,8 @@ struct TodoListEditorView: View {
     @Environment(\.modelContext) private var modelContext
 
     private let list: TodoList?
+    /// Gleich nach dem Anlegen, noch vor dem Teilen: Die Seite zeigt die neue Liste.
+    private let onCreated: (UUID) -> Void
     @State private var name: String
     @State private var countsPoints: Bool
     @FocusState private var nameFocused: Bool
@@ -16,8 +18,9 @@ struct TodoListEditorView: View {
     @State private var isSharing = false
     @State private var shareError: String?
 
-    init(list: TodoList? = nil) {
+    init(list: TodoList? = nil, onCreated: @escaping (UUID) -> Void = { _ in }) {
         self.list = list
+        self.onCreated = onCreated
         _name = State(initialValue: list?.name ?? "")
         _countsPoints = State(initialValue: list?.countsPoints ?? false)
     }
@@ -124,6 +127,7 @@ struct TodoListEditorView: View {
         if target != nil { newList.countsPoints = true }
         modelContext.insert(newList)
         guard PersistenceErrorReporter.save(modelContext, operation: "To-do-Liste speichern") else { return }
+        onCreated(newList.id)
         guard let target else {
             Task { await ChoreReminders.refresh(in: modelContext) }
             dismiss()

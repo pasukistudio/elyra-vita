@@ -4,7 +4,7 @@
 import { deepStrictEqual as equal, ok } from "node:assert";
 import { host, providerToken, send, TokenCache } from "./apns.ts";
 import { handle, loggable, sameSecret, secretKey } from "./handler.ts";
-import { type Claimed, clip, pushes, taskList, text } from "./message.ts";
+import { type Claimed, clip, type ListNews, listPushes, pushes, taskList, text, whoAdded } from "./message.ts";
 
 const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
 const pkcs8 = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
@@ -226,13 +226,14 @@ Deno.test("without an APNs key nothing is claimed", async () => {
 Deno.test("claims, sends and removes tokens Apple rejects", async () => {
   const { calls, request } = fakeFetch((call) => {
     if (call.url.endsWith("/rpc/push_claim")) return new Response(JSON.stringify([group]));
+    if (call.url.endsWith("/rpc/list_news_claim")) return new Response("[]");
     if (call.url.endsWith("/rpc/push_forget_tokens")) return new Response("1");
     if (call.url.includes("sandbox")) return new Response(JSON.stringify({ reason: "BadDeviceToken" }), { status: 400 });
     return new Response(null, { status: 200 });
   });
   const response = await handle(dispatch({ "x-dispatch-secret": "geheim" }), from(env), request);
   equal(response.status, 200);
-  equal(await response.json(), { groups: 1, sent: 1, failed: 1, removed: 1 });
+  equal(await response.json(), { groups: 1, lists: 0, sent: 1, failed: 1, removed: 1 });
   const claim = calls[0];
   equal(claim.url, "https://projekt.supabase.co/rest/v1/rpc/push_claim");
   const claimHeaders = claim.init.headers as Record<string, string>;
@@ -248,7 +249,7 @@ Deno.test("legacy service_role key also goes into Authorization", async () => {
   const { calls, request } = fakeFetch(() => new Response("[]"));
   equal((await handle(dispatch({ "x-dispatch-secret": "geheim" }), from(legacy), request)).status, 200);
   equal((calls[0].init.headers as Record<string, string>).Authorization, "Bearer eyJlegacy");
-  equal(calls.length, 1);
+  equal(calls.map((call) => call.url.split("/").pop()), ["push_claim", "list_news_claim"]);
 });
 
 Deno.test("a failed claim sends nothing", async () => {
@@ -266,5 +267,92 @@ Deno.test("network errors are logged without the device token", () => {
     const text = loggable(error);
     ok(!text.includes(token), text);
     ok(text.includes("<token>"), text);
+  }
+});
+
+const news: ListNews = {
+  household: "00000000-0000-4000-8000-000000000001",
+  area: "shopping",
+  authors: ["Anna"],
+  expires_in: 14400,
+  devices: [
+    { token: "cc".repeat(32), environment: "production" },
+    { token: "dd".repeat(32), environment: "sandbox" },
+  ],
+};
+
+Deno.test("list news: who", () => {
+  equal(whoAdded(["Anna"]), "Anna hat");
+  equal(whoAdded(["Anna", "Ben"]), "Anna und Ben haben");
+  equal(whoAdded(["Anna", "Ben", "Cem"]), "Anna und 2 weitere haben");
+  equal(whoAdded([""]), "Jemand hat");
+  equal(whoAdded([]), "Jemand hat");
+  equal(whoAdded(["", "Ben"]), "Ben und jemand anderes haben");
+  equal(whoAdded(["", "Ben", ""]), "Ben und 2 weitere haben");
+  equal(whoAdded([" ", ""]), "Mehrere Personen haben");
+  equal(Array.from(whoAdded(["Ä".repeat(500)])).length, 40 + " hat".length);
+});
+
+Deno.test("list news: payload and headers", async () => {
+  const id = `shopping-${news.household}`;
+  const [first, second] = listPushes(news);
+  equal(first.payload, {
+    aps: {
+      alert: { title: "Einkauf", body: "Anna hat etwas auf die Einkaufsliste gesetzt." },
+      sound: "default",
+      "thread-id": id,
+      "interruption-level": "active",
+    },
+    vita: { kind: "list_news", area: "shopping", household: news.household },
+  });
+  equal(second.environment, "sandbox");
+  const { calls, request } = fakeFetch(() => new Response(null, { status: 200 }));
+  await send(first, "de.example", "jwt", 100, request);
+  const headers = calls[0].init.headers as Record<string, string>;
+  equal(headers["apns-collapse-id"], id);
+  ok(new TextEncoder().encode(id).length <= 64);
+  equal(headers["apns-expiration"], String(100 + 14400));
+  equal(headers["apns-push-type"], "alert");
+  // Chores keep their hour and are not collapsed.
+  await send(pushes(group)[0], "de.example", "jwt", 100, request);
+  const chores = calls[1].init.headers as Record<string, string>;
+  equal(chores["apns-collapse-id"], undefined);
+  equal(chores["apns-expiration"], "3700");
+});
+
+Deno.test("list news: an area this version does not know is not sent", () => {
+  equal(listPushes({ ...news, area: "todo" }), []);
+  equal(listPushes({ ...news, area: "constructor" }), []);
+});
+
+Deno.test("both sources are sent in one run", async () => {
+  const { calls, request } = fakeFetch((call) => {
+    if (call.url.endsWith("/rpc/push_claim")) return new Response(JSON.stringify([group]));
+    if (call.url.endsWith("/rpc/list_news_claim")) return new Response(JSON.stringify([news]));
+    return new Response(null, { status: 200 });
+  });
+  const response = await handle(dispatch({ "x-dispatch-secret": "geheim" }), from(env), request);
+  equal(await response.json(), { groups: 1, lists: 1, sent: 4, failed: 0, removed: 0 });
+  equal(calls.filter((call) => call.url.includes("push.apple.com")).length, 4);
+});
+
+Deno.test("a missing or failing list_news_claim does not stop the chores", async () => {
+  const answers = [
+    () => new Response('{"code":"PGRST202"}', { status: 404 }),
+    () => new Response("nope", { status: 500 }),
+    () => new Response("no json"),
+    () => {
+      throw new TypeError("connection closed");
+    },
+  ];
+  for (const answer of answers) {
+    const { request } = fakeFetch((call) => {
+      if (call.url.endsWith("/rpc/push_claim")) return new Response(JSON.stringify([group]));
+      if (call.url.endsWith("/rpc/list_news_claim")) return answer();
+      return new Response(null, { status: 200 });
+    });
+    const response = await handle(dispatch({ "x-dispatch-secret": "geheim" }), from(env), request);
+    equal(response.status, 200);
+    equal(await response.json(), { groups: 1, lists: 0, sent: 2, failed: 0, removed: 0 });
   }
 });

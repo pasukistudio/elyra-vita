@@ -28,7 +28,7 @@ final class NotificationResponderTests: XCTestCase {
             try XCTUnwrap(class_getMethodImplementation(HabitNotificationResponder.self, selector)),
             to: DidReceive.self
         )
-        let opened = expectation(forNotification: HabitNotificationAction.openPlanningNotification, object: nil)
+        let opened = expectation(forNotification: HabitNotificationAction.openSectionNotification, object: nil)
         let done = expectation(description: "Abschluss")
         nonisolated(unsafe) var onMain = false
         call(HabitNotificationResponder.shared, selector, .current(), response) {
@@ -59,8 +59,8 @@ final class NotificationResponderTests: XCTestCase {
     /// Kaltstart: Die Antwort kommt, bevor die Oberfläche zuhört. Der Wunsch
     /// bleibt liegen, bis sie ihn abholt, und gilt nur einmal.
     func testWunschBleibtBisZumAbholen() {
-        NotificationRoute.request(.habits, notifying: NotificationCenter())
-        XCTAssertEqual(NotificationRoute.take(), .habits)
+        NotificationRoute.request(NotificationTarget(section: .habits), notifying: NotificationCenter())
+        XCTAssertEqual(NotificationRoute.take(), NotificationTarget(section: .habits))
         XCTAssertNil(NotificationRoute.take())
     }
 

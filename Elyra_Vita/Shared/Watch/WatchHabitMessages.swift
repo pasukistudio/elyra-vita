@@ -175,9 +175,24 @@ nonisolated enum WatchHabitQueue {
 nonisolated enum WatchHabitMessage {
     /// Schlüssel im User Info (Uhr zum iPhone).
     static let requestKey = "habitToggle"
-    /// Die Uhr hat nur einen Stand von gestern (zum Beispiel morgens) und bittet
-    /// das iPhone um einen neuen. Ältere iPhone-Versionen übergehen die Nachricht.
+    /// Die Uhr bittet das iPhone um den neuesten Stand (beim Öffnen, bei offener
+    /// Liste und nach Mitternacht). Es sendet seinen Stand und gleicht dann mit
+    /// dem Server ab. Ältere iPhone-Versionen übergehen die Nachricht.
     static let stateRequestKey = "stateRequest"
+    /// Zusatz zu `stateRequestKey`: eine Wiederholung bei weiter offener App.
+    /// Das iPhone wertet dafür Apple Health nicht noch einmal aus. Ältere
+    /// Versionen der Uhr schicken ihn nicht, ältere des iPhones übergehen ihn.
+    static let stateRequestRepeatKey = "stateRequestRepeat"
+
+    static func stateRequest(isRepeat: Bool) -> [String: Any] {
+        isRepeat ? [stateRequestKey: true, stateRequestRepeatKey: true] : [stateRequestKey: true]
+    }
+
+    /// Ob die Nachricht um den Stand bittet und ob sie eine Wiederholung ist.
+    static func stateRequestIsRepeat(_ message: [String: Any]) -> Bool? {
+        guard message[stateRequestKey] != nil else { return nil }
+        return message[stateRequestRepeatKey] as? Bool ?? false
+    }
     /// Schlüssel im Application Context (iPhone zur Uhr).
     static let stateKey = "habitState"
 

@@ -304,6 +304,13 @@ final class HabitHealthBackgroundDelivery {
         await runCoalesced()
     }
 
+    /// Die Uhr-App wurde geöffnet und fragt nach dem Stand: dieselbe Auswertung
+    /// wie bei neuen Werten, denn HealthKit weckt höchstens stündlich. Gesperrt
+    /// wird nichts gelesen, sondern nach dem Entsperren nachgeholt.
+    func watchAskedForState() async {
+        await runCoalesced()
+    }
+
     /// Wartet kurz und wertet dann einmal aus. Wer währenddessen auslöst,
     /// wartet auf denselben Lauf. Wer nach dem Start der Auswertung auslöst,
     /// bekommt einen eigenen; `refresh` hängt ihn dann an den laufenden an.

@@ -14,6 +14,11 @@ final class WatchNavigation {
     /// die Position.
     private(set) var homeGeneration = 0
 
+    /// Einkauf oder Aufgaben sind offen, samt Unterseiten.
+    var isListOpen: Bool {
+        path.first.map { !$0.returnsToStartQuickly } ?? false
+    }
+
     /// Antippen einer Komplikation: Deren Seite gilt.
     func open(_ route: WatchRoute) {
         path = [route]

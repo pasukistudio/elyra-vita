@@ -13,8 +13,6 @@ struct CustomFoodsView: View {
     @Query(sort: \FavoriteFood.updatedAt, order: .reverse)
     private var favoriteFoods: [FavoriteFood]
 
-    @Environment(\.elyraAccentColor) private var accentColor
-
     @State private var searchText = ""
     @State private var addingFood = false
     @State private var editingFood: CustomFood?
@@ -41,10 +39,11 @@ struct CustomFoodsView: View {
             } else {
                 ForEach(filteredFoods) { food in
                     customFoodRow(food)
+                        .listRowBackground(VitaPalette.card)
                 }
             }
         }
-        .listStyle(.insetGrouped)
+        .vitaList()
         .navigationTitle("Meine Lebensmittel")
         .searchable(text: $searchText, prompt: "Lebensmittel suchen")
         .toolbar {
@@ -65,21 +64,17 @@ struct CustomFoodsView: View {
         .vitaMessageAlert("Lebensmittel konnte nicht gelöscht werden", message: $errorMessage, fallback: "Unbekannter Speicherfehler.")
         .sheet(isPresented: $addingFood) {
             AddCustomFoodView()
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
+                .vitaSheet([.large])
         }
         .sheet(item: $editingFood) { food in
             AddCustomFoodView(foodToEdit: food)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
+                .vitaSheet([.large])
         }
     }
 
     private func customFoodRow(_ food: CustomFood) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: "fork.knife.circle.fill")
-                .foregroundStyle(accentColor)
-                .font(.title3)
+            VitaSymbolField(systemImage: "fork.knife", color: VitaPalette.calories, size: 36)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(food.name)
@@ -149,7 +144,6 @@ struct CustomFoodsView: View {
 #Preview {
     NavigationStack {
         CustomFoodsView()
-            .environment(\.elyraAccentColor, .orange)
     }
     .modelContainer(for: [CustomFood.self, FavoriteFood.self], inMemory: true)
 }

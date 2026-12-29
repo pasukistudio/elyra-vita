@@ -41,6 +41,12 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
         if let stored = WatchDefaults.load(WatchWeightState.self, key: Self.stateKey) {
             state = stored
         }
+        #if DEBUG
+        if WatchChoreDemo.isRequested {
+            state = WatchChoreDemo.isNotLoaded ? .init(kilograms: nil, date: nil) : WatchChoreDemo.weightState()
+            lastReceivedAt = WatchChoreDemo.isNotLoaded ? nil : .now
+        }
+        #endif
     }
 
     // MARK: - Start der Crown
@@ -82,7 +88,7 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
         water.flush(resendingAll: resendingAll)
         habits.flush(resendingAll: resendingAll)
         lists.flush(now: now, resendingAll: resendingAll)
-        requestStateIfStale(now: now)
+        requestStateIfDue(now: now)
     }
 
     /// Etwas wartet noch auf eine Antwort des iPhones.
@@ -90,33 +96,54 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
         !queue.isEmpty || !water.queue.isEmpty || !habits.queue.isEmpty || lists.hasWaiting
     }
 
+    /// Die App ist vorne: Offenes senden und nach dem neuesten Stand fragen,
+    /// auch wenn der gezeigte von heute ist (jemand anderes kann die Einkaufsliste
+    /// geändert haben). Ist das iPhone noch nicht erreichbar, holt
+    /// `sessionReachabilityDidChange` die Anfrage nach.
+    func appBecameActive() {
+        stateRequests.appBecameActive()
+        flush()
+    }
+
+    /// Die App ist im Hintergrund: Eine offene Anfrage entfällt.
+    func appLeftForeground() {
+        stateRequests.appLeftForeground()
+    }
+
     /// Solange die App vorne ist und etwas wartet: regelmäßig senden und
-    /// zu lange Wartendes beenden, auch wenn niemand tippt. Endet mit der Aufgabe.
-    func keepFlushingWhileWaiting() async {
+    /// zu lange Wartendes beenden, auch wenn niemand tippt. Bei offener Liste
+    /// (`isListOpen`) auch regelmäßig nach dem Stand fragen. Endet mit der Aufgabe.
+    func keepFlushingWhileWaiting(isListOpen: () -> Bool) async {
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(Self.waitingTick))
             guard !Task.isCancelled else { return }
             if hasWaiting { flush() }
+            requestStateIfDue(now: .now, isListOpen: isListOpen())
         }
     }
 
     /// Takt der Wiederholung bei offener App.
     private static let waitingTick: TimeInterval = 15
-    /// Wann zuletzt nach einem neuen Stand gefragt wurde.
-    private var lastStateRequest: Date?
+    /// Wann nach einem neuen Stand gefragt wird.
+    private var stateRequests = WatchStateRequestThrottle()
 
-    /// Nach Mitternacht hat die Uhr nur den Stand von gestern; das iPhone
-    /// schickt von sich aus erst nach einer Änderung einen neuen. Deshalb fragt
-    /// die Uhr nach, sobald das iPhone erreichbar ist (es wird dafür geweckt),
-    /// höchstens einmal pro Minute.
-    private func requestStateIfStale(now: Date) {
+    /// Das iPhone schickt von sich aus erst nach einer Änderung dort einen neuen
+    /// Stand, und geschlossen gleicht es nicht mit dem Server ab. Deshalb fragt
+    /// die Uhr nach, sobald es erreichbar ist (es wird dafür geweckt): nach dem
+    /// Öffnen, bei offener Liste und (immer seltener) wenn der Stand von gestern ist.
+    private func requestStateIfDue(now: Date, isListOpen: Bool = false) {
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
         let session = WCSession.default
         // Auch die Listen: „Erledigt heute“ und „Heute dran“ hängen am Tag.
         let receivedToday = lastReceivedAt.map { Calendar.current.isDate($0, inSameDayAs: now) } ?? false
-        guard habits.isStale || !receivedToday, session.isReachable else { return }
-        if let lastStateRequest, now.timeIntervalSince(lastStateRequest) < 60 { return }
-        lastStateRequest = now
-        session.sendMessage([WatchHabitMessage.stateRequestKey: true], replyHandler: nil, errorHandler: nil)
+        let isStale = habits.isStale || !receivedToday
+        let isFirst = stateRequests.isFirstSinceOpening
+        guard stateRequests.takeRequest(now: now, reachable: session.isReachable, isListOpen: isListOpen, isStale: isStale)
+        else { return }
+        session.sendMessage(WatchHabitMessage.stateRequest(isRepeat: !isFirst), replyHandler: nil) { @Sendable [weak self] _ in
+            // Kommt nicht auf dem Hauptthread an.
+            Task { @MainActor in self?.stateRequests.sendingFailed(wasFirst: isFirst) }
+        }
     }
 
     // MARK: - Antworten
@@ -135,6 +162,7 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
     private func markReceived() {
         let now = Date()
         lastReceivedAt = now
+        stateRequests.stateReceived()
         UserDefaults.standard.set(now, forKey: Self.receivedKey)
     }
 
@@ -143,6 +171,10 @@ final class WatchWeightStore: NSObject, WCSessionDelegate {
     }
 
     func start() {
+        #if DEBUG
+        // Sonst ersetzt der Stand eines gekoppelten iPhones die Beispieldaten.
+        if WatchChoreDemo.isRequested { return }
+        #endif
         guard WCSession.isSupported() else { return }
         WCSession.default.delegate = self
         WCSession.default.activate()

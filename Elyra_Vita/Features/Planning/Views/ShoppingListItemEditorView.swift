@@ -12,10 +12,13 @@ struct ShoppingListItemEditorView: View {
 
     let listID: UUID
     let item: ShoppingListItem?
+    private let onSaved: () -> Void
     @State private var name: String
     @State private var quantityText: String
     @State private var unit: String
     @State private var note: String
+
+    @State private var askToDelete = false
 
     private let units = ["Stück", "g", "kg", "ml", "l", "Packung"]
 
@@ -34,12 +37,17 @@ struct ShoppingListItemEditorView: View {
         )
     }
 
-    init(listID: UUID, item: ShoppingListItem? = nil) {
+    /// `entry`: schon Eingetipptes für einen neuen Artikel.
+    init(
+        listID: UUID, item: ShoppingListItem? = nil, entry: QuickShoppingEntry? = nil,
+        onSaved: @escaping () -> Void = {}
+    ) {
         self.listID = listID
         self.item = item
-        _name = State(initialValue: item?.name ?? "")
-        _quantityText = State(initialValue: item.map { Self.number($0.quantity) } ?? "1")
-        _unit = State(initialValue: item?.unit ?? "Stück")
+        self.onSaved = onSaved
+        _name = State(initialValue: item?.name ?? entry?.name ?? "")
+        _quantityText = State(initialValue: Self.number(item?.quantity ?? entry?.quantity ?? 1))
+        _unit = State(initialValue: item?.unit ?? entry?.unit ?? "Stück")
         _note = State(initialValue: item?.note ?? "")
     }
 
@@ -97,6 +105,17 @@ struct ShoppingListItemEditorView: View {
                         }
                     }
                 }
+
+                if item != nil {
+                    VitaDeleteSection(title: "Artikel löschen") { askToDelete = true }
+                }
+            }
+            .vitaDeleteConfirmation("Artikel löschen?", item: deletion, style: .alert) { item in
+                Text("\"\(item.name)\" wird dauerhaft aus dieser Liste entfernt.")
+            } delete: { item in
+                modelContext.delete(item)
+                PersistenceErrorReporter.save(modelContext, operation: "Einkaufsartikel löschen")
+                dismiss()
             }
             .navigationTitle(item == nil ? "Neuer Artikel" : "Artikel")
             .navigationBarTitleDisplayMode(.inline)
@@ -114,6 +133,10 @@ struct ShoppingListItemEditorView: View {
     private var parsedQuantity: Double? {
         guard let value = NutritionNumberParser.parse(quantityText), value > 0 else { return nil }
         return value
+    }
+
+    private var deletion: Binding<ShoppingListItem?> {
+        Binding(get: { askToDelete ? item : nil }, set: { if $0 == nil { askToDelete = false } })
     }
 
     private func save() {
@@ -135,6 +158,7 @@ struct ShoppingListItemEditorView: View {
         }
 
         if PersistenceErrorReporter.save(modelContext, operation: "Einkaufsartikel speichern") {
+            onSaved()
             dismiss()
         }
     }

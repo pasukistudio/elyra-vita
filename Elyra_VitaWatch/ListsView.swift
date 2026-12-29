@@ -15,13 +15,12 @@ struct ListsView: View {
         let groups = store.lists.groups(kind)
         List {
             if store.lists.state == nil {
-                Text("Noch nicht geladen. Öffne Elyra Vita auf dem iPhone.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                WatchHintCard.notLoaded(tone: kind.tone)
             } else if groups.isEmpty {
-                Text(kind == .shopping ? "Noch keine Einkaufsliste." : "Noch keine Aufgabenliste.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                WatchHintCard(
+                    title: kind == .shopping ? "Noch keine Einkaufsliste" : "Noch keine Aufgabenliste",
+                    message: "Anlegen kannst du sie auf dem iPhone.", systemImage: kind.symbol, tone: kind.tone
+                )
             } else if groups.count == 1, let only = groups.first {
                 // Eine einzige Liste: Der Name stünde nur doppelt über den Einträgen.
                 ItemRows(group: only, kind: kind, opened: $opened, hold: $hold)
@@ -30,29 +29,38 @@ struct ListsView: View {
                     NavigationLink {
                         GroupList(group: group, kind: kind)
                     } label: {
-                        HStack(spacing: 8) {
-                            WatchIconTile(
-                                systemImage: kind == .shopping ? "cart.fill" : "checklist",
-                                color: kind == .shopping ? VitaPalette.shopping : VitaPalette.tasks
-                            )
-                            Text(group.name)
-                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 4 : 2)
-                                .minimumScaleFactor(0.7)
-                            Spacer()
-                            Text("\(store.lists.openCount(in: group))")
-                                .foregroundStyle(.secondary)
+                        HStack(spacing: 10) {
+                            WatchSymbolField(systemImage: kind.symbol, tone: kind.tone)
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(group.name)
+                                    .font(.headline)
+                                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 4 : 2)
+                                    .minimumScaleFactor(0.7)
+                                Text("\(store.lists.openCount(in: group)) offen")
+                                    .font(.footnote)
+                                    .foregroundStyle(VitaPalette.quietText)
+                            }
                         }
+                        .padding(.vertical, 4)
+                        .accessibilityElement(children: .combine)
                     }
                     .watchCard()
                 }
             }
-            WatchStandLabel()
+            if store.lists.state != nil { WatchStandLabel() }
         }
+        .watchDenseList()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $opened) { ListDetailView(route: $0, kind: kind) }
         .listHold($hold)
     }
+}
+
+extension WatchListKind {
+    /// Fester Ton und Symbol wie auf dem iPhone.
+    var tone: VitaTone { self == .shopping ? .shopping : .tasks }
+    var symbol: String { self == .shopping ? "cart.fill" : "checklist" }
 }
 
 /// Eine von mehreren Listen, mit eigenem Detail.
@@ -67,6 +75,7 @@ private struct GroupList: View {
             ItemRows(group: group, kind: kind, opened: $opened, hold: $hold)
             WatchStandLabel()
         }
+        .watchDenseList()
         .navigationTitle(group.name)
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $opened) { ListDetailView(route: $0, kind: kind) }
@@ -157,6 +166,51 @@ extension View {
     func listNotice() -> some View { modifier(ListNotice()) }
 }
 
+/// „3 offen“ und „1 überfällig“, nebeneinander oder auf schmalen Uhren untereinander.
+private struct OpenTasksSummary: View {
+    let open: Int
+    let overdue: Int
+    /// Nur Aufgaben mit Punkten haben ein Datum.
+    let canBeOverdue: Bool
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            // Hält die Höhe: Sonst rutscht die Liste beim Abhaken unter dem Finger weg.
+            summary(open: max(open, 1), overdue: canBeOverdue ? max(overdue, 1) : 0)
+                .hidden()
+            if open == 0 {
+                title("Nichts mehr offen").minimumScaleFactor(0.7)
+            } else if overdue > 0 {
+                summary(open: open, overdue: overdue)
+            } else {
+                title("\(open) offen")
+            }
+        }
+        .lineLimit(1)
+    }
+
+    private func summary(open: Int, overdue: Int) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) { parts(open: open, overdue: overdue) }
+            VStack(alignment: .leading, spacing: 0) { parts(open: open, overdue: overdue) }
+        }
+    }
+
+    @ViewBuilder
+    private func parts(open: Int, overdue: Int) -> some View {
+        title("\(open) offen")
+        if overdue > 0 {
+            WatchOverdueText(text: "\(overdue) überfällig").font(.footnote)
+        }
+    }
+
+    private func title(_ text: String) -> some View {
+        Text(text)
+            .font(.title3.bold())
+            .contentTransition(.numericText(value: Double(open)))
+    }
+}
+
 /// Die Einträge einer Liste. Zeigt immer den aktuellen Stand der Uhr.
 private struct ItemRows: View {
     @Environment(WatchWeightStore.self) private var store
@@ -177,24 +231,24 @@ private struct ItemRows: View {
             current.items.filter { !$0.isDone } + current.items.filter(\.isDone), id: \.id, isDone: \.isDone, index: \.index
         )
         if current.items.isEmpty, chores.isEmpty {
-            Text("Die Liste ist leer.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            WatchHintCard(title: "Die Liste ist leer", systemImage: kind.symbol, tone: kind.tone)
         } else if chores.isEmpty {
+            header(current)
             ForEach(Array(items.enumerated()), id: \.element.id) { itemRow($0.element, index: $0.offset) }
         } else {
+            header(current)
             // Echte Abschnitte statt eigener Trennzeilen: Die Kopfzeilen sind
             // klein und lassen keine Lücke über der ersten Aufgabe.
             Section {
                 if sections.due.isEmpty {
                     Text("Nichts mehr dran.")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(VitaPalette.quietText)
                         .listRowBackground(Color.clear)
                 }
                 ForEach(sections.due) { choreRow($0) }
             } header: {
-                SectionTitle(text: sections.due.isEmpty ? "Heute" : "Heute · \(sections.due.count)", highlighted: !sections.due.isEmpty)
+                WatchSectionTitle(text: "Heute")
                     .accessibilityLabel(sections.due.isEmpty ? "Heute, nichts mehr dran" : "Heute, \(sections.due.count) dran")
             }
             choreSection("Diese Woche", sections.week)
@@ -207,9 +261,35 @@ private struct ItemRows: View {
                 Section {
                     ForEach(Array(items.enumerated()), id: \.element.id) { itemRow($0.element, index: $0.offset) }
                 } header: {
-                    SectionTitle(text: "Ohne Punkte")
+                    WatchSectionTitle(text: "Ohne Punkte")
                 }
             }
+        }
+    }
+
+    /// Dieselbe Zahl wie auf der Startseite: im Wagen oder noch offen.
+    @ViewBuilder
+    private func header(_ current: WatchListGroup) -> some View {
+        if kind == .shopping {
+            let inCart = current.items.count(where: \.isDone)
+            let total = current.items.count
+            WatchProgressHeader(
+                title: inCart == total ? "Alles im Wagen" : "\(inCart) von \(total) im Wagen",
+                done: inCart, total: total, tone: .shopping
+            )
+            .watchHeaderRow()
+        } else {
+            let open = store.lists.openCount(in: current)
+            WatchHeaderCard(tone: .tasks, verticalPadding: 8) {
+                OpenTasksSummary(
+                    open: open, overdue: store.lists.overdueCount(in: current),
+                    canBeOverdue: !(current.chores ?? []).isEmpty
+                )
+            }
+            .animation(.smooth, value: open)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            .watchHeaderRow()
         }
     }
 
@@ -222,7 +302,7 @@ private struct ItemRows: View {
                              periodInSection: title == "Diese Woche" || title == "Diesen Monat")
                 }
             } header: {
-                SectionTitle(text: title)
+                WatchSectionTitle(text: title)
             }
         }
     }
@@ -239,7 +319,7 @@ private struct ItemRows: View {
                 ForEach(entries, id: \.tick.id) { TickRow(chore: $0.chore, tick: $0.tick, opened: $opened) }
                 ForEach(rows.filter(\.ticks.isEmpty)) { ChoreRow(chore: $0, opened: $opened, inDoneToday: true) }
             } header: {
-                SectionTitle(text: "Erledigt heute")
+                WatchSectionTitle(text: "Erledigt heute")
             }
         }
     }
@@ -270,7 +350,8 @@ private struct ItemRows: View {
     ) -> some View {
         ChoreRow(
             chore: chore, opened: $opened, inDoneToday: inDoneToday, periodInSection: periodInSection,
-            isHeld: hold.place(of: chore.id) != nil, acceptsTap: { hold.acceptsTap(now: .now) }
+            isHeld: hold.place(of: chore.id) != nil,
+            heldFrom: hold.place(of: chore.id)?.chore, acceptsTap: { hold.acceptsTap(now: .now) }
         ) { checked in
             if checked {
                 let index = chores.firstIndex { $0.id == chore.id } ?? 0
@@ -299,11 +380,11 @@ private struct ItemRows: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(item.title)
                     .strikethrough(item.isDone)
-                    .foregroundStyle(item.isDone ? .secondary : .primary)
+                    .foregroundStyle(item.isDone ? VitaPalette.quietText : .primary)
                     .lineLimit(3)
                     .minimumScaleFactor(0.85)
                 if let detail = item.detail, !item.isDone {
-                    Text(detail).font(.caption2).foregroundStyle(.secondary)
+                    Text(detail).font(.footnote).foregroundStyle(VitaPalette.quietText)
                 }
             }
         }
@@ -339,7 +420,7 @@ private struct ListDetailView: View {
             } else {
                 Text("Dieser Haken ist zurückgenommen.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(VitaPalette.quietText)
             }
         }
     }
@@ -349,25 +430,20 @@ private struct ListDetailView: View {
     }
 
     private func itemDetail(_ item: WatchListItem) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(item.title)
-                    .font(.headline)
-                    .lineLimit(5)
-                    .minimumScaleFactor(0.8)
-                if let detail = item.detail {
-                    Text(detail)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                Text(item.isDone ? "Erledigt" : "Offen")
+        WatchDetailPage {
+            WatchDetailTitle(title: item.title)
+            if let detail = item.detail {
+                Text(detail)
                     .font(.footnote)
-                    .foregroundStyle(item.isDone ? Color.accentColor : .secondary)
-                WatchDetailCheckButton(title: item.isDone ? "Zurücknehmen" : "Abhaken", isDone: item.isDone) {
-                    store.lists.toggle(item, kind: kind)
-                    dismiss()
-                }
-                .padding(.top, 4)
+                    .foregroundStyle(VitaPalette.quietText)
+            }
+            Text(item.isDone ? "Erledigt" : "Offen")
+                .font(.footnote)
+                .foregroundStyle(item.isDone ? VitaTone.done.text : VitaPalette.quietText)
+        } action: {
+            WatchDetailCheckButton(title: item.isDone ? "Zurücknehmen" : "Abhaken", isDone: item.isDone, tone: kind.tone) {
+                store.lists.toggle(item, kind: kind)
+                dismiss()
             }
         }
         .navigationTitle(kind == .shopping ? "Einkauf" : "Aufgabe")
@@ -377,25 +453,58 @@ private struct ListDetailView: View {
     private var gone: some View {
         Text("Diesen Eintrag gibt es nicht mehr.")
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(VitaPalette.quietText)
     }
 }
 
-/// Kopfzeile eines Abschnitts, klein wie in den Apps der Uhr.
-private struct SectionTitle: View {
-    let text: String
-    var highlighted = false
+private extension WatchChoreDay.Label {
+    /// „Seit gestern dran“, „Seit 12. Dez. dran“, gleiche Worte wie auf dem iPhone.
+    var overdueText: String { "\(overdueShort) dran" }
+    /// „Seit gestern“: in den schmalen Zeilen der Liste.
+    var overdueShort: String { "Seit \(text == "Gestern" ? "gestern" : text)" }
+}
+
+/// Zweite Zeile einer Aufgabe: Stand und Punkte nebeneinander, wenn der Platz
+/// reicht, sonst untereinander. Die Punkte stehen immer im Ton der Aufgaben.
+private struct ChoreStatusLine<Status: View>: View {
+    var points: Int?
+    /// Kürzeres Wort für dieselbe Fälligkeit, damit Aufgaben auf eine Zeile weniger passen.
+    var shortOverdue: String?
+    @ViewBuilder let status: Status
 
     var body: some View {
-        Text(text)
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(highlighted ? Color.accentColor : Color.secondary)
-            .textCase(nil)
-            .accessibilityAddTraits(.isHeader)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                status.lineLimit(1)
+                pointsText
+            }
+            if let shortOverdue {
+                HStack(spacing: 8) {
+                    WatchOverdueText(text: shortOverdue).lineLimit(1)
+                    pointsText
+                }
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                status.lineLimit(2)
+                pointsText
+            }
+            // Auf kleinen Uhren umbrechen statt abschneiden.
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder
+    private var pointsText: some View {
+        if let points {
+            Text(points == 1 ? "1 Punkt" : "\(points) Punkte")
+                .fontWeight(.semibold)
+                .foregroundStyle(VitaTone.tasks.text)
+                .lineLimit(1)
+        }
     }
 }
 
-/// Eine Aufgabe mit Punkten: Fälligkeit (überfällig rot) und Punkte. Der Kreis
+/// Eine Aufgabe mit Punkten: Fälligkeit (überfällig amber mit Uhr) und Punkte. Der Kreis
 /// hakt ab, die Zeile öffnet das Detail. Noch nicht Abhakbares steht gedimmt
 /// mit „ab So“ da; solange das iPhone nicht geantwortet hat, zeigt die Zeile
 /// „Wartet aufs iPhone“ statt des Kreises.
@@ -406,10 +515,12 @@ private struct ChoreRow: View {
     @Binding var opened: ListDetailRoute?
     /// Die Zeile steht unter „Erledigt heute“.
     var inDoneToday = false
-    /// Der Abschnitt nennt den Zeitraum schon („Diese Woche“): dann reicht „1/2“.
+    /// Der Abschnitt nennt den Zeitraum schon („Diese Woche“): dann reicht „1 von 2“.
     var periodInSection = false
     /// Eben abgehakt, die Zeile steht noch an ihrem Platz.
     var isHeld = false
+    /// Wie die Aufgabe vor dem Haken aussah: hält die Höhe der Zeile, solange sie steht.
+    var heldFrom: ShownChore?
     /// Gleich nach dem Weiterrücken zählt kein Tipp (siehe `WatchCheckHold.settleTime`).
     var acceptsTap: () -> Bool = { true }
     /// Nach dem Tipp auf den Kreis: `true` abgehakt (wartet aufs iPhone),
@@ -418,8 +529,6 @@ private struct ChoreRow: View {
     private var points: String {
         chore.item.points == 1 ? "1 Punkt" : "\(chore.item.points) Punkte"
     }
-    /// Kurz für die kleine Uhr: „+3“ statt „3 Punkte“ (VoiceOver liest es aus).
-    private var shortPoints: String { "+\(chore.item.points)" }
 
     /// Heute erledigt, wie diese Zeile es zeigt.
     private var doneToday: Bool { chore.isOnDemand ? inDoneToday : chore.isDoneToday }
@@ -449,19 +558,24 @@ private struct ChoreRow: View {
         ) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(chore.item.title)
-                    .foregroundStyle(showsCheck || isDimmed ? .secondary : .primary)
+                    .foregroundStyle(showsCheck || isDimmed ? VitaPalette.quietText : .primary)
                     .lineLimit(3)
                     .minimumScaleFactor(0.85)
-                detail
-                    .font(.caption2)
-                    .lineLimit(2)
+                ZStack(alignment: .topLeading) {
+                    if let heldFrom, !heldFrom.isOnDemand {
+                        dueLine(heldFrom)
+                            .hidden()
+                    }
+                    detail
+                }
+                .font(.footnote)
             }
         }
         .overlay(alignment: .topTrailing) {
             if celebrates {
                 Text("+\(chore.item.points)")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Color.accentColor)
+                    .font(.headline)
+                    .foregroundStyle(VitaTone.tasks.text)
                     .offset(y: -12)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .accessibilityHidden(true)
@@ -493,38 +607,60 @@ private struct ChoreRow: View {
 
     @ViewBuilder
     private var detail: some View {
+        let points = chore.item.points
         if chore.isPending || isUndoingRecent {
-            Text("Wartet aufs iPhone").foregroundStyle(.secondary)
+            ChoreStatusLine { quiet("Wartet aufs iPhone") }
         } else if doneToday || showsCheck && chore.isOnDemand {
-            Text("Erledigt · \(shortPoints)").foregroundStyle(Color.accentColor)
+            ChoreStatusLine(points: points) { Text("Erledigt").foregroundStyle(VitaTone.done.text) }
         } else if chore.isOnDemand {
-            Text(shortPoints).foregroundStyle(.secondary)
+            ChoreStatusLine(points: points) { EmptyView() }
         } else if chore.isDone {
             // x-mal pro Woche/Monat erreicht oder für diese Runde erledigt.
-            Text(chore.item.progress.map(shortProgress) ?? "Erledigt").foregroundStyle(.secondary)
+            ChoreStatusLine { quiet(chore.item.progress.map(shortProgress) ?? "Erledigt") }
         } else if let from = chore.availableFrom {
-            Text("\(from) · \(shortPoints)").foregroundStyle(.secondary)
+            ChoreStatusLine(points: points) { quiet(from) }
         } else {
-            let label = chore.item.progress.map(shortProgress) ?? chore.label.text
-            Text("\(Text(label).foregroundStyle(dueColor).fontWeight(chore.label.urgency == .upcoming ? .regular : .semibold)) · \(shortPoints)")
-                .foregroundStyle(.secondary)
+            dueLine(chore)
         }
     }
 
-    /// „1 von 2 diese Woche“ → „1/2“ im Abschnitt „Diese Woche“, sonst „1/2 diese Woche“.
+    private func quiet(_ text: String) -> some View {
+        Text(text).foregroundStyle(VitaPalette.quietText)
+    }
+
+    private func dueLine(_ chore: ShownChore) -> some View {
+        ChoreStatusLine(
+            points: chore.item.points, shortOverdue: chore.label.urgency == .overdue ? chore.label.text : nil
+        ) { due(chore) }
+    }
+
+    /// Kürzer als auf dem iPhone: „Seit gestern“, „0 von 6, wird knapp“. Den vollen
+    /// Text haben das Detail und VoiceOver. Heute
+    /// braucht keinen Hinweis, die Aufgabe steht schon unter „Heute“.
+    @ViewBuilder
+    private func due(_ chore: ShownChore) -> some View {
+        switch (chore.label.urgency, chore.item.progress) {
+        case (.overdue, _):
+            WatchOverdueText(text: chore.label.overdueShort)
+        case (.today, let progress?):
+            WatchOverdueText(text: "\(count(in: progress)), wird knapp")
+        case (.today, nil):
+            EmptyView()
+        case (.upcoming, nil) where chore.item.isUndatedOnce:
+            // „Einmalig“ steht schon im Kopf des Abschnitts.
+            EmptyView()
+        case (.upcoming, let progress):
+            quiet(progress.map(shortProgress) ?? chore.label.text)
+        }
+    }
+
+    /// „1 von 2 diese Woche“ → „1 von 2“ im Abschnitt „Diese Woche“.
     private func shortProgress(_ progress: String) -> String {
-        guard let match = progress.firstMatch(of: /^(\d+) von (\d+)\s*(.*)$/) else { return progress }
-        let fraction = "\(match.1)/\(match.2)"
-        let rest = String(match.3)
-        return periodInSection || rest.isEmpty ? fraction : "\(fraction) \(rest)"
+        periodInSection ? count(in: progress) : progress
     }
 
-    private var dueColor: Color {
-        switch chore.label.urgency {
-        case .overdue: .red
-        case .today: .accentColor
-        case .upcoming: .secondary
-        }
+    private func count(in progress: String) -> String {
+        progress.firstMatch(of: /^\d+ von \d+/).map { String($0.0) } ?? progress
     }
 
     private var accessibilityValue: String {
@@ -562,20 +698,23 @@ private struct TickRow: View {
         ) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(chore.item.title)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(VitaPalette.quietText)
                     .lineLimit(3)
                     .minimumScaleFactor(0.85)
                 Group {
                     if undoing {
-                        Text("Wartet aufs iPhone").foregroundStyle(.secondary)
+                        ChoreStatusLine { Text("Wartet aufs iPhone").foregroundStyle(VitaPalette.quietText) }
                     } else {
-                        Text("\(tick.name) · \(time) · \(Text("+\(tick.points)").foregroundStyle(Color.accentColor))")
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
+                        ChoreStatusLine(points: tick.points) {
+                            // „Du“ immer petrol wie im Punktekampf. Die Farben der anderen
+                            // hängen am Konto, das die Uhr nicht kennt.
+                            Text("\(Text(tick.name).fontWeight(.semibold).foregroundStyle(tick.name == "Du" ? VitaTone.petrol.text : .primary)), \(time)")
+                                .foregroundStyle(VitaPalette.quietText)
+                                .monospacedDigit()
+                        }
                     }
                 }
-                .font(.caption2)
-                .lineLimit(2)
+                .font(.footnote)
             }
         }
         .watchCard()
@@ -606,33 +745,32 @@ private struct ChoreDetail: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(chore.item.title)
-                    .font(.headline)
-                    .lineLimit(5)
-                    .minimumScaleFactor(0.8)
+        WatchDetailPage {
+            WatchDetailTitle(title: chore.item.title)
+            if chore.countsAsOpen, chore.label.urgency == .overdue {
+                WatchOverdueText(text: chore.label.overdueText).font(.footnote)
+            } else {
                 Text(when)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
-                Text(chore.item.points == 1 ? "1 Punkt" : "\(chore.item.points) Punkte")
+                    .foregroundStyle(VitaPalette.quietText)
+            }
+            Text(chore.item.points == 1 ? "1 Punkt" : "\(chore.item.points) Punkte")
+                .font(.title3.bold())
+                .foregroundStyle(VitaTone.tasks.text)
+            if chore.isDoneToday, chore.ticks.isEmpty, !(chore.isOnDemand && !inDoneToday) {
+                Text("Heute erledigt")
                     .font(.footnote)
-                    .foregroundStyle(Color.accentColor)
-                if chore.isDoneToday, chore.ticks.isEmpty, !(chore.isOnDemand && !inDoneToday) {
-                    Text("Heute erledigt")
-                        .font(.footnote)
-                        .foregroundStyle(Color.accentColor)
-                }
-                ForEach(chore.ticks) { tick in
-                    Text("Erledigt von \(tick.name == "Du" ? "dir" : tick.name) um \(tick.at.formatted(date: .omitted, time: .shortened))")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                WatchDetailCheckButton(title: button.title, isDone: button.isUndo, isDisabled: !button.isEnabled) {
-                    store.lists.complete(chore)
-                    dismiss()
-                }
-                .padding(.top, 4)
+                    .foregroundStyle(VitaTone.done.text)
+            }
+            ForEach(chore.ticks) { tick in
+                Text("Erledigt von \(tick.name == "Du" ? "dir" : tick.name) um \(tick.at.formatted(date: .omitted, time: .shortened))")
+                    .font(.footnote)
+                    .foregroundStyle(VitaPalette.quietText)
+            }
+        } action: {
+            WatchDetailCheckButton(title: button.title, isDone: button.isUndo, tone: .tasks, isDisabled: !button.isEnabled) {
+                store.lists.complete(chore)
+                dismiss()
             }
         }
         .navigationTitle("Aufgabe")
@@ -652,29 +790,23 @@ private struct TickDetail: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(chore.item.title)
-                    .font(.headline)
-                    .lineLimit(5)
-                    .minimumScaleFactor(0.8)
-                Text("Erledigt von \(tick.name == "Du" ? "dir" : tick.name) um \(tick.at.formatted(date: .omitted, time: .shortened))")
+        WatchDetailPage {
+            WatchDetailTitle(title: chore.item.title)
+            Text("Erledigt von \(tick.name == "Du" ? "dir" : tick.name) um \(tick.at.formatted(date: .omitted, time: .shortened))")
+                .font(.footnote)
+                .foregroundStyle(VitaPalette.quietText)
+            Text(tick.points == 1 ? "1 Punkt" : "\(tick.points) Punkte")
+                .font(.title3.bold())
+                .foregroundStyle(VitaTone.tasks.text)
+        } action: {
+            // Geht es grundsätzlich nicht, steht nur der Grund da statt eines gesperrten Knopfs.
+            if let reason = button.reason {
+                Text(reason)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
-                Text(tick.points == 1 ? "1 Punkt" : "\(tick.points) Punkte")
-                    .font(.footnote)
-                    .foregroundStyle(Color.accentColor)
-                // Geht es grundsätzlich nicht, steht nur der Grund da statt eines gesperrten Knopfs.
-                if let reason = button.reason {
-                    Text(reason)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 4)
-                } else {
-                    WatchDetailCheckButton(title: button.title, isDone: button.isUndo, isDisabled: !button.isEnabled) {
-                        store.lists.askUndo(tick, of: chore)
-                    }
-                    .padding(.top, 4)
+                    .foregroundStyle(VitaPalette.quietText)
+            } else {
+                WatchDetailCheckButton(title: button.title, isDone: button.isUndo, tone: .tasks, isDisabled: !button.isEnabled) {
+                    store.lists.askUndo(tick, of: chore)
                 }
             }
         }

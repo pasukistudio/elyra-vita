@@ -227,6 +227,19 @@ final class SkipTaskSyncTests: XCTestCase {
         XCTAssertTrue(a.engine.store.load().skippingAvailable)
     }
 
+    /// Der Hinweis läuft auch ab, wenn ihn gerade keine Seite zeigt.
+    func testHinweisLaeuftOhneAnsichtAb() async throws {
+        let toast = ChoreUndoToast()
+        let first = TaskCompletion(householdID: UUID(), listID: UUID(), taskID: UUID())
+        let second = TaskCompletion(householdID: UUID(), listID: UUID(), taskID: UUID())
+        toast.show(first, for: .milliseconds(50))
+        toast.show(second, for: .milliseconds(400))
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertEqual(toast.completion?.id, second.id, "Der ältere Ablauf gilt nicht mehr")
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertNil(toast.completion)
+    }
+
     func testUeberfaelligAuslassenHeuteDranUndHakenGehtNoch() async throws {
         let (server, a, s, task) = try await sharedWalk()
         XCTAssertTrue(a.engine.store.load().skippingAvailable)

@@ -11,7 +11,6 @@ struct FavoriteQuickAddView: View {
     @Query private var favoriteFoods: [FavoriteFood]
 
     let selectedDate: Date
-    @Environment(\.elyraAccentColor) private var accentColor
     let food: NutritionFood
 
     @State private var amountText: String
@@ -99,7 +98,7 @@ struct FavoriteQuickAddView: View {
             Form {
                 Section {
                     HStack(spacing: VitaSpacing.medium) {
-                        VitaIconTile(systemImage: "star.fill", color: VitaPalette.favorite, size: 36)
+                        VitaSymbolField(systemImage: "star.fill", tone: .amber, size: 36)
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text(food.name)
@@ -159,7 +158,7 @@ struct FavoriteQuickAddView: View {
                             selectedUnit = baseUnit
                             amountText = ""
                         } label: {
-                            VitaChip(title: "Eigene Menge", systemImage: "pencil", isSelected: amountText.isEmpty, tint: accentColor)
+                            VitaChip(title: "Eigene Menge", systemImage: "pencil", isSelected: amountText.isEmpty)
                         }
                         .buttonStyle(.borderless)
                     }
@@ -191,7 +190,7 @@ struct FavoriteQuickAddView: View {
                     }
                 }
             }
-            .tint(accentColor.vitaReadable)
+            .vitaForm()
             .navigationTitle(food.name)
             .navigationBarTitleDisplayMode(.inline)
             .onChange(of: pieceWeightText) { _, _ in
@@ -225,8 +224,7 @@ struct FavoriteQuickAddView: View {
         } label: {
             VitaChip(
                 title: title ?? quickAmountTitle(value, unit: unit),
-                isSelected: amountText == amount && selectedUnit == unit,
-                tint: accentColor
+                isSelected: amountText == amount && selectedUnit == unit
             )
         }
         .buttonStyle(.borderless)
@@ -265,8 +263,7 @@ struct FavoriteQuickAddView: View {
             let context = modelContext
             VitaUndoToast.shared.show(
                 BookingDayTitle.title("\(food.name) eingetragen", for: selectedDate),
-                systemImage: "fork.knife",
-                color: VitaPalette.calories
+                systemImage: "fork.knife"
             ) {
                 guard entry.modelContext != nil, !entry.isDeleted else { return }
                 context.delete(entry)

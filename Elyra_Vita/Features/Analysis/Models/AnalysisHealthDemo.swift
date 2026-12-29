@@ -12,7 +12,7 @@ extension AnalysisView {
 }
 
 #if DEBUG
-/// Beispieldaten für Bildschirmfotos der Analyse: Schritte und Schlaf ohne
+/// Beispieldaten für Bildschirmfotos des Verlaufs: Schritte und Schlaf ohne
 /// echte Health-Daten, dazu Mahlzeiten mit Makros. Mahlzeiten nur mit leerem
 /// Speicher im Arbeitsspeicher (`--uitest-in-memory`). Mit
 /// `--demo-analysis-health-empty` ist Health verbunden, aber ohne Werte.

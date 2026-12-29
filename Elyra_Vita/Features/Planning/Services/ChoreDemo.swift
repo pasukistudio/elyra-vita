@@ -8,15 +8,19 @@ import SwiftData
 @MainActor
 enum ChoreDemo {
     static let launchArgument = "--demo-household-points"
+    /// Dazu: nur zwei Personen, für das Tauziehen.
+    static let duelArgument = "--demo-duel"
 
     static func seedIfRequested(_ result: Result<ModelContainer, Error>) {
         guard AppModelContainer.usesInMemoryStore,
               ProcessInfo.processInfo.arguments.contains(launchArgument),
               case let .success(container) = result else { return }
         let context = container.mainContext
-        let me = UUID(), anna = UUID(), ben = UUID(), household = UUID()
+        let isDuel = ProcessInfo.processInfo.arguments.contains(duelArgument)
+        let me = UUID(), anna = UUID(), household = UUID()
+        let ben = isDuel ? anna : UUID()
         ChoreNames.demoMe = me
-        ChoreNames.demoNames = [anna: "Anna", ben: "Ben"]
+        ChoreNames.demoNames = isDuel ? [anna: "Anna"] : [anna: "Anna", ben: "Ben"]
 
         let today = PlainDay.string(from: .now)
         func day(_ offset: Int) -> String { PlainDay.adding(offset, to: today) ?? today }
@@ -38,6 +42,9 @@ enum ChoreDemo {
         let towels = chore("Handtücher wechseln", .interval, interval: 2, points: 1, due: day(-1), order: 1)
         let bath = chore("Bad putzen", .weekly, weekdays: PlainDay.isoWeekday(of: today).map { [$0] } ?? [], points: 4, due: today, reminder: 18 * 60, order: 2)
         let trash = chore("Müll rausbringen", .interval, interval: 3, points: 2, due: today, order: 3)
+        // Selbst gewählt, auch unter den fälligen auf Heute; sonst automatisch.
+        bath.update(symbolName: "bathtub.fill", colorName: "cyan")
+        trash.update(colorName: "brown")
         // Bei Bedarf: die Waschmaschine wurde heute mehrmals ausgeräumt.
         let dishes = chore("Spülmaschine ausräumen", .onDemand, points: 1, due: nil, order: 4)
         let washer = chore("Waschmaschine ausräumen", .onDemand, points: 2, due: nil, order: 9)
@@ -45,7 +52,8 @@ enum ChoreDemo {
         // wie offene Haken), Saugen ist halb geschafft, der Kühlschrank offen.
         let daysLeft = 8 - (PlainDay.isoWeekday(of: today) ?? 1)
         let vacuum = chore("Staubsaugen", .perWeek, times: 2, points: 2, due: nil, order: 5)
-        _ = chore("Pflanzen gießen", .perWeek, times: daysLeft, points: 1, due: nil, reminder: 19 * 60, order: 6)
+        chore("Pflanzen gießen", .perWeek, times: daysLeft, points: 1, due: nil, reminder: 19 * 60, order: 6)
+            .update(colorName: "green")
         _ = chore("Kühlschrank auswischen", .perMonth, times: 1, points: 3, due: nil, order: 7)
         context.insert(TodoTask(listID: list.id, title: "Glühbirne im Flur kaufen", sortOrder: 8))
         // Einmalig: ohne Datum, mit Datum in ein paar Tagen und heute von Ben erledigt.
@@ -57,7 +65,8 @@ enum ChoreDemo {
             context.insert(task)
             return task
         }
-        _ = once("Schreibtisch aufbauen", points: 5, inDays: nil, order: 10)
+        once("Schreibtisch aufbauen", points: 5, inDays: nil, order: 10)
+            .update(symbolName: "wrench.and.screwdriver.fill", colorName: "orange")
         _ = once("Regal anbringen", points: 3, inDays: 3, order: 11)
         let lamp = once("Lampe im Flur aufhängen", points: 2, inDays: 0, order: 12)
 

@@ -154,12 +154,6 @@ final class ReviewBugTests: XCTestCase {
         XCTAssertEqual(item.quantity, 1)
     }
 
-    // MARK: - Zählen „offen“
-
-    func testOnlyOpenCountingSectionsShowACount() {
-        XCTAssertEqual(ChoreSection.allCases.filter(\.countsAsOpen), [.due, .other])
-    }
-
     // MARK: - Buchungstag
 
     func testBookingTimestampKeepsDayAndTakesTime() throws {

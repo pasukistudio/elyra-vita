@@ -19,6 +19,8 @@ protocol WatchWeightTransport: AnyObject {
 
     /// Die Sitzung ist bereit oder der Koppelstatus hat sich geändert.
     var onReady: (() -> Void)? { get set }
+    /// Die Uhr bittet um den neuesten Stand; `true`: eine Wiederholung bei offener App.
+    var onStateRequest: ((_ isRepeat: Bool) -> Void)? { get set }
     var onRequest: ((WatchWeightRequest) -> Void)? { get set }
     var onWaterRequest: ((WatchWaterRequest) -> Void)? { get set }
     var onWaterUndo: ((WatchWaterUndo) -> Void)? { get set }
@@ -57,6 +59,15 @@ final class WatchConnector {
     /// der Uhrnachricht, damit der Haken auch bei gesperrtem iPhone gleich
     /// hochgeladen wird und nicht erst nach dem Entsperren.
     private let syncLists: @MainActor () async -> Void
+    /// Holt Änderungen anderer Geräte vom Server, wenn die Uhr nach dem Stand
+    /// fragt, und wartet auch auf einen schon laufenden Abgleich.
+    private let fetchLists: @MainActor () async -> Void
+    /// Wertet die Health-Automatik der Gewohnheiten aus.
+    private let checkHabits: @MainActor () async -> Void
+    /// Laufendes Auffrischen nach einer Anfrage der Uhr.
+    private var refresh: Task<Void, Never>?
+    /// Ob das laufende Auffrischen auch Apple Health auswertet.
+    private var refreshChecksHabits = false
 
     private static let pendingWeightKey = "watch.pendingHealthWeight"
     private static let pendingWaterKey = "watch.pendingHealthWater"
@@ -67,7 +78,8 @@ final class WatchConnector {
         waterHealth: WaterHealthWriter? = nil,
         chores: WatchChoreIntake? = nil,
         pendingDefaults: UserDefaults = .standard,
-        syncLists: (@MainActor () async -> Void)? = nil
+        syncLists: (@MainActor () async -> Void)? = nil,
+        checkHabits: (@MainActor () async -> Void)? = nil
     ) {
         self.transport = transport
         self.health = health ?? .shared
@@ -75,6 +87,8 @@ final class WatchConnector {
         self.chores = chores ?? WatchChoreIntake()
         self.pendingDefaults = pendingDefaults
         self.syncLists = syncLists ?? { await SyncCoordinator.shared.syncSoon() }
+        self.fetchLists = syncLists ?? { await SyncCoordinator.shared.syncAndWait() }
+        self.checkHabits = checkHabits ?? { await HabitHealthBackgroundDelivery.shared.watchAskedForState() }
     }
 
     /// Der Speicher ist bekannt: Wartendes buchen, Stand senden.
@@ -124,6 +138,31 @@ final class WatchConnector {
         if removed { pushState(force: false) }
         // Aus Apple Health nehmen, soweit der Zugriff das erlaubt (ohne Eintrag harmlos).
         await waterHealth.remove(id: undo.id)
+    }
+
+    /// Die Uhr fragt nach dem Stand: erst den hiesigen senden, dann beim Server
+    /// und in Apple Health nachsehen. Neues geht über die Speicherung von selbst
+    /// zur Uhr (`WatchSync.stateMayHaveChanged`). Fragt sie währenddessen noch
+    /// einmal, wartet die Anfrage auf denselben Lauf. Kehrt erst danach zurück,
+    /// damit die Hintergrundzeit so lange reicht. Eine Wiederholung bei offener
+    /// Uhr-App (`isRepeat`) wertet Apple Health nicht noch einmal aus.
+    func processStateRequest(isRepeat: Bool = false) async {
+        pushState(force: true)
+        if let refresh {
+            let isMissingHabits = !isRepeat && !refreshChecksHabits
+            await refresh.value
+            if isMissingHabits { await checkHabits() }
+            return
+        }
+        refreshChecksHabits = !isRepeat
+        let task = Task { [fetchLists, checkHabits] in
+            async let lists: Void = fetchLists()
+            if !isRepeat { await checkHabits() }
+            await lists
+        }
+        refresh = task
+        await task.value
+        refresh = nil
     }
 
     /// Abhaken von der Uhr: Zustand setzen, Erinnerungen neu planen, Stand zurück.
@@ -289,6 +328,7 @@ final class WatchConnector {
 final class WCSessionWeightTransport: NSObject, WatchWeightTransport, WCSessionDelegate {
     /// Die Sitzung ist bereit oder der Koppelstatus hat sich geändert.
     var onReady: (() -> Void)?
+    var onStateRequest: ((_ isRepeat: Bool) -> Void)?
     var onRequest: ((WatchWeightRequest) -> Void)?
     var onWaterRequest: ((WatchWaterRequest) -> Void)?
     var onWaterUndo: ((WatchWaterUndo) -> Void)?
@@ -363,9 +403,8 @@ final class WCSessionWeightTransport: NSObject, WatchWeightTransport, WCSessionD
         didReceiveMessage message: [String: Any]
     ) {
         dispatch(message)
-        if message[WatchHabitMessage.stateRequestKey] != nil {
-            // Wie beim Koppeln: den ganzen Stand neu senden.
-            Task { @MainActor in self.onReady?() }
+        if let isRepeat = WatchHabitMessage.stateRequestIsRepeat(message) {
+            Task { @MainActor in self.onStateRequest?(isRepeat) }
         }
     }
 
@@ -421,7 +460,9 @@ final class WatchSync {
         transport: WatchWeightTransport? = nil,
         health: WeightHealthWriter? = nil,
         waterHealth: WaterHealthWriter? = nil,
-        pendingDefaults: UserDefaults = .standard
+        pendingDefaults: UserDefaults = .standard,
+        syncLists: (@MainActor () async -> Void)? = nil,
+        checkHabits: (@MainActor () async -> Void)? = nil
     ) {
         let transport = transport ?? WCSessionWeightTransport()
         self.transport = transport
@@ -429,7 +470,9 @@ final class WatchSync {
             transport: transport,
             health: health,
             waterHealth: waterHealth,
-            pendingDefaults: pendingDefaults
+            pendingDefaults: pendingDefaults,
+            syncLists: syncLists,
+            checkHabits: checkHabits
         )
     }
 
@@ -449,6 +492,10 @@ final class WatchSync {
         transport.onChoreRequest = { [weak self] request in self?.run { await $0.process(request) } }
         transport.onChoreUndo = { [weak self] undo in self?.run { await $0.process(undo) } }
         transport.onReady = { [weak self] in self?.run { $0.pushState(force: true) } }
+        // Nur eine Anfrage der Uhr gleicht ab, nicht jeder Start der Sitzung.
+        transport.onStateRequest = { [weak self] isRepeat in
+            self?.run { await $0.processStateRequest(isRepeat: isRepeat) }
+        }
         saveObserver = NotificationCenter.default.addObserver(
             forName: ModelContext.didSave,
             object: nil,

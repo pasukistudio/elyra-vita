@@ -25,6 +25,7 @@ struct Elyra_VitaApp: App {
 
     init() {
         HabitNotificationResponder.install()
+        TodoListLayout.adoptFormerOrder()
         _proAccess = StateObject(
             wrappedValue: PasukiStoreKitProService(
                 configuration: Self.proConfiguration
@@ -44,7 +45,10 @@ struct Elyra_VitaApp: App {
         #if DEBUG
         ChoreDemo.seedIfRequested(containerResult)
         HabitPauseDemo.seedIfRequested(containerResult)
+        HabitDemo.seedIfRequested(containerResult)
+        TodayDemo.seedIfRequested(containerResult)
         TodoListDemo.seedIfRequested(containerResult)
+        RecipeDemo.seedIfRequested(containerResult)
         AnalysisHealthDemo.seedIfRequested(containerResult)
         #endif
     }

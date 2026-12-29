@@ -86,6 +86,8 @@ struct RecipeBookShareRequest: Identifiable, Equatable {
 /// Fragt nach dem Haushalt und teilt das Rezeptbuch (wie bei den Listen).
 private struct RecipeBookShareDialog: ViewModifier {
     @Binding var request: RecipeBookShareRequest?
+    /// Bekommt die neue ID: Das geteilte Buch ersetzt das persönliche.
+    let onShared: (UUID) -> Void
     @State private var service = HouseholdService.shared
     @State private var resultMessage: String?
     @State private var showsNoHousehold = false
@@ -100,10 +102,12 @@ private struct RecipeBookShareDialog: ViewModifier {
                 ForEach(service.households) { household in
                     Button("Mit \(household.name) teilen") {
                         Task {
-                            let done = await service.shareRecipeBook(request.id, into: household.id)
-                            resultMessage = done
-                                ? "\"\(request.name)\" wird jetzt mit \(household.name) geteilt."
-                                : (service.errorMessage ?? "Das Teilen hat nicht geklappt.")
+                            if let shared = await service.shareRecipeBook(request.id, into: household.id) {
+                                onShared(shared)
+                                resultMessage = "\"\(request.name)\" wird jetzt mit \(household.name) geteilt."
+                            } else {
+                                resultMessage = service.errorMessage ?? "Das Teilen hat nicht geklappt."
+                            }
                         }
                     }
                 }
@@ -150,7 +154,9 @@ struct SharedRecipeBookBadge: View {
 }
 
 extension View {
-    func recipeBookShareDialog(request: Binding<RecipeBookShareRequest?>) -> some View {
-        modifier(RecipeBookShareDialog(request: request))
+    func recipeBookShareDialog(
+        request: Binding<RecipeBookShareRequest?>, onShared: @escaping (UUID) -> Void
+    ) -> some View {
+        modifier(RecipeBookShareDialog(request: request, onShared: onShared))
     }
 }

@@ -468,6 +468,68 @@ enum AppSchemaV8: VersionedSchema {
             ShoppingListItem.self,
             ShoppingListItemHistory.self,
             TodoList.self,
+            AppSchemaV8.TodoTask.self,
+            TaskCompletion.self,
+            Habit.self,
+            HabitCompletion.self,
+            Recipe.self,
+            RecipeIngredient.self,
+            RecipeStep.self,
+            RecipeBook.self,
+            RecipeBookMembership.self,
+        ]
+    }
+}
+
+extension AppSchemaV8 {
+    /// Eingefrorener Stand von `TodoTask` mit der Anzahl je Woche oder Monat,
+    /// vor Symbol und Farbe. Nicht mehr ändern (siehe `AppSchemaV1.Habit`).
+    @Model
+    final class TodoTask {
+        var id: UUID = UUID()
+        var listID: UUID = UUID()
+        var title: String = ""
+        var note: String = ""
+        var dueDate: Date?
+        var priority: Int = 1
+        var sortOrder: Int = 0
+        var isCompleted: Bool = false
+        var completedAt: Date?
+        var createdAt: Date = Date()
+        var updatedAt: Date = Date()
+        var recurrenceRawValue: String = "none"
+        var intervalDays: Int = 1
+        var weekday: Int?
+        var weekdaysMask: Int = 0
+        var timesPerPeriod: Int = 0
+        var points: Int = 1
+        var nextDue: String?
+        var reminderMinutes: Int?
+
+        init(listID: UUID, title: String) {
+            self.listID = listID
+            self.title = title
+        }
+    }
+}
+
+/// Symbol und Farbe je Aufgabe: `TodoTask` bekommt `symbolName` und `colorName`
+/// (leer = automatisch, wie bisher).
+enum AppSchemaV9: VersionedSchema {
+    nonisolated static let versionIdentifier = Schema.Version(9, 0, 0)
+
+    nonisolated static var models: [any PersistentModel.Type] {
+        [
+            UserSettings.self,
+            WaterEntry.self,
+            WeightEntry.self,
+            NutritionEntry.self,
+            CustomFood.self,
+            FavoriteFood.self,
+            ShoppingList.self,
+            ShoppingListItem.self,
+            ShoppingListItemHistory.self,
+            TodoList.self,
             TodoTask.self,
             TaskCompletion.self,
             Habit.self,
@@ -482,17 +544,18 @@ enum AppSchemaV8: VersionedSchema {
 }
 
 /// Aktuelle Version der App.
-typealias AppSchemaCurrent = AppSchemaV8
+typealias AppSchemaCurrent = AppSchemaV9
 
 /// Alle Versionen in Reihenfolge und die Schritte dazwischen.
 enum AppMigrationPlan: SchemaMigrationPlan {
     nonisolated static var schemas: [any VersionedSchema.Type] {
         [AppSchemaV1.self, AppSchemaV2.self, AppSchemaV3.self, AppSchemaV4.self, AppSchemaV5.self, AppSchemaV6.self,
-         AppSchemaV7.self, AppSchemaV8.self]
+         AppSchemaV7.self, AppSchemaV8.self, AppSchemaV9.self]
     }
 
     nonisolated static var stages: [MigrationStage] {
-        [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7, migrateV7toV8]
+        [migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, migrateV5toV6, migrateV6toV7, migrateV7toV8,
+         migrateV8toV9]
     }
 
     /// Neue Felder mit Standardwert: Bestehende Gewohnheiten behalten Symbol
@@ -543,5 +606,12 @@ enum AppMigrationPlan: SchemaMigrationPlan {
     nonisolated static let migrateV7toV8 = MigrationStage.lightweight(
         fromVersion: AppSchemaV7.self,
         toVersion: AppSchemaV8.self
+    )
+
+    /// Neue Felder mit Standardwert: leer heißt „automatisch“. Alle Aufgaben
+    /// behalten ihr Symbol nach dem Namen und die Farbe des Bereichs.
+    nonisolated static let migrateV8toV9 = MigrationStage.lightweight(
+        fromVersion: AppSchemaV8.self,
+        toVersion: AppSchemaV9.self
     )
 }

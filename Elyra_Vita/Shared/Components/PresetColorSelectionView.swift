@@ -3,20 +3,25 @@ import SwiftUI
 
 // MARK: - PresetColorSelectionView
 
-/// Wählt eine Elyra-Vita-Presetfarbe oder einen eigenen Farbwert aus.
-/// Farbfelder mit Auswahlzeichen; das Häkchen ist auf jeder Farbe lesbar
-/// (`vitaOnColor`), ein Ring macht die Auswahl auch ohne Farbe erkennbar.
+/// Wählt eine Voreinstellung oder einen eigenen Farbwert als Akzentfarbe.
+/// Oben zeigt eine kleine Essen-Karte, wie die Farbe in der App wirkt: Sie ist
+/// deutlich tiefer als die Farbkreise. Häkchen und Name folgen der gespeicherten
+/// Auswahl, nicht dem Farbwert; ein eigenes Blau ist sonst nicht von der
+/// Voreinstellung zu unterscheiden.
 struct PresetColorSelectionView: View {
     // MARK: - Eingaben und Aktionen
 
-    /// Der aktuell gespeicherte Hex-Wert der Auswahl.
-    @Binding var selection: String
+    /// Die gespeicherte Auswahl.
+    let selection: AppAccentColor
 
-    /// Wird ausgeführt, wenn ein festes Preset ausgewählt wurde.
-    var onPresetSelected: ((PasukiColorPreset) -> Void)?
+    /// Der gespeicherte eigene Farbwert, auch wenn gerade eine Voreinstellung gilt.
+    let customHex: String
+
+    /// Wird ausgeführt, wenn eine Voreinstellung ausgewählt wurde.
+    var onPresetSelected: (PasukiColorPreset) -> Void = { _ in }
 
     /// Wird ausgeführt, wenn der Benutzer eine eigene Farbe wählt.
-    var onCustomColorChanged: ((String) -> Void)?
+    var onCustomColorSelected: (String) -> Void = { _ in }
 
     /// Optionaler gemeinsamer Pro-Zugriff. Ohne Service bleibt die bisherige
     /// freie Auswahl aktiv, bis die App ihren StoreKit-Service einspeist.
@@ -26,33 +31,31 @@ struct PresetColorSelectionView: View {
 
     // MARK: - Abgeleitete Werte
 
-    /// Die aus dem Hex-Wert erzeugte SwiftUI-Farbe.
-    private var selectedColor: Color {
-        Color(hexString: selection)
+    private var accent: VitaAccent {
+        VitaAccent(rawValue: selection.rawValue, customHex: customHex)
+    }
+
+    private var isCustom: Bool { selection == .custom }
+
+    /// Unbekannte Werte gelten überall als Standard, also auch hier.
+    private var selectedPreset: PasukiColorPreset? {
+        isCustom ? nil : selection.preset ?? .blue
     }
 
     /// Feldgröße: wächst mit der Schrift, höchstens auf 52 pt.
     private var side: CGFloat { min(swatchSize, 52) }
 
     private var columns: [GridItem] {
-        [GridItem(.adaptive(minimum: max(side, 44) + 4), spacing: VitaSpacing.small)]
+        // Fünf Spalten, zwei gleich lange Reihen.
+        Array(repeating: GridItem(.flexible(), spacing: VitaSpacing.xxSmall), count: 5)
     }
 
-    /// Gewähltes Preset, falls die Auswahl keines ist: eigene Farbe.
-    private var selectedPreset: PasukiColorPreset? {
-        PasukiColorPreset.allCases.first { selection.caseInsensitiveCompare($0.hex) == .orderedSame }
-    }
-
-    /// Binding für den nativen ColorPicker.
     /// Der ColorPicker arbeitet mit Color, gespeichert wird aber weiterhin Hex.
     private var customColorBinding: Binding<Color> {
         Binding(
-            get: { selectedColor },
+            get: { Color(hexString: customHex) },
             set: { newColor in
-                if let hex = newColor.toHex() {
-                    selection = hex
-                    onCustomColorChanged?(hex)
-                }
+                if let hex = newColor.toHex() { onCustomColorSelected(hex) }
             }
         )
     }
@@ -61,73 +64,105 @@ struct PresetColorSelectionView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: VitaSpacing.medium) {
-            LabeledContent("Akzentfarbe") {
-                Text(selectedTitle)
-            }
-            LazyVGrid(columns: columns, alignment: .leading, spacing: VitaSpacing.small) {
-                ForEach(PasukiColorPreset.allCases) { preset in
+            Text("Akzentfarbe")
+            VitaAccentPreview()
+                .environment(\.vitaAccent, accent)
+                .animation(.snappy, value: accent)
+            Text(selectedTitle)
+                .font(.headline)
+                .contentTransition(.opacity)
+                .accessibilityLabel("Gewählt: \(selectedTitle)")
+                .accessibilityIdentifier("settings.accent.name")
+            LazyVGrid(columns: columns, spacing: VitaSpacing.small) {
+                ForEach(Self.presets) { preset in
                     presetButton(preset)
                 }
             }
             Divider()
-            ColorPicker(
-                selection: customColorBinding,
-                supportsOpacity: false
-            ) {
-                HStack(spacing: VitaSpacing.small) {
-                    Label("Eigene Farbe", systemImage: "paintpalette")
-                    if !customColorIsAvailable {
-                        Image(systemName: "lock.fill")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel("Pro")
-                    }
-                    if selectedPreset == nil {
-                        Image(systemName: "checkmark")
-                            .font(.footnote.weight(.bold))
-                            .foregroundStyle(.tint)
-                            .accessibilityLabel("Ausgewählt")
-                    }
-                }
-            }
-            .disabled(!customColorIsAvailable)
-            .accessibilityIdentifier("settings.accent.custom")
+            customRow
         }
         .padding(.vertical, VitaSpacing.xSmall)
         .sensoryFeedback(.selection, trigger: selection)
     }
+
+    /// Petrol (Standard) zuerst, die übrigen in der gemeinsamen Reihenfolge.
+    private static let presets: [PasukiColorPreset] =
+        [.blue] + PasukiColorPreset.allCases.filter { $0 != .blue }
 
     private var selectedTitle: String {
         guard let selectedPreset else { return "Eigene Farbe" }
         return selectedPreset == .blue ? "Petrol (Standard)" : String(localized: selectedPreset.title)
     }
 
-    // MARK: - Einzelnes Preset
+    // MARK: - Eigene Farbe
 
     private var customColorIsAvailable: Bool {
         guard let proAccess else { return true }
-        return PasukiAccentColorSelection.custom(hex: selection)
+        return PasukiAccentColorSelection.custom(hex: customHex)
             .isAvailable(for: proAccess)
     }
 
-    /// „Blau“ ist die Voreinstellung jedes Profils und steht für die Hausfarbe.
-    private func displayColor(for preset: PasukiColorPreset) -> Color {
-        preset == .blue ? VitaBrand.color : preset.color
+    /// Ein Tipp auf die Zeile nimmt die gespeicherte eigene Farbe, der Farbkreis ändert sie.
+    private var customRow: some View {
+        HStack(spacing: VitaSpacing.medium) {
+            Button {
+                withAnimation(.snappy(duration: 0.2)) { onCustomColorSelected(customHex) }
+            } label: {
+                HStack(spacing: VitaSpacing.small) {
+                    Label("Eigene Farbe", systemImage: "paintpalette")
+                        .foregroundStyle(Color.primary)
+                    if !customColorIsAvailable {
+                        Image(systemName: "lock.fill")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Pro")
+                    }
+                    if isCustom {
+                        Image(systemName: "checkmark")
+                            .font(.footnote.weight(.bold))
+                            .foregroundStyle(accent.link)
+                            .accessibilityHidden(true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(isCustom ? .isSelected : [])
+            .accessibilityIdentifier("settings.accent.custom")
+
+            ColorPicker("Eigene Farbe wählen", selection: customColorBinding, supportsOpacity: false)
+                .labelsHidden()
+        }
+        .disabled(!customColorIsAvailable)
+    }
+
+    // MARK: - Einzelne Voreinstellung
+
+    /// „Blau“ steht für die Hausfarbe. Rosa bekommt den Farbton seiner Karte,
+    /// sonst gliche der Kreis dem roten.
+    static func swatchColor(for preset: PasukiColorPreset) -> Color {
+        switch preset {
+        case .blue:
+            return VitaBrand.color
+        case .pink:
+            return VitaAccent(rawValue: preset.rawValue, customHex: "").base
+        default:
+            return preset.color
+        }
     }
 
     private func presetButton(_ preset: PasukiColorPreset) -> some View {
         let isSelected = selectedPreset == preset
-        let color = displayColor(for: preset)
+        let color = Self.swatchColor(for: preset)
 
         return Button {
-            withAnimation(.snappy(duration: 0.2)) {
-                selection = preset.hex
-                onPresetSelected?(preset)
-            }
+            withAnimation(.snappy(duration: 0.2)) { onPresetSelected(preset) }
         } label: {
             ZStack {
                 Circle()
-                    .fill(color.gradient)
+                    .fill(color)
                     .frame(width: side, height: side)
                 if isSelected {
                     Image(systemName: "checkmark")
@@ -136,13 +171,13 @@ struct PresetColorSelectionView: View {
                         .transition(.scale.combined(with: .opacity))
                 }
             }
-            .padding(3)
+            .padding(4)
             .overlay {
                 Circle()
-                    .strokeBorder(isSelected ? color : .clear, lineWidth: 2)
+                    .strokeBorder(isSelected ? Color.primary : .clear, lineWidth: 2)
             }
-            .frame(minWidth: 44, minHeight: 44)
-            .contentShape(Circle())
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(preset == .blue ? Text("Petrol (Standard)") : Text(preset.title))
@@ -152,8 +187,12 @@ struct PresetColorSelectionView: View {
 }
 
 #Preview {
-    @Previewable @State var hex = PasukiColorPreset.orange.hex
+    @Previewable @State var selection = AppAccentColor.orange
     List {
-        PresetColorSelectionView(selection: $hex)
+        PresetColorSelectionView(selection: selection, customHex: "#FFD60A") {
+            selection = AppAccentColor(rawValue: $0.rawValue)
+        } onCustomColorSelected: { _ in
+            selection = .custom
+        }
     }
 }

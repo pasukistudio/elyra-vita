@@ -1,18 +1,18 @@
-import PasukiUI
 import SwiftData
 import SwiftUI
 
 struct CookingModeView: View {
-    @Environment(\.elyraAccentColor) var accentColor
+    @Environment(\.vitaAccent) var accent
     @Environment(\.dismiss) var dismiss
     @Environment(\.modelContext) var modelContext
-    /// Der im Essen-Tab gewählte Tag; gebucht wird darauf wie bei „Gegessen“.
+    /// Der auf Heute gewählte Tag; gebucht wird darauf wie bei „Gegessen“.
     @Environment(\.bookingDay) var bookingDay
     let recipe: Recipe
     let ingredients: [RecipeIngredient]
     let steps: [RecipeStep]
+    /// Im Rezept gewählte Portionen; die Mengen sind darauf umgerechnet.
+    let servings: Int
     @State var currentStep = 0
-    @State var remainingSeconds = 0
     @State var timerRunning = false
     @State var timerEndDate: Date?
     @Environment(\.scenePhase) private var scenePhase
@@ -119,19 +119,17 @@ struct CookingModeView: View {
             .vitaMessageAlert("Produkt scannen", message: $scanMessage)
             .sheet(isPresented: $completionSheetPresented) {
                 CookingCompletionSheet(
-                    defaultServings: recipe.servings,
+                    cookedServings: servings,
                     loggedScanCount: scannedProducts.filter(\.isLogged).count,
                     day: bookingDay ?? .now
                 ) { portions in
                     finishCooking(portions: portions)
                 }
-                .presentationDetents([.medium])
             }
             .sheet(isPresented: $customTimerSheetPresented) {
                 CustomStepTimerSheet { seconds in
                     startTimer(seconds: seconds)
                 }
-                .presentationDetents([.medium])
             }
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .active {
@@ -139,12 +137,12 @@ struct CookingModeView: View {
                 }
             }
             .onDisappear { cancelTimerNotification() }
-            .task(id: timerRunning) {
-                guard timerRunning else { return }
-                while timerRunning {
-                    try? await Task.sleep(for: .seconds(1))
-                    refreshTimer()
-                }
+            // Die Restzeit zählt `CookingTimerText`; hier endet der Timer nur.
+            .task(id: timerEndDate) {
+                guard let end = timerEndDate else { return }
+                try? await Task.sleep(for: .seconds(max(0, end.timeIntervalSinceNow)))
+                guard !Task.isCancelled else { return }
+                refreshTimer()
             }
         }
         // Der Kochmodus ist immer dunkel und vollflächig in der Rezeptfarbe.
@@ -152,11 +150,11 @@ struct CookingModeView: View {
         .tint(.white)
     }
 
-    /// Dunkler Verlauf aus der Rezeptfarbe.
+    /// Dunkler Verlauf aus der Farbstimmung des Rezepts.
     private var cookingBackground: some View {
-        let base = RecipeAppearance(recipe).color.vitaSymbolFill
+        let base = RecipeAppearance(recipe).mood.deepGround
         return LinearGradient(
-            colors: [base.mix(with: .black, by: 0.45), base.mix(with: .black, by: 0.8)],
+            colors: [base.mix(with: .black, by: 0.2), base.mix(with: .black, by: 0.7)],
             startPoint: .top,
             endPoint: .bottom
         )

@@ -17,6 +17,7 @@ struct WeightEntryView: View {
                 entryView
             }
         }
+        .navigationTitle("Gewicht")
         .onAppear {
             if !didSetStart {
                 kilograms = store.startValue
@@ -34,19 +35,11 @@ struct WeightEntryView: View {
     // MARK: - Eingabe
 
     private var entryView: some View {
-        VStack(spacing: 6) {
-            Text("Gewicht")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(kilograms, format: .number.precision(.fractionLength(1)).locale(VitaFormat.locale))
-                    .font(.system(size: 44, weight: .semibold, design: .rounded).monospacedDigit())
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(1)
-                Text("kg")
-                    .font(.headline)
-                    .foregroundStyle(.secondary)
-            }
+        VStack(spacing: 8) {
+            WatchAmountCard(
+                value: kilograms.formatted(.number.precision(.fractionLength(1)).locale(VitaFormat.locale)),
+                unit: "kg", detail: lastValueText, tone: .weight
+            )
             .focusable()
             .focused($crownFocused)
             .digitalCrownRotation(
@@ -61,75 +54,30 @@ struct WeightEntryView: View {
             .onChange(of: kilograms) { didChange = true }
             .onAppear { crownFocused = true }
 
-            lastValueLine
-
-            Button {
+            Button("Speichern") {
                 store.save(kilograms: kilograms)
                 showsConfirmation = true
-            } label: {
-                // Schwarz auf Lila: Weiß wäre zu schwach.
-                Text("Speichern")
-                    .frame(maxWidth: .infinity)
-                    .foregroundStyle(.black)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(VitaPalette.weight)
-            .controlSize(.small)
+            .buttonStyle(.watch(.main(.weight)))
+            WatchCrownHint()
         }
+        .watchEntryPage()
     }
 
-    @ViewBuilder
-    private var lastValueLine: some View {
-        if let last = store.state.kilograms {
-            let value = VitaFormat.decimal(last)
-            if let date = store.state.date {
-                Text("Zuletzt \(value) kg · \(date.formatted(.dateTime.day().month(.abbreviated).locale(VitaFormat.locale)))")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            } else {
-                Text("Zuletzt \(value) kg")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-        }
+    private var lastValueText: String {
+        // Ohne Stand ist die Zahl oben nur ein Startwert.
+        guard let last = store.state.kilograms else { return "Noch kein Gewicht" }
+        let value = "Zuletzt \(VitaFormat.decimal(last)) kg"
+        guard let date = store.state.date else { return value }
+        return "\(value) · \(date.formatted(.dateTime.day().month(.abbreviated).locale(VitaFormat.locale)))"
     }
 
     // MARK: - Rückmeldung
 
     private var statusView: some View {
-        VStack(spacing: 8) {
-            if store.feedback.showsRejection {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.largeTitle)
-                    .foregroundStyle(.orange)
-                Text("Nicht übernommen")
-                    .font(.headline)
-                Button("Zurück") { close() }
-            } else if store.feedback.lastSavedConfirmed {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 52))
-                    .foregroundStyle(Color.accentColor)
-                Text("Gespeichert")
-                    .font(.headline)
-                    .task {
-                        try? await Task.sleep(for: .seconds(2))
-                        close()
-                    }
-            } else {
-                ProgressView()
-                Text("Wartet aufs iPhone")
-                    .font(.headline)
-                    .multilineTextAlignment(.center)
-                Text("Geht raus, sobald das iPhone da ist.")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                Button("Neuer Wert") { close() }
-                    .controlSize(.small)
-            }
-        }
+        WatchEntryStatusView(
+            feedback: store.feedback, againTitle: "Neuer Wert", confirmationSeconds: 2, close: close
+        )
     }
 
     private func close() {

@@ -2,7 +2,7 @@
 import Foundation
 import XCTest
 
-/// Rechnungen hinter der neuen Optik von Planen und Analyse.
+/// Rechnungen hinter der neuen Optik von Listen und Verlauf.
 @MainActor
 final class PlanningAnalysisLookTests: XCTestCase {
     private var calendar: Calendar = {
@@ -44,21 +44,21 @@ final class PlanningAnalysisLookTests: XCTestCase {
 
     // MARK: - Erledigte Aufgaben
 
-    func testCompletedPreviewIsCollapsedByDefaultAndShowsNewestFirst() {
-        let list = UUID()
+    func testCompletedSplitsTodayFromEarlierNewestFirst() {
+        let list = TodoList(name: "Privat")
         let tasks = (0 ..< 8).map { index in
-            let task = TodoTask(listID: list, title: "Aufgabe \(index)", sortOrder: index)
+            let task = TodoTask(listID: list.id, title: "Aufgabe \(index)", sortOrder: index)
             if index > 0 {
                 task.isCompleted = true
                 task.completedAt = date(1 + index)
             }
             return task
         }
-        XCTAssertTrue(TodoCompletedPreview.visible(tasks, expanded: false).isEmpty)
-        let visible = TodoCompletedPreview.visible(tasks, expanded: true)
-        XCTAssertEqual(visible.count, TodoCompletedPreview.limit)
-        XCTAssertEqual(visible.first?.title, "Aufgabe 7")
-        XCTAssertFalse(visible.contains { !$0.isCompleted })
+        let content = TodoListContent(list: list, tasks: tasks, completions: [], today: "2026-12-08")
+        XCTAssertEqual(content.completedToday.map(\.title), ["Aufgabe 7"])
+        XCTAssertEqual(content.completedEarlier.first?.title, "Aufgabe 6")
+        XCTAssertEqual(content.completedEarlier.count, 6)
+        XCTAssertFalse(content.completedEarlier.contains { !$0.isCompleted })
     }
 
     // MARK: - Gewohnheiten
@@ -70,24 +70,26 @@ final class PlanningAnalysisLookTests: XCTestCase {
         let days = [date(6), date(7, hour: 8), date(7, hour: 20), date(9)]
         let period = HabitProgress.period(for: habit, on: date(11), completionDays: days, calendar: calendar)
         XCTAssertEqual(period, HabitProgress.Period(done: 2, target: 3, unit: "Woche"))
-        XCTAssertEqual(period?.text, "2 von 3 diese Woche")
+        XCTAssertEqual(period?.text, "2 von 3 Mal geschafft")
     }
 
     func testMonthlyPeriodAndDailyHasNone() {
         let monthly = Habit(name: "Fotos", recurrence: .monthly, anchorDate: date(1))
         monthly.targetCount = 2
         let period = HabitProgress.period(for: monthly, on: date(11), completionDays: [date(2), date(5), date(9)], calendar: calendar)
-        XCTAssertEqual(period?.text, "2 von 2 diesen Monat")
+        XCTAssertEqual(period?.text, "Monatsziel geschafft")
         let daily = Habit(name: "Lesen", recurrence: .daily, anchorDate: date(1))
         XCTAssertNil(HabitProgress.period(for: daily, on: date(11), completionDays: [], calendar: calendar))
     }
 
     func testDayProgressTexts() {
-        XCTAssertEqual(HabitProgress.Day(done: 2, total: 9, longestStreak: 31).title, "Noch 7 offen")
-        XCTAssertEqual(HabitProgress.Day(done: 3, total: 3, longestStreak: 0).title, "Alles geschafft")
-        XCTAssertEqual(HabitProgress.Day(done: 0, total: 0, longestStreak: 0).title, "Heute nichts fällig")
-        XCTAssertEqual(HabitProgress.Day(done: 0, total: 0, longestStreak: 0).fraction, 0)
-        XCTAssertEqual(HabitProgress.Day(done: 1, total: 4, longestStreak: 12).subtitle, "Längste Serie: 12 in Folge")
+        func day(_ done: Int, _ total: Int) -> HabitProgress.Day { .init(date: date(11), done: done, total: total) }
+        XCTAssertEqual(day(2, 9).title, "2 von 9 geschafft")
+        XCTAssertEqual(day(3, 3).title, "Alle 3 geschafft")
+        XCTAssertEqual(day(1, 1).title, "Heute geschafft")
+        XCTAssertEqual(day(0, 0).title, "Heute nichts fällig")
+        XCTAssertEqual(day(0, 0).fraction, 0)
+        XCTAssertFalse(day(0, 0).allDone)
     }
 
     func testSymbolFollowsReminderTime() {

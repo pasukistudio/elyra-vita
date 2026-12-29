@@ -4,7 +4,7 @@ import WidgetKit
 /// Wasser heute. Antippen öffnet die Wassereingabe.
 struct WaterWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "de.pasukistudio.elyra-vita.water", provider: SnapshotProvider()) { entry in
+        StaticConfiguration(kind: WatchWidgetKind.water, provider: SnapshotProvider()) { entry in
             WaterWidgetEntryView(entry: entry)
         }
         .configurationDisplayName("Wasser heute")
@@ -42,7 +42,7 @@ struct WaterWidgetView: View {
         case .accessoryCorner:
             Image(systemName: "drop.fill")
                 .font(.title2)
-                .foregroundStyle(VitaPalette.water)
+                .foregroundStyle(VitaTone.water.text)
                 .widgetAccentable()
                 .widgetLabel(water == nil ? "Nicht geladen" : amountText)
                 .accessibilityLabel(accessibilityText)
@@ -52,14 +52,23 @@ struct WaterWidgetView: View {
     }
 
     private var circular: some View {
+        // Gefüllter Ring: Der Tagesstand ist ohne Suchen zu sehen.
         Gauge(value: fraction) {
             Image(systemName: "drop.fill")
         } currentValueLabel: {
-            Text(water == nil ? "–" : VitaFormat.number(total))
-                .minimumScaleFactor(0.5)
+            VStack(spacing: 0) {
+                Image(systemName: "drop.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(VitaTone.water.text)
+                    .widgetAccentable()
+                Text(water == nil ? "–" : VitaFormat.number(total))
+                    .font(.system(size: 14, weight: .semibold).monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+            }
         }
-        .gaugeStyle(.accessoryCircular)
-        .tint(VitaPalette.water)
+        .gaugeStyle(.accessoryCircularCapacity)
+        .tint(VitaTone.water.text)
         .accessibilityLabel(accessibilityText)
     }
 
@@ -67,7 +76,7 @@ struct WaterWidgetView: View {
         VStack(alignment: .leading, spacing: 2) {
             Label("Wasser heute", systemImage: "drop.fill")
                 .font(.headline)
-                .foregroundStyle(VitaPalette.water)
+                .foregroundStyle(VitaTone.water.text)
                 .widgetAccentable()
             Text(water == nil ? "Noch nicht geladen" : amountText)
                 .font(.body.monospacedDigit())
@@ -75,7 +84,7 @@ struct WaterWidgetView: View {
                 .minimumScaleFactor(0.7)
             if goal != nil {
                 ProgressView(value: fraction)
-                    .tint(VitaPalette.water)
+                    .tint(VitaTone.water.text)
                     .accessibilityHidden(true)
             }
         }
@@ -83,7 +92,7 @@ struct WaterWidgetView: View {
     }
 
     private var amountText: String {
-        goal.map { "\(VitaFormat.number(total)) / \(VitaFormat.number($0)) ml" } ?? "\(VitaFormat.number(total)) ml"
+        goal.map { "\(VitaFormat.number(total)) von \(VitaFormat.number($0)) ml" } ?? "\(VitaFormat.number(total)) ml"
     }
 
     private var accessibilityText: String {

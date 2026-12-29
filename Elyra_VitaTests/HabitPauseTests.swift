@@ -35,6 +35,20 @@ final class HabitPauseTests: XCTestCase {
         return habit
     }
 
+    // MARK: - Gestern noch offen
+
+    func testOpenHabitsSkipsDoneWeeklyAndNewOnes() {
+        let open = habit()
+        let done = habit()
+        let weekly = habit(.weekly)
+        let new = Habit(name: "Neu", recurrence: .daily, anchorDate: day(25))
+        let completions = [HabitCompletion(habitID: done.id, day: day(24), calendar: calendar)]
+        let all = [open, done, weekly, new]
+
+        let result = TodayAgenda.openHabits(all, completions: completions, on: day(24), calendar: calendar)
+        XCTAssertEqual(result.map(\.id), [open.id])
+    }
+
     // MARK: - Text
 
     func testPausesRoundTripSortedAndMerged() {

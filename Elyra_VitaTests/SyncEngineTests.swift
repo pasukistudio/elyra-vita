@@ -43,6 +43,10 @@ final class FakeSyncBackend {
     /// Kennt der Server „einmalig“ (Spalte `once`)? Nur nach „bei Bedarf“.
     var supportsOnce = true
     var onceAvailable: Bool { onDemandAvailable && supportsOnce }
+    /// Kennt der Server Symbol und Farbe einer Aufgabe? Nur nach „einmalig“.
+    var supportsStyle = true
+    var styleAvailable: Bool { onceAvailable && supportsStyle }
+    static let styleDefaults: SyncRow = ["symbol_name": .string(""), "color_name": .string("")]
     /// Kennt der Server Rezepte und Rezeptbücher (eigene Migration)?
     var supportsRecipes = true
     /// Kennt der Server Gewohnheiten (eigene Migration)?
@@ -182,6 +186,10 @@ final class FakeSyncBackend {
             server.onceAvailable
         }
 
+        func supportsTaskStyle() async throws -> Bool {
+            server.styleAvailable
+        }
+
         func supportsRecipes() async throws -> Bool {
             server.supportsRecipes
         }
@@ -256,7 +264,7 @@ final class FakeSyncBackend {
                 guard server.supportsPoints else {
                     return row.filter {
                         defaults[$0.key] == nil
-                            && !["weekdays", "times_per_period", "cooldown_minutes", "once"].contains($0.key)
+                            && !["weekdays", "times_per_period", "cooldown_minutes", "once", "symbol_name", "color_name"].contains($0.key)
                     }
                 }
                 var merged = row.merging(defaults) { stored, _ in stored }
@@ -276,8 +284,13 @@ final class FakeSyncBackend {
                 } else {
                     merged = merged.filter { $0.key != "cooldown_minutes" }
                 }
-                if server.onceAvailable { return merged.merging(["once": .null]) { stored, _ in stored } }
-                return merged.filter { $0.key != "once" }
+                if server.onceAvailable {
+                    merged = merged.merging(["once": .null]) { stored, _ in stored }
+                } else {
+                    merged = merged.filter { $0.key != "once" }
+                }
+                if server.styleAvailable { return merged.merging(FakeSyncBackend.styleDefaults) { stored, _ in stored } }
+                return merged.filter { FakeSyncBackend.styleDefaults[$0.key] == nil }
             }
         }
 
@@ -324,6 +337,10 @@ final class FakeSyncBackend {
                 }
                 if table == .todoTasks, row["once"] != nil, !server.onceAvailable {
                     // PostgREST: "Could not find the 'once' column".
+                    throw UnknownColumn()
+                }
+                if table == .todoTasks, row["symbol_name"] != nil || row["color_name"] != nil, !server.styleAvailable {
+                    // PostgREST: "Could not find the 'symbol_name' column".
                     throw UnknownColumn()
                 }
                 var stored = server.tables[table]?[id] ?? [:]
@@ -952,7 +969,7 @@ final class SyncHouseholdTests: XCTestCase {
 
 // MARK: - Abfrage ohne lokale Änderung
 
-/// Bei offener App fragt der Abgleich alle 45 Sekunden nach. Hat sich hier
+/// Bei offener App fragt der Abgleich regelmäßig nach. Hat sich hier
 /// nichts geändert, entfällt das Vergleichen der lokalen Zeilen; Änderungen
 /// anderer kommen trotzdem an, und nichts geht verloren.
 @MainActor

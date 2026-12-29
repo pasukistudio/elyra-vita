@@ -292,6 +292,17 @@ nonisolated struct HabitGlance: Equatable, Sendable {
     }
 }
 
+/// Kennungen der Komplikationen.
+nonisolated enum WatchWidgetKind {
+    static let water = "de.pasukistudio.elyra-vita.water"
+    static let habits = "de.pasukistudio.elyra-vita.habits"
+
+    /// Welche Komplikationen etwas anderes zeigen.
+    static func changed(from old: WatchWidgetSnapshot, to new: WatchWidgetSnapshot) -> [String] {
+        (old.water == new.water ? [] : [water]) + (old.habits == new.habits ? [] : [habits])
+    }
+}
+
 /// Speicher des Stands in der App-Gruppe.
 nonisolated enum WatchWidgetStorage {
     static let appGroup = "group.de.pasukistudio.elyra-vita.watch"
