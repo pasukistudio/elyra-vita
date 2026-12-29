@@ -7,7 +7,7 @@ struct WatchStandLabel: View {
     var body: some View {
         Text(WatchStand.text(store.lastReceivedAt))
             .font(.caption2)
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(VitaPalette.quietText)
             .frame(maxWidth: .infinity)
             .listRowBackground(Color.clear)
             .accessibilityLabel(WatchStand.text(store.lastReceivedAt))

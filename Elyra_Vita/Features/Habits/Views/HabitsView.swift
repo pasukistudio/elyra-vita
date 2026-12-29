@@ -1,88 +1,70 @@
-import PasukiUI
+import Combine
 import SwiftData
 import SwiftUI
-import UserNotifications
 
+// MARK: - HabitsView
+
+/// Der Tab „Gewohnheiten“: Kopfkarte mit der Woche, dann was heute offen und
+/// geschafft ist, Ziele der Woche und des Monats, freie Tage und Pausen. Ein
+/// Tipp hakt ab, „Bearbeiten“ macht daraus Ändern und Ordnen.
 struct HabitsView: View {
     @Environment(\.modelContext) var modelContext
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.editMode) private var editMode
-    @ScaledMetric(relativeTo: .title3) private var progressRingSize: CGFloat = 76
+    @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \Habit.updatedAt, order: .reverse) private var habits: [Habit]
-    @Query var completions: [HabitCompletion]
-    @Binding var showingNewHabit: Bool
+    @Query(sort: \HabitCompletion.day) private var completions: [HabitCompletion]
+    /// Folgt dem Tageswechsel, auch wenn die Seite über Nacht offen bleibt.
+    @State private var today = Date()
+    @State private var isEditing = false
+    @State private var showingNewHabit = false
     @State private var editingHabit: Habit?
     @State private var showingPauseAll = false
-    @State var deletingHabit: Habit?
-    @State var saveErrorMessage: String?
+    @State private var deletingHabit: Habit?
+    /// Im Blatt gelöscht; entfernt wird erst, wenn es zu ist und nichts mehr darauf zugreift.
+    @State private var removedInEditor: Habit?
+    @State private var saveErrorMessage: String?
     @State var notificationMessage: String?
-
-    init(showingNewHabit: Binding<Bool>) {
-        _showingNewHabit = showingNewHabit
-        _completions = Query(sort: \HabitCompletion.day, order: .forward)
-    }
+    /// Gerade Nachgeholte lassen sich zurücknehmen, bis man die Seite verlässt.
+    @State private var caughtUpIDs: Set<UUID> = []
 
     var activeHabits: [Habit] {
-        habits.filter { !$0.isArchived }.sorted { $0.isBeforeByTime($1, on: selectedDate) }
-    }
-
-    private var selectedDate: Date {
-        Date()
-    }
-
-    private var dailyHabits: [Habit] {
-        activeHabits.filter { $0.recurrence == .daily }
-    }
-
-    private var weeklyHabits: [Habit] {
-        activeHabits.filter { $0.recurrence == .weekly || $0.recurrence == .selectedDays }
-    }
-
-    private var monthlyHabits: [Habit] {
-        activeHabits.filter { $0.recurrence == .monthly || $0.recurrence == .monthDay }
+        habits.filter { !$0.isArchived }.sorted { $0.isBeforeByTime($1, on: today) }
     }
 
     var body: some View {
-        // Einmal je Darstellung, nicht für jede Karte neu über alle Abschlüsse.
-        let index = HabitCompletionIndex(completions, day: selectedDate)
+        let active = activeHabits
         Group {
-            if activeHabits.isEmpty {
-                VStack(spacing: 0) {
-                VitaRootHeader()
-                    .padding(.horizontal, VitaSpacing.page)
-                    .padding(.top, VitaSpacing.emptyPageTop)
+            if active.isEmpty {
                 VitaEmptyState(
                     title: "Noch keine Gewohnheit",
-                    systemImage: "sun.max.fill",
-                    message: "Lege deine erste Gewohnheit an, zum Beispiel Wasser trinken oder Lesen.",
-                    tint: VitaPalette.habits
+                    systemImage: "repeat",
+                    message: "Lege deine erste Gewohnheit an, zum Beispiel jeden Tag lesen.",
+                    tint: VitaTone.habits.text
                 ) {
                     Button("Gewohnheit anlegen") { showingNewHabit = true }
                         .buttonStyle(.vitaProminent)
                 }
-                }
             } else {
-            List {
-                VitaRootHeaderSection()
-                Section { progressCard(index) }
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
-                habitSection("Täglich", habits: dailyHabits, index: index)
-                habitSection("Wöchentlich", habits: weeklyHabits, index: index)
-                habitSection("Monatlich", habits: monthlyHabits, index: index)
-                pauseSection
-            }
-            .vitaList()
-            // „Reihenfolge ändern“ steht im Plus-Menü der Kopfzeile (ContentView).
+                list(active)
             }
         }
-        .sheet(isPresented: $showingNewHabit) { HabitEditorView().presentationDetents([.large]).vitaSheetBackground() }
+        .onDisappear {
+            caughtUpIDs = []
+            isEditing = false
+        }
+        .onChange(of: active.isEmpty) { _, isEmpty in if isEmpty { isEditing = false } }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { followDayChange() } }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+            followDayChange()
+        }
+        .sheet(isPresented: $showingNewHabit) { HabitEditorView().vitaSheet([.large]) }
         .sheet(isPresented: $showingPauseAll) {
-            HabitPauseAllView(habits: activeHabits).presentationDetents([.medium, .large]).vitaSheetBackground()
+            HabitPauseAllView(habits: active).vitaSheet([.medium, .large])
         }
-        .sheet(item: $editingHabit) { HabitEditorView(habit: $0).presentationDetents([.large]).vitaSheetBackground() }
-        .vitaDeleteConfirmation("Gewohnheit löschen?", item: $deletingHabit) { habit in
-            Text("\"\(habit.name)\" wird dauerhaft entfernt.")
+        .sheet(item: $editingHabit, onDismiss: removeAfterEditor) { habit in
+            HabitEditorView(habit: habit) { removedInEditor = habit }.vitaSheet([.large])
+        }
+        .vitaDeleteConfirmation("Gewohnheit löschen?", item: $deletingHabit, style: .alert) { habit in
+            Text("\"\(habit.name)\" wird mit allen Haken dauerhaft entfernt.")
         } delete: { habit in
             delete(habit)
         }
@@ -97,202 +79,177 @@ struct HabitsView: View {
         .onChange(of: completions.map(\.updatedAt)) { _, _ in Task { await rescheduleNotifications() } }
     }
 
-    /// Löscht die Gewohnheit samt ihren Abschlüssen.
-    private func delete(_ habit: Habit) {
-        do {
-            let habitID = habit.id
-            let descriptor = FetchDescriptor<HabitCompletion>(predicate: #Predicate { completion in
-                completion.habitID == habitID
-            })
-            for completion in try modelContext.fetch(descriptor) {
-                modelContext.delete(completion)
-            }
-            modelContext.delete(habit)
-            if PersistenceErrorReporter.save(modelContext, operation: "Habit löschen") {
-                deletingHabit = nil
-            }
-        } catch {
-            saveErrorMessage = error.localizedDescription
-        }
+    private func followDayChange() {
+        guard !Calendar.current.isDateInToday(today) else { return }
+        today = .now
+        caughtUpIDs = []
     }
 
-    private func dayProgress(_ index: HabitCompletionIndex) -> HabitProgress.Day {
-        let progressHabits = TodayAgenda.progressHabits(activeHabits, completions: completions, on: selectedDate)
-        return HabitProgress.Day(
-            done: progressHabits.reduce(0) { $0 + (index.isDone($1.id) ? 1 : 0) },
-            total: progressHabits.count,
-            longestStreak: activeHabits.map {
-                $0.currentStreak(on: selectedDate, completionDays: index.days(for: $0.id))
-            }.max() ?? 0
-        )
-    }
+    // MARK: Liste
 
-    /// Tagesfortschritt oben: Ring „2/9“ in der Gewohnheiten-Farbe, daneben was offen ist.
-    private func progressCard(_ index: HabitCompletionIndex) -> some View {
-        let progress = dayProgress(index)
-        // Bei sehr großer Schrift steht der Ring über dem Text statt daneben.
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-            : AnyLayout(HStackLayout(spacing: 16))
-        let side = min(progressRingSize, 110)
-        let ringColor = VitaPalette.habits.vitaSymbolFill
-        return layout {
-            ZStack {
-                Circle().stroke(ringColor.opacity(0.18), lineWidth: 10)
-                Circle()
-                    .trim(from: 0, to: progress.fraction)
-                    .stroke(ringColor.gradient, style: StrokeStyle(lineWidth: 10, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .animation(.smooth, value: progress.fraction)
-                Group {
-                    if progress.allDone {
-                        Image(systemName: "checkmark")
-                            .font(.title2.weight(.bold))
-                            .foregroundStyle(VitaPalette.habits.vitaReadable)
-                    } else {
-                        Text("\(progress.done)/\(progress.total)")
-                            .font(.headline.monospacedDigit())
-                            .contentTransition(.numericText())
-                    }
-                }
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .padding(.horizontal, 12)
-            }
-            .frame(width: side, height: side)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(progress.title)
-                    .font(.title3.weight(.bold))
-                    .contentTransition(.numericText())
-                Text(progress.subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-        }
-        .animation(.smooth, value: progress.done)
-        .padding(VitaMetrics.cardPadding)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .vitaCardBackground()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Gewohnheiten heute")
-        .accessibilityValue("\(progress.done) von \(progress.total) erledigt. \(progress.title). \(progress.subtitle)")
-    }
-
-    @ViewBuilder
-    private func habitSection(_ title: String, habits: [Habit], index: HabitCompletionIndex) -> some View {
-        if !habits.isEmpty {
+    private func list(_ active: [Habit]) -> some View {
+        // Einmal je Darstellung, nicht für jede Zeile neu über alle Abschlüsse.
+        let index = HabitCompletionIndex(completions, day: today)
+        let groups = HabitDayGroups(active, index: index, today: today)
+        let page = Page(active: active, index: index, missedYesterday: missedYesterday(active))
+        return List {
+            HabitWeekCard(
+                week: HabitProgress.week(active, index: index, today: today),
+                streakText: HabitProgress.longestStreakText(active, index: index, today: today)
+            )
             Section {
-                ForEach(habits) { habit in
-                    habitCard(habit, index: index)
-                }
-                .onMove { source, destination in
-                    move(habits, from: source, to: destination)
-                }
+                rows(groups.open, page: page)
+                newHabitRow
             } header: {
-                Text(title)
+                VitaEditHeader(title: openTitle(groups), isEditing: $isEditing)
             } footer: {
-                if habits.count > 1, editMode?.wrappedValue.isEditing == true {
+                if isEditing, active.count > 1 {
                     Text("Sortiert nach Uhrzeit. Ziehen ordnet Gewohnheiten mit gleicher Uhrzeit.")
                 }
             }
+            .listRowBackground(VitaPalette.card)
+            section("Heute geschafft", groups.done, page: page)
+            section("Diese Woche", groups.week, page: page)
+            section("Diesen Monat", groups.month, page: page)
+            section("Heute nicht dran", groups.resting, page: page)
+            pauseSection(groups.paused, page: page)
+        }
+        .vitaList()
+        // Griffe nur, wo es etwas zu ziehen gibt.
+        .environment(\.editMode, .constant(isEditing && active.count > 1 ? .active : .inactive))
+    }
+
+    /// Was jede Zeile braucht, einmal berechnet.
+    private struct Page {
+        let active: [Habit]
+        let index: HabitCompletionIndex
+        let missedYesterday: Set<UUID>
+    }
+
+    private var yesterday: Date? {
+        Calendar.current.date(byAdding: .day, value: -1, to: today)
+    }
+
+    private func missedYesterday(_ active: [Habit]) -> Set<UUID> {
+        guard let yesterday else { return [] }
+        return Set(TodayAgenda.openHabits(active, completions: completions, on: yesterday).map(\.id))
+    }
+
+    private func openTitle(_ groups: HabitDayGroups) -> String {
+        if !groups.open.isEmpty { return "Heute noch offen" }
+        return groups.done.isEmpty ? "Heute" : "Für heute alles geschafft"
+    }
+
+    private var newHabitRow: some View {
+        Button { showingNewHabit = true } label: {
+            HStack(spacing: VitaSpacing.medium) {
+                Image(systemName: "plus")
+                    .font(.body.bold())
+                    .frame(minWidth: 44)
+                Text("Neue Gewohnheit")
+                    .fontWeight(.medium)
+                    .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(.tint)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowInsets(.vertical, 4)
+        .accessibilityIdentifier("habits.add")
+    }
+
+    @ViewBuilder
+    private func section(_ title: String, _ habits: [Habit], page: Page) -> some View {
+        if !habits.isEmpty {
+            Section {
+                rows(habits, page: page)
+            } header: {
+                VitaListTitle(title: title)
+            }
+            .listRowBackground(VitaPalette.card)
         }
     }
 
-    /// Legt die neue Reihenfolge fest. Die Uhrzeit bleibt der erste Schlüssel:
-    /// Gewohnheiten mit verschiedenen Zeiten springen auf ihren Platz zurück.
-    private func move(_ habits: [Habit], from source: IndexSet, to destination: Int) {
-        var reordered = habits
-        reordered.move(fromOffsets: source, toOffset: destination)
-        for (index, habit) in reordered.enumerated() where habit.sortOrder != index {
-            habit.sortOrder = index
-            habit.updatedAt = .now
-        }
-        PersistenceErrorReporter.save(modelContext, operation: "Reihenfolge ändern") { message in
-            saveErrorMessage = message
-        }
+    private func rows(_ habits: [Habit], page: Page) -> some View {
+        ForEach(habits) { row($0, page: page) }
+            .onMove { HabitEditing.move(habits, in: page.active, from: $0, to: $1, context: modelContext) }
     }
 
-    private func habitCard(_ habit: Habit, index: HabitCompletionIndex) -> some View {
-        let isCompleted = index.isDone(habit.id)
-        return HabitCardView(
+    private func row(_ habit: Habit, page: Page) -> some View {
+        HabitRow(
             habit: habit,
-            selectedDate: selectedDate,
-            completionDays: index.days(for: habit.id),
-            isCompleted: isCompleted,
-            onToggle: { toggle(habit, completed: isCompleted) },
+            today: today,
+            days: page.index.days(for: habit.id),
+            isDone: page.index.isDone(habit.id),
+            yesterday: page.missedYesterday.contains(habit.id) ? .missed
+                : caughtUpIDs.contains(habit.id) ? .caughtUp : .settled,
+            isEditing: isEditing,
+            onToggle: {
+                HabitEditing.toggle(habit, on: today, message: "„\(habit.name)“ geschafft", in: modelContext)
+            },
+            onYesterday: {
+                guard let yesterday else { return }
+                caughtUpIDs.insert(habit.id)
+                HabitEditing.toggle(habit, on: yesterday, message: "„\(habit.name)“ für gestern nachgeholt", in: modelContext)
+            },
+            onEndPause: { endPause(of: [habit]) },
             onEdit: { editingHabit = habit },
-            onDelete: { deletingHabit = habit },
-            onEndPause: { endPause(of: [habit]) }
+            onDelete: { deletingHabit = habit }
         )
     }
 
     // MARK: Pause
 
-    /// Heute pausierte Gewohnheiten.
-    private var pausedHabits: [Habit] {
-        activeHabits.filter { $0.isPaused(on: selectedDate) }
-    }
-
-    /// „Alle pausieren“ für Urlaub oder Krankheit; laufen Pausen, auch der Weg zurück.
+    /// Pausierte und „Alle pausieren“ für Urlaub oder Krankheit, samt dem Weg zurück.
     @ViewBuilder
-    private var pauseSection: some View {
-        if editMode?.wrappedValue.isEditing != true {
-            let paused = pausedHabits
+    private func pauseSection(_ paused: [Habit], page: Page) -> some View {
+        // Auch heute schon Abgehakte können pausiert sein.
+        let allPaused = page.active.filter { $0.isPaused(on: today) }
+        if !paused.isEmpty || !isEditing {
             Section {
-                if !paused.isEmpty {
-                    Button("Alle wieder aufnehmen", systemImage: "play.circle") {
-                        endPause(of: paused)
+                rows(paused, page: page)
+                if !isEditing {
+                    if allPaused.count > 1 {
+                        Button("Alle wieder aufnehmen", systemImage: "play.circle") { endPause(of: allPaused) }
+                            .accessibilityIdentifier("habits.resumeAll")
                     }
-                    .accessibilityIdentifier("habits.resumeAll")
-                }
-                if paused.count < activeHabits.count {
-                    Button("Alle pausieren", systemImage: "pause.circle") {
-                        showingPauseAll = true
+                    if allPaused.count < page.active.count {
+                        Button("Alle pausieren", systemImage: "pause.circle") { showingPauseAll = true }
+                            .accessibilityIdentifier("habits.pauseAll")
                     }
-                    .accessibilityIdentifier("habits.pauseAll")
                 }
             } header: {
-                Text("Pause")
+                VitaListTitle(title: paused.isEmpty ? "Pause" : "Pausiert")
             } footer: {
-                Text(pauseFooter(pausedCount: paused.count))
+                Text(allPaused.isEmpty
+                    ? "Im Urlaub oder krank? Pausierte Gewohnheiten erinnern nicht, und deine Serien bleiben erhalten."
+                    : "Keine Erinnerungen in der Pause. Deine Serien ruhen und laufen danach weiter.")
             }
-        }
-    }
-
-    private func pauseFooter(pausedCount: Int) -> String {
-        switch pausedCount {
-        case 0:
-            return "Im Urlaub oder krank? Pausierte Gewohnheiten erinnern nicht, und deine Serien bleiben erhalten."
-        case activeHabits.count:
-            return "Alle Gewohnheiten sind pausiert. Deine Serien ruhen und laufen danach weiter."
-        case 1:
-            return "1 Gewohnheit ist pausiert. Deine Serie ruht und läuft danach weiter."
-        default:
-            return "\(pausedCount) Gewohnheiten sind pausiert. Deine Serien ruhen und laufen danach weiter."
+            .listRowBackground(VitaPalette.card)
         }
     }
 
     /// Beendet die heute laufende Pause; vergangene Pausentage bleiben geschützt.
     private func endPause(of habits: [Habit]) {
-        for habit in habits {
-            habit.endPause(today: selectedDate)
-        }
-        PersistenceErrorReporter.save(modelContext, operation: "Pause beenden") { message in
-            saveErrorMessage = message
-        }
+        withAnimation(.snappy) { habits.forEach { $0.endPause(today: today) } }
+        PersistenceErrorReporter.save(modelContext, operation: "Pause beenden") { saveErrorMessage = $0 }
     }
 
-    private func toggle(_ habit: Habit, completed: Bool) {
-        // Ein vorhandener Haken wird zurückgenommen; neu gesetzt nur, wenn die Karte offen zeigte.
-        if !HabitCompletionStore.setDone(
-            false, habit: habit, day: selectedDate, completions: completions, in: modelContext
-        ), !completed {
-            HabitCompletionStore.setDone(true, habit: habit, day: selectedDate, completions: [], in: modelContext)
-        }
-        PersistenceErrorReporter.save(modelContext, operation: "Habit-Abschluss ändern") { message in
-            saveErrorMessage = message
+    // MARK: Löschen und Aufräumen
+
+    private func removeAfterEditor() {
+        guard let habit = removedInEditor else { return }
+        removedInEditor = nil
+        delete(habit)
+    }
+
+    private func delete(_ habit: Habit) {
+        do {
+            try withAnimation { try HabitEditing.delete(habit, in: modelContext) }
+        } catch {
+            saveErrorMessage = error.localizedDescription
         }
     }
 

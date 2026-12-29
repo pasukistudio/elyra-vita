@@ -53,21 +53,3 @@ enum TodoDue {
         }
     }
 }
-
-// MARK: - TodoCompletedPreview
-
-/// Erledigte Aufgaben auf der Planungsseite: standardmäßig eingeklappt, aufgeklappt
-/// nur die zuletzt erledigten. Alle stehen weiter in der Liste selbst.
-enum TodoCompletedPreview {
-    static let limit = 5
-
-    /// Neueste zuerst, höchstens `limit`; eingeklappt keine.
-    static func visible(_ tasks: [TodoTask], expanded: Bool, limit: Int = limit) -> [TodoTask] {
-        guard expanded else { return [] }
-        return Array(
-            tasks.filter(\.isCompleted)
-                .sorted { ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast) }
-                .prefix(limit)
-        )
-    }
-}

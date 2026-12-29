@@ -37,19 +37,12 @@ extension CookingModeView {
 
     @ViewBuilder
     var timerSection: some View {
-        if remainingSeconds > 0 {
+        if let timerEndDate {
             VStack(spacing: VitaSpacing.medium) {
                 Label("Timer läuft", systemImage: "timer")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.8))
-                Text(timerText)
-                    .font(.system(.title, design: .rounded, weight: .bold).monospacedDigit())
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, VitaSpacing.xLarge)
-                    .padding(.vertical, VitaSpacing.small)
-                    .background(.white.opacity(0.16), in: Capsule())
-                    .contentTransition(.numericText(countsDown: true))
-                    .accessibilityLabel("Restzeit \(remainingSeconds / 60) Minuten \(remainingSeconds % 60) Sekunden")
+                CookingTimerText(end: timerEndDate)
                 Button(role: .destructive) { stopTimer() } label: {
                     Label("Timer stoppen", systemImage: "stop.fill")
                         .frame(minHeight: 32)
@@ -115,8 +108,8 @@ extension CookingModeView {
                 .frame(maxWidth: .infinity, minHeight: min(navigationButtonHeight, 80))
             }
             .buttonStyle(.glassProminent)
-            .tint(accentColor)
-            .foregroundStyle(accentColor.vitaOnColor)
+            .tint(accent.button)
+            .foregroundStyle(accent.buttonText)
             .accessibilityIdentifier("cooking.next")
         }
         .padding(.horizontal, VitaSpacing.page)
@@ -127,25 +120,25 @@ extension CookingModeView {
     var helpersSection: some View {
         DisclosureGroup(isExpanded: $helpersExpanded) {
             VStack(spacing: VitaSpacing.large) {
-                HStack {
-                    Button { scannerPresented = true } label: {
-                        Label("Produkt scannen", systemImage: "barcode.viewfinder")
-                    }
-                    .buttonStyle(.vitaProminent(tint: accentColor))
-                    Spacer()
-                    Text("\(scannedProducts.count) erfasst")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                }
-                if !scannedProducts.isEmpty { scannedProductsList }
                 if !ingredients.isEmpty { ingredientChecklist }
+                if !scannedProducts.isEmpty { scannedProductsList }
+                Button { scannerPresented = true } label: {
+                    Label("Produkt scannen", systemImage: "barcode.viewfinder")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
             }
             .padding(.top, VitaSpacing.medium)
         } label: {
-            Label("Zutaten und Scanner", systemImage: "list.bullet.clipboard")
+            Label("Zutaten für \(RecipeText.servings(servings))", systemImage: "list.bullet.clipboard")
                 .font(.headline)
-                .foregroundStyle(.primary)
+                .foregroundStyle(Color.primary)
+                .multilineTextAlignment(.leading)
+                .frame(minHeight: 32)
         }
-        .tint(accentColor.vitaReadable)
+        .accessibilityIdentifier("cooking.ingredients")
+        .tint(accent.link)
         .vitaCard()
     }
 
@@ -179,7 +172,7 @@ extension CookingModeView {
                     Text(product.unit).foregroundStyle(.secondary)
                     if product.isLogged {
                         Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(accentColor)
+                            .foregroundStyle(VitaTone.done.text)
                             .accessibilityLabel("Eingetragen")
                     }
                 }
@@ -196,9 +189,9 @@ extension CookingModeView {
     private var ingredientChecklist: some View {
         VStack(alignment: .leading, spacing: VitaSpacing.xxSmall) {
             HStack {
-                Text("Zutaten").font(.subheadline.weight(.semibold))
+                Text("Schon verwendet").font(.subheadline.weight(.semibold))
                 Spacer()
-                Text("\(checkedIngredientIDs.count)/\(ingredients.count)")
+                Text("\(checkedIngredientIDs.count) von \(ingredients.count)")
                     .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
             }
             ForEach(ingredients.sorted { $0.position < $1.position }) { ingredient in
@@ -214,7 +207,7 @@ extension CookingModeView {
                         VitaCheckmark(isOn: checked, offStyle: AnyShapeStyle(Color.secondary.opacity(0.6)))
                             .font(.title3)
                         Text(
-                            [ingredient.amount, ingredient.unit, ingredient.name]
+                            [RecipeAmountScaler.quantityText(ingredient, from: max(recipe.servings, 1), to: servings), ingredient.name]
                                 .filter { !$0.isEmpty }
                                 .joined(separator: " ")
                         )
@@ -229,6 +222,27 @@ extension CookingModeView {
                 .buttonStyle(.plain)
                 .accessibilityValue(checked ? "Abgehakt" : "")
             }
+        }
+    }
+}
+
+/// Restzeit im Sekundentakt. Eigene Ansicht, damit nur dieser Text jede
+/// Sekunde neu entsteht und nicht der ganze Kochmodus.
+private struct CookingTimerText: View {
+    let end: Date
+
+    var body: some View {
+        // Der Beginn liegt ganze Sekunden vor dem Ende: So stimmt jeder Schritt genau.
+        TimelineView(.periodic(from: end.addingTimeInterval(-86400), by: 1)) { timeline in
+            let seconds = max(0, Int(end.timeIntervalSince(timeline.date).rounded()))
+            Text(String(format: "%02d:%02d", seconds / 60, seconds % 60))
+                .font(.system(.title, design: .rounded, weight: .bold).monospacedDigit())
+                .foregroundStyle(.white)
+                .padding(.horizontal, VitaSpacing.xLarge)
+                .padding(.vertical, VitaSpacing.small)
+                .background(.white.opacity(0.16), in: Capsule())
+                .contentTransition(.numericText(countsDown: true))
+                .accessibilityLabel("Restzeit \(seconds / 60) Minuten \(seconds % 60) Sekunden")
         }
     }
 }

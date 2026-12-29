@@ -12,6 +12,12 @@ enum RecipeAmountScaler {
         return VitaFormat.decimal(scaled, upTo: scaled < 10 ? 2 : 0)
     }
 
+    /// Menge und Einheit einer Zutat für die gewählten Portionen: „400 g“.
+    static func quantityText(_ ingredient: RecipeIngredient, from baseServings: Int, to servings: Int) -> String {
+        [scale(ingredient.amount, from: baseServings, to: servings), ingredient.unit]
+            .filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
     /// Menge für die Einkaufsliste, auf die gewählte Portionenzahl umgerechnet.
     /// Was keine reine Zahl ist, wird wie bisher gelesen und nicht skaliert.
     static func quantity(_ amount: String, from baseServings: Int, to servings: Int) -> Double {

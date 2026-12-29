@@ -48,19 +48,6 @@ final class TodoListLayoutTests: XCTestCase {
         XCTAssertEqual(TodoListLayout.moving([a, b, c], id: d, by: 1), [a, b, c])
     }
 
-    // MARK: - Eingeklappt
-
-    func testToggleCollapse() {
-        let once = TodoListLayout.toggling(a, in: [], existing: [a, b])
-        XCTAssertEqual(once, [a])
-        XCTAssertEqual(TodoListLayout.toggling(a, in: once, existing: [a, b]), [])
-    }
-
-    func testToggleDropsDeletedLists() {
-        // c gibt es nicht mehr: fällt beim nächsten Umklappen weg.
-        XCTAssertEqual(TodoListLayout.toggling(b, in: [a, c], existing: [a, b]), [a, b])
-    }
-
     // MARK: - Speichern
 
     func testEncodeDecodeRoundTrip() {
@@ -73,7 +60,13 @@ final class TodoListLayoutTests: XCTestCase {
     func testStoredOrderReadsDefaults() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "TodoListLayoutTests-\(UUID().uuidString)"))
         XCTAssertEqual(TodoListLayout.storedOrder(in: defaults), [])
-        defaults.set(TodoListLayout.encode([b, a]), forKey: TodoListLayout.orderKey)
+        // Aus einer früheren Version, einmalig übernommen.
+        defaults.set(TodoListLayout.encode([b, a]), forKey: "todoLists.order")
+        TodoListLayout.adoptFormerOrder(in: defaults)
         XCTAssertEqual(TodoListLayout.storedOrder(in: defaults), [b, a])
+        XCTAssertNil(defaults.string(forKey: "todoLists.order"))
+        defaults.set(TodoListLayout.encode([a, b]), forKey: TodoListLayout.orderKey)
+        TodoListLayout.adoptFormerOrder(in: defaults)
+        XCTAssertEqual(TodoListLayout.storedOrder(in: defaults), [a, b])
     }
 }

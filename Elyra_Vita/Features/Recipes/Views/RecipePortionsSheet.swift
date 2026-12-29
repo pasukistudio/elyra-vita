@@ -46,7 +46,9 @@ struct RecipePortionsSheet: View {
                 } footer: {
                     Text("Die Nährwerte werden für die gewählte Portionenzahl gebucht.")
                 }
+                .listRowBackground(VitaPalette.card)
             }
+            .vitaList()
             .navigationTitle(BookingDayTitle.title("Gegessen", for: day))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -65,8 +67,7 @@ struct RecipePortionsSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
-        .vitaSheetBackground()
+        .vitaSheet([.medium, .large])
     }
 
     private static func format(_ value: Double) -> String {

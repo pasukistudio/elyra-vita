@@ -6,7 +6,6 @@ import SwiftUI
 /// Tagesansicht des Ernährungstagebuchs.
 struct NutritionView: View {
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
-    @Environment(\.elyraAccentColor) var accentColor
     // MARK: - Abhängigkeiten
 
     @Environment(\.modelContext) private var modelContext
@@ -27,6 +26,8 @@ struct NutritionView: View {
     var onAddEntry: (NutritionMealType, Bool) -> Void = { _, _ in }
     /// Suchfeld angetippt: „Mahlzeit“ öffnet mit dem Cursor in der Suche.
     var onSearch: () -> Void = {}
+    /// Öffnet den Verlauf eines Nährwerts.
+    var onOpenMetric: (HealthTrendMetric) -> Void = { _ in }
 
     // MARK: - Zustand
 
@@ -57,7 +58,8 @@ struct NutritionView: View {
         selectedDate: Date = .now,
         calorieGoal: Int = 1800,
         onAddEntry: @escaping (NutritionMealType, Bool) -> Void = { _, _ in },
-        onSearch: @escaping () -> Void = {}
+        onSearch: @escaping () -> Void = {},
+        onOpenMetric: @escaping (HealthTrendMetric) -> Void = { _ in }
     ) {
         self.selectedDate = selectedDate
         let start = Calendar.current.startOfDay(for: selectedDate)
@@ -70,6 +72,7 @@ struct NutritionView: View {
         self.calorieGoal = calorieGoal
         self.onAddEntry = onAddEntry
         self.onSearch = onSearch
+        self.onOpenMetric = onOpenMetric
     }
 
     // MARK: - Ansicht
@@ -79,71 +82,65 @@ struct NutritionView: View {
         List {
             VitaRootHeaderSection()
 
-            Section {
-                calorieSummary(day)
-            }
-
-            // Mehrere Knöpfe in einer Zeile brauchen `.borderless`, sonst löst
-            // die ganze Zeile den ersten Knopf aus.
-            // Ein Einstieg: Suchen öffnet die Lebensmittelsuche, der Knopf daneben
-            // den Scanner. Favoriten und eigene Lebensmittel stehen darunter.
-            Section {
-                VStack(alignment: .leading, spacing: VitaSpacing.medium) {
-                    searchRow
-                    libraryRow
-                }
-                .padding(.vertical, VitaSpacing.xxSmall)
-            }
-
-            ForEach(NutritionDiaryDay.meals) { meal in
-                let mealEntries = day.entries(for: meal)
+            Group {
                 Section {
-                    if mealEntries.isEmpty {
-                        Text("Noch nichts eingetragen")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
-                            // Ohne Fläche: eine leere Zeile darf nicht wie ein Feld oder Knopf aussehen.
-                            .listRowBackground(Color.clear)
-                            .accessibilityLabel("\(meal.title): noch nichts eingetragen")
-                    } else {
+                    calorieSummary(day)
+                }
+
+                // Mehrere Knöpfe in einer Zeile brauchen `.borderless`, sonst löst
+                // die ganze Zeile den ersten Knopf aus.
+                // Ein Einstieg: Suchen öffnet die Lebensmittelsuche, der Knopf daneben
+                // den Scanner. Favoriten und eigene Lebensmittel stehen darunter.
+                Section {
+                    VStack(alignment: .leading, spacing: VitaSpacing.medium) {
+                        searchRow
+                        libraryRow
+                    }
+                    .padding(.vertical, VitaSpacing.xxSmall)
+                }
+
+                ForEach(NutritionDiaryDay.meals) { meal in
+                    let mealEntries = day.entries(for: meal)
+                    Section {
                         ForEach(mealEntries) { entry in
                             entryRow(entry)
                         }
+                        if !isSelectingEntries { addRow(meal) }
+                    } header: {
+                        mealHeader(meal, calories: mealEntries.isEmpty ? nil : day.calories(for: meal))
                     }
-                } header: {
-                    mealHeader(meal, calories: mealEntries.isEmpty ? nil : day.calories(for: meal))
                 }
-            }
 
-            if !dayEntries.isEmpty {
-                Section {
-                    Button {
-                        isSelectingEntries.toggle()
-                        if !isSelectingEntries {
-                            selectedEntryIDs.removeAll()
-                        }
-                    } label: {
-                        Label(
-                            isSelectingEntries ? "Auswahl abbrechen" : "Einträge auswählen",
-                            systemImage: isSelectingEntries ? "xmark.circle" : "checklist"
-                        )
-                    }
-                    if isSelectingEntries {
+                if !dayEntries.isEmpty {
+                    Section {
                         Button {
-                            showingRecipeEditor = true
+                            isSelectingEntries.toggle()
+                            if !isSelectingEntries {
+                                selectedEntryIDs.removeAll()
+                            }
                         } label: {
-                            Label("Als Rezept speichern", systemImage: "book.badge.plus")
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Label(
+                                isSelectingEntries ? "Auswahl abbrechen" : "Einträge auswählen",
+                                systemImage: isSelectingEntries ? "xmark.circle" : "checklist"
+                            )
                         }
-                        .disabled(selectedEntryIDs.isEmpty)
-                    }
-                } footer: {
-                    if isSelectingEntries {
-                        Text("Die ausgewählten Lebensmittel und Mengen werden in den Rezepteditor übernommen.")
+                        if isSelectingEntries {
+                            Button {
+                                showingRecipeEditor = true
+                            } label: {
+                                Label("Als Rezept speichern", systemImage: "book.badge.plus")
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .disabled(selectedEntryIDs.isEmpty)
+                        }
+                    } footer: {
+                        if isSelectingEntries {
+                            Text("Die ausgewählten Lebensmittel und Mengen werden in den Rezepteditor übernommen.")
+                        }
                     }
                 }
             }
+            .listRowBackground(VitaPalette.card)
         }
         .vitaList()
         .navigationDestination(item: $library) { library in
@@ -194,7 +191,7 @@ struct NutritionView: View {
                     Spacer(minLength: 0)
                 }
                 // Feste Farbe statt `.secondary`: randlose Knöpfe würden sonst die Akzentfarbe nehmen.
-                .foregroundStyle(Color.secondary)
+                .foregroundStyle(VitaPalette.quietText)
                 .padding(.horizontal, VitaSpacing.medium)
                 .padding(.vertical, VitaSpacing.xSmall)
                 .frame(maxWidth: .infinity, minHeight: 44)
@@ -208,9 +205,9 @@ struct NutritionView: View {
             Button { onAddEntry(.suggested(), true) } label: {
                 Image(systemName: "barcode.viewfinder")
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(accentColor.vitaReadable)
+                    .foregroundStyle(.tint)
                     .frame(width: 44, height: 44)
-                    .background(accentColor.opacity(0.14), in: Circle())
+                    .background(.tint.opacity(0.14), in: Circle())
                     .contentShape(Circle())
             }
             .buttonStyle(.borderless)

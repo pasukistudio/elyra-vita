@@ -39,7 +39,7 @@ final class HouseholdService {
     // MARK: - Laden
 
     /// So oft werden Haushalte und Namen nach einem Abgleich höchstens neu
-    /// geladen (der Abgleich selbst läuft bei geöffneter App alle 45 Sekunden).
+    /// geladen (der Abgleich selbst läuft in den Aufgaben alle 45 Sekunden).
     static let refreshInterval: TimeInterval = 5 * 60
 
     /// Zuletzt erfolgreich geladen; für die Drosselung.
@@ -249,16 +249,18 @@ final class HouseholdService {
     // MARK: - Teilen
 
     /// Teilt eine persönliche Liste in den Haushalt. Vorher wird abgeglichen,
-    /// damit der Server den aktuellen Inhalt kopiert.
+    /// damit der Server den aktuellen Inhalt kopiert. Die Kopie hat eine neue
+    /// ID; wer die Liste gerade zeigt, zeigt danach die Kopie.
     func share(_ kind: ListKind, listID: UUID, into household: UUID) async -> Bool {
         await SyncCoordinator.shared.syncIfSignedIn()
         var shared = false
         await run {
-            let _: UUID = try await self.client.rpc("share_list", params: [
+            let copy: UUID = try await self.client.rpc("share_list", params: [
                 "kind": kind.rawValue,
                 "source_list": listID.uuidString.lowercased(),
                 "target_household": household.uuidString.lowercased(),
             ]).execute().value
+            ListSelection.replace(listID, with: copy)
             shared = true
         }
         if shared { await SyncCoordinator.shared.syncIfSignedIn() }
@@ -267,18 +269,17 @@ final class HouseholdService {
 
     /// Teilt ein persönliches Rezeptbuch samt seiner Rezepte in den Haushalt
     /// (`share_recipe_book`). Vorher wird abgeglichen, damit der Server den
-    /// aktuellen Inhalt kopiert.
-    func shareRecipeBook(_ bookID: UUID, into household: UUID) async -> Bool {
+    /// aktuellen Inhalt kopiert. Liefert die ID des neuen Buchs.
+    func shareRecipeBook(_ bookID: UUID, into household: UUID) async -> UUID? {
         await SyncCoordinator.shared.syncIfSignedIn()
-        var shared = false
+        var shared: UUID?
         await run {
-            let _: UUID = try await self.client.rpc("share_recipe_book", params: [
+            shared = try await self.client.rpc("share_recipe_book", params: [
                 "source_book": bookID.uuidString.lowercased(),
                 "target_household": household.uuidString.lowercased(),
             ]).execute().value
-            shared = true
         }
-        if shared { await SyncCoordinator.shared.syncIfSignedIn() }
+        if shared != nil { await SyncCoordinator.shared.syncIfSignedIn() }
         return shared
     }
 

@@ -4,7 +4,7 @@ extension View {
     /// Deckender Hintergrund für Eingabeblätter: In halber Höhe sind Blätter sonst
     /// durchsichtig, und der Inhalt dahinter stört.
     func vitaSheetBackground() -> some View {
-        presentationBackground(Color(.systemGroupedBackground))
+        presentationBackground(VitaPalette.background)
     }
 
     /// Übliche Darstellung eines Blatts: Höhen, deckender Hintergrund, Griff sichtbar.

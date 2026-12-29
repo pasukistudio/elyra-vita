@@ -1,4 +1,4 @@
-// Turns what push_claim() returns into the pushes for each device.
+// Turns what push_claim() and list_news_claim() return into the pushes for each device.
 import type { Environment, Push } from "./apns.ts";
 
 /** One group from push_claim(): what one person did in one household. */
@@ -69,5 +69,53 @@ export function pushes(group: Claimed): Push[] {
         vita,
       }
       : { aps: { "content-available": 1 }, vita },
+  }));
+}
+
+/** One message from list_news_claim(): someone put something on a shared list. */
+export interface ListNews {
+  household: string;
+  area: string;
+  /** Profile names, first entry first; empty for someone without a name. */
+  authors: string[];
+  /** Seconds after which the message is stale. */
+  expires_in: number;
+  devices: { token: string; environment: Environment }[];
+}
+
+/** Title and end of the sentence per area. An area missing here is not sent. */
+const areas: Record<string, { title: string; added: string }> = {
+  shopping: { title: "Einkauf", added: "etwas auf die Einkaufsliste gesetzt." },
+};
+
+/** "Anna hat", "Anna und Ben haben", "Anna und 2 weitere haben", "Jemand hat". */
+export function whoAdded(authors: string[]): string {
+  const names = authors.map((name) => clip(name)).filter((name) => name);
+  if (authors.length <= 1) return `${names[0] ?? "Jemand"} hat`;
+  if (names.length === 0) return "Mehrere Personen haben";
+  if (authors.length === 2) return `${names[0]} und ${names[1] ?? "jemand anderes"} haben`;
+  return `${names[0]} und ${authors.length - 1} weitere haben`;
+}
+
+/** Never names items, how many there are, or the list. */
+export function listPushes(news: ListNews): Push[] {
+  if (!Object.hasOwn(areas, news.area)) return [];
+  const { title, added } = areas[news.area];
+  const id = `${news.area}-${news.household}`;
+  return news.devices.map((device) => ({
+    token: device.token,
+    environment: device.environment,
+    kind: "alert",
+    collapseID: id,
+    expiresIn: news.expires_in,
+    payload: {
+      aps: {
+        alert: { title, body: `${whoAdded(news.authors)} ${added}` },
+        sound: "default",
+        "thread-id": id,
+        "interruption-level": "active",
+      },
+      vita: { kind: "list_news", area: news.area, household: news.household },
+    },
   }));
 }

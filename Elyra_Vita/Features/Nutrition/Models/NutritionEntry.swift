@@ -38,10 +38,10 @@ enum NutritionMealType: String, CaseIterable, Identifiable {
 
     var icon: String {
         switch self {
-        case .breakfast: "sunrise.fill"
-        case .lunch: "sun.max.fill"
-        case .dinner: "moon.stars.fill"
-        case .snack: "leaf.fill"
+        case .breakfast: "cup.and.saucer.fill"
+        case .lunch: "fork.knife"
+        case .dinner: "frying.pan.fill"
+        case .snack: "popcorn.fill"
         }
     }
 }

@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - Schritte und Schlaf
 
-/// Rechnet Werte aus Apple Health zu Tageswerten für die Analyse. Reine
+/// Rechnet Werte aus Apple Health zu Tageswerten für den Verlauf. Reine
 /// Funktionen, damit sie ohne HealthKit getestet werden können.
 enum AnalysisHealth {
     /// Schritte je Tag vom Starttag bis heute, Tage ohne Schritte mit 0.

@@ -1,13 +1,12 @@
-import Charts
 import SwiftUI
 import UIKit
 
 // Designsystem von Elyra Vita (Optik 2.0).
 //
 // Regeln in Kürze:
-// - Jede Bedeutung hat überall dieselbe Farbe (`VitaPalette`). „Erledigt“,
-//   Auswahl und Bedienelemente nutzen die Akzentfarbe des Profils
-//   (`elyraAccentColor`).
+// - Jeder Bereich hat überall denselben festen Ton (`VitaTone`), „erledigt“ ist
+//   immer grün. Die Akzentfarbe des Profils (`vitaAccent`) färbt Essen-Karte,
+//   Links, gewählten Tab, Hauptknöpfe und die Meldungsleiste.
 // - Karten: ruhige Fläche ohne Rand und Schatten, Radius 24 (`VitaMetrics`).
 // - Schrift nur über Textstile oder `@ScaledMetric`, damit Dynamic Type bis AX
 //   sauber skaliert.
@@ -30,13 +29,8 @@ enum VitaBrand {
 
 // MARK: - Flächen
 
-// Bedeutungsfarben und Kontrastrechnung liegen in `VitaPalette.swift`; die Uhr
-// übersetzt diese Datei mit.
-extension VitaPalette {
-    static let background = Color(uiColor: .systemGroupedBackground)
-    static let card = Color(uiColor: .secondarySystemGroupedBackground)
-}
-
+// Bedeutungsfarben, Töne, Karte und Grund sowie die Kontrastrechnung liegen in
+// `VitaPalette.swift`; die Uhr übersetzt diese Datei mit.
 extension Color {
     /// Schriftfarbe für Text und Symbole **auf** einer Fläche in dieser Farbe:
     /// Weiß oder fast Schwarz, je nach Kontrast. Passt sich Hell/Dunkel an.
@@ -64,8 +58,8 @@ extension Color {
         return Color(uiColor: UIColor { traits in
             let color = base.resolvedColor(with: traits)
             // Gegen beide Flächen prüfen; die kritischere gewinnt.
-            let card = UIColor.secondarySystemGroupedBackground.resolvedColor(with: traits)
-            let page = UIColor.systemGroupedBackground.resolvedColor(with: traits)
+            let card = UIColor(VitaPalette.card).resolvedColor(with: traits)
+            let page = UIColor(VitaPalette.background).resolvedColor(with: traits)
             let onCard = VitaContrast.readable(color, on: card)
             return VitaContrast.readable(onCard, on: page)
         })
@@ -96,10 +90,6 @@ enum VitaSpacing {
     static let cards: CGFloat = 14
     /// Luft zwischen Umschalter/Tagesstreifen und erster Karte.
     static let belowHeader: CGFloat = 6
-    /// Leere Seite ohne Liste: so weit rückt der Kopf ein, damit er genau dort
-    /// steht, wo ihn eine Liste (`vitaList`) hinsetzt. Sonst springt der
-    /// Umschalter in Planen beim Wechsel zwischen leeren und vollen Bereichen.
-    static let emptyPageTop: CGFloat = 17
 }
 
 // MARK: - Typografie
@@ -107,8 +97,6 @@ enum VitaSpacing {
 extension Font {
     /// Große Kennzahl einer Karte („1.095“). Skaliert mit Dynamic Type.
     static let vitaHero = Font.largeTitle.weight(.bold).monospacedDigit()
-    /// Wert in Karten („80,6 kg“).
-    static let vitaValue = Font.title2.weight(.bold).monospacedDigit()
     /// Kleine Kennzahl („2.200“ neben dem Ring).
     static let vitaStat = Font.title3.weight(.semibold).monospacedDigit()
     /// Kartentitel.
@@ -121,18 +109,27 @@ extension Font {
 
 extension View {
     /// Nur der Kartenhintergrund, wenn der Inhalt eigene Abstände mitbringt.
-    func vitaCardBackground() -> some View {
+    func vitaCardBackground(_ color: Color = VitaPalette.card) -> some View {
         background(
-            VitaPalette.card,
+            color,
             in: RoundedRectangle(cornerRadius: VitaMetrics.cardRadius, style: .continuous)
         )
     }
 
-    /// Ruhige Karte ohne Rahmen und Schatten für alle Seiten.
-    func vitaCard(padding: CGFloat = VitaMetrics.cardPadding) -> some View {
+    /// Ruhige Karte ohne Rahmen und Schatten für alle Seiten. `background` für
+    /// die Karte in der Akzentfarbe und getönte Kopfkarten.
+    func vitaCard(padding: CGFloat = VitaMetrics.cardPadding, background: Color = VitaPalette.card) -> some View {
         self.padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .vitaCardBackground()
+            .vitaCardBackground(background)
+    }
+
+    /// Ruhiger Seitengrund bis an alle Ränder.
+    func vitaPageBackground() -> some View {
+        ZStack {
+            VitaPalette.background.ignoresSafeArea()
+            self
+        }
     }
 
     /// Einheitliche Liste mit Karten-Abschnitten: gruppiert, ruhige Abstände,
@@ -141,23 +138,24 @@ extension View {
         listStyle(.insetGrouped)
             .listSectionSpacing(VitaSpacing.large)
             .contentMargins(.top, VitaSpacing.belowHeader, for: .scrollContent)
+            .scrollContentBackground(.hidden)
+            .background(VitaPalette.background)
     }
 }
 
-/// Karte als eigener Baustein, wenn kein Modifier passt.
-struct VitaCard<Content: View>: View {
-    var padding: CGFloat = VitaMetrics.cardPadding
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        content.vitaCard(padding: padding)
+extension View {
+    /// Formular eines Blatts auf dem Seitengrund. Die Zeilen bekommen
+    /// `VitaPalette.card` als `listRowBackground`.
+    func vitaForm() -> some View {
+        scrollContentBackground(.hidden)
+            .background(VitaPalette.background)
     }
 }
 
 // MARK: - Knöpfe
 
 /// Gefüllter Hauptknopf im Systemstil, aber mit lesbarer Schrift auf jeder
-/// Akzentfarbe (Weiß auf Türkis oder Gelb wäre unter 3:1).
+/// Farbe (Weiß auf Türkis oder Gelb wäre unter 3:1).
 struct VitaProminentButtonStyle: PrimitiveButtonStyle {
     /// Füllfarbe; ohne Angabe die Akzentfarbe des Profils.
     var tint: Color?
@@ -169,13 +167,13 @@ struct VitaProminentButtonStyle: PrimitiveButtonStyle {
     private struct VitaProminentButton: View {
         let configuration: Configuration
         let tint: Color?
-        @Environment(\.elyraAccentColor) private var accentColor
+        @Environment(\.vitaAccent) private var accent
 
         var body: some View {
-            let fill = tint ?? accentColor
+            let fill = tint ?? accent.button
             Button(role: configuration.role, action: configuration.trigger) {
                 configuration.label
-                    .foregroundStyle(fill.vitaOnColor)
+                    .foregroundStyle(tint?.vitaOnColor ?? accent.buttonText)
             }
             .buttonStyle(.borderedProminent)
             .tint(fill)
@@ -315,32 +313,6 @@ struct VitaIconTile: View {
     }
 }
 
-/// Ruhige Variante: Symbol in der Farbe auf zartem Kreis (Listenzeilen).
-/// Wächst mit der Schrift, höchstens auf das 1,6-Fache.
-struct VitaSymbolBadge: View {
-    let systemImage: String
-    let color: Color
-    private let baseSize: CGFloat
-    @ScaledMetric private var size: CGFloat
-
-    init(systemImage: String, color: Color, size: CGFloat = 32) {
-        self.systemImage = systemImage
-        self.color = color
-        baseSize = size
-        _size = ScaledMetric(wrappedValue: size, relativeTo: .body)
-    }
-
-    var body: some View {
-        let side = min(size, baseSize * 1.6)
-        Image(systemName: systemImage)
-            .font(.body)
-            .foregroundStyle(color)
-            .frame(width: side, height: side)
-            .background(color.opacity(0.14), in: Circle())
-            .accessibilityHidden(true)
-    }
-}
-
 // MARK: - Bewegung und Rückmeldung
 
 extension View {
@@ -385,7 +357,8 @@ struct VitaEmptyState<Actions: View>: View {
         } description: {
             Text(message)
         } actions: {
-            actions()
+            // Sonst nur 28 pt hoch.
+            actions().controlSize(.large)
         }
     }
 }
@@ -490,39 +463,5 @@ struct VitaMacroBar: View {
             return "\(VitaFormat.grams(value)) · \(VitaFormat.number(min(max(share, 0), 1) * 100)) %"
         }
         return VitaFormat.grams(value)
-    }
-}
-
-// MARK: - Mini-Diagramm
-
-/// Kleiner Verlauf ohne Achsen (Gewicht auf Heute). Beschnitten, damit die
-/// Fläche nicht über den Kartenrand malt.
-struct VitaSparkline: View {
-    let values: [Double]
-    let color: Color
-
-    var body: some View {
-        let low = (values.min() ?? 0) - 1
-        let high = (values.max() ?? 1) + 1
-        Chart {
-            ForEach(Array(values.enumerated()), id: \.offset) { index, value in
-                AreaMark(
-                    x: .value("Tag", index),
-                    yStart: .value("Min", low),
-                    yEnd: .value("Wert", value)
-                )
-                .interpolationMethod(.catmullRom)
-                .foregroundStyle(LinearGradient(colors: [color.opacity(0.3), .clear], startPoint: .top, endPoint: .bottom))
-                LineMark(x: .value("Tag", index), y: .value("Wert", value))
-                    .interpolationMethod(.catmullRom)
-                    .foregroundStyle(color)
-            }
-        }
-        .chartXAxis(.hidden)
-        .chartYAxis(.hidden)
-        .chartYScale(domain: low ... high)
-        .chartPlotStyle { $0.clipped() }
-        .clipped()
-        .accessibilityHidden(true)
     }
 }

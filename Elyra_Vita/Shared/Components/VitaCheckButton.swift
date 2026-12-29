@@ -2,7 +2,8 @@ import SwiftUI
 
 // MARK: - VitaCheckmark
 
-/// Abhak-Symbol: gefüllter Haken in der Akzentfarbe, sonst ein leerer Kreis.
+/// Abhak-Symbol: gefüllter grüner Haken, sonst ein leerer Kreis. Bei reiner
+/// Auswahl (`feedback` aus) in der Akzentfarbe, denn dort ist nichts erledigt.
 struct VitaCheckmark: View {
     let isOn: Bool
     /// Farbe des leeren Kreises.
@@ -22,7 +23,11 @@ struct VitaCheckmark: View {
 
     private var symbol: some View {
         Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
-            .foregroundStyle(isOn ? AnyShapeStyle(accentColor) : offStyle)
+            .symbolRenderingMode(isOn ? .palette : .monochrome)
+            .foregroundStyle(
+                isOn ? AnyShapeStyle(feedback ? .white : accentColor.vitaOnColor) : offStyle,
+                feedback ? VitaTone.done.solid : accentColor
+            )
     }
 }
 

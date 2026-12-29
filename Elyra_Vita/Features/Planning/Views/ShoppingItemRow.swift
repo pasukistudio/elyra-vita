@@ -2,71 +2,64 @@ import SwiftUI
 
 // MARK: - ShoppingItemRow
 
-/// Ein Einkaufsartikel als Listenzeile: Kreis hakt ab, Tipp auf den Text öffnet
-/// das Bearbeiten, Menge rechts.
+/// Ein Einkaufsartikel als Listenzeile: Ein Tipp legt ihn in den Wagen, die
+/// Menge steht rechts (bei sehr großer Schrift darunter).
 struct ShoppingItemRow: View {
     let item: ShoppingListItem
-    /// Notiz, Wischen nach rechts sowie Abhaken und Löschen im Kontextmenü;
-    /// nur in der Liste selbst, nicht auf der Planungsseite.
-    var showsDetails = false
+    /// Ein Tipp öffnet das Bearbeiten statt abzuhaken.
+    var isEditing = false
     let onToggle: () -> Void
     let onEdit: () -> Void
     let onDelete: () -> Void
 
-    var body: some View {
-        HStack(spacing: VitaSpacing.medium) {
-            VitaCheckButton(isOn: item.isCompleted, label: item.name, action: onToggle)
-                .font(.title3)
+    private var amount: String {
+        "\(VitaFormat.amount(item.quantity)) \(item.unit)"
+    }
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.name)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .strikethrough(item.isCompleted)
-                    .foregroundStyle(item.isCompleted ? .secondary : .primary)
-                if showsDetails, !item.note.isEmpty {
-                    Text(item.note)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+    var body: some View {
+        VitaCheckRow(
+            title: item.name,
+            isDone: item.isCompleted,
+            spokenDetails: item.note.isEmpty ? amount : "\(amount), \(item.note)",
+            spokenState: item.isCompleted ? "im Wagen" : "offen",
+            onEdit: isEditing ? onEdit : nil,
+            onToggle: onToggle
+        ) {
+            if !item.note.isEmpty {
+                Text(item.note)
+                    .font(.subheadline)
+                    .foregroundStyle(VitaPalette.quietText)
             }
-            Spacer()
-            Text("\(VitaFormat.amount(item.quantity)) \(item.unit)")
+        } trailing: {
+            Text(amount)
                 .font(.subheadline.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .foregroundStyle(VitaPalette.quietText)
         }
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onEdit)
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
-            if showsDetails {
-                Button(
-                    item.isCompleted ? "Offen" : "Erledigt",
-                    systemImage: item.isCompleted ? "arrow.uturn.backward" : "checkmark",
-                    action: onToggle
-                )
-                .tint(.green)
-            }
+            Button(
+                item.isCompleted ? "Offen" : "Im Wagen",
+                systemImage: item.isCompleted ? "arrow.uturn.backward" : "checkmark",
+                action: onToggle
+            )
+            .tint(.green)
         }
-        .swipeActions {
-            Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
+        .swipeActions(allowsFullSwipe: false) {
+            // Ohne Rolle: Sie nähme die Zeile schon vor der Rückfrage heraus, und die Liste stürzt ab.
+            Button("Löschen", systemImage: "trash", action: onDelete)
                 .tint(.red)
             Button("Bearbeiten", systemImage: "pencil", action: onEdit)
-                .tint(.blue)
+                .tint(Color(light: 0x56646A, dark: 0x56646A))
         }
         .contextMenu {
             Button("Bearbeiten", systemImage: "pencil", action: onEdit)
-            if showsDetails {
-                Button(
-                    item.isCompleted ? "Als offen markieren" : "Als erledigt markieren",
-                    systemImage: item.isCompleted ? "arrow.uturn.backward" : "checkmark",
-                    action: onToggle
-                )
-            }
+            Button(
+                item.isCompleted ? "Als offen markieren" : "Als erledigt markieren",
+                systemImage: item.isCompleted ? "arrow.uturn.backward" : "checkmark",
+                action: onToggle
+            )
             ShoppingCategoryMenu(item: item)
             ShoppingStapleButton(item: item)
-            if showsDetails {
-                Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
-            }
+            Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
         }
     }
 }

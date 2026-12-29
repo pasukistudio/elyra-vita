@@ -44,55 +44,72 @@ struct WaterEntryView: View {
     // MARK: - Schnellwahl
 
     private var presetList: some View {
-        List {
-            ForEach(presets, id: \.self) { milliliters in
-                Button {
-                    store.save(milliliters: milliliters)
-                    showsConfirmation = true
-                } label: {
-                    Label {
-                        Text("\(VitaFormat.number(milliliters)) ml")
-                    } icon: {
-                        Image(systemName: "drop.fill").foregroundStyle(VitaPalette.water)
+        ScrollView {
+            VStack(spacing: 8) {
+                todayCard
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 8) {
+                    ForEach(presets, id: \.self) { milliliters in
+                        Button("\(VitaFormat.number(milliliters)) ml") {
+                            store.save(milliliters: milliliters)
+                            showsConfirmation = true
+                        }
+                        .buttonStyle(.watch(.tone(.water)))
+                        .accessibilityLabel("\(VitaFormat.number(milliliters)) Milliliter trinken")
                     }
                 }
+                Button("Andere Menge") { showsCustomAmount = true }
+                    .buttonStyle(.watch(.tone(.water)))
+                WatchStandLabel()
             }
-            Button {
-                showsCustomAmount = true
-            } label: {
-                Label("Andere Menge", systemImage: "digitalcrown.horizontal.arrow.clockwise")
-            }
-            Text("Heute \(VitaFormat.number(store.todayMilliliters)) ml")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .listRowBackground(Color.clear)
-            WatchStandLabel()
         }
+    }
+
+    /// Stand und Ziel zuerst, wie auf der Karte „Wasser“ des iPhones.
+    private var todayCard: some View {
+        let total = store.todayMilliliters
+        let goal = store.goalMilliliters.flatMap { $0 > 0 ? $0 : nil }
+        let isUnknown = store.state == nil && total == 0
+        return WatchHeaderCard {
+            VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 0) {
+                    if isUnknown {
+                        Text("Noch nicht geladen").font(.headline)
+                        Text("Eintragen geht trotzdem.")
+                            .font(.footnote)
+                            .foregroundStyle(VitaPalette.quietText)
+                    } else {
+                        let amount = Text("\(VitaFormat.number(total)) ml")
+                            .font(.title2.bold().monospacedDigit())
+                            .contentTransition(.numericText(value: Double(total)))
+                        let target = Text(goal.map { "von \(VitaFormat.number($0))" } ?? "heute")
+                            .font(.footnote)
+                            .foregroundStyle(VitaPalette.quietText)
+                        ViewThatFits(in: .horizontal) {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) { amount; target }
+                            VStack(alignment: .leading, spacing: 0) { amount; target }
+                        }
+                    }
+                }
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+                if let goal {
+                    WatchSegmentBar(
+                        segments: 10, filled: min(10, Double(total) / Double(goal) * 10), tone: .water
+                    )
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Andere Menge (Crown)
 
     private var entryView: some View {
-        VStack(spacing: 6) {
-            Button {
-                store.save(milliliters: amount)
-                showsConfirmation = true
-            } label: {
-                VStack(spacing: 0) {
-                    Text(amount, format: .number.locale(VitaFormat.locale))
-                        .font(.system(size: 40, weight: .semibold, design: .rounded).monospacedDigit())
-                        .minimumScaleFactor(0.6)
-                        .lineLimit(1)
-                    Text("ml trinken")
-                        .font(.footnote)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
-                // Schwarz auf Cyan: Weiß wäre zu schwach.
-                .foregroundStyle(.black)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(VitaPalette.water)
+        VStack(spacing: 8) {
+            WatchAmountCard(
+                value: VitaFormat.number(amount), unit: "ml",
+                detail: "Heute \(VitaFormat.number(store.todayMilliliters)) ml", tone: .water
+            )
             .focusable()
             .focused($crownFocused)
             .digitalCrownRotation(
@@ -106,61 +123,30 @@ struct WaterEntryView: View {
             )
             .onAppear { crownFocused = true }
 
-            Text("Heute \(VitaFormat.number(store.todayMilliliters)) ml")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-            Text("Crown drehen")
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
+            Button("Eintragen") {
+                store.save(milliliters: amount)
+                showsConfirmation = true
+            }
+            .buttonStyle(.watch(.main(.water)))
+            WatchCrownHint()
         }
+        .watchEntryPage()
     }
 
     // MARK: - Rückmeldung
 
     private var statusView: some View {
-        VStack(spacing: 8) {
-            if store.feedback.showsRejection {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.largeTitle)
-                    .foregroundStyle(.orange)
-                Text("Nicht übernommen")
-                    .font(.headline)
-                Button("Zurück") { close() }
-            } else if store.feedback.lastSavedConfirmed {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 52))
-                    .foregroundStyle(Color.accentColor)
-                Text("Gespeichert")
-                    .font(.headline)
-                Button("Rückgängig") {
-                    store.undoLastSaved()
-                    close()
-                }
-                .controlSize(.small)
-                .task {
-                    // Etwas länger stehen lassen, damit „Rückgängig" erreichbar bleibt.
-                    try? await Task.sleep(for: .seconds(5))
-                    close()
-                }
-            } else {
-                ProgressView()
-                Text("Wartet aufs iPhone")
-                    .font(.headline)
-                    .multilineTextAlignment(.center)
-                Text("Geht raus, sobald das iPhone da ist.")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                VStack(spacing: 4) {
-                    Button("Rückgängig") {
-                        store.undoLastSaved()
-                        close()
-                    }
-                    Button("Neue Menge") { close() }
-                }
-                .controlSize(.small)
-            }
-        }
+        WatchEntryStatusView(
+            feedback: store.feedback,
+            againTitle: "Neue Menge",
+            // Etwas länger stehen lassen, damit „Rückgängig“ erreichbar bleibt.
+            confirmationSeconds: 5,
+            undo: {
+                store.undoLastSaved()
+                close()
+            },
+            close: close
+        )
     }
 
     private func close() {

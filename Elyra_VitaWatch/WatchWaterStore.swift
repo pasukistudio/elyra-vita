@@ -47,6 +47,12 @@ final class WatchWaterStore {
         if let stored = WatchDefaults.load(WatchWaterState.self, key: Self.stateKey) {
             state = stored
         }
+        #if DEBUG
+        if WatchChoreDemo.isRequested {
+            queue = []
+            state = WatchChoreDemo.isNotLoaded ? nil : WatchChoreDemo.waterState()
+        }
+        #endif
         publishWidgets()
     }
 

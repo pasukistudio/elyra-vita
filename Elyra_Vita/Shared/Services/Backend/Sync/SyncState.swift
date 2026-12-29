@@ -27,7 +27,8 @@ struct SyncState: Codable, Equatable {
     /// mit den mehreren Wochentagen (`weekdays`), 3 = dazu mit der Anzahl je
     /// Woche oder Monat (`times_per_period`), 4 = dazu mit dem Abstand bei
     /// „bei Bedarf“ (`cooldown_minutes`), 5 = dazu mit dem Kennzeichen
-    /// „einmalig“ (`once`).
+    /// „einmalig“ (`once`), 6 = dazu mit Symbol und Farbe einer Aufgabe
+    /// (`symbol_name`, `color_name`).
     var format = 0
     /// Stand des Änderungszählers für die Erledigungen je Haushalt. Eigener
     /// Zähler, weil sie später dazukamen und einmal ab 0 geladen werden.
@@ -48,6 +49,9 @@ struct SyncState: Codable, Equatable {
     /// Dasselbe beim Umstieg auf Format 5: Diese Zeilen bekommen den Plan
     /// „einmalig“ vom Server, bevor sie hochgehen.
     var pendingOnceMerge: Set<String> = []
+    /// Beim Umstieg auf Format 6: alle Aufgaben, bis sie einmal mit Symbol und
+    /// Farbe neu geladen sind. Bei ihnen gilt die Wahl von hier, sonst die vom Server.
+    var pendingStyleMerge: Set<String> = []
     /// Ob der Server das Auslassen einer Runde kennt (`skip_task`, Spalte
     /// `task_completions.skipped`). Ändert keine Fingerabdrücke: Ausgelassene
     /// Runden kommen als Erledigungen mit 0 Punkten.
@@ -78,7 +82,7 @@ struct SyncState: Codable, Equatable {
     var keptLocal: [String: Int] = [:]
 
     /// Aktueller Stand der Fingerabdrücke.
-    static let currentFormat = 5
+    static let currentFormat = 6
     /// Bereich der persönlichen Zeilen in `groupCursors`.
     static let personalScope = "personal"
 
@@ -101,6 +105,7 @@ struct SyncState: Codable, Equatable {
         skippingAvailable = try container.decodeIfPresent(Bool.self, forKey: .skippingAvailable) ?? false
         pendingOnDemandMerge = try container.decodeIfPresent(Set<String>.self, forKey: .pendingOnDemandMerge) ?? []
         pendingOnceMerge = try container.decodeIfPresent(Set<String>.self, forKey: .pendingOnceMerge) ?? []
+        pendingStyleMerge = try container.decodeIfPresent(Set<String>.self, forKey: .pendingStyleMerge) ?? []
         groupCursors = try container.decodeIfPresent([String: Int].self, forKey: .groupCursors) ?? [:]
         recipesAvailable = try container.decodeIfPresent(Bool.self, forKey: .recipesAvailable) ?? false
         recipesMerged = try container.decodeIfPresent(Bool.self, forKey: .recipesMerged) ?? false
@@ -218,6 +223,9 @@ struct SyncState: Codable, Equatable {
 
     /// Ob der Server „einmalig“ kennt und die Fingerabdrücke das Kennzeichen enthalten.
     var includesOnce: Bool { format >= 5 }
+
+    /// Ob der Server Symbol und Farbe einer Aufgabe kennt und die Fingerabdrücke sie enthalten.
+    var includesTaskStyle: Bool { format >= 6 }
 
     static func key(_ table: SyncTable, _ id: String) -> String {
         "\(table.rawValue)/\(id)"

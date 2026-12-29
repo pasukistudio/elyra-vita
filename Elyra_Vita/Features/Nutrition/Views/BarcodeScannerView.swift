@@ -393,7 +393,7 @@ private struct ScanResultCard: View {
                 Text("Produkt nicht gefunden")
                     .font(.headline)
                 Text("Der Barcode \(barcode) ist noch nicht bekannt. "
-                    + (allowsCreation ? "Du kannst das Produkt selbst anlegen." : "Lege es unter Ernährung selbst an."))
+                    + (allowsCreation ? "Du kannst das Produkt selbst anlegen." : "Lege es auf Heute unter Mahlzeiten bei „Meine Lebensmittel“ an."))
                     .font(.subheadline)
                 actions(confirm: allowsCreation ? "Selbst anlegen" : nil)
             case let .incomplete(product):
@@ -401,7 +401,7 @@ private struct ScanResultCard: View {
                     .font(.headline)
                 Text("Das Produkt ist bekannt, aber ohne Kalorien. "
                     + (allowsCreation ? "Du kannst es mit den Werten von der Packung anlegen."
-                        : "Lege es unter Ernährung mit den Werten von der Packung an."))
+                        : "Lege es auf Heute unter Mahlzeiten bei „Meine Lebensmittel“ mit den Werten von der Packung an."))
                     .font(.subheadline)
                 actions(confirm: allowsCreation ? "Selbst anlegen" : nil)
             }

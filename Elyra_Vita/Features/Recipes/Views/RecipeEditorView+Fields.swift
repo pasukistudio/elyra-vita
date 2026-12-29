@@ -1,31 +1,16 @@
 import SwiftUI
 
 extension RecipeEditorView {
+    /// Nur der Name ist Pflicht; Zutaten und Schritte lassen sich nachtragen.
     var canSave: Bool {
         !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && ingredients.contains { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-            && steps.contains { !$0.instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 
-    /// Hat der Nutzer schon etwas eingetragen? Vorher bleibt der Hinweis oben weg,
-    /// damit ein neues, leeres Rezept nicht gleich mahnt.
+    /// Steht schon etwas da, das ein Import ersetzen würde?
     var hasRecipeInput: Bool {
         !title.trimmingCharacters(in: .whitespaces).isEmpty
             || ingredients.contains { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
             || steps.contains { !$0.instruction.trimmingCharacters(in: .whitespaces).isEmpty }
-    }
-
-    /// Pflichtangaben, die zum Speichern noch fehlen (für den Hinweis oben im Formular).
-    var missingRequirements: [String] {
-        var missing: [String] = []
-        if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { missing.append("Name") }
-        if !ingredients.contains(where: { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
-            missing.append("Zutat")
-        }
-        if !steps.contains(where: { !$0.instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
-            missing.append("Schritt")
-        }
-        return missing
     }
 
     /// `number`: die Stelle in der Liste, wie sie gespeichert wird. Die alte
@@ -35,21 +20,22 @@ extension RecipeEditorView {
             HStack(alignment: .top, spacing: 10) {
                 Text(String(number))
                     .font(.headline)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 24)
-                TextField("Zubereitungsschritt", text: step.instruction, axis: .vertical)
+                    .foregroundStyle(VitaTone.food.text)
+                    .frame(minWidth: 24)
+                TextField("Was ist zu tun?", text: step.instruction, axis: .vertical)
             }
             Stepper(
                 step.wrappedValue.durationSeconds == 0
-                    ? "Kein Schritt-Timer"
-                    : "Schritt-Timer: \(step.wrappedValue.durationSeconds / 60) Min.",
+                    ? "Ohne Timer"
+                    : "Timer: \(step.wrappedValue.durationSeconds / 60) Min.",
                 value: Binding(
                     get: { step.wrappedValue.durationSeconds / 60 },
                     set: { step.wrappedValue.durationSeconds = max(0, $0 * 60) }
                 ),
                 in: 0 ... 180
             )
-            .font(.caption)
+            .font(.subheadline)
+            .foregroundStyle(VitaPalette.quietText)
         }
     }
 
@@ -70,23 +56,30 @@ extension RecipeEditorView {
         }
     }
 
-    /// Menge, Einheit und Lebensmittel; die Eingabetaste springt ins nächste Feld
-    /// und legt nach der letzten Zutat eine neue an.
+    /// Menge, Einheit und Zutat; die Eingabetaste springt ins nächste Feld und
+    /// legt nach der letzten Zutat eine neue an. Bei sehr großer Schrift steht
+    /// der Name in einer eigenen Zeile.
     func ingredientRow(_ ingredient: Binding<IngredientDraft>) -> some View {
         let id = ingredient.wrappedValue.id
-        return HStack(spacing: VitaSpacing.small) {
-            TextField("Menge", text: ingredient.amount)
-                .frame(width: 64)
-                .monospacedDigit()
-                .focused($focusedField, equals: .ingredientAmount(id))
-                .submitLabel(.next)
-                .onSubmit { focusedField = .ingredientUnit(id) }
-            TextField("Einheit", text: ingredient.unit)
-                .frame(width: 64)
-                .focused($focusedField, equals: .ingredientUnit(id))
-                .submitLabel(.next)
-                .onSubmit { focusedField = .ingredientName(id) }
-            TextField("Lebensmittel", text: ingredient.name)
+        let isLarge = dynamicTypeSize.isAccessibilitySize
+        let layout = isLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: VitaSpacing.small))
+            : AnyLayout(HStackLayout(spacing: VitaSpacing.small))
+        return layout {
+            HStack(spacing: VitaSpacing.small) {
+                TextField("Menge", text: ingredient.amount)
+                    .frame(width: isLarge ? nil : 64)
+                    .monospacedDigit()
+                    .focused($focusedField, equals: .ingredientAmount(id))
+                    .submitLabel(.next)
+                    .onSubmit { focusedField = .ingredientUnit(id) }
+                TextField("Einheit", text: ingredient.unit)
+                    .frame(width: isLarge ? nil : 64)
+                    .focused($focusedField, equals: .ingredientUnit(id))
+                    .submitLabel(.next)
+                    .onSubmit { focusedField = .ingredientName(id) }
+            }
+            TextField("Zutat", text: ingredient.name)
                 .focused($focusedField, equals: .ingredientName(id))
                 .submitLabel(.next)
                 .onSubmit { focusNextIngredient(after: id) }

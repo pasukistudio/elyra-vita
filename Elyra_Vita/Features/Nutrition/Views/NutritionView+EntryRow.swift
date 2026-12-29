@@ -3,44 +3,43 @@ import SwiftUI
 // MARK: - Mahlzeiten und Einträge
 
 extension NutritionView {
-    /// Kopf einer Mahlzeit: Symbolkachel, Titel, Kcal-Summe und Plus.
-    /// Ohne Einträge entfällt die Summe, damit leere Mahlzeiten niedrig bleiben.
+    /// Kopf einer Mahlzeit: Symbol, Titel und Kalorien. Eingetragene Mahlzeiten
+    /// haben ein sattes Feld, leere ein zartes.
     func mealHeader(_ meal: NutritionMealType, calories: Int?) -> some View {
         HStack(spacing: VitaSpacing.medium) {
-            VitaIconTile(systemImage: meal.icon, color: meal.color, size: 30)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(meal.title)
-                    .font(.headline)
-                    .foregroundStyle(Color.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                if let calories {
-                    // Feste Farben: Abschnittsköpfe dimmen hierarchische Stile zusätzlich.
-                    Text(VitaFormat.kcal(calories))
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(Color.secondary)
-                        .contentTransition(.numericText(value: Double(calories)))
-                        .animation(.smooth, value: calories)
-                }
+            if calories != nil {
+                VitaIconTile(systemImage: meal.icon, color: VitaPalette.calories)
+            } else {
+                VitaSymbolField(systemImage: meal.icon, color: VitaPalette.calories, size: 32)
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
+            VitaListTitle(title: meal.title)
             Spacer(minLength: VitaSpacing.small)
-            Button { onAddEntry(meal, false) } label: {
-                Image(systemName: "plus")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(accentColor.vitaReadable)
-                    .frame(width: 34, height: 34)
-                    .background(accentColor.opacity(0.15), in: Circle())
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
+            if let calories {
+                // Feste Farbe: Abschnittsköpfe dimmen hierarchische Stile zusätzlich.
+                Text(VitaFormat.kcal(calories))
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(VitaPalette.quietText)
+                    .contentTransition(.numericText(value: Double(calories)))
+                    .animation(.smooth, value: calories)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Zu \(meal.title) hinzufügen")
-            .accessibilityIdentifier("nutrition.add.\(meal.rawValue)")
         }
         .textCase(nil)
-        .padding(.bottom, VitaSpacing.xxSmall)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    /// Letzte Zeile jeder Mahlzeit, auch wenn noch nichts eingetragen ist.
+    func addRow(_ meal: NutritionMealType) -> some View {
+        Button { onAddEntry(meal, false) } label: {
+            Label("Eintragen", systemImage: "plus")
+                .fontWeight(.medium)
+                .foregroundStyle(.tint)
+                .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(meal.title) eintragen")
+        .accessibilityIdentifier("nutrition.add.\(meal.rawValue)")
     }
 
     /// Echte Listenzeile: Tippen bearbeitet, nach links wischen löscht,
@@ -114,7 +113,8 @@ extension NutritionView {
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if !isSelectingEntries {
-                Button("Löschen", systemImage: "trash", role: .destructive) {
+                // Ohne Rolle: Sie nähme die Zeile schon vor der Rückfrage heraus, und die Liste stürzt ab.
+                Button("Löschen", systemImage: "trash") {
                     deletingEntry = entry
                 }
                 .tint(.red)
@@ -167,25 +167,11 @@ extension NutritionView {
         }
     }
 
-    /// „60 g“, „1 Portion(en)“ oder „2 Stück“, mit Marke dahinter.
+    /// „60 g“, „1 Portion“ oder „2 Stück“, mit Marke dahinter.
     func entryDetail(_ entry: NutritionEntry) -> String {
         let amount = VitaFormat.amount(entry.amount)
-        let unit = entry.unit == "portion" ? "Portion(en)" : displayUnit(for: entry.unit)
+        let unit = entry.unit == "portion" ? (entry.amount == 1 ? "Portion" : "Portionen") : displayUnit(for: entry.unit)
         let quantity = "\(amount) \(unit)"
         return entry.brand.isEmpty ? quantity : "\(quantity) · \(entry.brand)"
-    }
-}
-
-// MARK: - Farben der Mahlzeiten
-
-extension NutritionMealType {
-    /// Farbe der Symbolkachel im Tagebuch.
-    var color: Color {
-        switch self {
-        case .breakfast: .orange
-        case .lunch: .yellow
-        case .dinner: .indigo
-        case .snack: .green
-        }
     }
 }

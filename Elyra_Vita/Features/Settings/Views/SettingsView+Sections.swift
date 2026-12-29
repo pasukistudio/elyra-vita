@@ -120,17 +120,15 @@ extension SettingsView {
 
     func customColorRow(profile: UserSettings) -> some View {
         PresetColorSelectionView(
-            selection: Binding(
-                get: { profile.customAccentHex },
-                set: { profile.customAccentHex = $0 }
-            ),
+            selection: AppAccentColor(rawValue: profile.accentColorRawValue),
+            customHex: profile.customAccentHex,
+            // Die eigene Farbe bleibt beim Ausprobieren der Voreinstellungen gespeichert.
             onPresetSelected: { preset in
-                profile.customAccentHex = preset.hex
-                profile.accentColorRawValue = AppAccentColor(rawValue: preset.rawValue).rawValue
+                profile.accentColorRawValue = preset.rawValue
                 profile.markUpdated()
                 saveSettings()
             },
-            onCustomColorChanged: { hex in
+            onCustomColorSelected: { hex in
                 profile.customAccentHex = hex
                 profile.accentColorRawValue = AppAccentColor.custom.rawValue
                 profile.markUpdated()
@@ -180,10 +178,18 @@ extension SettingsView {
                     }
                 }
             }
+
+            if push.offersListNews {
+                ListNewsToggle { await refreshPermissions() }
+            }
         } header: {
             Text("Erinnerungen")
         } footer: {
-            Text(push.isOffered ? reminderState.footer + " " + Self.completionsFooter : reminderState.footer)
+            Text([
+                reminderState.footer,
+                push.isOffered ? Self.completionsFooter : nil,
+                push.offersListNews ? ListNewsToggle.footer : nil,
+            ].compactMap(\.self).joined(separator: " "))
         }
     }
 

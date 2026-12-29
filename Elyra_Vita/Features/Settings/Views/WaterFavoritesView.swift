@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Verwaltet die Wasser-Favoriten: frei wählbare Mengen, die auf Heute, in
-/// Erfassen, im Wasser-Blatt und auf der Uhr als Schnellwahl erscheinen.
+/// Verwaltet die Wasser-Favoriten: frei wählbare Mengen, die auf Heute,
+/// im Wasser-Blatt und auf der Uhr als Schnellwahl erscheinen.
 struct WaterFavoritesView: View {
     @State private var favorites = WaterFavorites.load()
     @State private var newAmount = 250

@@ -1,86 +1,41 @@
 import SwiftUI
-import UIKit
 
-// Bausteine im Stil des iPhones (Optik 2.0). Die Uhr ist immer dunkel.
+// Zeilen, Kreise und Zeitgeber der Uhr. Karten und Knöpfe: `WatchCards.swift`.
+// Die Uhr ist immer dunkel und nutzt die dunklen Werte von `VitaTone`.
 
 enum WatchDesign {
     static let cardRadius: CGFloat = 20
-    /// Ruhige Kartenfläche ohne Rand und Schatten.
-    static let card = Color(white: 0.13)
-}
-
-extension Color {
-    /// Fläche für weiße Symbole: nur so weit abgedunkelt, dass Weiß darauf 3:1 erreicht.
-    var watchSymbolFill: Color {
-        Color(uiColor: VitaContrast.symbolFill(UIColor(self)))
-    }
+    /// Dichter als üblich, damit mehr Einträge ohne Drehen zu sehen sind.
+    static let sectionSpacing: CGFloat = 4
+    /// Ruhiger Knopf: heller als `VitaPalette.card`, damit er nicht wie eine Infokarte aussieht.
+    static let quietButton = Color(light: 0x2C3A3C, dark: 0x2C3A3C)
 }
 
 extension View {
+    /// Dichte Liste: mehr Einträge ohne Drehen, flache Zeilen ohne Leerraum.
+    func watchDenseList() -> some View {
+        listSectionSpacing(WatchDesign.sectionSpacing)
+            .environment(\.defaultMinListRowHeight, 32)
+    }
+
     /// Zeile einer Liste als Karte.
     func watchCard() -> some View {
         listRowBackground(
-            RoundedRectangle(cornerRadius: WatchDesign.cardRadius, style: .continuous)
-                .fill(WatchDesign.card)
+            RoundedRectangle(cornerRadius: WatchDesign.cardRadius)
+                .fill(VitaPalette.card)
         )
     }
 }
 
-/// Farbige Kachel mit weißem Symbol, wie `VitaIconTile` auf dem iPhone.
-struct WatchIconTile: View {
-    let systemImage: String
-    let color: Color
-    @ScaledMetric private var size: CGFloat
-
-    init(systemImage: String, color: Color, size: CGFloat = 28) {
-        self.systemImage = systemImage
-        self.color = color
-        _size = ScaledMetric(wrappedValue: size, relativeTo: .headline)
-    }
-
-    var body: some View {
-        let side = min(size, 36)
-        Image(systemName: systemImage)
-            .resizable()
-            .scaledToFit()
-            .fontWeight(.semibold)
-            .padding(side * 0.22)
-            .frame(width: side, height: side)
-            .foregroundStyle(.white)
-            .background(color.watchSymbolFill.gradient, in: RoundedRectangle(cornerRadius: side * 0.3, style: .continuous))
-            .accessibilityHidden(true)
-    }
-}
-
-/// Fortschrittsring „x von y“.
-struct WatchProgressRing: View {
-    let done: Int
-    let total: Int
-    var color: Color = VitaPalette.habits
-    var lineWidth: CGFloat = 6
-
-    var body: some View {
-        ZStack {
-            Circle().stroke(color.opacity(0.22), lineWidth: lineWidth)
-            Circle()
-                .trim(from: 0, to: total > 0 ? min(Double(done) / Double(total), 1) : 0)
-                .stroke(color.gradient, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .animation(.smooth, value: done)
-        }
-        .padding(lineWidth / 2)
-        .accessibilityHidden(true)
-    }
-}
-
-/// Haken rechts in einer Zeile: erledigt in der Akzentfarbe.
+/// Haken rechts in einer Zeile: erledigt ist überall grün.
 struct WatchCheckmark: View {
     let isDone: Bool
 
     var body: some View {
         Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
-            .font(.body)
-            .foregroundStyle(isDone ? Color.accentColor : Color.secondary)
+            .font(.title3)
+            .symbolRenderingMode(isDone ? .palette : .monochrome)
+            .foregroundStyle(isDone ? .white : VitaPalette.quietText, VitaTone.done.solid)
             .contentTransition(.symbolEffect(.replace))
     }
 }
@@ -116,7 +71,7 @@ struct WatchCheckButton: View {
                 if isWaiting {
                     Image(systemName: "iphone.radiowaves.left.and.right")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(VitaPalette.quietText)
                         .symbolEffect(.pulse)
                 } else {
                     WatchCheckmark(isDone: isDone)
@@ -154,6 +109,7 @@ struct WatchCheckRow<Label: View>: View {
             Button(action: open) {
                 label
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 6)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -171,23 +127,74 @@ struct WatchCheckRow<Label: View>: View {
     }
 }
 
-/// Großer Knopf unten im Detail: „Abhaken“ oder „Zurücknehmen“.
+/// Großer Knopf unten im Detail: „Abhaken“ im Ton des Bereichs oder ruhig
+/// „Zurücknehmen“.
 struct WatchDetailCheckButton: View {
     let title: String
     let isDone: Bool
+    let tone: VitaTone
     var isDisabled = false
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Label(title, systemImage: isDone ? "arrow.uturn.backward" : "checkmark")
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .frame(maxWidth: .infinity)
+        Button(title, systemImage: isDone ? "arrow.uturn.backward" : "checkmark", action: action)
+            .buttonStyle(.watch(isDone ? .quiet : .main(tone)))
+            .disabled(isDisabled)
+    }
+}
+
+/// Detailseite: alle Angaben auf einer ruhigen Karte, darunter der eine Knopf.
+struct WatchDetailPage<Info: View, Action: View>: View {
+    @ViewBuilder let info: Info
+    @ViewBuilder let action: Action
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 8) {
+                WatchHeaderCard {
+                    VStack(alignment: .leading, spacing: 6) { info }
+                }
+                action
+            }
         }
-        // Zurücknehmen im normalen grauen Knopf; ein getöntes Grau sähe aus wie gesperrt.
-        .tint(isDone ? nil : Color.accentColor)
-        .disabled(isDisabled)
+    }
+}
+
+/// Kopf einer Detailseite: Symbolfeld und der ganze Name.
+struct WatchDetailTitle<Symbol: View>: View {
+    let title: String
+    @ViewBuilder var symbol: Symbol
+
+    var body: some View {
+        HStack(spacing: 10) {
+            symbol
+            Text(title)
+                .font(.headline)
+                .lineLimit(5)
+                .minimumScaleFactor(0.8)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+extension WatchDetailTitle where Symbol == EmptyView {
+    /// Ohne Symbol, wenn es bei jedem Eintrag dasselbe wäre: Die Breite gehört dem Namen.
+    init(title: String) {
+        self.init(title: title) { EmptyView() }
+    }
+}
+
+/// Kopfzeile eines Abschnitts, auf allen Seiten gleich.
+struct WatchSectionTitle: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(VitaPalette.quietText)
+            .textCase(nil)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 

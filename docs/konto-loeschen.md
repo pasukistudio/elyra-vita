@@ -11,7 +11,8 @@ In der App: Einstellungen > Haushalt und Konto > Konto löschen.
    selbst beendet.
 3. `delete_account()` löscht das Konto. Geteilte Haushalte gehen an das
    dienstälteste Mitglied, persönliche Daten auf dem Server entfallen, auch
-   die Push-Kennungen der Geräte (docs/push.md).
+   die Push-Kennungen der Geräte, die Einstellung zu Mitteilungen und die
+   Zeitpunkte zur Einkaufsliste (docs/push.md).
 4. Auf dem Gerät verschwinden die Listen, die bei anderen Mitgliedern
    weiterleben. Eigene Listen und alle übrigen Daten bleiben.
 

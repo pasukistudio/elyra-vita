@@ -11,7 +11,6 @@ struct FavoritesView: View {
     private var favoriteFoods: [FavoriteFood]
 
     let selectedDate: Date
-    @Environment(\.elyraAccentColor) private var accentColor
 
     @State private var selectedFood: NutritionFood?
     @State private var errorMessage: String?
@@ -22,7 +21,7 @@ struct FavoritesView: View {
                 ContentUnavailableView(
                     "Noch keine Favoriten",
                     systemImage: "star",
-                    description: Text("Wische im Tagebuch einen Eintrag nach rechts oder halte ihn gedrückt, um ihn als Favorit zu markieren.")
+                    description: Text("Wische bei den Mahlzeiten einen Eintrag nach rechts oder halte ihn gedrückt, um ihn als Favorit zu markieren.")
                 )
                 .listRowBackground(Color.clear)
             } else {
@@ -33,6 +32,7 @@ struct FavoritesView: View {
                         favoriteRow(favorite)
                     }
                     .buttonStyle(.plain)
+                    .listRowBackground(VitaPalette.card)
                     .contextMenu {
                         Button("Aus Favoriten entfernen", systemImage: "star.slash") {
                             removeFavorite(favorite)
@@ -66,7 +66,7 @@ struct FavoritesView: View {
 
     private func favoriteRow(_ favorite: FavoriteFood) -> some View {
         HStack(spacing: 12) {
-            VitaSymbolBadge(systemImage: "star.fill", color: VitaPalette.favorite)
+            VitaSymbolField(systemImage: "star.fill", tone: .amber, size: 36)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(favorite.name)
@@ -98,7 +98,6 @@ struct FavoritesView: View {
 #Preview {
     NavigationStack {
         FavoritesView(selectedDate: .now)
-            .environment(\.elyraAccentColor, .orange)
     }
     .modelContainer(for: [FavoriteFood.self, NutritionEntry.self, CustomFood.self], inMemory: true)
 }

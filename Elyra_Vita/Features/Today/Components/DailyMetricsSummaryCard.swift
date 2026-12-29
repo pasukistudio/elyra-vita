@@ -5,10 +5,9 @@ import SwiftUI
 ///
 /// Die Karte ist ein eigener Baustein, unabhängig von der OverviewView.
 struct DailyMetricsSummaryCard: View {
-    // MARK: - Eingaben
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    /// Die aktuell ausgewählte Akzentfarbe der App.
-    @Environment(\.elyraAccentColor) private var accentColor
+    // MARK: - Eingaben
 
     /// Die für den ausgewählten Tag aus Apple Health gelesenen Werte.
     let healthMetrics: HealthMetrics?
@@ -57,17 +56,21 @@ struct DailyMetricsSummaryCard: View {
 
     /// Kompakter Leerzustand, solange Apple Health nicht verbunden ist. Nicht antippbar.
     private var connectHint: some View {
-        HStack(spacing: 12) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: VitaSpacing.medium))
+            : AnyLayout(HStackLayout(spacing: VitaSpacing.medium))
+        return layout {
             Image(systemName: "heart.text.square.fill")
                 .font(.title3)
-                .foregroundStyle(accentColor)
+                .foregroundStyle(.tint)
                 .accessibilityHidden(true)
             Text("Schritte, Distanz und Energie erscheinen hier, sobald Apple Health verbunden ist.")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
-            Spacer(minLength: 0)
+                .foregroundStyle(VitaPalette.quietText)
+                .frame(maxWidth: .infinity, alignment: .leading)
             Button("Verbinden", action: onConnect)
                 .buttonStyle(.bordered)
+                .fixedSize()
         }
         .padding(VitaMetrics.cardPadding)
         .vitaCardBackground()
@@ -76,43 +79,43 @@ struct DailyMetricsSummaryCard: View {
     /// Kompakte Kacheln: auf normaler Breite drei nebeneinander, bei großer Schrift weniger.
     private var metricsList: some View {
         LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: tileMinimumWidth), spacing: 10)],
-            spacing: 10
+            columns: [GridItem(.adaptive(minimum: tileMinimumWidth), spacing: VitaSpacing.small)],
+            spacing: VitaSpacing.small
         ) {
             metricTile(
                 metric: .steps,
                 title: "Schritte",
                 value: integerText(healthMetrics?.steps, unit: nil),
                 systemImage: "shoeprints.fill",
-                color: VitaPalette.steps
+                color: VitaTone.green.text
             )
             metricTile(
                 metric: .walkingRunningDistance,
                 title: "Distanz",
                 value: distanceText(healthMetrics?.walkingRunningDistanceKilometers),
                 systemImage: "mappin.and.ellipse",
-                color: VitaPalette.distance
+                color: VitaTone.blue.text
             )
             metricTile(
                 metric: .activeEnergy,
                 title: "Aktiv",
                 value: integerText(healthMetrics?.activeEnergyKilocalories, unit: "kcal"),
                 systemImage: "flame.fill",
-                color: VitaPalette.energy
+                color: VitaTone.amber.text
             )
             metricTile(
                 metric: .basalEnergy,
                 title: "Ruheenergie",
                 value: integerText(healthMetrics?.basalEnergyKilocalories, unit: "kcal"),
                 systemImage: "figure.mind.and.body",
-                color: .secondary
+                color: VitaPalette.quietText
             )
             metricTile(
                 metric: .totalEnergy,
                 title: "Gesamt",
                 value: integerText(healthMetrics?.totalEnergyKilocalories, unit: "kcal"),
                 systemImage: "bolt.fill",
-                color: VitaPalette.energy
+                color: VitaTone.amber.text
             )
         }
     }
@@ -142,7 +145,7 @@ struct DailyMetricsSummaryCard: View {
                     .minimumScaleFactor(0.7)
                 Text(title)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(VitaPalette.quietText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
@@ -179,13 +182,13 @@ struct DailyMetricsSummaryCard: View {
 #Preview("Tageswerte – Leerzustand") {
     DailyMetricsSummaryCard()
         .padding()
-        .background(Color(.systemGroupedBackground))
+        .background(VitaPalette.background)
 }
 
 #Preview("Tageswerte – Dunkelmodus") {
     DailyMetricsSummaryCard()
         .padding()
-        .background(Color(.systemGroupedBackground))
+        .background(VitaPalette.background)
         .preferredColorScheme(.dark)
 }
 
@@ -193,5 +196,5 @@ struct DailyMetricsSummaryCard: View {
     DailyMetricsSummaryCard()
         .frame(width: 340)
         .padding()
-        .background(Color(.systemGroupedBackground))
+        .background(VitaPalette.background)
 }

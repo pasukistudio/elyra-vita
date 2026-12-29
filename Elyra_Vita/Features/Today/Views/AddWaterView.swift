@@ -10,6 +10,7 @@ struct AddWaterView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var customAmountText = ""
     @State private var editingEntry: WaterEntry?
     @State var entryToDelete: WaterEntry?
@@ -22,13 +23,10 @@ struct AddWaterView: View {
     @Query(sort: \WaterEntry.date, order: .reverse)
     private var waterEntries: [WaterEntry]
 
-    /// Akzentfarbe aus den App-Einstellungen.
-    @Environment(\.elyraAccentColor) var accentColor
-
     /// Übergibt eine neue Menge an den Aufrufer, der sie speichert.
     let onAddWater: (Int) -> Void
 
-    /// Die eigenen Favoriten wie auf Heute, in Erfassen und auf der Uhr.
+    /// Die eigenen Favoriten wie auf Heute und auf der Uhr.
     private let quickAmounts = WaterFavorites.load()
 
     // MARK: - Initialisierung
@@ -51,18 +49,17 @@ struct AddWaterView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: VitaSpacing.small) {
                     if editingEntry == nil, !quickAmounts.isEmpty {
                         quickAddCard
                     }
                     customAmountCard
                     dailyLogCard
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 20)
+                .padding(VitaSpacing.page)
             }
             .scrollIndicators(.hidden)
-            .background(Color(.systemGroupedBackground))
+            .background(VitaPalette.background)
             .navigationTitle(BookingDayTitle.title("Wasser", for: selectedDate))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -83,34 +80,9 @@ struct AddWaterView: View {
 
     private var quickAddCard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            VitaSectionHeader(title: "Favoriten", systemImage: "bolt.fill", color: VitaPalette.water)
+            VitaSectionHeader(title: "Schnell eintragen")
 
-            LazyVGrid(
-                columns: [
-                    GridItem(.flexible(), spacing: 12),
-                    GridItem(.flexible(), spacing: 12)
-                ],
-                spacing: 12
-            ) {
-                ForEach(quickAmounts, id: \.self) { amount in
-                    Button { addWater(amount) } label: {
-                        VStack(spacing: 7) {
-                            Image(systemName: "drop.fill")
-                                .font(.title3)
-                            Text("+ " + VitaFormat.water(amount))
-                                .font(.body.weight(.semibold))
-                        }
-                        .foregroundStyle(accentColor)
-                        .frame(maxWidth: .infinity, minHeight: 68)
-                        .background(
-                            accentColor.opacity(0.10),
-                            in: RoundedRectangle(cornerRadius: VitaMetrics.innerRadius, style: .continuous)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(VitaFormat.number(amount)) Milliliter hinzufügen")
-                }
-            }
+            VitaWaterButtons(amounts: quickAmounts, onAdd: addWater)
         }
         .vitaCard()
     }
@@ -120,27 +92,29 @@ struct AddWaterView: View {
     private var customAmountCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             VitaSectionHeader(
-                title: editingEntry == nil ? "Eigene Menge" : "Menge bearbeiten",
-                systemImage: "slider.horizontal.3",
-                color: VitaPalette.water
+                title: editingEntry == nil ? "Andere Menge" : "Menge bearbeiten"
             )
 
-            HStack(spacing: 12) {
-                TextField("z. B. 330", text: $customAmountText)
-                    .keyboardType(.decimalPad)
-                    .focused($customAmountFocused)
-                    .submitLabel(.done)
-                    .textFieldStyle(.plain)
-                    .padding(.horizontal, 14)
-                    .frame(height: 48)
-                    .background(
-                        Color(.tertiarySystemGroupedBackground),
-                        in: RoundedRectangle(cornerRadius: VitaMetrics.innerRadius, style: .continuous)
-                    )
+            let isLarge = dynamicTypeSize.isAccessibilitySize
+            let layout = isLarge ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+            layout {
+                HStack(spacing: 12) {
+                    TextField("z. B. 330", text: $customAmountText)
+                        .keyboardType(.decimalPad)
+                        .focused($customAmountFocused)
+                        .submitLabel(.done)
+                        .textFieldStyle(.plain)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 48)
+                        .background(
+                            VitaPalette.background,
+                            in: RoundedRectangle(cornerRadius: VitaMetrics.innerRadius, style: .continuous)
+                        )
 
-                Text("ml")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    Text("ml")
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.secondary)
+                }
 
                 Button {
                     if editingEntry == nil {
@@ -149,16 +123,10 @@ struct AddWaterView: View {
                         updateWaterEntry()
                     }
                 } label: {
-                    Image(systemName: editingEntry == nil ? "plus" : "checkmark")
-                        .font(.headline.weight(.bold))
-                        .frame(width: 48, height: 48)
-                        .foregroundStyle(accentColor)
-                        .background(
-                            accentColor.opacity(0.10),
-                            in: RoundedRectangle(cornerRadius: VitaMetrics.innerRadius, style: .continuous)
-                        )
+                    Text(editingEntry == nil ? "Eintragen" : "Sichern")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.vitaTone(.water, isWide: isLarge))
+                .opacity(customAmount == nil ? 0.5 : 1)
                 .disabled(customAmount == nil)
                 .accessibilityLabel(
                     editingEntry == nil ? "Eigene Menge hinzufügen" : "Wassermenge speichern"
@@ -168,7 +136,7 @@ struct AddWaterView: View {
             if let amountHint {
                 Text(amountHint)
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Color.red.vitaReadable)
             }
         }
         .vitaCard()

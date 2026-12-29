@@ -118,7 +118,7 @@ final class OnDemandRulesTests: XCTestCase {
 
         // Jede Zeile meint ihren eigenen Haken: Anna kann ihren zurücknehmen, ich meinen.
         let rows = ticks.filter { $0.task.id == washer.id }.map {
-            ChoreRowState.make(for: washer, completions: done, me: anna, isWorking: false, section: .doneToday,
+            ChoreRowState.make(for: washer, completions: done, me: anna, isWorking: false,
                                tick: $0.completion, now: date(16, 10), calendar: berlin)
         }
         XCTAssertEqual(rows.map { $0.doneToday?.id }, ticks.filter { $0.task.id == washer.id }.map(\.completion.id))
@@ -138,9 +138,9 @@ final class OnDemandRulesTests: XCTestCase {
         XCTAssertEqual(groups.doneToday.map(\.title), ["Waschmaschine"], "heute abgehakt, bleibt trotzdem bei Bedarf")
         XCTAssertEqual(groups.due.map(\.title), ["Bad"])
         XCTAssertEqual(groups.openCount, 1, "bei Bedarf zählt nicht bei „offen“")
-        XCTAssertTrue(groups.isSplit)
-        XCTAssertEqual(ChoreSection.onDemand.title, "Bei Bedarf")
-        XCTAssertFalse(ChoreSection.onDemand.countsAsOpen)
+        let content = TodoListContent(list: list, tasks: [washer, dishes, bath], completions: done, today: "2026-12-16")
+        XCTAssertEqual(content.tasks(in: .anytime).map(\.title), ["Waschmaschine", "Spülmaschine"])
+        XCTAssertEqual(content.ticks.count, 2)
     }
 
     func testRowIsOpenUnderOnDemandAndDoneUnderDoneToday() {
@@ -150,7 +150,7 @@ final class OnDemandRulesTests: XCTestCase {
         let now = date(16, 14, 20)
         // Der Plan begann vor Tagen: trotzdem nie überfällig.
         let done = [completion(washer, at: date(16, 9), by: me), completion(washer, at: date(16, 14, 5), by: me)]
-        let open = ChoreRowState.make(for: washer, completions: done, me: me, isWorking: false, section: .onDemand,
+        let open = ChoreRowState.make(for: washer, completions: done, me: me, isWorking: false,
                                       now: now, calendar: berlin)
         XCTAssertNil(open.doneToday)
         XCTAssertFalse(open.isDoneForCurrentDue)
@@ -160,12 +160,12 @@ final class OnDemandRulesTests: XCTestCase {
         XCTAssertTrue(open.canUndoLast)
         XCTAssertEqual(open.undoable?.createdAt, date(16, 14, 5), "unter „Bei Bedarf“: der letzte Haken")
 
-        let today = ChoreRowState.make(for: washer, completions: done, me: me, isWorking: false, section: .doneToday,
-                                       now: now, calendar: berlin)
+        let today = ChoreRowState.make(for: washer, completions: done, me: me, isWorking: false,
+                                       tick: done[1], now: now, calendar: berlin)
         XCTAssertEqual(today.doneToday?.createdAt, date(16, 14, 5))
         XCTAssertTrue(today.canUndoDoneToday)
         // Die Zeile des früheren Hakens nimmt genau diesen zurück.
-        let earlier = ChoreRowState.make(for: washer, completions: done, me: me, isWorking: false, section: .doneToday,
+        let earlier = ChoreRowState.make(for: washer, completions: done, me: me, isWorking: false,
                                          tick: done[0], now: now, calendar: berlin)
         XCTAssertEqual(earlier.undoable?.createdAt, date(16, 9))
     }

@@ -22,6 +22,11 @@ struct TodoTaskEditorView: View {
     @State private var points: Int
     @State private var hasReminder: Bool
     @State private var reminderTime: Date
+    /// Gespeicherter Name; leer oder hier unbekannt heißt automatisch. Ein
+    /// unbekannter bleibt stehen, bis jemand etwas wählt.
+    @State private var symbolName: String
+    @State private var colorName: String
+    @State private var askToDelete = false
     @FocusState private var titleFocused: Bool
     @Environment(\.elyraAccentColor) private var accentColor
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -178,6 +183,8 @@ struct TodoTaskEditorView: View {
         _intervalDays = State(initialValue: task?.recurrence == .interval ? task?.intervalDays ?? 2 : 2)
         _times = State(initialValue: (task?.recurrence.isCount ?? false) ? task?.times ?? 2 : 2)
         _points = State(initialValue: task?.points ?? 1)
+        _symbolName = State(initialValue: task?.symbolName ?? "")
+        _colorName = State(initialValue: task?.colorName ?? "")
         _hasReminder = State(initialValue: task?.reminderMinutes != nil)
         let minutes = task?.reminderMinutes ?? 9 * 60
         _reminderTime = State(initialValue: Calendar.current.date(
@@ -232,73 +239,114 @@ struct TodoTaskEditorView: View {
     /// Alle Eingaben, um Änderungen vor dem Schließen zu erkennen.
     private var inputs: [AnyHashable] {
         [title, note, hasDueDate, dueDate, priority, recurrence, weekdays, intervalDays, times, points,
-         hasReminder, reminderTime]
+         hasReminder, reminderTime, symbolName, colorName]
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    HStack(spacing: VitaSpacing.medium) {
-                        VitaIconTile(systemImage: "checklist", color: VitaPalette.tasks, size: 40)
-                        TextField("Was ist zu tun?", text: $title)
-                            .font(.title3.weight(.semibold))
-                            .focused($titleFocused)
+                Group {
+                    Section {
+                        HStack(spacing: VitaSpacing.medium) {
+                            VitaSymbolField(systemImage: symbol, color: symbolColor, tone: .tasks, size: 52)
+                                .animation(.snappy, value: symbol)
+                            TextField("Was ist zu tun?", text: $title)
+                                .font(.title3.weight(.semibold))
+                                .focused($titleFocused)
+                        }
+                        .padding(.vertical, VitaSpacing.xxSmall)
+                        TextField("Notiz (optional)", text: $note, axis: .vertical)
+                            .lineLimit(2 ... 5)
+                    } footer: {
+                        Text("In „\(list.name)“")
                     }
-                    .padding(.vertical, VitaSpacing.xxSmall)
-                    TextField("Notiz (optional)", text: $note, axis: .vertical)
-                        .lineLimit(2 ... 5)
-                } footer: {
-                    Text("In „\(list.name)“")
-                }
 
-                if offersPoints {
-                    recurrenceSection
-                }
+                    if offersPoints {
+                        recurrenceSection
+                    }
 
-                if hasPlan {
-                    pointsSection
-                }
+                    if hasPlan {
+                        pointsSection
+                    }
 
-                // Einmalig mit Punkten hat ein Datum wie gewöhnliche Aufgaben.
-                if !hasPlan || isOnce {
-                Section("Fällig") {
-                    VitaFlowLayout {
-                        ForEach(DueChoice.allCases) { choice in
-                            Button {
-                                withAnimation(.snappy) { apply(choice) }
-                            } label: {
-                                VitaChip(title: choice.title, isSelected: selectedChoice == choice, tint: accentColor)
+                    // Einmalig mit Punkten hat ein Datum wie gewöhnliche Aufgaben.
+                    if !hasPlan || isOnce {
+                        Section("Fällig") {
+                            VitaFlowLayout {
+                                ForEach(DueChoice.allCases) { choice in
+                                    Button {
+                                        withAnimation(.snappy) { apply(choice) }
+                                    } label: {
+                                        VitaChip(title: choice.title, isSelected: selectedChoice == choice, tint: accentColor)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityAddTraits(selectedChoice == choice ? .isSelected : [])
+                                }
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(selectedChoice == choice ? .isSelected : [])
+                            .padding(.vertical, VitaSpacing.xxSmall)
+                            if hasDueDate {
+                                DatePicker("Datum", selection: $dueDate, displayedComponents: .date)
+                            }
                         }
                     }
-                    .padding(.vertical, VitaSpacing.xxSmall)
-                    if hasDueDate {
-                        DatePicker("Datum", selection: $dueDate, displayedComponents: .date)
+
+                    // Bei Bedarf ist nie etwas fällig, einmalig nur mit Datum: sonst
+                    // gibt es nichts zu erinnern.
+                    if offersReminder {
+                        reminderSection
                     }
-                }
-                }
 
-                // Bei Bedarf ist nie etwas fällig, einmalig nur mit Datum: sonst
-                // gibt es nichts zu erinnern.
-                if offersReminder {
-                    reminderSection
-                }
-
-                // Aufgaben mit Punkten ordnen sich nach Fälligkeit, nicht nach Priorität.
-                if !hasPlan {
-                    Section("Priorität") {
-                        Picker("Priorität", selection: $priority) {
-                            Text("Niedrig").tag(0)
-                            Text("Normal").tag(1)
-                            Text("Hoch").tag(2)
+                    // Aufgaben mit Punkten ordnen sich nach Fälligkeit, nicht nach Priorität.
+                    if !hasPlan {
+                        Section("Priorität") {
+                            Picker("Priorität", selection: $priority) {
+                                Text("Niedrig").tag(0)
+                                Text("Normal").tag(1)
+                                Text("Hoch").tag(2)
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
                         }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
+                    }
+
+                    Section("Farbe") {
+                        VitaAutomaticRow(detail: "Farbe der Aufgaben", isSelected: symbolColor == nil) {
+                            colorName = ""
+                        } icon: {
+                            VitaColorDot(color: VitaTone.tasks.solid)
+                        }
+                        .accessibilityIdentifier("task.color.automatic")
+                        VitaColorPicker(selected: HabitColor(rawValue: colorName)) { colorName = $0.rawValue }
+                    }
+                    Section("Symbol") {
+                        VitaAutomaticRow(
+                            detail: "Passend zum Namen", isSelected: !HabitSymbols.isAvailable(symbolName)
+                        ) {
+                            symbolName = ""
+                        } icon: {
+                            VitaSymbolField(systemImage: TaskSymbol.name(for: title), color: symbolColor, tone: .tasks)
+                                .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                        }
+                        .accessibilityIdentifier("task.symbol.automatic")
+                        VitaSymbolPicker(
+                            selection: $symbolName, common: TaskAppearance.commonSymbols, all: TaskAppearance.allSymbols,
+                            color: symbolColor, tone: .tasks, moreIdentifier: "task.symbols.more"
+                        )
+                    }
+
+                    if task != nil {
+                        VitaDeleteSection(title: "Aufgabe löschen") { askToDelete = true }
                     }
                 }
+                .listRowBackground(VitaPalette.card)
+            }
+            .vitaForm()
+            .vitaDeleteConfirmation("Aufgabe löschen?", item: deletion, style: .alert) { task in
+                Text("\"\(task.title)\" wird dauerhaft aus dieser Liste entfernt.")
+            } delete: { task in
+                modelContext.delete(task)
+                PersistenceErrorReporter.save(modelContext, operation: "To-do löschen")
+                dismiss()
             }
             .navigationTitle(task == nil ? "Neue Aufgabe" : "Aufgabe")
             .navigationBarTitleDisplayMode(.inline)
@@ -312,6 +360,16 @@ struct TodoTaskEditorView: View {
                 }
             }
         }
+    }
+
+    // MARK: - Symbol und Farbe
+
+    private var symbol: String {
+        TaskAppearance.symbol(symbolName, title: title)
+    }
+
+    private var symbolColor: Color? {
+        TaskAppearance.color(colorName)
     }
 
     // MARK: - Haushaltspunkte
@@ -366,7 +424,7 @@ struct TodoTaskEditorView: View {
             case .interval: Text(["Gezählt ab dem letzten Erledigen.", dueHint].compactMap(\.self).joined(separator: " "))
             case .perWeek, .perMonth: Text(countFooter)
             case .onDemand:
-                Text("Für alles, was anfällt, wenn es anfällt, etwa Waschmaschine oder Spülmaschine. Nie fällig, keine Erinnerung. Jeder Haken bringt die Punkte, auch mehrmals direkt nacheinander. Ein Versehen nimmst du unter „Erledigt heute“ zurück.")
+                Text("Für alles, was anfällt, wenn es anfällt, etwa Waschmaschine oder Spülmaschine. Nie fällig, keine Erinnerung. Jeder Haken bringt die Punkte, auch mehrmals direkt nacheinander. Ein Versehen nimmst du unter „Erledigt“ zurück.")
             }
         }
     }
@@ -498,6 +556,10 @@ struct TodoTaskEditorView: View {
         }
     }
 
+    private var deletion: Binding<TodoTask?> {
+        Binding(get: { askToDelete ? task : nil }, set: { if $0 == nil { askToDelete = false } })
+    }
+
     private func save() {
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedTitle.isEmpty else { return }
@@ -507,7 +569,9 @@ struct TodoTaskEditorView: View {
                 title: trimmedTitle,
                 note: note,
                 dueDate: hasDueDate && (!hasPlan || isOnce) ? dueDate : nil,
-                priority: priority
+                priority: priority,
+                symbolName: symbolName,
+                colorName: colorName
             )
             if offersPoints {
                 task.updateSchedule(
@@ -516,7 +580,7 @@ struct TodoTaskEditorView: View {
                 )
             }
         } else {
-            // Wie auf der Planungsseite: neue Aufgaben kommen ans Ende der Liste.
+            // Wie im Tab „Aufgaben“: neue Aufgaben kommen ans Ende der Liste.
             let listID = list.id
             let existing = (try? modelContext.fetch(FetchDescriptor<TodoTask>(predicate: #Predicate { $0.listID == listID }))) ?? []
             let next = (existing.map(\.sortOrder).max() ?? -1) + 1
@@ -528,6 +592,8 @@ struct TodoTaskEditorView: View {
                 priority: priority,
                 sortOrder: next
             )
+            created.symbolName = symbolName
+            created.colorName = colorName
             if offersPoints {
                 created.updateSchedule(
                     recurrence: recurrence, weekdays: weekdays, intervalDays: intervalDays, times: times, points: points,

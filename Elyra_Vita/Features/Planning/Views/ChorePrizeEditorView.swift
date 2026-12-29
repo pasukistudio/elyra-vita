@@ -2,19 +2,18 @@ import SwiftUI
 
 // MARK: - ChorePrizeLabel
 
-/// „Preis: Pizza ausgeben“ auf der Karte „Dieser Monat“.
+/// „Preis: Pizza ausgeben“ auf der Punktekarte.
 struct ChorePrizeLabel: View {
-    @Environment(\.elyraAccentColor) private var accentColor
     let prize: String
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: VitaSpacing.small) {
             Image(systemName: "gift.fill")
                 .font(.subheadline)
-                .foregroundStyle(accentColor)
+                .foregroundStyle(VitaTone.tasks.text)
                 .accessibilityHidden(true)
             Text("Preis: \(prize)")
-                .font(.subheadline)
+                .font(.subheadline.weight(.medium))
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)

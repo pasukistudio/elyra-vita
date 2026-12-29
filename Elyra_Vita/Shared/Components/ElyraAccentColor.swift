@@ -5,7 +5,8 @@ private struct ElyraAccentColorKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// Die Akzentfarbe des Profils für Bedienelemente und „Erledigt“.
+    /// Die Akzentfarbe des Profils, wie sie gewählt wurde. Für tiefe Karten,
+    /// Knöpfe und Links gibt es `vitaAccent`.
     var elyraAccentColor: Color {
         get { self[ElyraAccentColorKey.self] }
         set { self[ElyraAccentColorKey.self] = newValue }

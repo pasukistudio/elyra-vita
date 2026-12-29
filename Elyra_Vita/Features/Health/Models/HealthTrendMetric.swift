@@ -22,7 +22,7 @@ enum HealthTrendRange: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Der Zeitraum, der zur Wahl auf der Analyse-Seite passt („Alles“ → 1 Jahr).
+    /// Der Zeitraum, der zur Wahl im Verlauf passt („Alles“ → 1 Jahr).
     init(_ analysis: AnalysisRange) {
         switch analysis {
         case .week: self = .week
@@ -80,13 +80,13 @@ enum HealthTrendMetric: String, CaseIterable, Identifiable {
 
     var systemImage: String {
         switch self {
-        case .calories: "flame.fill"
+        case .calories: "fork.knife"
         case .steps: "shoeprints.fill"
         case .walkingRunningDistance: "mappin.and.ellipse"
         case .activeEnergy: "figure.run"
         case .basalEnergy: "figure.mind.and.body"
         case .totalEnergy: "bolt.fill"
-        case .protein: "fork.knife"
+        case .protein: "fish.fill"
         case .carbohydrates: "leaf.fill"
         case .fat: "drop.triangle.fill"
         case .weight: "scalemass"
@@ -104,8 +104,8 @@ enum HealthTrendMetric: String, CaseIterable, Identifiable {
         case .protein: VitaPalette.protein
         case .carbohydrates: VitaPalette.carbohydrates
         case .fat: VitaPalette.fat
-        case .weight: VitaPalette.weight
-        case .water: VitaPalette.water
+        case .weight: VitaTone.weight.solid
+        case .water: VitaTone.water.solid
         }
     }
 
@@ -138,5 +138,56 @@ struct HealthTrendPoint: Identifiable, Sendable {
 
     var id: Date {
         date
+    }
+}
+
+// MARK: - HealthTrendBuckets
+
+/// Fasst Werte für das Diagramm zusammen: je Tag, 2 Tage, Woche oder Monat.
+struct HealthTrendBuckets {
+    let points: [HealthTrendPoint]
+    /// Zeitraum, nach dem wirklich zusammengefasst wurde.
+    let range: HealthTrendRange
+
+    /// Ergäbe alles nur einen Punkt, etwa der erste Monat bei „1 Jahr“, bleibt es
+    /// bei Tageswerten. `usesLatest`: letzter Wert statt Durchschnitt (Gewicht).
+    init(
+        points: [HealthTrendPoint], range: HealthTrendRange, rangeStart: Date, usesLatest: Bool,
+        calendar: Calendar = .current
+    ) {
+        func buckets(_ range: HealthTrendRange) -> [HealthTrendPoint] {
+            Dictionary(grouping: points) {
+                Self.start(of: $0.date, range: range, rangeStart: rangeStart, calendar: calendar)
+            }
+            .map { date, values in
+                let value = usesLatest
+                    ? values.max { $0.date < $1.date }?.value ?? 0
+                    : values.map(\.value).reduce(0, +) / Double(values.count)
+                return HealthTrendPoint(date: date, value: value)
+            }
+            .sorted { $0.date < $1.date }
+        }
+        let grouped = buckets(range)
+        let isSingle = grouped.count == 1
+        self.points = isSingle ? buckets(.week) : grouped
+        self.range = isSingle ? .week : range
+    }
+
+    private static func start(
+        of date: Date, range: HealthTrendRange, rangeStart: Date, calendar: Calendar
+    ) -> Date {
+        switch range {
+        case .week:
+            return calendar.startOfDay(for: date)
+        case .month:
+            let start = calendar.startOfDay(for: rangeStart)
+            let current = calendar.startOfDay(for: date)
+            let offset = calendar.dateComponents([.day], from: start, to: current).day ?? 0
+            return calendar.date(byAdding: .day, value: (offset / 2) * 2, to: start) ?? start
+        case .threeMonths:
+            return calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? date
+        case .year:
+            return calendar.dateInterval(of: .month, for: date)?.start ?? date
+        }
     }
 }

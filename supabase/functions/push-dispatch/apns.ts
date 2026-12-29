@@ -16,6 +16,10 @@ export interface Push {
   /** Visible message, or a silent background push. */
   kind: "alert" | "background";
   payload: unknown;
+  /** A newer push with the same ID replaces the older one on the device (at most 64 bytes). */
+  collapseID?: string;
+  /** How long Apple keeps trying, in seconds. An hour if not given. */
+  expiresIn?: number;
 }
 
 export interface Outcome {
@@ -91,8 +95,9 @@ export async function send(
       "apns-push-type": push.kind,
       // Background pushes must use priority 5.
       "apns-priority": push.kind === "alert" ? "10" : "5",
-      // An hour later the message is stale; Apple then drops it.
-      "apns-expiration": String(now + 3600),
+      // After that the message is stale; Apple then drops it.
+      "apns-expiration": String(now + (push.expiresIn ?? 3600)),
+      ...(push.collapseID ? { "apns-collapse-id": push.collapseID } : {}),
       "content-type": "application/json",
     },
     body: JSON.stringify(push.payload),

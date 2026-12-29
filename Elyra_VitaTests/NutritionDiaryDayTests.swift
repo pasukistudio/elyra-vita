@@ -65,4 +65,15 @@ final class NutritionDiaryDayTests: XCTestCase {
         XCTAssertEqual(day.entries.map(\.foodName), ["Früh 2", "Früh 1", "Mittag", "Abend", "Snack"])
         XCTAssertEqual(NutritionDiaryDay.meals, [.breakfast, .lunch, .dinner, .snack])
     }
+
+    func testPortionsAreWrittenOut() {
+        func detail(_ amount: Double) -> String {
+            NutritionView().entryDetail(NutritionEntry(
+                foodName: "Haferbrei", mealType: .breakfast, amount: amount, unit: "portion", calories: 380,
+                proteinGrams: 0, carbohydratesGrams: 0, fatGrams: 0
+            ))
+        }
+        XCTAssertEqual(detail(1), "1 Portion")
+        XCTAssertEqual(detail(2), "2 Portionen")
+    }
 }

@@ -68,23 +68,29 @@ enum HabitColor: String, CaseIterable, Identifiable {
 
 enum HabitSymbols {
     /// Auswahl im Editor: SF-Symbol-Name und Name für VoiceOver.
-    static let all: [(name: String, title: String)] = [
-        ("pencil.and.list.clipboard", "Klemmbrett"), ("pencil", "Stift"), ("book.fill", "Buch"),
-        ("books.vertical.fill", "Bücher"), ("graduationcap.fill", "Doktorhut"), ("brain.head.profile", "Kopf"),
-        ("laptopcomputer", "Laptop"), ("figure.walk", "Gehen"), ("figure.run", "Laufen"),
-        ("figure.flexibility", "Dehnen"), ("figure.yoga", "Yoga"), ("figure.strengthtraining.traditional", "Krafttraining"),
-        ("figure.hiking", "Wandern"), ("bicycle", "Fahrrad"), ("figure.pool.swim", "Schwimmen"),
-        ("dumbbell.fill", "Hantel"), ("heart.fill", "Herz"), ("pills.fill", "Tabletten"),
-        ("cross.case.fill", "Erste Hilfe"), ("drop.fill", "Tropfen"), ("bed.double.fill", "Bett"),
-        ("moon.stars.fill", "Mond"), ("sun.max.fill", "Sonne"), ("leaf.fill", "Blatt"),
-        ("carrot.fill", "Karotte"), ("fork.knife", "Besteck"), ("cup.and.saucer.fill", "Tasse"),
+    /// Die häufigsten zuerst, der Editor zeigt sie ohne Aufklappen.
+    static let common: [(name: String, title: String)] = [
+        ("star.fill", "Stern"), ("figure.walk", "Gehen"), ("figure.run", "Laufen"),
+        ("bicycle", "Fahrrad"), ("figure.flexibility", "Dehnen"), ("dumbbell.fill", "Hantel"),
+        ("carrot.fill", "Karotte"), ("drop.fill", "Tropfen"), ("bed.double.fill", "Bett"),
+        ("alarm.fill", "Wecker"), ("book.fill", "Buch"), ("pencil", "Stift"),
+        ("music.note", "Musik"), ("paintbrush.fill", "Pinsel"), ("phone.fill", "Telefon"),
+        ("leaf.fill", "Blatt"), ("shower.fill", "Dusche"), ("heart.fill", "Herz"),
+    ]
+
+    static let all: [(name: String, title: String)] = common + [
+        ("pencil.and.list.clipboard", "Klemmbrett"), ("books.vertical.fill", "Bücher"), ("graduationcap.fill", "Doktorhut"),
+        ("brain.head.profile", "Kopf"), ("laptopcomputer", "Laptop"), ("figure.yoga", "Yoga"),
+        ("figure.strengthtraining.traditional", "Krafttraining"), ("figure.hiking", "Wandern"), ("figure.pool.swim", "Schwimmen"),
+        ("pills.fill", "Tabletten"), ("cross.case.fill", "Erste Hilfe"), ("moon.stars.fill", "Mond"),
+        ("sun.max.fill", "Sonne"), ("fork.knife", "Besteck"), ("cup.and.saucer.fill", "Tasse"),
         ("wineglass.fill", "Weinglas"), ("cart.fill", "Einkaufswagen"), ("house.fill", "Haus"),
         ("washer.fill", "Waschmaschine"), ("trash.fill", "Mülleimer"), ("sparkles", "Funkeln"),
-        ("paintbrush.fill", "Pinsel"), ("pawprint.fill", "Pfote"), ("phone.fill", "Telefon"),
-        ("envelope.fill", "Brief"), ("person.2.fill", "Freunde"), ("teddybear.fill", "Teddy"),
-        ("music.note", "Musik"), ("camera.fill", "Kamera"), ("gamecontroller.fill", "Spiel"),
+        ("pawprint.fill", "Pfote"), ("envelope.fill", "Brief"), ("person.2.fill", "Freunde"),
+        ("teddybear.fill", "Teddy"), ("camera.fill", "Kamera"), ("gamecontroller.fill", "Spiel"),
         ("briefcase.fill", "Aktentasche"), ("creditcard.fill", "Karte"), ("banknote.fill", "Geldschein"),
-        ("calendar", "Kalender"), ("clock.fill", "Uhr"), ("bell.fill", "Glocke"), ("flame.fill", "Flamme"),
+        ("calendar", "Kalender"), ("clock.fill", "Uhr"), ("bell.fill", "Glocke"),
+        ("flame.fill", "Flamme"),
     ]
 
     /// Nur Namen, die es auf diesem Gerät gibt. Ein unbekannter Name (z. B. aus
