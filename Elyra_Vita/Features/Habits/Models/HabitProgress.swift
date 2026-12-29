@@ -185,7 +185,9 @@ struct HabitStatus: Equatable {
         time = isOpen ? habit.reminderTimeOrNil(on: today, calendar: calendar) : nil
 
         if let period {
-            text = [period.text, inARow].compactMap { $0 }.joined(separator: " · ")
+            // „1 Woche“ bleibt beim Umbruch zusammen, sonst steht „Ziel war 1 · 1“ da.
+            text = [period.text, inARow?.replacing(length, with: length.replacing(" ", with: "\u{00A0}"))]
+                .compactMap { $0 }.joined(separator: " · ")
         } else if !isOpen, !isDone {
             // Heute nicht dran: Wichtig ist, wann wieder.
             let plan = recurrence == .selectedDays

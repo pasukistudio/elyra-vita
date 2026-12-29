@@ -97,13 +97,13 @@ final class HabitPageTests: XCTestCase {
         let sport = habit("Sport", .weekly)
         sport.targetCount = 2
         XCTAssertEqual(status(sport, [8]).text, "1 von 2 Mal geschafft")
-        XCTAssertEqual(status(sport, [8, 9]).text, "Wochenziel geschafft · 1 Woche in Folge")
+        XCTAssertEqual(status(sport, [8, 9]).text, "Wochenziel geschafft · 1\u{00A0}Woche in Folge")
         // Mehr als das Ziel wird genannt, verlängert die Serie aber nicht.
-        XCTAssertEqual(status(sport, [8, 9, 11]).text, "3 Mal geschafft, Ziel war 2 · 1 Woche in Folge")
+        XCTAssertEqual(status(sport, [8, 9, 11]).text, "3 Mal geschafft, Ziel war 2 · 1\u{00A0}Woche in Folge")
         // Die neue Woche beginnt wieder bei null.
-        XCTAssertEqual(status(sport, [1, 2, 3]).text, "0 von 2 Mal geschafft · 1 Woche in Folge")
+        XCTAssertEqual(status(sport, [1, 2, 3]).text, "0 von 2 Mal geschafft · 1\u{00A0}Woche in Folge")
         let photos = habit("Fotos", .monthly)
-        XCTAssertEqual(status(photos, [2, 9]).text, "2 Mal geschafft, Ziel war 1 · 1 Monat in Folge")
+        XCTAssertEqual(status(photos, [2, 9]).text, "2 Mal geschafft, Ziel war 1 · 1\u{00A0}Monat in Folge")
     }
 
     func testReachedGoalCanStillBeChecked() {
