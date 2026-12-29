@@ -660,12 +660,16 @@ struct SyncEngine {
             }
 
             if let ids = deletions[table], !ids.isEmpty {
+                if table == .habitCompletions {
+                    // Vorher: Auch wenn nur die Antwort verloren geht, war es dieses Gerät.
+                    state.sentUnchecks.formUnion(ids.map { SyncState.key(table, $0) })
+                    try store.save(state)
+                }
                 try await backend.markDeleted(ids, in: table)
                 for id in ids {
                     state.fingerprints[SyncState.key(table, id)] = nil
                     state.forgetParents(of: table, id: id)
                     state.householdOf[SyncState.key(table, id)] = nil
-                    if table == .habitCompletions { state.sentUnchecks.insert(SyncState.key(table, id)) }
                 }
                 report.deletedOnServer += ids.count
                 try store.save(state)

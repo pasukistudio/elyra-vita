@@ -67,6 +67,8 @@ final class FakeSyncBackend {
     var failAfterUpserts: Int?
     /// Das Herunterladen dieser Tabelle bricht einmal ab.
     var failRowsOnce: SyncTable?
+    /// Das nächste Löschen kommt an, nur die Antwort geht verloren.
+    var loseDeleteAnswerOnce = false
     private(set) var upsertedRows = 0
     private(set) var deleteCalls = 0
 
@@ -443,6 +445,10 @@ final class FakeSyncBackend {
                 stored["deleted_at"] = SyncFormat.timestamp(.now)
                 stored["change_seq"] = .int(server.counters[scope, default: 0])
                 server.tables[table]?[id] = stored
+            }
+            if server.loseDeleteAnswerOnce {
+                server.loseDeleteAnswerOnce = false
+                throw Offline()
             }
         }
     }

@@ -480,6 +480,7 @@ final class SyncCoordinator {
         errorMessage = nil
         pendingDeletions = nil
         var uploaded = 0
+        var habitReminders: Task<Void, Never>?
         defer {
             isSyncing = false
             lastRunAt = .now
@@ -501,7 +502,7 @@ final class SyncCoordinator {
                                     onHabitsChanged: {
                                         // Anderswo abgehakt, geändert oder gelöscht: Die
                                         // Erinnerungen hier ziehen nach.
-                                        Task { await HabitNotificationService.reschedule(in: context) }
+                                        habitReminders = Task { await HabitNotificationService.reschedule(in: context) }
                                     })
             let report = try await engine.run(scope: user, context: context, force: force, localChanges: hasLocalChanges)
             uploaded = report.uploaded + report.deletedOnServer
@@ -536,6 +537,9 @@ final class SyncCoordinator {
             logger.error("Abgleich fehlgeschlagen: \(error.localizedDescription)")
             errorMessage = error.localizedDescription
         }
+        // Abwarten: Im Hintergrund hält iOS die App nach dem Abgleich an, womöglich
+        // zwischen dem Löschen und dem neuen Anlegen der Erinnerungen.
+        await habitReminders?.value
     }
 }
 

@@ -370,6 +370,54 @@ final class HabitSyncTests: XCTestCase {
         XCTAssertTrue(state(of: first).sentUnchecks.isEmpty)
     }
 
+    /// Dasselbe, wenn beim Zurücknehmen nur die Antwort des Servers verloren ging.
+    func testOwnUncheckWithLostAnswerDoesNotStopANewGoal() async throws {
+        let server = FakeSyncBackend()
+        let first = try makeDevice(server)
+        let habit = try makeWalk(on: first)
+        try autoCheck(on: first)
+        try await first.sync()
+        try setDone(false, habit.id, on: first)
+        server.loseDeleteAnswerOnce = true
+        do {
+            try await first.sync()
+            XCTFail("Abbruch erwartet")
+        } catch {}
+
+        habit.autoTarget = 7000
+        habit.autoPausedDay = nil
+        XCTAssertTrue(try autoCheck(on: first))
+        try await first.sync()
+        XCTAssertNil(habit.autoPausedDay)
+        if try completions(on: first).isEmpty { XCTAssertTrue(try autoCheck(on: first)) }
+        try await first.sync()
+        XCTAssertEqual(server.liveIDs(.habitCompletions).count, 1)
+    }
+
+    /// Automatisch abgehakt, aber erst nach Mitternacht abgeglichen.
+    func testYesterdaysAutomaticCheckYieldsAfterMidnight() async throws {
+        let server = FakeSyncBackend()
+        let first = try makeDevice(server)
+        let second = try makeDevice(server)
+        let habit = try makeWalk(on: first)
+        try await first.sync()
+        try await second.sync()
+        try setDone(true, habit.id, daysAgo: 1, on: first)
+        try await first.sync()
+        try setDone(false, habit.id, daysAgo: 1, on: first)
+        try await first.sync()
+
+        try setDone(true, habit.id, daysAgo: 1, on: second)
+        let copy = try XCTUnwrap(habits(on: second).first)
+        copy.autoCheckedDay = day(-1)
+        try second.context.save()
+        for device in [second, first] { try await device.sync() }
+        XCTAssertTrue(try completions(on: second).isEmpty)
+        XCTAssertTrue(server.liveIDs(.habitCompletions).isEmpty)
+        XCTAssertNil(copy.autoPausedDay, "heute läuft die Automatik")
+        XCTAssertTrue(try autoCheck(on: second))
+    }
+
     /// Ein Haken von gestern oder ohne Automatik hält nichts an.
     func testOnlyTodaysUncheckStopsTheAutomation() async throws {
         let server = FakeSyncBackend()
