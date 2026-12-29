@@ -155,6 +155,20 @@ nonisolated enum HabitMergeAliases {
         UUID(uuidString: idText).map { SyncFormat.key(current($0, in: defaults)) } ?? idText.lowercased()
     }
 
+    /// Dieselbe Gewohnheit, wie sie jetzt gilt. Der Abgleich kann sie entfernt
+    /// haben, während eine Seite oder ein Blatt sie noch zeigt: Nach dem
+    /// Zusammenlegen ist es die gemeinsame, sonst nil.
+    @MainActor
+    static func live(_ habit: Habit, in context: ModelContext, defaults: UserDefaults = .standard) throws -> Habit? {
+        if isLive(habit) { return habit }
+        return try self.habit(habit.id, in: context, defaults: defaults)
+    }
+
+    @MainActor
+    static func isLive(_ habit: Habit) -> Bool {
+        habit.modelContext != nil && !habit.isDeleted
+    }
+
     /// Die Gewohnheit zu einer ID, auch zu einer alten.
     @MainActor
     static func habit(_ id: UUID, in context: ModelContext, defaults: UserDefaults = .standard) throws -> Habit? {

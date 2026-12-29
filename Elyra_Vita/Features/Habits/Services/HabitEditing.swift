@@ -45,8 +45,11 @@ enum HabitEditing {
         PersistenceErrorReporter.save(context, operation: "Reihenfolge ändern")
     }
 
-    /// Löscht die Gewohnheit samt ihren Abschlüssen.
-    static func delete(_ habit: Habit, in context: ModelContext) throws {
+    /// Löscht die Gewohnheit samt ihren Abschlüssen. Hat der Abgleich sie
+    /// inzwischen entfernt, ist nichts mehr zu tun; wurde sie zusammengelegt,
+    /// geht die gemeinsame.
+    static func delete(_ habit: Habit, in context: ModelContext, defaults: UserDefaults = .standard) throws {
+        guard let habit = try HabitMergeAliases.live(habit, in: context, defaults: defaults) else { return }
         for completion in try HabitCompletionStore.completions(of: habit.id, in: context) {
             context.delete(completion)
         }

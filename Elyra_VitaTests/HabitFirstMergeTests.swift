@@ -507,6 +507,41 @@ final class HabitFirstMergeTests: XCTestCase {
                                                                    defaults: second.defaults), .habitMissing)
     }
 
+    /// Ein Blatt oder die Löschfrage zeigt noch die alte Gewohnheit, während sie zusammengelegt wird.
+    func testOpenHabitLeadsToTheMergedOne() async throws {
+        let server = FakeSyncBackend()
+        let first = try makeDevice(server)
+        let second = try makeDevice(server)
+        let original = try habit("Lesen", on: first)
+        try await first.sync()
+        let open = try habit("Lesen", doneDaysAgo: [1], on: second)
+        XCTAssertTrue(HabitMergeAliases.isLive(open))
+        try await second.sync()
+
+        XCTAssertFalse(HabitMergeAliases.isLive(open))
+        XCTAssertEqual(try HabitMergeAliases.live(open, in: second.context, defaults: second.defaults)?.id, original.id)
+        try HabitEditing.delete(open, in: second.context, defaults: second.defaults)
+        XCTAssertTrue(try habits(on: second).isEmpty)
+        XCTAssertTrue(try completions(on: second).isEmpty)
+    }
+
+    func testOpenHabitDeletedOnAnotherDeviceIsGone() async throws {
+        let server = FakeSyncBackend()
+        let first = try makeDevice(server)
+        let second = try makeDevice(server)
+        try habit("Lesen", on: first)
+        try await first.sync()
+        try await second.sync()
+        let open = try XCTUnwrap(try habits(on: second).first)
+        try HabitEditing.delete(try XCTUnwrap(try habits(on: first).first), in: first.context, defaults: first.defaults)
+        try await first.sync()
+        try await second.sync()
+
+        XCTAssertNil(try HabitMergeAliases.live(open, in: second.context, defaults: second.defaults))
+        XCTAssertNoThrow(try HabitEditing.delete(open, in: second.context, defaults: second.defaults))
+        XCTAssertTrue(try habits(on: second).isEmpty)
+    }
+
     /// Heute hier zurückgenommen: Die Automatik hakt die gemeinsame nicht gleich wieder ab.
     func testHealthDayStateOfThisDeviceIsKept() async throws {
         let server = FakeSyncBackend()
