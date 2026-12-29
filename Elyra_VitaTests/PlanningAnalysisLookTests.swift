@@ -77,7 +77,7 @@ final class PlanningAnalysisLookTests: XCTestCase {
         let monthly = Habit(name: "Fotos", recurrence: .monthly, anchorDate: date(1))
         monthly.targetCount = 2
         let period = HabitProgress.period(for: monthly, on: date(11), completionDays: [date(2), date(5), date(9)], calendar: calendar)
-        XCTAssertEqual(period?.text, "Monatsziel geschafft")
+        XCTAssertEqual(period?.text, "3 Mal geschafft, Ziel war 2")
         let daily = Habit(name: "Lesen", recurrence: .daily, anchorDate: date(1))
         XCTAssertNil(HabitProgress.period(for: daily, on: date(11), completionDays: [], calendar: calendar))
     }

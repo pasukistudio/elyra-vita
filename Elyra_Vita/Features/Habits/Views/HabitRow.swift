@@ -4,7 +4,8 @@ import SwiftUI
 
 /// Eine Gewohnheit als Listenzeile: Ein Tipp hakt für heute ab. Darunter die
 /// Serie oder der Stand des Ziels, bei Bedarf „Gestern nachholen“ oder
-/// „Pause beenden“. Was heute nicht dran ist, öffnet stattdessen das Blatt.
+/// „Pause beenden“. Nach erreichtem Ziel zählt ein weiterer Tag dazu. Was heute
+/// nicht dran ist, öffnet stattdessen das Blatt.
 struct HabitRow: View {
     let habit: Habit
     let today: Date
@@ -35,10 +36,8 @@ struct HabitRow: View {
         habit.isPaused(on: today)
     }
 
-    /// Heute nichts mehr zu tun, ohne heute abgehakt zu sein (Ziel erreicht,
-    /// freier Tag). In einer Pause bleibt Abhaken möglich.
     private var isResting: Bool {
-        !isDone && !isPaused && !habit.isDue(on: today, completionDays: days)
+        HabitProgress.isResting(habit, on: today, days: days)
     }
 
     private var period: HabitProgress.Period? {
@@ -49,6 +48,7 @@ struct HabitRow: View {
         let status = HabitStatus(habit: habit, days: days, missedYesterday: yesterday == .missed, today: today)
         let health = healthStatus
         let isResting = isResting
+        let isExtra = !isDone && period?.isReached == true
         VStack(alignment: .leading, spacing: 0) {
             VitaCheckRow(
                 title: habit.name,
@@ -58,7 +58,8 @@ struct HabitRow: View {
                 isResting: isResting && !isEditing,
                 spokenDetails: [status.text, status.time.map { "Erinnerung um \($0)" }, health?.spoken]
                     .compactMap { $0 }.joined(separator: ", "),
-                spokenState: isResting ? (period == nil ? "heute nicht dran" : "Ziel erreicht") : nil,
+                spokenState: isResting ? "heute nicht dran" : isExtra ? "heute noch nicht abgehakt" : nil,
+                hint: isExtra ? "Zählt zusätzlich zum Ziel" : "",
                 onEdit: isEditing || isResting ? onEdit : nil,
                 onToggle: onToggle
             ) {

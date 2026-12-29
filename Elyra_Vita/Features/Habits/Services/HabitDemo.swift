@@ -40,6 +40,8 @@ enum HabitDemo {
         _ = habit("Lesen", "book.fill", "blue", hour: 21, done: Array(0 ... 23))
         _ = habit("Früh aufstehen", "alarm.fill", "yellow", done: Array(0 ... 3))
         habit("Krafttraining", "dumbbell.fill", "indigo", .weekly, done: [0, 7, 8, 9]).targetCount = 3
+        // Ziel schon erreicht, weiter abhakbar (montags noch offen).
+        _ = habit("Fenster putzen", "sparkles", "teal", .weekly, done: [1])
         habit("Fotos sortieren", "camera.fill", "purple", .monthly, done: []).targetCount = 8
         // Nur morgen dran, heute also nicht.
         habit("Müll rausstellen", "trash.fill", "brown", .selectedDays, hour: 19, done: [6]).selectedWeekdaysMask =

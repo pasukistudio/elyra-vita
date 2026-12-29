@@ -16,10 +16,11 @@ enum HabitProgress {
 
         var isReached: Bool { done >= target }
 
-        /// „1 von 3 Mal geschafft“ oder „Wochenziel geschafft“; der Zeitraum
-        /// steht schon in der Überschrift.
+        /// „1 von 3 Mal geschafft“, „Wochenziel geschafft“ oder darüber hinaus
+        /// „2 Mal geschafft, Ziel war 1“; der Zeitraum steht schon in der Überschrift.
         var text: String {
-            isReached ? "\(unit)\(unit == "Woche" ? "n" : "s")ziel geschafft" : "\(done) von \(target) Mal geschafft"
+            if done > target { return "\(done) Mal geschafft, Ziel war \(target)" }
+            return isReached ? "\(unit)\(unit == "Woche" ? "n" : "s")ziel geschafft" : "\(done) von \(target) Mal geschafft"
         }
     }
 
@@ -50,6 +51,16 @@ enum HabitProgress {
             target: target ?? max(habit.targetCount, 1),
             unit: habit.recurrence == .weekly ? "Woche" : "Monat"
         )
+    }
+
+    /// Heute nichts abzuhaken: freier Tag oder noch vor dem Start. Ein erreichtes
+    /// Wochen- oder Monatsziel lässt sich an weiteren Tagen abhaken, in einer
+    /// Pause geht es ebenfalls. `days` sind die erledigten Tage.
+    static func isResting(_ habit: Habit, on date: Date, days: [Date], calendar: Calendar = .current) -> Bool {
+        guard !days.contains(where: { calendar.isDate($0, inSameDayAs: date) }),
+              !habit.isPaused(on: date, calendar: calendar) else { return false }
+        // Ohne Abschlüsse gefragt: Dann hält das erreichte Ziel nicht auf.
+        return !habit.isDue(on: date, calendar: calendar)
     }
 
     /// Ein Tag der Woche in der Kopfkarte. Es zählen nur Gewohnheiten, die an
@@ -174,7 +185,9 @@ struct HabitStatus: Equatable {
         time = isOpen ? habit.reminderTimeOrNil(on: today, calendar: calendar) : nil
 
         if let period {
-            text = [period.text, inARow].compactMap { $0 }.joined(separator: " · ")
+            // „1 Woche“ bleibt beim Umbruch zusammen, sonst steht „Ziel war 1 · 1“ da.
+            text = [period.text, inARow?.replacing(length, with: length.replacing(" ", with: "\u{00A0}"))]
+                .compactMap { $0 }.joined(separator: " · ")
         } else if !isOpen, !isDone {
             // Heute nicht dran: Wichtig ist, wann wieder.
             let plan = recurrence == .selectedDays

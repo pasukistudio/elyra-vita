@@ -285,6 +285,25 @@ final class TabNavigationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Dehnen für gestern nachholen"].waitForExistence(timeout: 3))
     }
 
+    /// Ein erreichtes Wochenziel lässt sich weiter abhaken und zurücknehmen,
+    /// statt das Blatt zu öffnen.
+    @MainActor
+    func testReachedWeeklyGoalCanBeCheckedAgain() {
+        let app = launch(["--demo-habits"])
+        app.tabBars.buttons["Gewohnheiten"].tap()
+        let windows = row("Fenster putzen", in: app)
+        for _ in 0 ..< 6 where !(windows.exists && windows.isHittable) { app.swipeUp() }
+        for state in ["erledigt", "heute noch nicht abgehakt"] {
+            // Montags ist das Ziel ohne den Haken von heute noch offen.
+            let isMonday = Calendar.current.component(.weekday, from: .now) == 2
+            let expected = isMonday && state != "erledigt" ? "offen" : state
+            windows.tap()
+            let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", expected), object: windows)
+            XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 4), .completed, app.debugDescription)
+            XCTAssertFalse(app.navigationBars["Ändern"].exists)
+        }
+    }
+
     /// Wischen mit Rückfrage, dann „Bearbeiten“ und Löschen im Blatt.
     @MainActor
     func testHabitDeletesFromRowAndEditor() {
