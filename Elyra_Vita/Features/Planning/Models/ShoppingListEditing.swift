@@ -79,8 +79,7 @@ enum ShoppingSuggestions {
 
 // MARK: - ShoppingListGroups
 
-/// Offene Artikel nach Abteilung und die erledigten, gleich für den Abschnitt
-/// im Tab „Einkauf“ und die Listenansicht.
+/// Offene Artikel nach Abteilung und die im Wagen.
 struct ShoppingListGroups {
     struct Group {
         let category: ShoppingCategory
@@ -92,14 +91,22 @@ struct ShoppingListGroups {
     /// Erledigte in Anzeigereihenfolge.
     let completed: [ShoppingListItem]
 
-    init(items: [ShoppingListItem], history: [ShoppingListItemHistory]) {
+    /// `staying`: gerade abgehakt, bleibt noch kurz an seinem Platz.
+    init(items: [ShoppingListItem], history: [ShoppingListItemHistory], staying: Set<UUID> = []) {
+        func isOpen(_ item: ShoppingListItem) -> Bool { !item.isCompleted || staying.contains(item.id) }
         let sorted = items.sorted(by: ShoppingListItem.isInDisplayOrder)
-        let grouped = Dictionary(grouping: sorted.filter { !$0.isCompleted }) { $0.category(history: history) }
+        let grouped = Dictionary(grouping: sorted.filter(isOpen)) { $0.category(history: history) }
         open = ShoppingCategory.allCases.compactMap { category in
             guard let members = grouped[category], !members.isEmpty else { return nil }
             return Group(category: category, items: members)
         }
-        completed = sorted.filter(\.isCompleted)
+        completed = sorted.filter { !isOpen($0) }
+    }
+
+    /// Kopf der Seite: „3 von 11 im Wagen“.
+    static func headline(inCart: Int, total: Int) -> String {
+        if total == 0 { return "Die Liste ist leer" }
+        return inCart == total ? "Alles im Wagen" : "\(inCart) von \(total) im Wagen"
     }
 }
 
@@ -171,6 +178,7 @@ enum ShoppingListEditing {
             sortOrder: (items.map(\.sortOrder).max() ?? -1) + 1
         )
         context.insert(item)
+        if SharedLists.isShared(listID) { ListNews.shared.addedHere(item.id, to: listID) }
         return item
     }
 

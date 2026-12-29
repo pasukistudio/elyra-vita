@@ -36,16 +36,16 @@ enum ShoppingCategory: String, CaseIterable, Identifiable {
 
     var icon: String {
         switch self {
-        case .produce: "leaf.fill"
-        case .bakery: "birthday.cake.fill"
-        case .dairy: "thermometer.snowflake"
-        case .meat: "fork.knife"
+        case .produce: "carrot.fill"
+        case .bakery: "oven.fill"
+        case .dairy: "refrigerator.fill"
+        case .meat: "fish.fill"
         case .frozen: "snowflake"
-        case .pantry: "shippingbox.fill"
-        case .drinks: "cup.and.saucer.fill"
-        case .sweets: "gift.fill"
+        case .pantry: "cabinet.fill"
+        case .drinks: "waterbottle.fill"
+        case .sweets: "popcorn.fill"
         case .household: "house.fill"
-        case .other: "cart.fill"
+        case .other: "basket.fill"
         }
     }
 }

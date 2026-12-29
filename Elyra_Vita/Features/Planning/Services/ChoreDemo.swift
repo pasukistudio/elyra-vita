@@ -8,15 +8,19 @@ import SwiftData
 @MainActor
 enum ChoreDemo {
     static let launchArgument = "--demo-household-points"
+    /// Dazu: nur zwei Personen, für das Tauziehen.
+    static let duelArgument = "--demo-duel"
 
     static func seedIfRequested(_ result: Result<ModelContainer, Error>) {
         guard AppModelContainer.usesInMemoryStore,
               ProcessInfo.processInfo.arguments.contains(launchArgument),
               case let .success(container) = result else { return }
         let context = container.mainContext
-        let me = UUID(), anna = UUID(), ben = UUID(), household = UUID()
+        let isDuel = ProcessInfo.processInfo.arguments.contains(duelArgument)
+        let me = UUID(), anna = UUID(), household = UUID()
+        let ben = isDuel ? anna : UUID()
         ChoreNames.demoMe = me
-        ChoreNames.demoNames = [anna: "Anna", ben: "Ben"]
+        ChoreNames.demoNames = isDuel ? [anna: "Anna"] : [anna: "Anna", ben: "Ben"]
 
         let today = PlainDay.string(from: .now)
         func day(_ offset: Int) -> String { PlainDay.adding(offset, to: today) ?? today }

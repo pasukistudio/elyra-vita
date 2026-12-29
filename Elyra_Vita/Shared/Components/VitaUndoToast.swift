@@ -21,10 +21,16 @@ final class VitaUndoToast {
 
     private(set) var item: Item?
 
+    /// Liefert die Kennung des Hinweises, um ihn vorzeitig auszublenden.
+    @discardableResult
     func show(_ message: String, systemImage: String, announcement: String? = nil,
-              undo: @escaping () -> Void) {
-        item = Item(message: message, systemImage: systemImage,
-                    announcement: announcement ?? message, undo: undo)
+              undo: @escaping () -> Void) -> UUID {
+        let item = Item(message: message, systemImage: systemImage,
+                        announcement: announcement ?? message, undo: undo)
+        self.item = item
+        // Beide Hinweise stehen an derselben Stelle: Der neuere gilt.
+        ChoreUndoToast.shared.hide()
+        return item.id
     }
 
     func hide(_ id: UUID? = nil) {

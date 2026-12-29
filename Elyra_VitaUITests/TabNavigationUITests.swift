@@ -117,36 +117,101 @@ final class TabNavigationUITests: XCTestCase {
         closeSheet(app, bar: editor)
     }
 
-    /// Eine offene Liste bleibt beim Tabwechsel offen, die anderen Tabs stört sie nicht.
+    /// Eine Liste je Seite: Die gewählte bleibt beim Tabwechsel stehen, und
+    /// Anlegen, Bearbeiten und Löschen gehen auch mit nur einer Liste.
     @MainActor
-    func testOpenListsStayInTheirTab() {
-        let app = launch()
+    func testListsSwitchAndStayInTheirTab() {
+        let app = launch(["--demo-todo-lists"])
         app.tabBars.buttons["Einkauf"].tap()
-        app.buttons["toolbar.shopping.add"].tap()
-        let name = app.textFields.firstMatch
+        choose("Drogerie", from: "shopping.lists", in: app)
+        XCTAssertTrue(row("Zahnpasta", in: app).waitForExistence(timeout: 3))
+        XCTAssertFalse(row("Tomaten", in: app).exists)
+
+        app.tabBars.buttons["Aufgaben"].tap()
+        choose("Garten", from: "tasks.lists", in: app)
+        XCTAssertTrue(row("Rasen mähen", in: app).waitForExistence(timeout: 3))
+
+        app.tabBars.buttons["Einkauf"].tap()
+        XCTAssertTrue(row("Zahnpasta", in: app).waitForExistence(timeout: 3))
+
+        // Gelöscht: Die Seite zeigt die übrige Liste, und es bleibt alles erreichbar.
+        app.buttons["shopping.lists"].tap()
+        app.buttons["Liste löschen"].tap()
+        app.buttons["Löschen"].firstMatch.tap()
+        XCTAssertTrue(row("Tomaten", in: app).waitForExistence(timeout: 4))
+        app.buttons["shopping.lists"].tap()
+        XCTAssertTrue(app.buttons["Neue Liste"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["Liste bearbeiten"].exists && app.buttons["Liste löschen"].exists)
+
+        // Eine neue Liste ist gleich gewählt.
+        app.buttons["Neue Liste"].tap()
+        let name = app.textFields["Name der Einkaufsliste"]
         XCTAssertTrue(name.waitForExistence(timeout: 3))
         name.tap()
-        name.typeText("Wocheneinkauf")
+        name.typeText("Grillen")
         app.buttons["Speichern"].tap()
-        openList(named: "Wocheneinkauf", in: app)
+        XCTAssertTrue(app.staticTexts["Die Liste ist leer"].waitForExistence(timeout: 4), app.debugDescription)
+        XCTAssertTrue(app.buttons["shopping.lists"].label.hasPrefix("Grillen"))
+    }
 
-        app.tabBars.buttons["Aufgaben"].tap()
-        openList(named: "Haushalt", in: app)
-
-        app.tabBars.buttons["Gewohnheiten"].tap()
-        XCTAssertTrue(app.navigationBars["Gewohnheiten"].waitForExistence(timeout: 3))
+    /// Abhaken mit einem Tipp auf die Zeile, Rückgängig im Hinweis.
+    @MainActor
+    func testShoppingItemGoesToTheCartAndBack() {
+        let app = launch(["--demo-todo-lists"])
         app.tabBars.buttons["Einkauf"].tap()
-        XCTAssertTrue(app.navigationBars["Wocheneinkauf"].waitForExistence(timeout: 3))
-        app.tabBars.buttons["Aufgaben"].tap()
-        XCTAssertTrue(app.navigationBars["Haushalt"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["3 von 11 im Wagen"].waitForExistence(timeout: 4), app.debugDescription)
+        row("Bananen", in: app).tap()
+        XCTAssertTrue(app.staticTexts["4 von 11 im Wagen"].waitForExistence(timeout: 3))
+        app.buttons["undoToast.undo"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["3 von 11 im Wagen"].waitForExistence(timeout: 3))
+
+        let field = app.textFields["Artikel hinzufügen"]
+        field.tap()
+        field.typeText("3 Gurken\n")
+        XCTAssertTrue(app.staticTexts["3 von 12 im Wagen"].waitForExistence(timeout: 3))
+        XCTAssertTrue(row("Gurken, 3 Stück", in: app).exists)
+    }
+
+    /// Wischen, Löschen und die Rückfrage: Die Zeile bleibt bis zur Bestätigung stehen.
+    @MainActor
+    func testSwipeToDeleteAsksFirst() {
+        let app = launch(["--demo-todo-lists"])
+        // „Haushalt“ zählt Punkte, „Garten“ ist eine einfache Liste.
+        for (tab, switcher, list, title) in [
+            ("Aufgaben", "tasks.lists", "Haushalt", "Bad putzen"), ("Aufgaben", "tasks.lists", "Garten", "Rasen mähen"),
+            ("Einkauf", "shopping.lists", "Wocheneinkauf", "Bananen"),
+        ] {
+            app.tabBars.buttons[tab].tap()
+            if !app.buttons[switcher].label.hasPrefix(list) { choose(list, from: switcher, in: app) }
+            let entry = row(title, in: app)
+            XCTAssertTrue(entry.waitForExistence(timeout: 3) || scroll(to: entry, in: app), "\(title) fehlt")
+            _ = scroll(to: entry, in: app)
+            entry.swipeLeft()
+            app.buttons["Löschen"].firstMatch.tap()
+            let confirm = app.alerts.buttons["Löschen"]
+            XCTAssertTrue(confirm.waitForExistence(timeout: 3), app.debugDescription)
+            confirm.tap()
+            XCTAssertTrue(entry.waitForNonExistence(timeout: 4), "\(title) nicht gelöscht")
+            XCTAssertEqual(app.state, .runningForeground)
+        }
+    }
+
+    /// Der Knopf einer leeren Seite ist groß genug zum Tippen.
+    @MainActor
+    func testEmptyPageButtonIsLargeEnough() {
+        let app = launch()
+        app.tabBars.buttons["Einkauf"].tap()
+        let button = app.buttons["Einkaufsliste anlegen"]
+        XCTAssertTrue(button.waitForExistence(timeout: 3))
+        XCTAssertGreaterThanOrEqual(button.frame.height, 44)
     }
 
     // MARK: - Hilfen
 
     @MainActor
-    private func launch() -> XCUIApplication {
+    private func launch(_ arguments: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments += ["--disable-healthkit", "--uitest-in-memory", "--demo-household-points"]
+        app.launchArguments += ["--disable-healthkit", "--uitest-in-memory", "--demo-household-points"] + arguments
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["Heute"].waitForExistence(timeout: 5))
         return app
@@ -184,13 +249,18 @@ final class TabNavigationUITests: XCTestCase {
     }
 
     @MainActor
-    private func openList(named name: String, in app: XCUIApplication) {
-        // Der Pfeil zum Einklappen heißt für VoiceOver wie die Liste.
-        let link = app.buttons.matching(
-            NSPredicate(format: "label BEGINSWITH %@ AND identifier != 'todoList.collapse'", name)
-        ).firstMatch
-        XCTAssertTrue(link.waitForExistence(timeout: 3), "Liste \(name) fehlt")
-        link.tap()
-        XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 3), "Liste \(name) nicht offen")
+    private func row(_ name: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+    }
+
+    @MainActor
+    private func choose(_ name: String, from switcher: String, in app: XCUIApplication) {
+        let menu = app.buttons[switcher]
+        XCTAssertTrue(menu.waitForExistence(timeout: 4), app.debugDescription)
+        menu.tap()
+        let entry = row(name, in: app)
+        XCTAssertTrue(entry.waitForExistence(timeout: 3), "Liste \(name) fehlt")
+        entry.tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 3))
     }
 }

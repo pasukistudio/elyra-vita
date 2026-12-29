@@ -33,7 +33,8 @@ struct RecipeBooksView: View {
                         .contentShape(Rectangle())
                         .onTapGesture { editingBook = book }
                         .swipeActions {
-                            Button("Löschen", role: .destructive) { deletingBook = book }
+                            // Ohne Rolle: Sie nähme die Zeile schon vor der Rückfrage heraus, und die Liste stürzt ab.
+                            Button("Löschen") { deletingBook = book }
                                 .tint(.red)
                             Button("Bearbeiten") { editingBook = book }
                                 .tint(accentColor)

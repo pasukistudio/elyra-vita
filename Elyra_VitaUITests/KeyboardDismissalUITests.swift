@@ -67,7 +67,7 @@ extension KeyboardDismissalUITests {
         app.launch()
 
         app.tabBars.buttons["Einkauf"].tap()
-        let newList = app.buttons["Neue Einkaufsliste"]
+        let newList = app.buttons["Einkaufsliste anlegen"]
         XCTAssertTrue(newList.waitForExistence(timeout: 3),
                       "Knöpfe: \(app.buttons.allElementsBoundByIndex.map { "\($0.identifier)|\($0.label)" })")
         newList.tap()
@@ -78,7 +78,7 @@ extension KeyboardDismissalUITests {
         name.typeText("Test")
         app.buttons["Speichern"].tap()
 
-        let quickAdd = app.textFields["Neuer Artikel, z. B. 500 g Tomaten"].firstMatch
+        let quickAdd = app.textFields["Artikel hinzufügen"].firstMatch
         XCTAssertTrue(quickAdd.waitForExistence(timeout: 3), app.debugDescription)
         quickAdd.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))

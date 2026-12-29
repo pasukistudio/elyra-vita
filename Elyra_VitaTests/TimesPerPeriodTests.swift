@@ -183,7 +183,6 @@ final class TimesPerPeriodRulesTests: XCTestCase {
         XCTAssertEqual(groups.later.map(\.title), ["Bad"])
         XCTAssertEqual(groups.other.map(\.title), ["Glühbirne"])
         XCTAssertEqual(groups.openCount, 2)
-        XCTAssertTrue(groups.isSplit)
 
         // Sonntag: Saugen (2 offen, 1 Tag) ist knapp; Handtücher bleiben erledigt.
         let sunday = ChoreDayGroups([towels, vacuum], in: list, completions: done, today: "2026-12-20")

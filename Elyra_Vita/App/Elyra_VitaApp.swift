@@ -25,6 +25,7 @@ struct Elyra_VitaApp: App {
 
     init() {
         HabitNotificationResponder.install()
+        TodoListLayout.adoptFormerOrder()
         _proAccess = StateObject(
             wrappedValue: PasukiStoreKitProService(
                 configuration: Self.proConfiguration

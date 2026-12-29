@@ -108,7 +108,8 @@ extension HealthTrendView {
         .contentShape(Rectangle())
         .onTapGesture(perform: onEdit)
         .swipeActions {
-            Button("Löschen", systemImage: "trash", role: .destructive, action: onDelete)
+            // Ohne Rolle: Sie nähme die Zeile schon vor der Rückfrage heraus, und die Liste stürzt ab.
+            Button("Löschen", systemImage: "trash", action: onDelete)
                 .tint(.red)
             Button("Bearbeiten", systemImage: "pencil", action: onEdit)
                 .tint(accentColor)

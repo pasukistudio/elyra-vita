@@ -24,7 +24,7 @@ final class HouseholdDraftUITests: XCTestCase {
         XCTAssertTrue(save.exists, "Editor geht von selbst wieder zu")
         save.tap()
 
-        let row = app.staticTexts["Fenster putzen"]
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Fenster putzen'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5), "Aufgabe fehlt")
 
         // Bearbeiten: dasselbe Blatt muss auch hier offen bleiben.

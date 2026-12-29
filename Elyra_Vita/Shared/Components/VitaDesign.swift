@@ -397,7 +397,8 @@ struct VitaEmptyState<Actions: View>: View {
         } description: {
             Text(message)
         } actions: {
-            actions()
+            // Sonst nur 28 pt hoch.
+            actions().controlSize(.large)
         }
     }
 }

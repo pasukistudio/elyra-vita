@@ -47,7 +47,8 @@ struct HouseholdView: View {
                         }
                         .swipeActions {
                             if household.isOwner, !member.isMe {
-                                Button("Entfernen", role: .destructive) { confirmation = .remove(member, household) }
+                                // Ohne Rolle: Sie nähme die Zeile schon vor der Rückfrage heraus, und die Liste stürzt ab.
+                                Button("Entfernen") { confirmation = .remove(member, household) }
                                     .tint(.red)
                             }
                         }
@@ -82,7 +83,7 @@ struct HouseholdView: View {
                 } header: {
                     Text(household.name)
                 } footer: {
-                    Text("Teile eine Liste in der Planung: nach links wischen und Teilen tippen. Alle Mitglieder sehen sie und dürfen sie ändern. Ein Name erscheint, wenn du in deinem Profil einen eingetragen hast.")
+                    Text("Teile eine Liste in Aufgaben oder Einkauf: oben auf den Namen der Liste tippen, dann „Im Haushalt teilen“. Alle Mitglieder sehen sie und dürfen sie ändern. Ein Name erscheint, wenn du in deinem Profil einen eingetragen hast.")
                 }
             }
 

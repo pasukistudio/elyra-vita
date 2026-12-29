@@ -53,12 +53,13 @@ struct ContentView: View {
     /// Steuert die Navigation zur SettingsView.
     @State var showingSettings = false
 
-    /// Steuern das Anlegen aus der Kopfzeile des jeweiligen Tabs.
-    @State var showingNewShoppingList = false
-    @State var showingNewTodoList = false
+    /// Steuert das Anlegen aus der Kopfzeile der Gewohnheiten.
     @State var showingNewHabit = false
-    /// Blatt „Listen ordnen“ der Aufgaben.
-    @State var showingTodoListOrder = false
+    /// Mitteilung zum Einkauf, deren Liste nach dem nächsten Abgleich noch
+    /// einmal gesucht wird: Der neue Artikel kommt oft erst damit an.
+    @State private var pendingTarget: PendingTarget?
+    /// Im Eingabefeld des Einkaufs steht noch Text.
+    @State private var hasShoppingDraft = false
 
     /// Bearbeitungsmodus der Gewohnheiten-Liste (Reihenfolge ändern).
     @State var habitsEditMode: EditMode = .inactive
@@ -68,8 +69,7 @@ struct ContentView: View {
     @State private var invitationRequest: InvitationRequest?
     @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \Habit.updatedAt, order: .reverse) var habits: [Habit]
-    /// Nur für die Kopfzeile: Ordnen lohnt erst ab zwei Aufgabenlisten.
-    @Query var todoLists: [TodoList]
+    @Query private var todoLists: [TodoList]
 
     /// Tag, bis zu dem ein geöffneter Trend zeigt.
     @State private var selectedHealthMetricDate = Date()
@@ -98,6 +98,7 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: HabitNotificationAction.openSectionNotification)) { _ in
             openRequestedSection()
         }
+        .onChange(of: SyncCoordinator.shared.lastSyncAt) { selectPendingTarget() }
         .onChange(of: navigation.section) { habitsEditMode = .inactive }
         .sensoryFeedback(.selection, trigger: selectedDate)
         // Auffangnetz: Auf den gewählten Tag wird gebucht, er liegt nie nach heute.
@@ -221,9 +222,30 @@ struct ContentView: View {
         lastActiveDate = now
     }
 
-    /// Zeigt den Bereich, den eine angetippte Mitteilung meint.
+    /// Zeigt den Bereich und die Liste, die eine angetippte Mitteilung meint.
     private func openRequestedSection() {
-        if let section = NotificationRoute.take() { navigation.open(section) }
+        guard let target = NotificationRoute.take() else { return }
+        let selection = target.selectList(in: modelContext)
+        navigation.open(target.section)
+        guard target.section == .shopping else {
+            pendingTarget = nil
+            return
+        }
+        // Ein Abgleich, der schon läuft, kennt das Neue vielleicht noch nicht.
+        pendingTarget = PendingTarget(target: target, selection: selection, runs: SyncCoordinator.shared.isSyncing ? 2 : 1)
+        Task { await SyncCoordinator.shared.syncSoon() }
+    }
+
+    /// Nur, solange niemand selbst eine andere Liste gewählt hat oder gerade
+    /// etwas eintippt: Der Wechsel leert das Feld.
+    private func selectPendingTarget() {
+        guard var pending = pendingTarget else { return }
+        pendingTarget = nil
+        let stored = UserDefaults.standard.string(forKey: ListSelection.shoppingKey) ?? ""
+        guard stored == pending.selection, !hasShoppingDraft else { return }
+        pending.selection = pending.target.selectList(in: modelContext)
+        pending.runs -= 1
+        if pending.runs > 0 { pendingTarget = pending }
     }
 
     /// Zeigt die Einladung aus einem Link. Offene Blätter schließen zuerst,
@@ -372,10 +394,10 @@ struct ContentView: View {
             systemImage: AppSection.tasks.icon,
             value: AppSection.tasks
         ) {
-            NavigationStack(path: $navigation.tasks) {
-                TasksView(showingNewList: $showingNewTodoList, showingListOrder: $showingTodoListOrder)
+            NavigationStack {
+                TasksView()
                     .vitaTabHeader(String(localized: AppSection.tasks.title))
-                    .toolbar { tasksToolbar }
+                    .toolbar { profileToolbar }
             }
             .vitaUndoToast()
         }
@@ -403,10 +425,9 @@ struct ContentView: View {
             systemImage: AppSection.shopping.icon,
             value: AppSection.shopping
         ) {
-            NavigationStack(path: $navigation.shopping) {
-                ShoppingView(showingNewList: $showingNewShoppingList)
+            NavigationStack {
+                ShoppingView(hasDraft: $hasShoppingDraft, onProfile: { showingSettings = true })
                     .vitaTabHeader(String(localized: AppSection.shopping.title))
-                    .toolbar { shoppingToolbar }
             }
             .vitaUndoToast()
         }
@@ -523,6 +544,17 @@ struct ContentView: View {
             WaterUndo.remove(entry, in: context)
         }
     }
+}
+
+// MARK: - PendingTarget
+
+/// Ziel einer Mitteilung, das noch auf den Abgleich wartet.
+private struct PendingTarget {
+    let target: NotificationTarget
+    /// Damit gewählte Liste; steht inzwischen eine andere da, gilt die.
+    var selection: String
+    /// So viele Abgleiche lang wird noch gesucht.
+    var runs: Int
 }
 
 // MARK: - WaterUndo

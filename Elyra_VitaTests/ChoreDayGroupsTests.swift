@@ -27,11 +27,10 @@ final class ChoreDayGroupsTests: XCTestCase {
         XCTAssertEqual(groups.due.map(\.title), ["alt", "heute"])
         XCTAssertEqual(groups.later.map(\.title), ["morgen", "erledigt"])
         XCTAssertEqual(groups.other.map(\.title), ["normal"])
-        XCTAssertTrue(groups.isSplit)
     }
 
-    /// Abschnitt und Listenansicht teilen sich diese Einteilung.
-    func testListContentTrenntOffenErledigtUndZeigtAbschnitte() {
+    /// Die Seite zeigt Heute, Jederzeit und Demnächst.
+    func testListContentTrenntOffenErledigtUndZeigtGruppen() {
         let list = TodoList(name: "Haushalt")
         list.countsPoints = true
         let later = chore(list, "später", due: "2099-01-01")
@@ -43,7 +42,10 @@ final class ChoreDayGroupsTests: XCTestCase {
 
         XCTAssertEqual(Set(content.open.map(\.title)), ["später", "offen"])
         XCTAssertEqual(content.completed.map(\.title), ["fertig"])
-        XCTAssertEqual(content.visibleSections, [.due, .later, .other])
+        XCTAssertEqual(content.visibleGroups, [.today, .anytime, .upcoming], "Heute immer, wenn die Liste Punkte zählt")
+        XCTAssertTrue(content.tasks(in: .today).isEmpty)
+        XCTAssertEqual(content.tasks(in: .anytime).map(\.title), ["offen"])
+        XCTAssertEqual(content.tasks(in: .upcoming).map(\.title), ["später"])
         XCTAssertNotNil(content.chore(for: later, working: []))
         XCTAssertNil(content.chore(for: open, working: []))
     }
@@ -51,7 +53,6 @@ final class ChoreDayGroupsTests: XCTestCase {
     func testOhnePunkteKeineTrennung() {
         let list = TodoList(name: "Privat")
         let groups = ChoreDayGroups([TodoTask(listID: list.id, title: "a")], in: list, completions: [])
-        XCTAssertFalse(groups.isSplit)
     }
 
     func testHeuteAbgehaktStehtBeiErledigtHeute() {
@@ -76,7 +77,6 @@ final class ChoreDayGroupsTests: XCTestCase {
         XCTAssertEqual(groups.due.map(\.title), ["Bad"])
         XCTAssertEqual(groups.later.map(\.title), ["Müll"], "gestern abgehakt ist nicht „Erledigt heute“")
         XCTAssertEqual(groups.openCount, 1, "gezählt wird nur „Heute dran“")
-        XCTAssertTrue(groups.isSplit)
     }
 
     func testNurErledigtHeuteTrenntTrotzdem() {
@@ -86,16 +86,62 @@ final class ChoreDayGroupsTests: XCTestCase {
         let completion = TaskCompletion(householdID: UUID(), listID: list.id, taskID: task.id)
         completion.doneOn = "2026-12-17"
         let groups = ChoreDayGroups([task], in: list, completions: [completion], today: "2026-12-17")
-        XCTAssertTrue(groups.isSplit)
         XCTAssertEqual(groups.doneToday.map(\.title), ["Müll"])
     }
 
-    func testAbschnitteInFesterReihenfolge() {
-        XCTAssertEqual(
-            ChoreSection.allCases.map(\.title),
-            ["Heute dran", "Diese Woche", "Diesen Monat", "Einmalig", "Bei Bedarf", "Später", "Erledigt heute",
-             "Ohne Punkte"]
-        )
+    func testGewoehnlicheAufgabenNachDatum() throws {
+        let list = TodoList(name: "Privat")
+        func dated(_ title: String, _ day: String) throws -> TodoTask {
+            TodoTask(listID: list.id, title: title, dueDate: try XCTUnwrap(PlainDay.date(from: day)))
+        }
+        let tasks = [
+            try dated("alt", "2026-12-15"), try dated("heute", "2026-12-17"), try dated("morgen", "2026-12-18"),
+            TodoTask(listID: list.id, title: "irgendwann"),
+        ]
+        let content = TodoListContent(list: list, tasks: tasks, completions: [], today: "2026-12-17")
+        XCTAssertEqual(content.tasks(in: .today).map(\.title), ["alt", "heute"])
+        XCTAssertEqual(content.tasks(in: .anytime).map(\.title), ["irgendwann"])
+        XCTAssertEqual(content.tasks(in: .upcoming).map(\.title), ["morgen"])
+
+        let undated = TodoListContent(list: list, tasks: [tasks[3]], completions: [], today: "2026-12-17")
+        XCTAssertEqual(undated.visibleGroups, [.anytime], "ohne Punkte kein leeres „Heute“")
+        XCTAssertEqual(TodoListContent(list: list, tasks: [], completions: []).visibleGroups, [.today])
+    }
+
+    /// Mittwoch, 16.12.: x-mal pro Woche geht jederzeit, geschafft wartet auf die nächste Woche.
+    func testAnzahlJederzeitUndGeschafftDemnaechst() {
+        let list = TodoList(name: "Haushalt")
+        list.countsPoints = true
+        func counted(_ title: String, times: Int) -> TodoTask {
+            let task = TodoTask(listID: list.id, title: title)
+            task.updateSchedule(recurrence: .perWeek, weekdays: 0, intervalDays: 1, times: times, points: 1,
+                                reminderMinutes: nil, today: "2026-12-14")
+            return task
+        }
+        let open = counted("Saugen", times: 2)
+        let reached = counted("Wischen", times: 1)
+        let done = TaskCompletion(householdID: UUID(), listID: list.id, taskID: reached.id)
+        done.doneOn = "2026-12-15"
+        done.dueOn = "2026-12-15"
+        let content = TodoListContent(list: list, tasks: [open, reached], completions: [done], today: "2026-12-16")
+        XCTAssertEqual(content.tasks(in: .anytime).map(\.title), ["Saugen"])
+        XCTAssertEqual(content.tasks(in: .upcoming).map(\.title), ["Wischen"])
+    }
+
+    /// Jede offene Aufgabe steht genau in einer Gruppe oder als Haken bei „Erledigt“.
+    func testNichtsGehtVerloren() {
+        let list = TodoList(name: "Haushalt")
+        list.countsPoints = true
+        let recurrences: [TodoRecurrence] = [.none, .once, .weekly, .interval, .perWeek, .perMonth, .onDemand]
+        let tasks = recurrences.map { recurrence in
+            let task = TodoTask(listID: list.id, title: recurrence.rawValue)
+            task.updateSchedule(recurrence: recurrence, weekdays: 1, intervalDays: 2, times: 1, points: 1,
+                                reminderMinutes: nil, today: "2026-12-16")
+            return task
+        }
+        let content = TodoListContent(list: list, tasks: tasks, completions: [], today: "2026-12-16")
+        let shown = TodoGroup.allCases.flatMap { content.tasks(in: $0) }.map(\.title)
+        XCTAssertEqual(shown.sorted(), tasks.map(\.title).sorted())
     }
 
     // MARK: Uhr

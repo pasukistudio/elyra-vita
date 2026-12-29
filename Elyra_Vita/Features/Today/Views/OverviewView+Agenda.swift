@@ -104,8 +104,7 @@ extension OverviewView {
     private func choreRow(_ chore: TodayAgenda.Chore, listCount: Int) -> some View {
         let state = ChoreRowState.make(
             for: chore.task, completions: taskCompletions, me: ChoreNames.me,
-            isWorking: choreActions.working.contains(chore.task.id),
-            section: chore.isDone ? .doneToday : .due
+            isWorking: choreActions.working.contains(chore.task.id)
         )
         var parts: [String] = []
         if listCount > 1 { parts.append(chore.list.name) }

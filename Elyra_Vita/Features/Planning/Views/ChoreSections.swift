@@ -1,68 +1,6 @@
 import SwiftData
 import SwiftUI
 
-// MARK: - Abschnitte einer Liste mit Punkten
-
-/// Die Abschnitte einer Punkte-Liste in fester Reihenfolge, für den
-/// Tab „Aufgaben“ und die Listenansicht gleich.
-enum ChoreSection: CaseIterable, Identifiable {
-    case due, thisWeek, thisMonth, once, onDemand, later, doneToday, other
-
-    var id: Self { self }
-
-    var title: String {
-        switch self {
-        case .due: "Heute dran"
-        case .thisWeek: "Diese Woche"
-        case .thisMonth: "Diesen Monat"
-        case .once: "Einmalig"
-        case .onDemand: "Bei Bedarf"
-        case .later: "Später"
-        case .doneToday: "Erledigt heute"
-        case .other: "Ohne Punkte"
-        }
-    }
-
-    /// Zählt bei „x offen“ mit (siehe `ChoreDayGroups.openCount`).
-    var countsAsOpen: Bool {
-        self == .due || self == .other
-    }
-
-    func tasks(in groups: ChoreDayGroups) -> [TodoTask] {
-        switch self {
-        case .due: groups.due
-        case .thisWeek: groups.thisWeek
-        case .thisMonth: groups.thisMonth
-        case .once: groups.once
-        case .onDemand: groups.onDemand
-        case .later: groups.later
-        case .doneToday: groups.doneToday
-        case .other: groups.other
-        }
-    }
-}
-
-/// Kopfzeile eines Abschnitts. Gezählt werden „Heute dran“ und „Ohne Punkte“,
-/// genau das, was die Listenkopfzeile als „x offen“ zusammenzählt; der Abschnitt
-/// ist für VoiceOver eine Überschrift.
-struct ChoreSectionHeader: View {
-    let section: ChoreSection
-    /// Anzahl der Aufgaben in diesem Abschnitt.
-    var count: Int?
-
-    var body: some View {
-        Group {
-            if let count, section.countsAsOpen {
-                Text("\(section.title) · \(count)")
-                    .accessibilityLabel("\(section.title), \(count)")
-            } else {
-                Text(section.title)
-            }
-        }
-        .accessibilityAddTraits(.isHeader)
-    }
-}
-
 // MARK: - Hinweis nach dem Abhaken
 
 /// Der zuletzt eigene Haken (oder das Auslassen), für den kurzen Hinweis
@@ -73,9 +11,20 @@ final class ChoreUndoToast {
     static let shared = ChoreUndoToast()
 
     private(set) var completion: TaskCompletion?
+    @ObservationIgnored private var expiry: Task<Void, Never>?
 
-    func show(_ completion: TaskCompletion) {
+    /// Läuft hier ab und nicht in der Ansicht: Nur „Aufgaben“ zeigt den Hinweis,
+    /// nach einem Tabwechsel stünde er sonst Stunden später noch da.
+    func show(_ completion: TaskCompletion, for duration: Duration? = nil) {
         self.completion = completion
+        VitaUndoToast.shared.hide()
+        // Mit VoiceOver etwas länger, damit „Rückgängig“ erreichbar bleibt.
+        let duration = duration ?? .seconds(UIAccessibility.isVoiceOverRunning ? 10 : 4)
+        expiry?.cancel()
+        expiry = Task { [weak self, id = completion.id] in
+            guard (try? await Task.sleep(for: duration)) != nil else { return }
+            self?.hide(id)
+        }
     }
 
     func hide(_ id: UUID? = nil) {
@@ -87,7 +36,6 @@ final class ChoreUndoToast {
 /// Meldungsleiste am unteren Rand: wenige Sekunden nach dem Abhaken, mit Rückgängig.
 private struct ChoreUndoToastModifier: ViewModifier {
     @Environment(\.modelContext) private var modelContext
-    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var toast = ChoreUndoToast.shared
     @State private var actions = ChoreActions()
 
@@ -98,12 +46,6 @@ private struct ChoreUndoToastModifier: ViewModifier {
                     bar(completion)
                         .padding(.bottom, VitaSpacing.medium)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
-                        .task(id: completion.id) {
-                            // Mit VoiceOver etwas länger, damit „Rückgängig“ erreichbar bleibt.
-                            // Abgebrochen: Die Seite ist verdeckt, eine andere zeigt den Hinweis.
-                            guard (try? await Task.sleep(for: .seconds(voiceOver ? 10 : 4))) != nil else { return }
-                            withAnimation(.snappy) { toast.hide(completion.id) }
-                        }
                 }
             }
             .animation(.snappy, value: toast.completion?.id)

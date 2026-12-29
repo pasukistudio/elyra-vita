@@ -4,7 +4,7 @@ import SwiftUI
 /// Blätter und Rückfragen aus den Listen in „Aufgaben“ und „Einkauf“; jeder
 /// Tab hat seinen eigenen.
 ///
-/// Sie hängen an der Seite und nicht an den Listenabschnitten: Ein
+/// Sie hängen an der Seite und nicht an ihren Abschnitten: Ein
 /// Modifier an einer `Section` landet auf jeder ihrer Zeilen, und das Blatt
 /// ging dann sofort wieder zu.
 @MainActor @Observable
@@ -14,6 +14,7 @@ final class PlanningPresenter {
         case editTask(TodoList, TodoTask)
         case history(TodoList, ChoreHistoryRequest)
         case editItem(ShoppingListItem)
+        case newItem(ShoppingList, ShoppingItemDraft)
 
         var id: UUID {
             switch self {
@@ -21,6 +22,7 @@ final class PlanningPresenter {
             case let .editTask(_, task): task.id
             case let .history(_, request): request.id
             case let .editItem(item): item.id
+            case let .newItem(_, draft): draft.id
             }
         }
     }
@@ -51,6 +53,9 @@ private struct PlanningPresentations: ViewModifier {
                         .vitaSheet([.medium, .large])
                 case let .editItem(item):
                     ShoppingListItemEditorView(listID: item.listID, item: item)
+                        .vitaSheet([.medium, .large])
+                case let .newItem(list, draft):
+                    ShoppingListItemEditorView(listID: list.id, entry: draft.entry, onSaved: draft.onSaved)
                         .vitaSheet([.medium, .large])
                 }
             }

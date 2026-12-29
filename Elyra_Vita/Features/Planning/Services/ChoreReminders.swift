@@ -247,6 +247,12 @@ enum ChoreReminders {
         prefix + SyncFormat.key(task) + "-" + day
     }
 
+    /// Die Aufgabe aus der Kennung einer Erinnerung; nil bei anderen Mitteilungen.
+    nonisolated static func task(inIdentifier identifier: String) -> UUID? {
+        guard identifier.hasPrefix(prefix) else { return nil }
+        return UUID(uuidString: String(identifier.dropFirst(prefix.count).prefix(36)))
+    }
+
     /// Welche schon zugestellten Erinnerungen zu erledigten Aufgaben gehören
     /// (auch die von früheren, liegen gebliebenen Tagen).
     nonisolated static func deliveredToRemove(_ delivered: [String], done: [PushPayload.Done]) -> [String] {

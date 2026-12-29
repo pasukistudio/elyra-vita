@@ -58,7 +58,8 @@ extension View {
             Button("Löschen", systemImage: "trash", role: .destructive, action: delete)
         }
         .swipeActions(allowsFullSwipe: false) {
-            Button("Löschen", systemImage: "trash", role: .destructive, action: delete)
+            // Ohne Rolle: Sie nähme die Zeile schon vor der Rückfrage heraus, und die Liste stürzt ab.
+            Button("Löschen", systemImage: "trash", action: delete)
                 .tint(.red)
             if let edit {
                 Button("Bearbeiten", systemImage: "pencil", action: edit)

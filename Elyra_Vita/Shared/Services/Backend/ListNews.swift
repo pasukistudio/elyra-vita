@@ -25,8 +25,10 @@ final class ListNews {
     /// Einstellung der Person, gilt auf allen ihren Geräten.
     private(set) var isEnabled = true
 
-    /// Ob der Einkauf gerade auf dem Bildschirm ist; dann kommt kein Banner.
-    @ObservationIgnored private(set) var isShoppingVisible = false
+    /// Die Einkaufsliste, die gerade auf dem Bildschirm ist.
+    @ObservationIgnored private(set) var visibleList: UUID?
+    /// Haushalte, deren ganzer Einkauf damit zu sehen ist; für sie kommt kein Banner.
+    @ObservationIgnored private(set) var fullyVisibleHouseholds: Set<UUID> = []
     /// Seit wann, und mit welchem Abgleich das zuletzt gemeldet wurde.
     @ObservationIgnored private var visibleSince = Date.distantPast
     @ObservationIgnored private var markedSync: Date?
@@ -42,6 +44,8 @@ final class ListNews {
     enum Keys {
         static func available(_ user: UUID) -> String { "listNews.available.\(SyncFormat.key(user))" }
         static func enabled(_ user: UUID) -> String { "listNews.enabled.\(SyncFormat.key(user))" }
+        /// Je geteilter Einkaufsliste die offenen Artikel, die schon zu sehen waren.
+        static let seenItems = "listNews.seenItems"
     }
 
     /// So oft fragt die App nach Einstellung und Fähigkeit, solange sie läuft.
@@ -128,6 +132,7 @@ final class ListNews {
         user = nil
         isAvailable = false
         isEnabled = true
+        defaults.removeObject(forKey: Keys.seenItems)
         markedSync = nil
         nextLoadAt = .distantPast
         changes += 1
@@ -143,11 +148,67 @@ final class ListNews {
 
     // MARK: - Ansehen
 
-    /// Der Einkauf erscheint oder verschwindet. Jedes Erscheinen ist ein neuer Besuch.
-    func setShoppingVisible(_ visible: Bool, now: Date = .now) {
-        guard visible != isShoppingVisible else { return }
-        isShoppingVisible = visible
-        if visible { visibleSince = now }
+    /// Eine Einkaufsliste erscheint oder verschwindet (nil). Jedes Erscheinen
+    /// und jeder Wechsel der Liste ist ein neuer Besuch.
+    func setVisible(list: UUID?, fullyVisibleHouseholds households: Set<UUID> = [], now: Date = .now) {
+        fullyVisibleHouseholds = households
+        guard list != visibleList else { return }
+        visibleList = list
+        if list != nil { visibleSince = now }
+    }
+
+    /// Merkt die offenen Artikel der gezeigten Liste und liefert die Haushalte,
+    /// deren Neues jetzt ganz gesehen ist.
+    func see(list: UUID, openItems: [UUID: Set<UUID>], sharedWith households: [UUID: UUID]) -> Set<UUID> {
+        // Nur Listen, die es noch gibt.
+        var seen = seenItems.filter { openItems[$0.key] != nil }
+        if households[list] != nil { seen[list] = openItems[list] ?? [] }
+        if seen != seenItems { seenItems = seen }
+        return Self.seenHouseholds(showing: list, openItems: openItems, seen: seen, sharedWith: households)
+    }
+
+    /// Selbst Hinzugefügtes ist nichts Neues, auch auf einer Liste, die gerade
+    /// nicht zu sehen ist (Zutaten aus einem Rezept).
+    func addedHere(_ item: UUID, to list: UUID) {
+        seenItems[list, default: []].insert(item)
+    }
+
+    private var seenItems: [UUID: Set<UUID>] {
+        get {
+            (defaults.dictionary(forKey: Keys.seenItems) as? [String: [String]] ?? [:])
+                .reduce(into: [:]) { result, entry in
+                    guard let id = UUID(uuidString: entry.key) else { return }
+                    result[id] = Set(entry.value.compactMap(UUID.init(uuidString:)))
+                }
+        }
+        set {
+            defaults.set(
+                Dictionary(uniqueKeysWithValues: newValue.map { ($0.key.uuidString, $0.value.map(\.uuidString).sorted()) }),
+                forKey: Keys.seenItems
+            )
+        }
+    }
+
+    /// Der Server zählt Neues je Haushalt, nicht je Liste. Steht auf einer
+    /// anderen Liste desselben Haushalts noch Ungesehenes, wird deshalb nichts
+    /// gemeldet, sonst ginge es unter.
+    nonisolated static func seenHouseholds(
+        showing list: UUID, openItems: [UUID: Set<UUID>], seen: [UUID: Set<UUID>], sharedWith households: [UUID: UUID]
+    ) -> Set<UUID> {
+        guard let household = households[list] else { return [] }
+        let hasUnseen = openItems.contains { other, items in
+            other != list && households[other] == household && !items.subtracting(seen[other] ?? []).isEmpty
+        }
+        return hasUnseen ? [] : [household]
+    }
+
+    /// Haushalte, deren einzige geteilte Einkaufsliste gezeigt wird. Bei
+    /// mehreren könnte das Neue auf einer anderen stehen: Dann kommt das Banner.
+    nonisolated static func fullyVisible(
+        showing list: UUID?, lists: some Collection<UUID>, sharedWith households: [UUID: UUID]
+    ) -> Set<UUID> {
+        guard let list, let household = households[list] else { return [] }
+        return lists.contains { $0 != list && households[$0] == household } ? [] : [household]
     }
 
     /// Ob dieser Abgleich dem Server als „gesehen“ gemeldet wird. Je Besuch
@@ -164,15 +225,15 @@ final class ListNews {
         return receivedNews
     }
 
-    /// Nach dem Erscheinen und nach jedem Abgleich. `households`: Haushalte, in
-    /// denen es geteilte Einkaufslisten gibt.
+    /// Nach dem Erscheinen und nach jedem Abgleich. `households`: Haushalte,
+    /// deren Neues ganz zu sehen war (`see`).
     func shoppingShown(households: Set<UUID>, syncedAt: Date?, receivedNews: Bool, now: Date = .now) async {
-        guard isShoppingVisible, isAvailable, !households.isEmpty, Self.shouldMark(
+        guard visibleList != nil, isAvailable, !households.isEmpty, Self.shouldMark(
             visibleSince: visibleSince, syncedAt: syncedAt, markedSync: markedSync, receivedNews: receivedNews
         ), let syncedAt else { return }
         let previous = markedSync
         markedSync = syncedAt
-        await Self.removeDelivered()
+        await Self.removeDelivered(for: households)
         struct Params: Encodable { let household: UUID; let area: String; let seconds_ago: Int }
         let age = max(0, Int(now.timeIntervalSince(syncedAt).rounded(.up)))
         do {
@@ -188,15 +249,12 @@ final class ListNews {
         }
     }
 
-    /// Haushalte, mit denen die gezeigten Einkaufslisten geteilt sind.
-    nonisolated static func households(of lists: [UUID], sharedWith households: [UUID: UUID]) -> Set<UUID> {
-        Set(lists.compactMap { households[$0] })
-    }
-
-    /// Wer den Einkauf ansieht, braucht die Mitteilung darüber nicht mehr.
-    private static func removeDelivered(center: UNUserNotificationCenter = .current()) async {
+    /// Wer das Neue gesehen hat, braucht die Mitteilung darüber nicht mehr.
+    private static func removeDelivered(
+        for households: Set<UUID>, center: UNUserNotificationCenter = .current()
+    ) async {
         let identifiers = await center.deliveredNotifications()
-            .filter { PushPayload.listArea($0.request.content.userInfo) == .shopping }
+            .filter { HabitNotificationResponder.isAlreadyVisible(userInfo: $0.request.content.userInfo, households: households) }
             .map(\.request.identifier)
         guard !identifiers.isEmpty else { return }
         center.removeDeliveredNotifications(withIdentifiers: identifiers)
@@ -205,33 +263,45 @@ final class ListNews {
 
 // MARK: - ListNewsVisibilityModifier
 
-/// Merkt, wann der Einkauf zu sehen ist, und meldet es nach dem Abgleich.
+/// Merkt, welche Einkaufsliste zu sehen ist, und meldet es nach dem Abgleich.
 struct ListNewsVisibilityModifier: ViewModifier {
     /// Der Einkauf ist der gewählte Tab.
     let isSelected: Bool
     @Environment(\.scenePhase) private var scenePhase
-    @Query private var lists: [ShoppingList]
+    @Query(sort: ShoppingList.pageOrder) private var lists: [ShoppingList]
+    @Query private var items: [ShoppingListItem]
+    @AppStorage(ListSelection.shoppingKey) private var storedSelection = ""
 
     private struct Snapshot: Equatable {
-        let isVisible: Bool
+        /// Die gezeigte Liste; nil, solange der Einkauf nicht zu sehen ist.
+        let list: UUID?
+        /// Offene Artikel je Liste.
+        let openItems: [UUID: Set<UUID>]
+        let households: [UUID: UUID]
         let syncedAt: Date?
         let isAvailable: Bool
     }
 
     func body(content: Content) -> some View {
+        // Das Kontrollzentrum beendet den Besuch nicht.
+        let shown = isSelected && scenePhase != .background
+            ? ListSelection.current(lists, stored: storedSelection, id: \.id)?.id : nil
         let state = Snapshot(
-            // Das Kontrollzentrum beendet den Besuch nicht.
-            isVisible: isSelected && scenePhase != .background,
+            list: shown,
+            openItems: shown == nil ? [:] : openItems,
+            households: SyncCoordinator.shared.listHouseholds,
             syncedAt: SyncCoordinator.shared.lastSyncAt,
             isAvailable: ListNews.shared.isAvailable
         )
         content.onChange(of: state, initial: true) { _, state in
-            ListNews.shared.setShoppingVisible(state.isVisible)
-            guard state.isVisible, state.isAvailable else { return }
-            let households = ListNews.households(
-                of: lists.filter { !$0.isArchived }.map(\.id),
-                sharedWith: SyncCoordinator.shared.listHouseholds
+            ListNews.shared.setVisible(list: state.list, fullyVisibleHouseholds: ListNews.fullyVisible(
+                showing: state.list, lists: state.openItems.keys, sharedWith: state.households
+            ))
+            guard let list = state.list else { return }
+            let households = ListNews.shared.see(
+                list: list, openItems: state.openItems, sharedWith: state.households
             )
+            guard state.isAvailable else { return }
             let receivedNews = (SyncCoordinator.shared.lastReport?.received ?? 0) > 0
             Task {
                 await ListNews.shared.shoppingShown(
@@ -239,6 +309,14 @@ struct ListNewsVisibilityModifier: ViewModifier {
                 )
             }
         }
+    }
+
+    private var openItems: [UUID: Set<UUID>] {
+        let open = Dictionary(grouping: items.filter { !$0.isCompleted }, by: \.listID)
+        return Dictionary(
+            lists.filter { !$0.isArchived }.map { ($0.id, Set(open[$0.id, default: []].map(\.id))) },
+            uniquingKeysWith: { first, _ in first }
+        )
     }
 }
 

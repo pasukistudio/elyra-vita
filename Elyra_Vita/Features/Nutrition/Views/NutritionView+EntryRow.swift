@@ -114,7 +114,8 @@ extension NutritionView {
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if !isSelectingEntries {
-                Button("Löschen", systemImage: "trash", role: .destructive) {
+                // Ohne Rolle: Sie nähme die Zeile schon vor der Rückfrage heraus, und die Liste stürzt ab.
+                Button("Löschen", systemImage: "trash") {
                     deletingEntry = entry
                 }
                 .tint(.red)

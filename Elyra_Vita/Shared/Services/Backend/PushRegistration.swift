@@ -295,6 +295,11 @@ nonisolated enum PushPayload {
         (userInfo["vita"] as? [String: Any])?["kind"] as? String
     }
 
+    /// Haushalt, um den es geht, falls der Server ihn nennt.
+    static func household(_ userInfo: [AnyHashable: Any]) -> UUID? {
+        ((userInfo["vita"] as? [String: Any])?["household"] as? String).flatMap(UUID.init(uuidString:))
+    }
+
     /// Tab, in dem es Neues gibt; nil bei anderen Pushes und unbekannten Bereichen.
     static func listArea(_ userInfo: [AnyHashable: Any]) -> AppSection? {
         guard kind(userInfo) == ListNews.feature else { return nil }

@@ -2,8 +2,8 @@
 import Foundation
 import SwiftData
 
-/// Beispieldaten für Bildschirmfotos mehrerer Aufgabenlisten (Einklappen,
-/// Ordnen). Nur mit Speicher im Arbeitsspeicher (`--uitest-in-memory`) und
+/// Beispieldaten für Bildschirmfotos mehrerer Aufgaben- und Einkaufslisten.
+/// Nur mit Speicher im Arbeitsspeicher (`--uitest-in-memory`) und
 /// `--demo-todo-lists`; in Release-Builds gibt es das nicht.
 @MainActor
 enum TodoListDemo {
@@ -29,6 +29,28 @@ enum TodoListDemo {
                 context.insert(TodoTask(listID: list.id, title: title, sortOrder: order))
             }
         }
+        let weekly = ShoppingList(name: "Wocheneinkauf")
+        context.insert(weekly)
+        let pharmacy = ShoppingList(name: "Drogerie")
+        pharmacy.createdAt = Date.now.addingTimeInterval(-60)
+        context.insert(pharmacy)
+        let groceries: [(String, Double, String)] = [
+            ("Tomaten", 500, "g"), ("Bananen", 6, "Stück"), ("Brot", 1, "Stück"), ("Milch", 2, "l"),
+            ("Joghurt", 4, "Stück"), ("Hähnchenbrust", 600, "g"), ("Erbsen tiefgekühlt", 1, "Packung"),
+            ("Nudeln", 500, "g"), ("Apfelsaft", 1, "l"), ("Schokolade", 2, "Stück"), ("Spülmittel", 1, "Stück"),
+        ]
+        for (order, entry) in groceries.enumerated() {
+            let item = ShoppingListItem(
+                listID: weekly.id, name: entry.0, quantity: entry.1, unit: entry.2, sortOrder: order
+            )
+            if order == 0 { item.note = "Kirschtomaten" }
+            if [2, 7, 9].contains(order) { item.update(isCompleted: true) }
+            context.insert(item)
+        }
+        context.insert(ShoppingListItem(listID: pharmacy.id, name: "Zahnpasta"))
+        let coffee = ShoppingListItemHistory(listID: weekly.id, name: "Kaffee")
+        coffee.isStaple = true
+        context.insert(coffee)
         UserDefaults.standard.set(true, forKey: TodoDefaultList.handledKey)
         try? context.save()
     }
