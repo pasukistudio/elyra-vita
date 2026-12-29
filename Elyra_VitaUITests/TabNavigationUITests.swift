@@ -119,6 +119,42 @@ final class TabNavigationUITests: XCTestCase {
         }
     }
 
+    /// Gewohnheit und Aufgabe auf Heute abhaken und im Hinweis zurücknehmen.
+    @MainActor
+    func testTodayChecksOffWithUndo() {
+        let app = launch(["--demo-today", "--demo-todo-lists"], withPoints: false)
+        let undo = app.buttons["undoToast.undo"].firstMatch
+        for (name, open, done) in [("Dehnen", "Offen", "Erledigt"), ("Paket abholen", "offen", "erledigt")] {
+            let entry = row(name, in: app)
+            tapAfterScrolling(entry, in: app)
+            XCTAssertTrue(undo.waitForExistence(timeout: 3), "Rückgängig fehlt nach \(name)")
+            XCTAssertTrue((entry.value as? String)?.hasPrefix(done) == true, app.debugDescription)
+            undo.tap()
+            XCTAssertTrue(undo.waitForNonExistence(timeout: 3))
+            XCTAssertTrue((entry.value as? String)?.hasPrefix(open) == true, app.debugDescription)
+        }
+    }
+
+    /// Ein früherer Tag und der Weg zurück, dazu der Verlauf eines Nährwerts.
+    @MainActor
+    func testDayStripAndNutrientTrend() {
+        let app = launch(["--demo-today"])
+        let days = app.descendants(matching: .any)["dayStrip"].firstMatch.buttons
+        XCTAssertEqual(days.count, 7)
+        XCTAssertTrue(days.element(boundBy: 6).label.hasPrefix("Heute"))
+        days.element(boundBy: 5).tap()
+        let back = app.buttons["overview.today"]
+        XCTAssertTrue(back.waitForExistence(timeout: 3), app.debugDescription)
+        back.tap()
+        XCTAssertTrue(back.waitForNonExistence(timeout: 3))
+
+        app.buttons["overview.meals"].tap()
+        let protein = app.buttons["nutrition.macro.protein"]
+        XCTAssertTrue(protein.waitForExistence(timeout: 3), app.debugDescription)
+        protein.tap()
+        XCTAssertTrue(app.navigationBars["Eiweiß"].waitForExistence(timeout: 3), app.debugDescription)
+    }
+
     /// Ohne Kalorien fragt das Speichern nach, statt still 0 kcal zu nehmen.
     @MainActor
     func testCustomFoodAsksForMissingCalories() {
@@ -296,9 +332,10 @@ final class TabNavigationUITests: XCTestCase {
     // MARK: - Hilfen
 
     @MainActor
-    private func launch(_ arguments: [String] = []) -> XCUIApplication {
+    private func launch(_ arguments: [String] = [], withPoints: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments += ["--disable-healthkit", "--uitest-in-memory", "--demo-household-points"] + arguments
+        app.launchArguments += ["--disable-healthkit", "--uitest-in-memory"] + arguments
+        if withPoints { app.launchArguments.append("--demo-household-points") }
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["Heute"].waitForExistence(timeout: 5))
         return app

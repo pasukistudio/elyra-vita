@@ -21,7 +21,7 @@ struct FavoritesView: View {
                 ContentUnavailableView(
                     "Noch keine Favoriten",
                     systemImage: "star",
-                    description: Text("Wische im Tagebuch einen Eintrag nach rechts oder halte ihn gedrückt, um ihn als Favorit zu markieren.")
+                    description: Text("Wische bei den Mahlzeiten einen Eintrag nach rechts oder halte ihn gedrückt, um ihn als Favorit zu markieren.")
                 )
                 .listRowBackground(Color.clear)
             } else {

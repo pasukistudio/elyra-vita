@@ -77,7 +77,7 @@ extension HealthTrendView {
     }
 
     private var chartLabelPoints: [HealthTrendPoint] {
-        guard chartAxisPoints.count > 2 else { return [] }
+        guard !dynamicTypeSize.isAccessibilitySize, chartAxisPoints.count > 2 else { return [] }
         return Array(chartAxisPoints.dropFirst().dropLast())
     }
 
@@ -92,6 +92,16 @@ extension HealthTrendView {
             .frame(maxWidth: .infinity, minHeight: 190)
         } else if chartPoints.isEmpty {
             SwiftUI.ProgressView().frame(maxWidth: .infinity, minHeight: 190)
+        } else if chartPoints.count == 1 {
+            VStack(alignment: .leading, spacing: VitaSpacing.medium) {
+                headline
+                Text("In diesem Zeitraum gibt es erst einen Wert. Ab zwei Werten siehst du hier den Verlauf.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.bottom, VitaSpacing.small)
+            .accessibilityElement(children: .combine)
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 headline
@@ -141,16 +151,20 @@ extension HealthTrendView {
                     GeometryReader { geometry in
                         if let plotFrame = proxy.plotFrame {
                             let frame = geometry[plotFrame]
+                            if dynamicTypeSize.isAccessibilitySize {
+                                // Nur Anfang und Ende, mehr überlappt bei dieser Schrift.
+                                HStack {
+                                    if let first = chartPoints.first { chartDateText(first.date) }
+                                    Spacer(minLength: 0)
+                                    if let last = chartPoints.last { chartDateText(last.date) }
+                                }
+                                .frame(width: frame.width)
+                                .position(x: frame.midX, y: geometry.size.height - 22)
+                            }
                             ForEach(chartLabelPoints) { point in
                                 if let xPosition = proxy.position(forX: point.date) {
-                                    Text(chartDateLabel(for: point.date))
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                        .fixedSize()
-                                        .position(
-                                            x: frame.minX + xPosition,
-                                            y: geometry.size.height - (dynamicTypeSize.isAccessibilitySize ? 22 : 12)
-                                        )
+                                    chartDateText(point.date)
+                                        .position(x: frame.minX + xPosition, y: geometry.size.height - 12)
                                 }
                             }
                         }
@@ -249,6 +263,13 @@ extension HealthTrendView {
         Text(metric.unit)
             .font(.subheadline.weight(.medium))
             .foregroundStyle(.secondary)
+    }
+
+    private func chartDateText(_ date: Date) -> some View {
+        Text(chartDateLabel(for: date))
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .fixedSize()
     }
 
     private func chartDateLabel(for date: Date) -> String {

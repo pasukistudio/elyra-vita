@@ -3,11 +3,10 @@ import SwiftUI
 
 // MARK: - DayStrip
 
-/// Tagesstreifen unter dem Titel: die Woche des gewählten Tages zum Antippen,
-/// Wischen wechselt die Woche. Bei sehr großer Schrift passen sieben Tage nicht
+/// Tagesstreifen unter dem Titel: sieben Tage bis heute zum Antippen, so ist
+/// gestern immer einen Tipp entfernt. Wischen zeigt die Woche davor. Bei sehr großer Schrift passen sieben Tage nicht
 /// nebeneinander; dann erscheint die schmale Navigation „‹ Tag ›“.
-/// Auf den gewählten Tag wird gebucht; Tage nach heute sind deshalb zu sehen,
-/// aber nicht wählbar (`BookingLimit`).
+/// Auf den gewählten Tag wird gebucht, Tage nach heute fehlen deshalb.
 struct DayStrip: View {
     @Binding var selectedDate: Date
     /// Kurzer Name des gewählten Tags („Heute“, „Gestern“ …) für die schmale Form.
@@ -19,15 +18,14 @@ struct DayStrip: View {
 
     private static let locale = Locale(identifier: "de_DE")
 
-    private var calendar: Calendar {
-        var calendar = Calendar.current
-        calendar.firstWeekday = 2
-        return calendar
-    }
+    private var calendar: Calendar { .current }
 
-    private var days: [Date] {
-        let start = calendar.dateInterval(of: .weekOfYear, for: selectedDate)?.start ?? selectedDate
-        return (0 ..< 7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+    /// Sieben Tage mit dem gewählten: die letzten bis heute oder ein Block davor.
+    nonisolated static func days(showing selected: Date, now: Date = .now, calendar: Calendar = .current) -> [Date] {
+        let today = calendar.startOfDay(for: now)
+        let distance = calendar.dateComponents([.day], from: calendar.startOfDay(for: selected), to: today).day ?? 0
+        let last = -(max(0, distance) / 7) * 7
+        return (last - 6 ... last).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
     }
 
     var body: some View {
@@ -47,7 +45,7 @@ struct DayStrip: View {
             .frame(maxWidth: .infinity)
         } else {
             HStack(spacing: 4) {
-                ForEach(days, id: \.self) { day in
+                ForEach(Self.days(showing: selectedDate), id: \.self) { day in
                     dayButton(day)
                 }
             }
@@ -69,7 +67,6 @@ struct DayStrip: View {
     private func dayButton(_ day: Date) -> some View {
         let isSelected = calendar.isDate(day, inSameDayAs: selectedDate)
         let isToday = calendar.isDateInToday(day)
-        let isSelectable = BookingLimit.allows(day: day, calendar: calendar)
         let weekday = day.formatted(.dateTime.weekday(.abbreviated).locale(Self.locale))
             .replacingOccurrences(of: ".", with: "")
 
@@ -97,8 +94,6 @@ struct DayStrip: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(!isSelectable)
-        .opacity(isSelectable ? 1 : 0.35)
         .accessibilityLabel(accessibilityName(for: day, isToday: isToday))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

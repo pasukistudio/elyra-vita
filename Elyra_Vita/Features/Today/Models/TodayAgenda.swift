@@ -159,56 +159,83 @@ enum TodayAgenda {
     /// Offenes und Erledigtes eines Tages aus allen Listen.
     @MainActor
     struct Tasks {
-        private(set) var openTitles: [String] = []
-        private(set) var overdueCount = 0
-        private(set) var doneCount = 0
-        /// Listen, in denen etwas offen ist.
-        private(set) var openLists: Set<UUID> = []
+        struct Entry: Identifiable {
+            let task: TodoTask
+            let list: TodoList
+            /// Gesetzt bei Aufgaben mit Punkten: Abhaken läuft über den Server.
+            let chore: ChoreRowState?
+            let isDone: Bool
+            let isOverdue: Bool
+
+            var id: UUID { task.id }
+        }
+
+        /// Offenes zuerst, darin Überfälliges vorn.
+        let entries: [Entry]
         let isToday: Bool
 
         /// Punkte gibt es nur für heute: Abhaken zählt immer für den heutigen Tag.
-        init(_ tasks: [TodoTask], lists: [TodoList], completions: [TaskCompletion], on date: Date, isToday: Bool) {
+        init(
+            _ tasks: [TodoTask], lists: [TodoList], completions: [TaskCompletion], on date: Date, isToday: Bool,
+            working: Set<UUID> = []
+        ) {
             self.isToday = isToday
+            var all: [Entry] = []
             if isToday {
+                let index = TaskCompletionIndex(completions)
                 for chore in TodayAgenda.dueChores(tasks, lists: lists, completions: completions) {
-                    add(chore.task, isDone: chore.isDone, isOverdue: false)
+                    let state = ChoreRowState.make(
+                        for: chore.task, completions: index[chore.id], me: ChoreNames.me,
+                        isWorking: working.contains(chore.id)
+                    )
+                    all.append(Entry(
+                        task: chore.task, list: chore.list, chore: state, isDone: chore.isDone,
+                        isOverdue: !chore.isDone && state.isOverdue
+                    ))
                 }
             }
+            let byID = Dictionary(lists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for task in TodayAgenda.dueTasks(tasks, lists: lists, on: date) {
-                add(task, isDone: task.isCompleted, isOverdue: TodayAgenda.isOverdue(task, on: date))
+                guard let list = byID[task.listID] else { continue }
+                all.append(Entry(
+                    task: task, list: list, chore: nil, isDone: task.isCompleted,
+                    isOverdue: TodayAgenda.isOverdue(task, on: date)
+                ))
             }
+            let open = all.filter { !$0.isDone }
+            entries = open.filter(\.isOverdue) + open.filter { !$0.isOverdue } + all.filter(\.isDone)
         }
 
-        private mutating func add(_ task: TodoTask, isDone: Bool, isOverdue: Bool) {
-            if isDone {
-                doneCount += 1
-                return
-            }
-            openTitles.append(task.title)
-            openLists.insert(task.listID)
-            if isOverdue { overdueCount += 1 }
+        var open: [Entry] { entries.filter { !$0.isDone } }
+        private var doneCount: Int { entries.count { $0.isDone } }
+
+        /// Zeilen zum Abhaken. `order` sind die beim Öffnen offenen: Abgehaktes
+        /// bleibt mit Haken stehen, damit nichts unter dem Finger nachrückt.
+        func rows(order: [UUID], limit: Int = 3) -> [Entry] {
+            let known = order.compactMap { id in entries.first { $0.id == id } }
+            return Array((known + open.filter { !order.contains($0.id) }).prefix(limit))
         }
 
         var title: String {
-            switch openTitles.count {
+            switch open.count {
             case 0 where doneCount == 0: isToday ? "Heute keine Aufgaben" : "Keine Aufgaben"
             case 0 where isToday: "Alle Aufgaben geschafft"
             case 0: doneCount == 1 ? "1 Aufgabe erledigt" : "\(doneCount) Aufgaben erledigt"
             case 1: "1 Aufgabe offen"
-            default: "\(openTitles.count) Aufgaben offen"
+            default: "\(open.count) Aufgaben offen"
             }
         }
 
-        /// Ohne Punktestand: was ansteht.
-        var subtitle: String? {
-            guard !openTitles.isEmpty else { return nil }
-            let names = openTitles.prefix(3).joined(separator: ", ")
-            return overdueCount > 0 ? "\(overdueCount) überfällig: \(names)" : names
+        /// „2 überfällig“, sonst nil. Steht zusätzlich zum Punktestand da.
+        var overdueText: String? {
+            let count = entries.count { $0.isOverdue }
+            return count > 0 ? "\(count) überfällig" : nil
         }
 
         /// Die Liste, die ein Tipp zeigen soll: die gewählte, wenn dort etwas offen
         /// ist, sonst die erste mit Offenem, sonst die mit dem Punktestand.
         func listToOpen(_ lists: [UUID], selected: UUID?, pointsList: UUID?) -> UUID? {
+            let openLists = Set(open.map(\.list.id))
             if let selected, openLists.contains(selected) { return selected }
             return lists.first(where: openLists.contains) ?? pointsList
         }

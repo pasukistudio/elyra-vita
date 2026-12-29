@@ -38,6 +38,11 @@ struct OverviewView: View {
     @AppStorage(ListSelection.tasksKey) var storedList = ""
     /// Reihenfolge der Gewohnheiten seit dem Öffnen (`sortHabits`).
     @State var habitOrder: [UUID] = []
+    /// Beim Öffnen offene Aufgaben (`sortTasks`).
+    @State var taskOrder: [UUID] = []
+    /// Abhaken von Aufgaben mit Punkten.
+    @State var choreActions = ChoreActions()
+    @State var pendingChoreUndo: TaskCompletion?
 
     /// Reihenfolge und Sichtbarkeit der Karten („Karten anpassen“).
     @AppStorage(TodayCardLayout.storageKey) private var cardLayoutData = Data()
@@ -173,8 +178,9 @@ struct OverviewView: View {
             .animation(.snappy, value: cards)
         }
         .vitaPageBackground()
-        .onAppear(perform: sortHabits)
-        .onChange(of: selectedDate) { sortHabits() }
+        .choreUndoToast()
+        .onAppear(perform: sortEntries)
+        .onChange(of: selectedDate) { sortEntries() }
         // StoreKit verschickt diese Mitteilung auch aus Hintergrund-Threads.
         .onReceive(
             NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
@@ -192,13 +198,18 @@ struct OverviewView: View {
         .onChange(of: scenePhase) { _, newPhase in
             guard newPhase == .active else { return }
 
-            sortHabits()
+            sortEntries()
             // HealthKit kann während der Hintergrundphase neue Werte erhalten.
             // Beim Zurückkehren werden diese Werte deshalb erneut gelesen.
             Task {
                 await loadHealthMetrics()
             }
         }
+    }
+
+    private func sortEntries() {
+        sortHabits()
+        sortTasks()
     }
 
     // MARK: - Karten

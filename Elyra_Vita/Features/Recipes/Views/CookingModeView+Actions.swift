@@ -75,7 +75,7 @@ extension CookingModeView {
         case let .incomplete(product):
             let name = product.name.isEmpty ? "Das Produkt" : product.name
             scanMessage = "\(name) hat bei Open Food Facts keine Nährwerte. "
-                + "Du kannst es unter Ernährung selbst anlegen."
+                + "Du kannst es auf Heute unter Mahlzeiten bei „Meine Lebensmittel“ anlegen."
         }
     }
 

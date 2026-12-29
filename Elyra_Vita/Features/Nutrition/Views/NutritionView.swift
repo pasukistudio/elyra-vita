@@ -26,6 +26,8 @@ struct NutritionView: View {
     var onAddEntry: (NutritionMealType, Bool) -> Void = { _, _ in }
     /// Suchfeld angetippt: „Mahlzeit“ öffnet mit dem Cursor in der Suche.
     var onSearch: () -> Void = {}
+    /// Öffnet den Verlauf eines Nährwerts.
+    var onOpenMetric: (HealthTrendMetric) -> Void = { _ in }
 
     // MARK: - Zustand
 
@@ -56,7 +58,8 @@ struct NutritionView: View {
         selectedDate: Date = .now,
         calorieGoal: Int = 1800,
         onAddEntry: @escaping (NutritionMealType, Bool) -> Void = { _, _ in },
-        onSearch: @escaping () -> Void = {}
+        onSearch: @escaping () -> Void = {},
+        onOpenMetric: @escaping (HealthTrendMetric) -> Void = { _ in }
     ) {
         self.selectedDate = selectedDate
         let start = Calendar.current.startOfDay(for: selectedDate)
@@ -69,6 +72,7 @@ struct NutritionView: View {
         self.calorieGoal = calorieGoal
         self.onAddEntry = onAddEntry
         self.onSearch = onSearch
+        self.onOpenMetric = onOpenMetric
     }
 
     // MARK: - Ansicht

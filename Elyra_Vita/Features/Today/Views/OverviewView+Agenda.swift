@@ -15,7 +15,7 @@ extension OverviewView {
     var habitsCard: some View {
         let due = TodayAgenda.dueHabits(habits, completions: habitCompletions, on: selectedDate)
         if !due.isEmpty {
-            VStack(alignment: .leading, spacing: VitaSpacing.xxSmall) {
+            VStack(alignment: .leading, spacing: 0) {
                 habitsHeader(detail: habitsDetail)
                 habitTiles(TodayAgenda.tiles(due, order: habitOrder, limit: isToday ? 4 : nil))
             }
@@ -97,9 +97,9 @@ extension OverviewView {
                         .foregroundStyle(done ? VitaPalette.quietText : .primary)
                         .lineLimit(isLarge ? nil : 2)
                         .minimumScaleFactor(isLarge ? 1 : 0.8)
-                    // Was noch fehlt: der Stand aus Health, sonst die Uhrzeit.
-                    if !done, let detail = health ?? time {
-                        Text(detail)
+                    // Was noch fehlt, laut Health. Die Uhrzeit steht im Tab Gewohnheiten.
+                    if !done, let health {
+                        Text(health)
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(VitaPalette.quietText)
                             .lineLimit(isLarge ? nil : 2)
@@ -137,34 +137,39 @@ extension OverviewView {
     }
 
     private func toggle(_ habit: Habit) {
-        HabitDayToggle.toggle(habit, on: selectedDate, completions: habitCompletions, in: modelContext)
+        let message = BookingDayTitle.title("„\(habit.name)“ geschafft", for: selectedDate)
+        HabitEditing.toggle(habit, on: selectedDate, message: message, in: modelContext)
     }
 
     // MARK: Aufgaben
 
-    /// Wie viel am gewählten Tag offen ist und wie es um die Punkte steht. Ein
-    /// Tipp öffnet die passende Liste. Ohne Listen bleibt die Karte weg.
+    /// Wie viel am gewählten Tag offen ist, wie es um die Punkte steht und bis
+    /// zu drei Aufgaben zum Abhaken. Der Kopf öffnet die passende Liste. Ohne
+    /// Listen bleibt die Karte weg.
     @ViewBuilder
     var tasksCard: some View {
-        let lists = TodoListLayout.ordered(
-            todoLists.filter { !$0.isArchived }, order: TodoListLayout.decode(storedListOrder), id: \.id
-        )
+        let lists = activeLists
         if !lists.isEmpty {
-            let agenda = TodayAgenda.Tasks(
-                todoTasks, lists: lists, completions: taskCompletions, on: selectedDate, isToday: isToday
-            )
+            let agenda = agenda(of: lists)
             let selected = UUID(uuidString: storedList)
             let pointsList = isToday ? TodayAgenda.pointsList(lists, selected: selected) : nil
-            Button {
-                onOpenTasks(agenda.listToOpen(lists.map(\.id), selected: selected, pointsList: pointsList?.id))
-            } label: {
-                TodayTasksLabel(agenda: agenda, list: pointsList, completions: taskCompletions)
-                    .contentShape(Rectangle())
+            VStack(alignment: .leading, spacing: VitaSpacing.xSmall) {
+                Button {
+                    onOpenTasks(agenda.listToOpen(lists.map(\.id), selected: selected, pointsList: pointsList?.id))
+                } label: {
+                    TodayTasksLabel(agenda: agenda, list: pointsList, completions: taskCompletions)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Zeigt die Aufgaben")
+                .accessibilityIdentifier("overview.tasks")
+                ForEach(agenda.rows(order: taskOrder)) { entry in
+                    Divider()
+                    taskRow(entry, listName: lists.count > 1 ? entry.list.name : nil)
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityHint("Zeigt die Aufgaben")
-            .accessibilityIdentifier("overview.tasks")
             .vitaCard()
+            .choreAlerts(actions: choreActions, pendingUndo: $pendingChoreUndo)
             // Namen und Personen für den Punktestand.
             .task(id: pointsList?.id) {
                 guard pointsList != nil, HouseholdService.shared.households.isEmpty else { return }
@@ -172,12 +177,70 @@ extension OverviewView {
             }
         }
     }
+
+    private var activeLists: [TodoList] {
+        TodoListLayout.ordered(
+            todoLists.filter { !$0.isArchived }, order: TodoListLayout.decode(storedListOrder), id: \.id
+        )
+    }
+
+    private func agenda(of lists: [TodoList]) -> TodayAgenda.Tasks {
+        TodayAgenda.Tasks(
+            todoTasks, lists: lists, completions: taskCompletions, on: selectedDate, isToday: isToday,
+            working: choreActions.working
+        )
+    }
+
+    /// Legt fest, welche Aufgaben zum Abhaken dastehen, wie `sortHabits`.
+    func sortTasks() {
+        taskOrder = agenda(of: activeLists).open.map(\.id)
+    }
+
+    private func taskRow(_ entry: TodayAgenda.Tasks.Entry, listName: String?) -> some View {
+        let status = TodoTaskStatus(task: entry.task, chore: entry.chore)
+        let points = entry.chore.map { ChoreFormat.points($0.doneToday?.points ?? entry.task.points) }
+        // Von gestern liegen geblieben ist wichtiger als der Name der Liste.
+        let detail = status.isWaiting && !entry.isDone ? status.text : listName
+        return VitaCheckRow(
+            title: entry.task.title,
+            isDone: entry.isDone,
+            isWorking: entry.chore?.isWorking == true,
+            spokenDetails: [status.isWaiting ? status.spoken : nil, listName, points]
+                .compactMap(\.self).joined(separator: ", ")
+        ) {
+            toggle(entry)
+        } details: {
+            if let detail {
+                Text(detail)
+                    .font(.subheadline.weight(status.isWaiting ? .semibold : .regular))
+                    .foregroundStyle(status.isWaiting && !entry.isDone ? VitaTone.amber.text : VitaPalette.quietText)
+            }
+        } trailing: {
+            if let points {
+                Text(points)
+                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(entry.isDone ? VitaPalette.quietText : VitaTone.tasks.text)
+            }
+        }
+    }
+
+    private func toggle(_ entry: TodayAgenda.Tasks.Entry) {
+        let (task, list, context) = (entry.task, entry.list, modelContext)
+        withAnimation(.snappy) {
+            TodoListEditing.toggle(task, chore: entry.chore, in: list, actions: choreActions, context: context) {
+                pendingChoreUndo = $0
+            }
+        }
+        // Aufgaben mit Punkten melden sich selbst (`ChoreUndoToast`).
+        guard entry.chore == nil else { return }
+        TodoListEditing.offerUndo(of: task, in: list, context: context)
+    }
 }
 
 // MARK: - TodayTasksLabel
 
-/// Inhalt der Aufgaben-Karte: offene Aufgaben und darunter, wer im Monat führt.
-/// Zu zweit als Tauziehen, ab drei Personen als kurze Rangliste.
+/// Kopf der Aufgaben-Karte: offene Aufgaben und wer im Monat führt. Zu zweit
+/// steht der Punktestand daneben, ab drei Personen als kurze Rangliste darunter.
 private struct TodayTasksLabel: View {
     let agenda: TodayAgenda.Tasks
     /// Liste, deren Punkte gezeigt werden; nil ohne Punkte.
@@ -195,30 +258,48 @@ private struct TodayTasksLabel: View {
                 members: members
             )
         }
+        let duel = month.flatMap { duel($0, me: me) }
+        let isLarge = dynamicTypeSize.isAccessibilitySize
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: VitaSpacing.medium) {
-                if !dynamicTypeSize.isAccessibilitySize {
+                if !isLarge {
                     VitaSymbolField(systemImage: TodayCard.tasks.systemImage, tone: .tasks)
                 }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(agenda.title)
                         .font(.vitaCardTitle)
                         .contentTransition(.numericText())
-                    if let subtitle = month.map({ scoreText($0, me: me) }) ?? agenda.subtitle {
-                        Text(subtitle)
+                    if let overdue = agenda.overdueText {
+                        Label(overdue, systemImage: "clock.fill")
+                            .labelIconToTitleSpacing(VitaSpacing.xxSmall)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(VitaTone.amber.text)
+                    }
+                    // Zu zweit steht der Punktestand schon rechts, Überfälliges geht dann vor.
+                    if let month, agenda.overdueText == nil || duel == nil || isLarge {
+                        Text(scoreText(month, me: me))
                             .font(.subheadline)
                             .foregroundStyle(VitaPalette.quietText)
-                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                     }
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
+                if let duel, !isLarge { score(duel, me: me, members: members) }
                 VitaChevron()
             }
-            if let month {
-                score(month, me: me, members: members)
+            if let duel, isLarge {
+                score(duel, me: me, members: members)
+            } else if let month, month.standings.count > 2 {
+                ranking(month, me: me, members: members)
             }
         }
+    }
+
+    /// Ich und die andere Person, wenn genau zwei mitspielen.
+    private func duel(_ month: ChoreScoreboard.Month, me: UUID?) -> [ChoreScoreboard.Standing]? {
+        guard month.standings.count == 2, let mine = month.standings.first(where: { $0.userID == me }),
+              let other = month.standings.first(where: { $0.userID != me }) else { return nil }
+        return [mine, other]
     }
 
     private func scoreText(_ month: ChoreScoreboard.Month, me: UUID?) -> String {
@@ -228,50 +309,37 @@ private struct TodayTasksLabel: View {
         return "Du hast \(ChoreFormat.points(mine.points))"
     }
 
-    @ViewBuilder
-    private func score(_ month: ChoreScoreboard.Month, me: UUID?, members: [UUID]) -> some View {
-        if month.standings.count == 2, let mine = month.standings.first(where: { $0.userID == me }),
-           let other = month.standings.first(where: { $0.userID != me }) {
-            let tone = VitaPersonColor.tone(for: other.userID, me: me, members: members)
-            HStack(spacing: VitaSpacing.small) {
-                person(mine, tone: .petrol, me: me)
-                VitaTugOfWar(
-                    mine: mine.points, theirs: other.points, otherName: ChoreNames.name(for: other.userID, me: me),
-                    otherTone: tone ?? .berry
-                )
-                // Wer führt, steht darüber als Text.
-                .accessibilityHidden(true)
-                person(other, tone: tone, isTrailing: true, me: me)
-            }
-        } else if month.standings.count > 2 {
-            VStack(spacing: VitaSpacing.xSmall) {
-                ForEach(TodayAgenda.shortRanking(month.standings, me: me)) { standing in
-                    let name = ChoreNames.name(for: standing.userID, me: me)
-                    let tone = VitaPersonColor.tone(for: standing.userID, me: me, members: members)
-                    HStack(spacing: VitaSpacing.small) {
-                        VitaPersonBadge(name: name, tone: tone, size: 24)
-                        Text(name).font(.subheadline)
-                        Spacer(minLength: VitaSpacing.small)
-                        points(standing, tone: tone)
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(ChoreScoreFormat.spoken(standing, me: me))
+    /// Zwei Personen nebeneinander, die Punkte unter dem Kreis.
+    private func score(_ duel: [ChoreScoreboard.Standing], me: UUID?, members: [UUID]) -> some View {
+        HStack(spacing: VitaSpacing.medium) {
+            ForEach(duel) { standing in
+                let tone = VitaPersonColor.tone(for: standing.userID, me: me, members: members)
+                VStack(spacing: 1) {
+                    VitaPersonBadge(name: ChoreNames.name(for: standing.userID, me: me), tone: tone, size: 24)
+                    points(standing, tone: tone)
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(ChoreScoreFormat.spoken(standing, me: me))
             }
-        }
-    }
-
-    private func person(
-        _ standing: ChoreScoreboard.Standing, tone: VitaTone?, isTrailing: Bool = false, me: UUID?
-    ) -> some View {
-        HStack(spacing: VitaSpacing.xSmall) {
-            if isTrailing { points(standing, tone: tone) }
-            VitaPersonBadge(name: ChoreNames.name(for: standing.userID, me: me), tone: tone, size: 24)
-            if !isTrailing { points(standing, tone: tone) }
         }
         .fixedSize()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(ChoreScoreFormat.spoken(standing, me: me))
+    }
+
+    private func ranking(_ month: ChoreScoreboard.Month, me: UUID?, members: [UUID]) -> some View {
+        VStack(spacing: VitaSpacing.xSmall) {
+            ForEach(TodayAgenda.shortRanking(month.standings, me: me)) { standing in
+                let name = ChoreNames.name(for: standing.userID, me: me)
+                let tone = VitaPersonColor.tone(for: standing.userID, me: me, members: members)
+                HStack(spacing: VitaSpacing.small) {
+                    VitaPersonBadge(name: name, tone: tone, size: 24)
+                    Text(name).font(.subheadline)
+                    Spacer(minLength: VitaSpacing.small)
+                    points(standing, tone: tone)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(ChoreScoreFormat.spoken(standing, me: me))
+            }
+        }
     }
 
     private func points(_ standing: ChoreScoreboard.Standing, tone: VitaTone?) -> some View {

@@ -32,12 +32,30 @@ final class FoodCatalogUITests: XCTestCase {
         let search = app.textFields["addFood.search"]
         XCTAssertTrue(search.waitForExistence(timeout: 3), app.debugDescription)
         search.tap()
+        // Die Treffer stehen ohne Scrollen direkt unter der Suche.
         search.typeText("Apfel\n")
-        app.swipeUp()
 
         let result = app.staticTexts["Apfel roh"]
         XCTAssertTrue(result.waitForExistence(timeout: 5), app.debugDescription)
         keepScreenshot(of: app, named: "suche")
+    }
+
+    /// Bei offener Tastatur wählt ein Tipp auf den ersten Treffer ihn auch aus.
+    @MainActor
+    func testResultIsTappableAboveTheKeyboard() {
+        let app = launch()
+        let meal = app.buttons["overview.addMeal.breakfast"]
+        XCTAssertTrue(meal.waitForExistence(timeout: 3), app.debugDescription)
+        meal.tap()
+        let search = app.textFields["addFood.search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 3), app.debugDescription)
+        search.tap()
+        search.typeText("Apfel")
+        XCTAssertTrue(app.staticTexts["Apfel roh"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        app.staticTexts["Apfel roh"].tap()
+        XCTAssertTrue(app.textFields["Menge"].waitForExistence(timeout: 3), app.debugDescription)
+        XCTAssertTrue(app.buttons["Speichern"].isEnabled)
     }
 
     @MainActor

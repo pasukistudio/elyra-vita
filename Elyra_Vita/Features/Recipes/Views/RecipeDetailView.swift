@@ -200,23 +200,32 @@ struct RecipeDetailView: View {
     @ViewBuilder
     private var actionItems: some View {
         Button { showingCookingMode = true } label: {
-            Label("Kochen", systemImage: "play.fill")
-                .lineLimit(1)
-                .frame(maxWidth: .infinity)
+            actionLabel("Kochen", systemImage: "play.fill")
         }
         .buttonStyle(.vitaProminent)
         .controlSize(.large)
         .accessibilityHint("Zeigt das Rezept Schritt für Schritt")
         .accessibilityIdentifier("recipeDetail.cook")
         Button { showingPortions = true } label: {
-            Label("Gegessen", systemImage: "fork.knife")
-                .lineLimit(1)
-                .frame(maxWidth: .infinity)
+            actionLabel("Gegessen", systemImage: "fork.knife")
         }
         .buttonStyle(.bordered)
         .controlSize(.large)
         .accessibilityHint("Trägt Portionen bei den Mahlzeiten ein")
         .accessibilityIdentifier("recipeDetail.eaten")
+    }
+
+    /// Bei sehr großer Schrift gehört die Breite dem Wort.
+    private func actionLabel(_ title: String, systemImage: String) -> some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                Text(title)
+            } else {
+                Label(title, systemImage: systemImage)
+            }
+        }
+        .lineLimit(1)
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: - Zutaten

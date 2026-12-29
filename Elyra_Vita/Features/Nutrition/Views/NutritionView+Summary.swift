@@ -44,7 +44,7 @@ extension NutritionView {
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Tagesziel")
-            .accessibilityValue(summaryAccessibilityValue(day, consumed: consumed, remaining: remaining))
+            .accessibilityValue(summaryAccessibilityValue(consumed: consumed, remaining: remaining))
             .accessibilityHint(showingNutrientDetails ? "Weitere Nährwerte ausblenden" : "Weitere Nährwerte anzeigen")
             .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier("nutrition.summary")
@@ -59,44 +59,47 @@ extension NutritionView {
         .padding(.vertical, VitaSpacing.xSmall)
     }
 
-    private func summaryAccessibilityValue(_ day: NutritionDiaryDay, consumed: Int, remaining: Int) -> String {
+    private func summaryAccessibilityValue(consumed: Int, remaining: Int) -> String {
         let status = remaining >= 0 ? "übrig" : "über dem Ziel"
-        let protein = VitaFormat.grams(day.total(\.proteinGrams))
-        let carbohydrates = VitaFormat.grams(day.total(\.carbohydratesGrams))
-        let fat = VitaFormat.grams(day.total(\.fatGrams))
-        let eaten = "\(VitaFormat.number(consumed)) von \(VitaFormat.kcal(calorieGoal)) gegessen"
-        return "\(VitaFormat.kcal(abs(remaining))) \(status), \(eaten), "
-            + "Eiweiß \(protein), Kohlenhydrate \(carbohydrates), Fett \(fat)"
+        return "\(VitaFormat.kcal(abs(remaining))) \(status), "
+            + "\(VitaFormat.number(consumed)) von \(VitaFormat.kcal(calorieGoal)) gegessen"
     }
 
-    /// Eiweiß, Kohlenhydrate und Fett ausgeschrieben, mit Farbpunkt.
+    /// Eiweiß, Kohlenhydrate und Fett ausgeschrieben, mit Farbpunkt. Ein Tipp zeigt den Verlauf.
     private func macroRow(_ day: NutritionDiaryDay) -> some View {
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: VitaSpacing.small))
             : AnyLayout(HStackLayout(spacing: VitaSpacing.small))
         return layout {
-            macro("Eiweiß", day.total(\.proteinGrams), color: VitaPalette.protein)
-            macro("Kohlenhydrate", day.total(\.carbohydratesGrams), color: VitaPalette.carbohydrates)
-            macro("Fett", day.total(\.fatGrams), color: VitaPalette.fat)
+            macro(.protein, day.total(\.proteinGrams), color: VitaPalette.protein)
+            macro(.carbohydrates, day.total(\.carbohydratesGrams), color: VitaPalette.carbohydrates)
+            macro(.fat, day.total(\.fatGrams), color: VitaPalette.fat)
         }
-        // Steht schon in der Beschreibung des Knopfs darüber.
-        .accessibilityHidden(true)
     }
 
-    private func macro(_ title: String, _ grams: Double, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: VitaSpacing.xxSmall) {
-                Circle().fill(color).frame(width: 8, height: 8)
-                Text(title)
-                    .font(.caption)
-                    .foregroundStyle(VitaPalette.quietText)
+    private func macro(_ metric: HealthTrendMetric, _ grams: Double, color: Color) -> some View {
+        Button { onOpenMetric(metric) } label: {
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: VitaSpacing.xxSmall) {
+                    Circle().fill(color).frame(width: 8, height: 8)
+                    Text(metric.title)
+                        .font(.caption)
+                        .foregroundStyle(VitaPalette.quietText)
+                    VitaChevron().imageScale(.small)
+                }
+                Text(VitaFormat.grams(grams))
+                    .font(.subheadline.weight(.semibold).monospacedDigit())
             }
-            Text(VitaFormat.grams(grams))
-                .font(.subheadline.weight(.semibold).monospacedDigit())
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
         }
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .buttonStyle(.plain)
+        .accessibilityLabel(metric.title)
+        .accessibilityValue(VitaFormat.grams(grams))
+        .accessibilityHint("Verlauf anzeigen")
+        .accessibilityIdentifier("nutrition.macro.\(metric.rawValue)")
     }
 
     private func nutrientDetails(_ day: NutritionDiaryDay) -> some View {

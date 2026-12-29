@@ -44,20 +44,11 @@ extension AddNutritionEntryView {
                             .accessibilityLabel("Barcode scannen")
                         }
 
-                        Picker("Mahlzeit", selection: $selectedMealType) {
-                            ForEach(NutritionMealType.allCases) { mealType in
-                                Label(mealType.title, systemImage: mealType.icon).tag(mealType)
-                            }
-                        }
+                        if !isSearching { mealPicker }
 
                         filterChips
 
-                        Button {
-                            customFoodSheetPresented = true
-                        } label: {
-                            Label("Eigenes Lebensmittel anlegen", systemImage: "plus.circle")
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
+                        if !isSearching { customFoodButton }
                     } footer: {
                         if savedFoodCount > 0 {
                             Label("\(savedFoodCount) Lebensmittel erfasst", systemImage: "checkmark.circle.fill")
@@ -110,6 +101,14 @@ extension AddNutritionEntryView {
                     }
                 }
 
+                // Beim Suchen stehen die Treffer oben, sonst verdeckt sie die Tastatur.
+                if selectedFood == nil, isSearching {
+                    Section {
+                        customFoodButton
+                        mealPicker
+                    }
+                }
+
                 if selectedFood != nil {
                     Section("Menge") {
                         VStack(alignment: .leading, spacing: 6) {
@@ -149,11 +148,7 @@ extension AddNutritionEntryView {
                             }
                         }
 
-                        Picker("Mahlzeit", selection: $selectedMealType) {
-                            ForEach(NutritionMealType.allCases) { mealType in
-                                Label(mealType.title, systemImage: mealType.icon).tag(mealType)
-                            }
-                        }
+                        mealPicker
                     }
 
                     Section {
@@ -199,6 +194,35 @@ extension AddNutritionEntryView {
             .listRowBackground(VitaPalette.card)
         }
         .vitaForm()
+    }
+
+    private var isSearching: Bool {
+        !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Bei sehr großer Schrift steht die Auswahl unter dem Wort, sonst wird sie gekürzt.
+    @ViewBuilder
+    private var mealPicker: some View {
+        let picker = Picker("Mahlzeit", selection: $selectedMealType) {
+            ForEach(NutritionMealType.allCases) { Text($0.title).tag($0) }
+        }
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Mahlzeit").accessibilityHidden(true)
+                picker.labelsHidden().padding(.leading, -VitaSpacing.medium)
+            }
+        } else {
+            picker
+        }
+    }
+
+    private var customFoodButton: some View {
+        Button {
+            customFoodSheetPresented = true
+        } label: {
+            Label("Eigenes Lebensmittel anlegen", systemImage: "plus.circle")
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     /// Filter als Chips: Alle, Favoriten, Zuletzt.

@@ -255,13 +255,63 @@ final class TodayCardContentTests: XCTestCase {
         }
 
         XCTAssertEqual(summary([overdue, open, done]).title, "2 Aufgaben offen")
-        XCTAssertEqual(summary([overdue, open, done]).subtitle, "1 überfällig: Rasen, Zahnarzt")
+        XCTAssertEqual(summary([overdue, open, done]).overdueText, "1 überfällig")
+        XCTAssertNil(summary([open, done]).overdueText)
         XCTAssertEqual(summary([open]).title, "1 Aufgabe offen")
         XCTAssertEqual(summary([done]).title, "Alle Aufgaben geschafft")
         XCTAssertEqual(summary([done], isToday: false).title, "1 Aufgabe erledigt")
         // Nichts dran ist nicht dasselbe wie geschafft.
         XCTAssertEqual(summary([]).title, "Heute keine Aufgaben")
-        XCTAssertNil(summary([]).subtitle)
+        XCTAssertNil(summary([]).overdueText)
+
+        // Zum Abhaken: Überfälliges vorn, was beim Öffnen schon erledigt war, fehlt.
+        XCTAssertEqual(summary([open, overdue, done]).rows(order: []).map(\.task.title), ["Rasen", "Zahnarzt"])
+    }
+
+    /// Haushaltsaufgaben von gestern zählen als überfällig, nach dem Haken nicht mehr.
+    func testOverdueChoresAreCounted() {
+        let list = TodoList(name: "Haushalt")
+        list.countsPoints = true
+        let chore = TodoTask(listID: list.id, title: "Handtücher")
+        let today = PlainDay.string(from: .now), yesterday = PlainDay.adding(-1, to: today) ?? today
+        chore.updateSchedule(recurrence: .interval, weekdays: 0, intervalDays: 2, points: 1, reminderMinutes: nil, today: today)
+        chore.nextDue = yesterday
+        let open = TodayAgenda.Tasks([chore], lists: [list], completions: [], on: .now, isToday: true)
+        XCTAssertEqual(open.title, "1 Aufgabe offen")
+        XCTAssertEqual(open.overdueText, "1 überfällig")
+
+        let tick = TaskCompletion(householdID: UUID(), listID: list.id, taskID: chore.id)
+        tick.dueOn = yesterday
+        tick.doneOn = today
+        let done = TodayAgenda.Tasks([chore], lists: [list], completions: [tick], on: .now, isToday: true)
+        XCTAssertEqual(done.title, "Alle Aufgaben geschafft")
+        XCTAssertNil(done.overdueText)
+    }
+
+    /// Abgehaktes bleibt an seinem Platz, Neues kommt dahinter.
+    func testTaskRowsStayInPlace() {
+        let list = TodoList(name: "Privat")
+        let tasks = (0 ..< 5).map { TodoTask(listID: list.id, title: "\($0)", dueDate: .now, sortOrder: $0) }
+        let order = tasks.prefix(4).map(\.id)
+        tasks[0].update(isCompleted: true)
+        let agenda = TodayAgenda.Tasks(tasks, lists: [list], completions: [], on: .now, isToday: true)
+        XCTAssertEqual(agenda.rows(order: order).map(\.task.title), ["0", "1", "2"])
+        XCTAssertEqual(agenda.rows(order: order, limit: 9).map(\.task.title), ["0", "1", "2", "3", "4"])
+        XCTAssertEqual(agenda.title, "4 Aufgaben offen")
+    }
+
+    /// Der Streifen endet heute, auch montags; ältere Tage stehen in Blöcken davor.
+    func testDayStripAlwaysShowsYesterday() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Berlin"))
+        let monday = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 28, hour: 9)))
+        func strip(_ daysAgo: Int) throws -> [Int] {
+            let selected = try XCTUnwrap(calendar.date(byAdding: .day, value: -daysAgo, to: monday))
+            return DayStrip.days(showing: selected, now: monday, calendar: calendar).map { calendar.component(.day, from: $0) }
+        }
+        XCTAssertEqual(try strip(0), Array(22 ... 28))
+        XCTAssertEqual(try strip(6), Array(22 ... 28))
+        XCTAssertEqual(try strip(7), Array(15 ... 21))
     }
 
     func testTapOpensAListWithSomethingOpen() {
@@ -307,8 +357,8 @@ final class TodayCardContentTests: XCTestCase {
         XCTAssertEqual(OverviewView.weightChange(in: [try entry(1, 80), try entry(0, 80)]), "Unverändert in 1 Tag")
     }
 
-    func testWaterButtonsFillAtMostTwoRows() {
-        XCTAssertEqual((1 ... 7).map { VitaWaterButtons.rowLength(count: $0, isLarge: false) }, [1, 2, 3, 4, 3, 3, 4])
+    func testWaterButtonsStayInOneRowUpToFive() {
+        XCTAssertEqual((1 ... 7).map { VitaWaterButtons.rowLength(count: $0, isLarge: false) }, [1, 2, 3, 4, 5, 3, 4])
         XCTAssertEqual(VitaWaterButtons.rowLength(count: 5, isLarge: true), 1)
     }
 

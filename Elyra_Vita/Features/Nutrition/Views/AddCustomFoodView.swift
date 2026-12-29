@@ -183,7 +183,7 @@ struct AddCustomFoodView: View {
                 Button("Kalorien eintragen", role: .cancel) { focusedField = .calories }
                 Button("Mit 0 kcal speichern", action: save)
             } message: {
-                Text("Ohne Angabe zählt „\(name.trimmingCharacters(in: .whitespacesAndNewlines))“ in deinem Tagebuch mit 0 kcal.")
+                Text("Ohne Angabe zählt „\(name.trimmingCharacters(in: .whitespacesAndNewlines))“ bei den Mahlzeiten mit 0 kcal.")
             }
             .vitaMessageAlert("Lebensmittel konnte nicht gespeichert werden", message: $saveErrorMessage, fallback: "Unbekannter Speicherfehler.")
         }
