@@ -466,12 +466,14 @@ struct SyncEngine {
             }
         }
         try releaseOwnHabits(habitOwners, user: me, state: &state, context: context)
+        if owner != me {
+            // Erst, was fremd ist, dann der Besitzer: Bricht es dazwischen ab,
+            // teilt der nächste Lauf noch einmal ein.
+            try store.save(state)
+            try store.saveOwner(user)
+        }
         // Ab jetzt entsteht wieder Neues, das dort nicht steht.
         try store.updateHabitOwners { $0.isComplete = false }
-        if owner != me {
-            try store.saveOwner(user)
-            try store.save(state)
-        }
     }
 
     /// Eigene Gewohnheiten und ihre Haken sind nie fremd, auch wenn ein anderes

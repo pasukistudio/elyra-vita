@@ -66,15 +66,15 @@ struct HabitServerData {
         // vollständigen Abmelden fest, was dem vorigen gehört.
         let owner = store.owner()
         let canTell = owner == nil || owner == me || owners.isComplete
+        let local = try SyncLocalStore.rows(of: .habits, in: context).keys
         var ids = state.syncedHabitIDs
         if canTell, keepingLocalData || usedSync {
-            ids.formUnion(try SyncLocalStore.rows(of: .habits, in: context).keys.filter {
-                !state.ignored.contains(SyncState.key(.habits, $0))
-            })
+            ids.formUnion(local.filter { !state.ignored.contains(SyncState.key(.habits, $0)) })
         }
-        try store.updateHabitOwners {
-            $0.add(ids, to: user)
-            $0.isComplete = canTell && keepingLocalData
+        try store.updateHabitOwners { owners in
+            owners.add(ids, to: user)
+            // Liegt hier noch Fremdes von unbekannt, bleibt das nächste Konto vorsichtig.
+            owners.isComplete = canTell && keepingLocalData && local.allSatisfy { owners.ids[$0] != nil }
         }
     }
 

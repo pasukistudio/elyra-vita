@@ -417,6 +417,25 @@ final class HabitEraseTests: XCTestCase {
         XCTAssertTrue(try habits(on: first).contains { $0.id == unsent.id })
     }
 
+    func testUnclearHabitsStayUnclearForAThirdAccount() async throws {
+        let server = FakeSyncBackend()
+        let (first, _, habit) = try await makePair(server)
+        let unsent = try makeHabit("Von wem?", on: first)
+        // Erste Sitzung ohne Abmelden beendet, die zweite ordentlich.
+        let second = UUID()
+        first.signIn(as: second)
+        try await first.sync()
+        try signOutKeepingData(first)
+
+        let third = UUID()
+        first.signIn(as: third)
+        try await first.sync()
+        XCTAssertFalse(server.hasHabitRows(third))
+        XCTAssertNil(server.owners["habits/\(SyncFormat.key(unsent.id))"])
+        XCTAssertEqual(server.owners["habits/\(SyncFormat.key(habit))"], user)
+        XCTAssertEqual(try habits(on: first).count, 2)
+    }
+
     // MARK: Vor dem Löschen
 
     func testSuccessfulRunWithOutdatedConsentDoesNotCountAsSynced() async throws {
