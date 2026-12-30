@@ -9,7 +9,10 @@ protocol SyncBackend {
     /// Zeilen mit `after < change_seq <= upTo`, auch gelöschte.
     func rows(_ table: SyncTable, scope: UUID, after: Int, upTo: Int) async throws -> [SyncRow]
     func upsert(_ rows: [SyncRow], into table: SyncTable) async throws
-    func markDeleted(_ ids: [String], in table: SyncTable) async throws
+    /// `habitEpoch` nur bei Gewohnheiten: die Nummer, mit der dieses Gerät
+    /// abgleicht. Beim Hochladen steht sie in den Zeilen (`sync_epoch`). Passt
+    /// sie nicht mehr, wirft beides `SyncError.habitsErased`.
+    func markDeleted(_ ids: [String], in table: SyncTable, habitEpoch: Int?) async throws
     /// Haushalte, in denen die angemeldete Person Mitglied ist.
     func households() async throws -> [UUID]
     /// Ob der Server die Haushaltspunkte kennt (neue Spalten und Erledigungen).
@@ -41,9 +44,19 @@ protocol SyncBackend {
     /// Ob der Server Rezepte und Rezeptbücher kennt (Tabelle `recipes`). Ohne
     /// Netz wirft die Abfrage; "nein" heißt: die Tabelle fehlt dort noch.
     func supportsRecipes() async throws -> Bool
-    /// Ob der Server Gewohnheiten kennt (Tabelle `habits`). Ohne Netz wirft die
-    /// Abfrage; "nein" heißt: die Tabelle fehlt dort noch.
+    /// Ob der Server Gewohnheiten kennt und sie auch wieder löschen kann (Tabelle
+    /// `habit_sync`). Ohne Netz wirft die Abfrage; "nein" heißt: die Tabelle
+    /// fehlt dort noch.
     func supportsHabits() async throws -> Bool
+    /// Stand der Zustimmung auf dem Server; nil, wenn dieses Konto dort noch nie
+    /// Gewohnheiten abgeglichen hat.
+    func habitSyncStatus() async throws -> HabitSyncStatus?
+    /// Hält die Zustimmung fest und liefert die Nummer, die ab jetzt gilt.
+    func enableHabitSync(version: Int) async throws -> Int
+    /// Löscht alle Gewohnheiten und Haken des angemeldeten Kontos endgültig.
+    func eraseHabits() async throws
+    /// Ob zu diesem Konto noch Gewohnheiten oder eine Zustimmung auf dem Server liegen.
+    func hasHabitsOnServer() async throws -> Bool
     /// Erledigungen eines Haushalts mit `after < change_seq <= upTo`, auch
     /// zurückgenommene. Sie haben keinen `owner_id` und brauchen deshalb eine
     /// eigene Abfrage.
@@ -178,13 +191,49 @@ struct SupabaseSyncBackend: SyncBackend {
 
     func supportsHabits() async throws -> Bool {
         do {
-            _ = try await client.from("habits").select("id").limit(1).execute()
+            _ = try await client.from("habit_sync").select("epoch").limit(1).execute()
             return true
         } catch {
             // Wie bei `recipes`: PostgREST nennt die fehlende Tabelle beim Namen.
-            if error.localizedDescription.contains("habits") { return false }
+            if error.localizedDescription.contains("habit_sync") { return false }
             throw error
         }
+    }
+
+    func habitSyncStatus() async throws -> HabitSyncStatus? {
+        let rows: [SyncRow] = try await client.from("habit_sync")
+            .select("epoch,consented_at").limit(1).execute().value
+        guard let row = rows.first, let epoch = row.int("epoch") else { return nil }
+        return HabitSyncStatus(epoch: epoch, hasConsent: row.string("consented_at") != nil)
+    }
+
+    func enableHabitSync(version: Int) async throws -> Int {
+        try await client.rpc("enable_habit_sync", params: ["version": version]).execute().value
+    }
+
+    func eraseHabits() async throws {
+        try await client.rpc("erase_habits").execute()
+    }
+
+    func hasHabitsOnServer() async throws -> Bool {
+        if try await habitSyncStatus()?.hasConsent == true { return true }
+        // Auch gelöscht Markiertes zählt. Haken gibt es nie ohne ihre Gewohnheit.
+        let rows: [SyncRow] = try await client.from("habits").select("id").limit(1).execute().value
+        return !rows.isEmpty
+    }
+
+    /// Meldet der Server eine veraltete Nummer, gilt die Zustimmung nicht mehr
+    /// (`private.check_habit_epoch`).
+    private func checkingHabitEpoch(_ request: () async throws -> Void) async throws {
+        do {
+            try await request()
+        } catch {
+            throw Self.translated(error)
+        }
+    }
+
+    static func translated(_ error: Error) -> Error {
+        (error as? PostgrestError)?.code == "VH001" ? SyncError.habitsErased : error
     }
 
     /// Lädt seitenweise alle Zeilen, die `filter` (PostgREST "or") erfüllen.
@@ -218,20 +267,25 @@ struct SupabaseSyncBackend: SyncBackend {
     }
 
     func upsert(_ rows: [SyncRow], into table: SyncTable) async throws {
-        try await client.from(table.rawValue)
-            .upsert(rows, returning: .minimal)
-            .execute()
+        try await checkingHabitEpoch {
+            try await client.from(table.rawValue)
+                .upsert(rows, returning: .minimal)
+                .execute()
+        }
     }
 
-    func markDeleted(_ ids: [String], in table: SyncTable) async throws {
-        guard case let .string(now) = SyncFormat.timestamp(.now) else { return }
+    func markDeleted(_ ids: [String], in table: SyncTable, habitEpoch: Int?) async throws {
+        var change: SyncRow = ["deleted_at": SyncFormat.timestamp(.now)]
+        if let habitEpoch { change["sync_epoch"] = .int(habitEpoch) }
         // Die IDs stehen in der Adresse, deshalb in Portionen.
         for start in stride(from: 0, to: ids.count, by: 100) {
             let portion = Array(ids[start ..< min(start + 100, ids.count)])
-            try await client.from(table.rawValue)
-                .update(["deleted_at": now], returning: .minimal)
-                .in("id", values: portion)
-                .execute()
+            try await checkingHabitEpoch {
+                try await client.from(table.rawValue)
+                    .update(change, returning: .minimal)
+                    .in("id", values: portion)
+                    .execute()
+            }
         }
     }
 }

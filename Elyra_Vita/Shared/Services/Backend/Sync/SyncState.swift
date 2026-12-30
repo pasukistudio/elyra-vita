@@ -65,8 +65,14 @@ struct SyncState: Codable, Equatable {
     /// Ob der erste Abgleich der Rezepte ohne Duplikate (`RecipeFirstMerge`)
     /// für dieses Konto auf diesem Gerät gelaufen ist.
     var recipesMerged = false
-    /// Ob der Server Gewohnheiten kennt. Einmal bekannt, bleibt es so.
+    /// Ob der Server Gewohnheiten kennt und wieder löschen kann. Einmal bekannt, bleibt es so.
     var habitsAvailable = false
+    /// Wonach dafür gefragt wurde: 1 = Tabelle `habits` (frühere
+    /// Entwicklungsversionen), 2 = Tabelle `habit_sync`. Ein älteres Ja gilt nicht mehr.
+    private var habitsProbe = Self.currentHabitsProbe
+    /// Zu welcher Nummer des Servers (`HabitSyncStatus.epoch`) gehört, was hier
+    /// über die Gewohnheiten steht.
+    var habitsEpoch: Int?
     /// Ob beim letzten Lauf Gewohnheiten abgeglichen werden durften (die Person
     /// hat zugestimmt). Maßgeblich ist `HabitSyncConsent`; jeder Lauf setzt es neu.
     var habitsEnabled = false
@@ -87,6 +93,7 @@ struct SyncState: Codable, Equatable {
 
     /// Aktueller Stand der Fingerabdrücke.
     static let currentFormat = 6
+    private static let currentHabitsProbe = 2
     /// Bereich der persönlichen Zeilen in `groupCursors`.
     static let personalScope = "personal"
 
@@ -113,7 +120,10 @@ struct SyncState: Codable, Equatable {
         groupCursors = try container.decodeIfPresent([String: Int].self, forKey: .groupCursors) ?? [:]
         recipesAvailable = try container.decodeIfPresent(Bool.self, forKey: .recipesAvailable) ?? false
         recipesMerged = try container.decodeIfPresent(Bool.self, forKey: .recipesMerged) ?? false
-        habitsAvailable = try container.decodeIfPresent(Bool.self, forKey: .habitsAvailable) ?? false
+        let probe = try container.decodeIfPresent(Int.self, forKey: .habitsProbe) ?? 1
+        habitsAvailable = try probe == Self.currentHabitsProbe
+            && container.decodeIfPresent(Bool.self, forKey: .habitsAvailable) ?? false
+        habitsEpoch = try container.decodeIfPresent(Int.self, forKey: .habitsEpoch)
         habitsEnabled = try container.decodeIfPresent(Bool.self, forKey: .habitsEnabled) ?? false
         habitsMerged = try container.decodeIfPresent(Bool.self, forKey: .habitsMerged) ?? false
         habitMergePlan = try container.decodeIfPresent([String: String].self, forKey: .habitMergePlan)
@@ -174,6 +184,30 @@ struct SyncState: Codable, Equatable {
         for group in SyncTableGroup.allCases {
             groupCursors[Self.groupCursorKey(group, household)] = nil
         }
+    }
+
+    /// Gewohnheiten, die dieses Konto auf dem Server hat oder hatte.
+    var syncedHabitIDs: Set<String> {
+        let prefix = "\(SyncTable.habits.rawValue)/"
+        return Set(fingerprints.keys.filter { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) })
+    }
+
+    /// Der Server hat die Gewohnheiten gelöscht: Was dieses Gerät von ihnen dort
+    /// wusste, gilt nicht mehr. Ein späteres Einschalten beginnt wie beim ersten
+    /// Mal. `ignored` bleibt: Das gehört einem anderen Konto und geht nie hoch.
+    mutating func forgetHabits() {
+        let tables = SyncTableGroup.habits.tables
+        func isHabit(_ key: String) -> Bool { tables.contains { key.hasPrefix("\($0.rawValue)/") } }
+        fingerprints = fingerprints.filter { !isHabit($0.key) }
+        parents = parents.filter { !isHabit($0.key) }
+        householdOf = householdOf.filter { !isHabit($0.key) }
+        keptLocal = keptLocal.filter { entry in !tables.contains { entry.key.contains("/\($0.rawValue)/") } }
+        groupCursors[Self.groupCursorKey(.habits, nil)] = nil
+        habitsMerged = false
+        habitMergePlan = nil
+        sentUnchecks = []
+        habitsEpoch = nil
+        habitsEnabled = false
     }
 
     private static func groupCursorKey(_ group: SyncTableGroup, _ household: String?) -> String {
@@ -260,6 +294,27 @@ nonisolated enum SyncFingerprint {
     }
 }
 
+/// Zu welchem Konto eine Gewohnheit gehört, auch wenn der Abgleichstand sie
+/// nicht mehr kennt: nach dem Löschen vom Server oder dem Abmelden. So lädt kein
+/// anderes Konto sie hoch, und das eigene darf wieder. Haken folgen ihrer Gewohnheit.
+struct SyncHabitOwners: Codable, Equatable {
+    /// ID der Gewohnheit zur ID des Kontos.
+    private(set) var ids: [String: String] = [:]
+    /// Beim letzten Abmelden wurde alles festgehalten: Was hier fehlt, ist
+    /// danach entstanden und gehört nicht dem früheren Konto.
+    var isComplete = false
+
+    /// Einmal vergeben, bleibt es dabei.
+    mutating func add(_ new: Set<String>, to user: UUID) {
+        ids.merge(new.map { ($0, SyncFormat.key(user)) }) { existing, _ in existing }
+    }
+
+    /// Das Konto ist gelöscht: Was hier liegt, gehört niemandem mehr.
+    mutating func forget(_ user: UUID) {
+        ids = ids.filter { $0.value != SyncFormat.key(user) }
+    }
+}
+
 /// Eine Datei je Konto, damit ein Kontowechsel nichts vermischt.
 struct SyncStateStore {
     let url: URL
@@ -315,6 +370,29 @@ struct SyncStateStore {
             at: foreignURL.deletingLastPathComponent(), withIntermediateDirectories: true
         )
         try JSONEncoder().encode(foreign().union(keys)).write(to: foreignURL, options: .atomic)
+    }
+
+    // MARK: Gewohnheiten, die ohne Abgleichstand hier bleiben
+
+    private var habitOwnersURL: URL {
+        ownerURL.deletingLastPathComponent().appendingPathComponent("SyncHabitOwners.json")
+    }
+
+    func habitOwners() -> SyncHabitOwners {
+        guard let data = try? Data(contentsOf: habitOwnersURL),
+              let owners = try? JSONDecoder().decode(SyncHabitOwners.self, from: data) else { return SyncHabitOwners() }
+        return owners
+    }
+
+    func updateHabitOwners(_ change: (inout SyncHabitOwners) -> Void) throws {
+        let before = habitOwners()
+        var owners = before
+        change(&owners)
+        guard owners != before else { return }
+        try FileManager.default.createDirectory(
+            at: habitOwnersURL.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        try JSONEncoder().encode(owners).write(to: habitOwnersURL, options: .atomic)
     }
 
     /// Vergisst den Stand dieses Kontos und wem die lokalen Daten gehörten.

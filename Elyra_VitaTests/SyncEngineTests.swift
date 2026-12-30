@@ -53,6 +53,14 @@ final class FakeSyncBackend {
     var supportsHabits = true
     /// Welche Tabellen in welchem Bereich geladen wurden.
     private(set) var rowRequests: [(table: SyncTable, scope: UUID)] = []
+    /// `habit_sync` je Konto: Nummer und ob zugestimmt ist (`20261230100000_erase_habits.sql`).
+    var habitSync: [UUID: HabitSyncStatus] = [:]
+    /// Läuft einmal unmittelbar vor dem nächsten Hochladen von Gewohnheiten.
+    var beforeHabitUpsertOnce: (() -> Void)?
+    /// Das nächste Löschen der Gewohnheiten kommt an, nur die Antwort geht verloren.
+    var loseEraseAnswerOnce = false
+    /// Fragen und Aufträge zu `habit_sync` scheitern.
+    var habitSyncOffline = false
     /// Wie oft nach den Gewohnheiten gefragt wurde.
     private(set) var habitProbes = 0
     /// `task_completions` nach ID.
@@ -81,6 +89,33 @@ final class FakeSyncBackend {
         Set((tables[table] ?? [:]).filter { id, row in
             !row.isDeleted && (owner == nil || owners["\(table.rawValue)/\(id)"] == owner)
         }.keys)
+    }
+
+    // MARK: Gewohnheiten vom Server löschen
+
+    /// Wie `enable_habit_sync`.
+    @discardableResult
+    func enableHabits(_ user: UUID) -> Int {
+        habitSync[user, default: HabitSyncStatus(epoch: 1, hasConsent: true)].hasConsent = true
+        return habitSync[user]?.epoch ?? 1
+    }
+
+    /// Wie `erase_habits`: hart, ohne Löschmarken, der Zähler bleibt.
+    func eraseHabits(_ user: UUID) {
+        guard habitSync[user]?.hasConsent == true || hasHabitRows(user) else { return }
+        habitSync[user] = HabitSyncStatus(epoch: (habitSync[user]?.epoch ?? 1) + 1, hasConsent: false)
+        for table in SyncTableGroup.habits.tables {
+            for id in (tables[table] ?? [:]).keys where owners["\(table.rawValue)/\(id)"] == user {
+                tables[table]?[id] = nil
+                owners["\(table.rawValue)/\(id)"] = nil
+            }
+        }
+    }
+
+    func hasHabitRows(_ user: UUID) -> Bool {
+        SyncTableGroup.habits.tables.contains { table in
+            (tables[table] ?? [:]).keys.contains { owners["\(table.rawValue)/\($0)"] == user }
+        }
     }
 
     // MARK: Haushalte
@@ -201,6 +236,38 @@ final class FakeSyncBackend {
             return server.supportsHabits
         }
 
+        func habitSyncStatus() async throws -> HabitSyncStatus? {
+            guard server.supportsHabits else { throw UnknownColumn() }
+            if server.habitSyncOffline { throw Offline() }
+            return server.habitSync[user]
+        }
+
+        func enableHabitSync(version: Int) async throws -> Int {
+            guard server.supportsHabits else { throw UnknownColumn() }
+            if server.habitSyncOffline { throw Offline() }
+            return server.enableHabits(user)
+        }
+
+        func eraseHabits() async throws {
+            if server.habitSyncOffline { throw Offline() }
+            server.eraseHabits(user)
+            if server.loseEraseAnswerOnce {
+                server.loseEraseAnswerOnce = false
+                throw Offline()
+            }
+        }
+
+        func hasHabitsOnServer() async throws -> Bool {
+            if server.habitSyncOffline { throw Offline() }
+            return server.habitSync[user]?.hasConsent == true || server.hasHabitRows(user)
+        }
+
+        /// Wie `private.check_habit_epoch`: Jede Änderung nennt die passende Nummer.
+        private func checkHabitEpoch(_ epoch: Int?) throws {
+            guard let status = server.habitSync[user], status.hasConsent, status.epoch == epoch
+            else { throw SyncError.habitsErased }
+        }
+
         /// Wie die Prüfregeln und Auslöser in `20261226100000_habits.sql`.
         private func checkHabitRow(_ row: SyncRow, id: String, table: SyncTable) throws {
             guard row["household_id"] == nil || row["household_id"] == .null else { throw Forbidden() }
@@ -298,7 +365,12 @@ final class FakeSyncBackend {
 
         func upsert(_ rows: [SyncRow], into table: SyncTable) async throws {
             if table.group == .recipes, !server.supportsRecipes { throw UnknownColumn() }
-            if table.group == .habits, !server.supportsHabits { throw UnknownColumn() }
+            if table.group == .habits {
+                guard server.supportsHabits else { throw UnknownColumn() }
+                server.beforeHabitUpsertOnce?()
+                server.beforeHabitUpsertOnce = nil
+                for row in rows { try checkHabitEpoch(row.int("sync_epoch")) }
+            }
             for row in rows {
                 if let limit = server.failAfterUpserts, server.upsertedRows >= limit { throw Offline() }
                 guard let id = row.string("id") else { continue }
@@ -434,7 +506,11 @@ final class FakeSyncBackend {
             }
         }
 
-        func markDeleted(_ ids: [String], in table: SyncTable) async throws {
+        func markDeleted(_ ids: [String], in table: SyncTable, habitEpoch: Int?) async throws {
+            // Wie der Auslöser je Zeile: Wo nichts mehr liegt, prüft er nichts.
+            if table.group == .habits, ids.contains(where: {
+                server.tables[table]?[$0] != nil && server.owners["\(table.rawValue)/\($0)"] == user
+            }) { try checkHabitEpoch(habitEpoch) }
             server.deleteCalls += 1
             for id in ids {
                 // Fremde Zeilen sieht das Konto nicht, das Löschen trifft nichts.
@@ -503,11 +579,25 @@ final class Device {
         )
     }
 
+    /// Einschalten und Löschen vom Server, wie in den Einstellungen.
+    var habitServer: HabitServerData {
+        HabitServerData(backend: server.backend(for: user), store: SyncStateStore(user: user, directory: stateDirectory),
+                        user: user, defaults: defaults)
+    }
+
     @discardableResult
     func sync(force: Bool = false, localChanges: Bool = true) async throws -> SyncReport {
         var engine = engine
         engine.offersHabits = offersHabits
-        engine.syncsHabits = syncsHabits
+        // Wie die Antwort „Abgleichen“ auf die Frage der App.
+        if syncsHabits, HabitSyncConsent.choice(for: user, in: defaults) == .undecided {
+            do { try await habitServer.enable() } catch { HabitSyncConsent.forget(user, in: defaults) }
+        }
+        let epoch = syncsHabits ? HabitSyncConsent.epoch(for: user, in: defaults) : nil
+        engine.habitEpoch = epoch
+        engine.onHabitsErased = { [user, defaults] in
+            if let epoch { HabitSyncConsent.markErased(epoch: epoch, for: user, in: defaults) }
+        }
         engine.defaults = defaults
         engine.onHabitsChanged = { [weak self] in self?.habitChangeCalls += 1 }
         return try await engine.run(scope: user, context: context, force: force, localChanges: localChanges)

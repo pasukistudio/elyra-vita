@@ -100,7 +100,7 @@ struct AccountSection: View {
 
     /// Ob beim Abmelden auch Gewohnheiten vom Gerät gehen.
     private var syncsHabits: Bool {
-        sync.habitsAvailable && sync.habitSyncChoice == .on
+        sync.habitsAvailable && sync.habitSyncChoice.isOn
     }
 
     private var signOutTitle: String {
@@ -111,7 +111,7 @@ struct AccountSection: View {
 
     private var signOutMessage: String {
         syncsHabits
-            ? "Einkaufs- und Aufgabenlisten, abgeglichene Rezepte und Gewohnheiten bleiben auf dem Server in deinem Konto. Behältst du sie hier, werden sie nicht in ein anderes Konto übernommen. Rezepte und Gewohnheiten, die noch nicht abgeglichen sind, bleiben in jedem Fall auf diesem Gerät."
+            ? "Einkaufs- und Aufgabenlisten, abgeglichene Rezepte und Gewohnheiten bleiben auf dem Server in deinem Konto. Behältst du sie hier, werden sie nicht in ein anderes Konto übernommen. Rezepte und Gewohnheiten, die noch nicht abgeglichen sind, bleiben in jedem Fall auf diesem Gerät. Ohne Internetverbindung bleiben alle Gewohnheiten hier."
             : "Einkaufs- und Aufgabenlisten und abgeglichene Rezepte bleiben auf dem Server in deinem Konto. Behältst du sie hier, werden sie nicht in ein anderes Konto übernommen. Rezepte, die noch nicht abgeglichen sind, bleiben in jedem Fall auf diesem Gerät."
     }
 
@@ -152,7 +152,7 @@ struct AccountSection: View {
             Button("Konto löschen", role: .destructive) {
                 confirmingDeletion = true
             }
-            .disabled(account.isWorking)
+            .disabled(account.isWorking || sync.isHabitSyncLocked)
             .alert("Konto wirklich löschen?", isPresented: $confirmingDeletion) {
                 Button("Konto löschen", role: .destructive) {
                     Task { await account.deleteAccount(context: modelContext, appleCode: appleCode) }
@@ -210,7 +210,7 @@ struct AccountSection: View {
             Button("Abmelden", role: .destructive) {
                 askAboutSignOut = true
             }
-            .disabled(account.isWorking)
+            .disabled(account.isWorking || sync.isHabitSyncLocked)
         } header: {
             Text("Konto")
         } footer: {
