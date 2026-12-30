@@ -5,7 +5,8 @@ import SwiftData
 /// Haushalt.
 ///
 /// - Der Health-Tageszustand (`autoCheckedDay`, `autoPausedDay`) bleibt auf dem
-///   Gerät. Ein automatisch gesetzter Abschluss geht als „erledigt“ hoch wie
+///   Gerät. Nur ein heute zurückgenommener Haken hält die Automatik auf jedem
+///   Gerät an (`noteRemoteUncheck`). Ein automatisch gesetzter Abschluss geht als „erledigt“ hoch wie
 ///   jeder andere, ohne Herkunft und ohne Messwert.
 /// - Tage gehen als Text hoch ("2026-12-19"). Der Fingerabdruck enthält den
 ///   Text, nicht das `Date`: Nach einer Reise bleibt er gleich.
@@ -206,6 +207,26 @@ extension SyncLocalStore {
         default:
             break
         }
+    }
+
+    /// Ein anderes Gerät hat diesen Haken zurückgenommen: Gilt er für heute,
+    /// hält die Health-Automatik auch hier bis morgen an, sonst hakte sie gleich
+    /// wieder ab. Mit `onlyIfAutoChecked` nur, wenn sie ihn hier selbst gesetzt
+    /// hat. `true`, wenn der Haken hier weichen muss; das gilt auch für einen
+    /// automatischen von gestern, der erst nach Mitternacht abgeglichen wird.
+    /// Speichert nicht.
+    static func noteRemoteUncheck(
+        _ row: SyncRow, onlyIfAutoChecked: Bool, in context: ModelContext,
+        now: Date = .now, calendar: Calendar = habitCalendar
+    ) throws -> Bool {
+        guard let text = row.string("day"), let day = PlainDay.date(from: text, calendar: calendar),
+              let habitID = row.uuid("habit_id"),
+              let habit = try context.fetch(FetchDescriptor<Habit>(predicate: #Predicate { $0.id == habitID })).first,
+              habit.hasHealthAutomation, !onlyIfAutoChecked || habit.isAutoChecked(on: day, calendar: calendar)
+        else { return false }
+        // Wirkt nur für heute.
+        habit.noteManualUncheck(on: day, now: now, calendar: calendar)
+        return true
     }
 
     /// Beim Abmelden ohne „Daten behalten“: Gewohnheiten, die der Server so

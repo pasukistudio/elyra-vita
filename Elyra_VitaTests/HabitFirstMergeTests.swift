@@ -85,13 +85,13 @@ final class HabitFirstMergeTests: XCTestCase {
         let original = try habit("Lesen", doneDaysAgo: [0, 1, 4], on: first)
         try habit(" LESEN", doneDaysAgo: [1, 2, 3], on: second)
         try await first.sync()
-        XCTAssertEqual(first.habitMergeCalls, 0)
+        XCTAssertEqual(first.habitChangeCalls, 0)
 
         let report = try await second.sync()
         XCTAssertEqual(report.merged, 1)
         XCTAssertEqual(report.uploaded, 2, "nur die Tage, die der Server nicht hatte")
         XCTAssertEqual(report.deletedOnServer, 0)
-        XCTAssertEqual(second.habitMergeCalls, 1)
+        XCTAssertEqual(second.habitChangeCalls, 1)
         try await assertSettled([first, second], server)
 
         for device in [first, second] {
@@ -103,7 +103,7 @@ final class HabitFirstMergeTests: XCTestCase {
                            "die Haken beider Geräte schließen die Lücken")
         }
         XCTAssertEqual(server.tables[.habits]?.count, 1)
-        XCTAssertEqual(second.habitMergeCalls, 1, "nur einmal")
+        XCTAssertEqual(second.habitChangeCalls, 1, "nur einmal")
     }
 
     func testAllSettingsComeFromTheServer() async throws {
@@ -197,7 +197,7 @@ final class HabitFirstMergeTests: XCTestCase {
         try await first.sync()
         let report = try await second.sync()
         XCTAssertEqual(report.merged, 0)
-        XCTAssertEqual(second.habitMergeCalls, 0)
+        XCTAssertEqual(second.habitChangeCalls, 1, "eine Gewohnheit kam dazu")
         try await assertSettled([first, second], server)
         XCTAssertEqual(try habits(on: first).map(\.name), ["Lesen", "Lesen am Abend", "Leser"])
         XCTAssertEqual(try completions(on: first).count, 2)
@@ -405,7 +405,7 @@ final class HabitFirstMergeTests: XCTestCase {
             try await second.sync()
             XCTFail("Abbruch erwartet")
         } catch {}
-        XCTAssertEqual(second.habitMergeCalls, 1, "die Erinnerungen werden trotzdem neu geplant")
+        XCTAssertEqual(second.habitChangeCalls, 1, "die Erinnerungen werden trotzdem neu geplant")
         server.failAfterUpserts = nil
         try await assertSettled([first, second], server)
         XCTAssertEqual(try doneDaysAgo(original.id, on: first), [0, 1, 2, 3])

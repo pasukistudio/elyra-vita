@@ -76,6 +76,10 @@ struct SyncState: Codable, Equatable {
     /// Die Paare dieses ersten Abgleichs (lokale ID zu Server-ID), solange er
     /// nicht fertig ist. Nach einem Abbruch gelten dieselben.
     var habitMergePlan: [String: String]?
+    /// Haken, die dieses Gerät selbst zurückgenommen und gemeldet hat, bis die
+    /// Meldung vom Server zurückkommt ("Tabelle/ID"). So gilt sie nicht als
+    /// Zurücknehmen auf einem anderen Gerät.
+    var sentUnchecks: Set<String> = []
     /// Rezepte, Bücher und Gewohnheiten, die beim letzten Hochladen hier bleiben mussten:
     /// "Bereich/Tabelle/Grund" zur Anzahl (`SyncKeptLocal`). Für die Meldung
     /// in den Einstellungen.
@@ -113,6 +117,7 @@ struct SyncState: Codable, Equatable {
         habitsEnabled = try container.decodeIfPresent(Bool.self, forKey: .habitsEnabled) ?? false
         habitsMerged = try container.decodeIfPresent(Bool.self, forKey: .habitsMerged) ?? false
         habitMergePlan = try container.decodeIfPresent([String: String].self, forKey: .habitMergePlan)
+        sentUnchecks = try container.decodeIfPresent(Set<String>.self, forKey: .sentUnchecks) ?? []
         keptLocal = try container.decodeIfPresent([String: Int].self, forKey: .keptLocal) ?? [:]
     }
 

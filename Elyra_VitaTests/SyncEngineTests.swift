@@ -67,6 +67,8 @@ final class FakeSyncBackend {
     var failAfterUpserts: Int?
     /// Das Herunterladen dieser Tabelle bricht einmal ab.
     var failRowsOnce: SyncTable?
+    /// Das nächste Löschen kommt an, nur die Antwort geht verloren.
+    var loseDeleteAnswerOnce = false
     private(set) var upsertedRows = 0
     private(set) var deleteCalls = 0
 
@@ -444,6 +446,10 @@ final class FakeSyncBackend {
                 stored["change_seq"] = .int(server.counters[scope, default: 0])
                 server.tables[table]?[id] = stored
             }
+            if server.loseDeleteAnswerOnce {
+                server.loseDeleteAnswerOnce = false
+                throw Offline()
+            }
         }
     }
 }
@@ -466,8 +472,8 @@ final class Device {
     /// Eigene `UserDefaults` je Gerät (alte IDs zusammengelegter Gewohnheiten).
     let defaults: UserDefaults
     private let defaultsName = "Device.\(UUID().uuidString)"
-    /// Wie oft das Zusammenlegen gemeldet wurde.
-    private(set) var habitMergeCalls = 0
+    /// Wie oft geänderte Gewohnheiten gemeldet wurden (Erinnerungen neu planen).
+    private(set) var habitChangeCalls = 0
 
     init(backend: FakeSyncBackend, user: UUID, deletionLimit: Int = 20) throws {
         container = try TestStore.inMemory()
@@ -503,7 +509,7 @@ final class Device {
         engine.offersHabits = offersHabits
         engine.syncsHabits = syncsHabits
         engine.defaults = defaults
-        engine.onHabitsMerged = { [weak self] in self?.habitMergeCalls += 1 }
+        engine.onHabitsChanged = { [weak self] in self?.habitChangeCalls += 1 }
         return try await engine.run(scope: user, context: context, force: force, localChanges: localChanges)
     }
 
