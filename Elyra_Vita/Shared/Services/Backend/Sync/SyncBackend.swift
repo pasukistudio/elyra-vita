@@ -227,9 +227,13 @@ struct SupabaseSyncBackend: SyncBackend {
     private func checkingHabitEpoch(_ request: () async throws -> Void) async throws {
         do {
             try await request()
-        } catch let error as PostgrestError where error.code == "VH001" {
-            throw SyncError.habitsErased
+        } catch {
+            throw Self.translated(error)
         }
+    }
+
+    static func translated(_ error: Error) -> Error {
+        (error as? PostgrestError)?.code == "VH001" ? SyncError.habitsErased : error
     }
 
     /// Lädt seitenweise alle Zeilen, die `filter` (PostgREST "or") erfüllen.

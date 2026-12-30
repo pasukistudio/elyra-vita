@@ -1,4 +1,5 @@
 #if DEBUG
+import Supabase
 import SwiftData
 import XCTest
 @testable import Elyra_Vita
@@ -258,6 +259,116 @@ final class HabitEraseTests: XCTestCase {
         try await second.habitServer.enable()
         allowed = await second.habitServer.serverStillHasHabits(known: known)
         XCTAssertFalse(allowed, "neu zugestimmt, aber noch nicht abgeglichen")
+    }
+
+    /// Abmelden mit „Von diesem Gerät löschen“, wie `SyncCoordinator.prepareSignOut`.
+    private func signOutRemovingData(_ device: Device) async throws {
+        var known = state(of: device)
+        known.habitsEnabled = await device.habitServer.serverStillHasHabits(known: known)
+        try device.habitServer.rememberOwner(known: known, in: device.context)
+        try SyncLocalStore.removeSyncedHabits(known: known, in: device.context)
+        try SyncLocalStore.removeAll(in: device.context)
+        SyncStateStore(user: device.user, directory: device.stateDirectory).remove()
+    }
+
+    func testHabitsLeftBehindOfflineNeverReachAnotherAccountAndComeBackToTheirOwn() async throws {
+        let server = FakeSyncBackend()
+        let (first, _, habit) = try await makePair(server)
+        let fresh = try makeHabit("Neu ohne Netz", on: first)
+        server.habitSyncOffline = true
+        try await signOutRemovingData(first)
+        XCTAssertEqual(try habits(on: first).count, 2, "ohne Netz bleibt alles hier")
+        server.habitSyncOffline = false
+
+        let other = UUID()
+        first.signIn(as: other)
+        // Auch ein neuer Haken an der fremden Gewohnheit bleibt hier.
+        check(habit, daysAgo: 5, on: first)
+        let own = try makeHabit("Von der zweiten Person", on: first)
+        let household = UUID()
+        server.addMember(other, to: household)
+        try await first.sync()
+        let uploaded = server.owners.filter { $0.value == other && $0.key.hasPrefix("habit") }
+        XCTAssertEqual(Set(uploaded.keys), ["habits/\(SyncFormat.key(own.id))"])
+
+        first.signIn(as: user)
+        try await first.sync()
+        XCTAssertEqual(server.owners["habits/\(SyncFormat.key(fresh.id))"], user)
+        XCTAssertEqual(server.owners["habits/\(SyncFormat.key(own.id))"], other)
+        XCTAssertFalse(state(of: first).ignored.contains("habits/\(SyncFormat.key(habit))"))
+    }
+
+    func testErasedHabitsStayWithTheirAccountAfterSwitching() async throws {
+        let server = FakeSyncBackend()
+        let (first, second, habit) = try await makePair(server)
+        try await first.habitServer.erase()
+        try await second.sync()
+        let other = UUID()
+        for device in [first, second] {
+            try await signOutRemovingData(device)
+            XCTAssertEqual(try habits(on: device).map(\.id), [habit])
+            device.signIn(as: other)
+            try await device.sync()
+        }
+        XCTAssertFalse(server.hasHabitRows(other))
+
+        // Das eigene Konto schaltet wieder ein: Sie gelten nicht als fremd.
+        first.signIn(as: user)
+        try await first.habitServer.enable()
+        try await first.sync()
+        XCTAssertEqual(server.owners["habits/\(SyncFormat.key(habit))"], user)
+        XCTAssertEqual(server.liveIDs(.habitCompletions).count, 2)
+    }
+
+    // MARK: Vor dem Löschen
+
+    func testSuccessfulRunWithOutdatedConsentDoesNotCountAsSynced() async throws {
+        let server = FakeSyncBackend()
+        let (first, second, habit) = try await makePair(server)
+        XCTAssertTrue(second.habitServer.hasSynced(epoch: 1))
+        try await first.habitServer.erase()
+        try await first.habitServer.enable()
+        check(habit, daysAgo: 3, on: first)
+        try first.context.save()
+        try await first.sync()
+        XCTAssertTrue(first.habitServer.hasSynced(epoch: 2))
+
+        try await second.sync()
+        XCTAssertFalse(second.habitServer.hasSynced(epoch: 1), "die neuen Haken sind hier nicht angekommen")
+        XCTAssertEqual(try completions(on: second), 2)
+    }
+
+    func testRemovalAfterErasingElsewhereFailsSilentlyAndEndsNextTime() async throws {
+        let server = FakeSyncBackend()
+        // Auf dem Server liegt nichts mehr, also lehnt er die Löschung nicht ab.
+        try await server.backend(for: user).markDeleted([SyncFormat.key(UUID())], in: .habits, habitEpoch: 1)
+        let (first, second, _) = try await makePair(server)
+        try await first.habitServer.erase()
+        try await second.sync()
+        XCTAssertEqual(choice(on: second), .erasedElsewhere)
+        XCTAssertEqual(try habits(on: second).count, 1)
+    }
+
+    func testServerCodeBecomesOwnError() throws {
+        func decoded(_ code: String) throws -> Error {
+            try JSONDecoder().decode(
+                PostgrestError.self, from: Data(#"{"code":"\#(code)","message":"habit sync is off or outdated"}"#.utf8)
+            )
+        }
+        guard case SyncError.habitsErased = SupabaseSyncBackend.translated(try decoded("VH001")) else {
+            return XCTFail("VH001 nicht erkannt")
+        }
+        XCTAssertTrue(SupabaseSyncBackend.translated(try decoded("42501")) is PostgrestError)
+    }
+
+    func testAvailabilityFromAnOlderProbeIsAskedAgain() throws {
+        let old = try JSONDecoder().decode(SyncState.self, from: Data(#"{"habitsAvailable":true,"cursor":4}"#.utf8))
+        XCTAssertFalse(old.habitsAvailable)
+        XCTAssertEqual(old.cursor, 4)
+        var current = SyncState()
+        current.habitsAvailable = true
+        let reloaded = try JSONDecoder().decode(SyncState.self, from: JSONEncoder().encode(current))
+        XCTAssertEqual(reloaded, current)
     }
 
     func testForgettingKeepsListsAndRowsOfOtherAccounts() {

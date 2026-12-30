@@ -111,7 +111,7 @@ struct AccountSection: View {
 
     private var signOutMessage: String {
         syncsHabits
-            ? "Einkaufs- und Aufgabenlisten, abgeglichene Rezepte und Gewohnheiten bleiben auf dem Server in deinem Konto. Behältst du sie hier, werden sie nicht in ein anderes Konto übernommen. Rezepte und Gewohnheiten, die noch nicht abgeglichen sind, bleiben in jedem Fall auf diesem Gerät."
+            ? "Einkaufs- und Aufgabenlisten, abgeglichene Rezepte und Gewohnheiten bleiben auf dem Server in deinem Konto. Behältst du sie hier, werden sie nicht in ein anderes Konto übernommen. Rezepte und Gewohnheiten, die noch nicht abgeglichen sind, bleiben in jedem Fall auf diesem Gerät. Ohne Internetverbindung bleiben alle Gewohnheiten hier."
             : "Einkaufs- und Aufgabenlisten und abgeglichene Rezepte bleiben auf dem Server in deinem Konto. Behältst du sie hier, werden sie nicht in ein anderes Konto übernommen. Rezepte, die noch nicht abgeglichen sind, bleiben in jedem Fall auf diesem Gerät."
     }
 

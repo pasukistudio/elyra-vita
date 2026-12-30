@@ -73,7 +73,7 @@ struct SyncEngine {
         try await upgradeFormatIfPossible(state: &state, context: context)
         try await detectSkippingIfPossible(state: &state)
         try await detectRecipesIfPossible(state: &state)
-        try await detectHabitsIfPossible(state: &state)
+        try await detectHabitsIfPossible(for: scope, state: &state)
 
         // Erst das Persönliche, dann jeder Haushalt, in dem die Person Mitglied ist.
         let households = try await backend.households()
@@ -94,7 +94,7 @@ struct SyncEngine {
         } catch SyncError.habitsErased {
             // Während dieses Laufs gelöscht. Gewohnheiten kommen zuletzt an die
             // Reihe, das übrige Persönliche ist also schon oben.
-            try endHabitSync(state: &state)
+            try endHabitSync(for: scope, state: &state)
         }
         for household in households {
             try await run(scope: household, household: SyncFormat.key(household), state: &state,
@@ -318,7 +318,7 @@ struct SyncEngine {
     /// Gefragt wird der Server auch ohne Zustimmung, damit die App den Schalter
     /// erst zeigt, wenn er etwas bewirkt.
     @MainActor
-    private func detectHabitsIfPossible(state: inout SyncState) async throws {
+    private func detectHabitsIfPossible(for user: UUID, state: inout SyncState) async throws {
         let before = (state.habitsAvailable, state.habitsEnabled)
         if offersHabits, !state.habitsAvailable {
             state.habitsAvailable = try await backend.supportsHabits()
@@ -329,10 +329,11 @@ struct SyncEngine {
             // dieses nichts mehr laden oder hochladen.
             guard try await backend.habitSyncStatus() == habitEpoch.map({ HabitSyncStatus(epoch: $0, hasConsent: true) })
             else {
-                try endHabitSync(state: &state)
+                try endHabitSync(for: user, state: &state)
                 return
             }
             if state.habitsEpoch != habitEpoch {
+                try store.saveHabitOwner(SyncFormat.key(user), of: state.syncedHabitIDs)
                 state.forgetHabits()
                 state.habitsEpoch = habitEpoch
                 state.habitsEnabled = true
@@ -345,9 +346,10 @@ struct SyncEngine {
     /// Auf einem anderen Gerät vom Server gelöscht: Hier bleibt alles, aber
     /// nichts davon gilt noch als abgeglichen.
     @MainActor
-    private func endHabitSync(state: inout SyncState) throws {
+    private func endHabitSync(for user: UUID, state: inout SyncState) throws {
         // Zuerst die Zustimmung: Bricht es danach ab, ist der Abgleich schon aus.
         onHabitsErased?()
+        try store.saveHabitOwner(SyncFormat.key(user), of: state.syncedHabitIDs)
         state.forgetHabits()
         try store.save(state)
     }
@@ -444,16 +446,35 @@ struct SyncEngine {
     private func claimLocalData(for user: UUID, state: inout SyncState, context: ModelContext) throws {
         let me = SyncFormat.key(user)
         let owner = store.owner()
+        let habitOwners = store.habitOwners()
         for key in store.foreign() where state.fingerprints[key] == nil {
             state.ignored.insert(key)
         }
+        for (id, habitOwner) in habitOwners {
+            let key = SyncState.key(.habits, id)
+            if habitOwner == me {
+                state.ignored.remove(key)
+            } else if state.fingerprints[key] == nil {
+                state.ignored.insert(key)
+            }
+        }
         if let owner, owner != me {
+            var formerHabits: Set<String> = []
             for table in SyncTable.allCases {
-                for id in try SyncLocalStore.rows(of: table, in: context).keys {
+                for (id, row) in try SyncLocalStore.rows(of: table, in: context) {
                     let key = SyncState.key(table, id)
-                    if state.fingerprints[key] == nil { state.ignored.insert(key) }
+                    // Haken gehören, wem ihre Gewohnheit gehört.
+                    let habit = table == .habits ? id : row.uuid("habit_id").map(SyncFormat.key)
+                    if table.group == .habits, let habit, habitOwners[habit] == me {
+                        state.ignored.remove(key)
+                        continue
+                    }
+                    guard state.fingerprints[key] == nil else { continue }
+                    state.ignored.insert(key)
+                    if table == .habits, habitOwners[id] == nil { formerHabits.insert(id) }
                 }
             }
+            try store.saveHabitOwner(owner, of: formerHabits)
         }
         if owner != me {
             try store.saveOwner(user)

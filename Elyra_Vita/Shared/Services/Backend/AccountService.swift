@@ -173,6 +173,7 @@ final class AccountService {
             // Was einem früheren Konto gehört, darf auch ein neues nicht bekommen.
             try store.saveForeign(state.ignored)
             // Ohne Besitzer gehören die übrigen Listen einem späteren neuen Konto.
+            try store.forgetHabitOwner(user)
             store.remove()
             HabitSyncConsent.forget(user)
         } catch {

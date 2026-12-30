@@ -507,7 +507,10 @@ final class FakeSyncBackend {
         }
 
         func markDeleted(_ ids: [String], in table: SyncTable, habitEpoch: Int?) async throws {
-            if table.group == .habits { try checkHabitEpoch(habitEpoch) }
+            // Wie der Auslöser je Zeile: Wo nichts mehr liegt, prüft er nichts.
+            if table.group == .habits, ids.contains(where: {
+                server.tables[table]?[$0] != nil && server.owners["\(table.rawValue)/\($0)"] == user
+            }) { try checkHabitEpoch(habitEpoch) }
             server.deleteCalls += 1
             for id in ids {
                 // Fremde Zeilen sieht das Konto nicht, das Löschen trifft nichts.

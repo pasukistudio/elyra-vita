@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 
 /// Was der Server über den Abgleich der Gewohnheiten weiß (`habit_sync`).
 struct HabitSyncStatus: Equatable {
@@ -38,8 +39,30 @@ struct HabitServerData {
             guard try await !backend.hasHabitsOnServer() else { throw error }
         }
         var state = store.load()
+        try store.saveHabitOwner(SyncFormat.key(user), of: state.syncedHabitIDs)
         state.forgetHabits()
         try store.save(state)
+    }
+
+    /// Ob hier alles geladen ist, was der Server unter dieser Nummer hat. Ein
+    /// geglückter Abgleich allein sagt das nicht: Gilt die Zustimmung nicht
+    /// mehr, lässt er die Gewohnheiten aus.
+    func hasSynced(epoch: Int) -> Bool {
+        let state = store.load()
+        return HabitSyncConsent.epoch(for: user, in: defaults) == epoch
+            && state.isSynced(.habits) && state.habitsEpoch == epoch && state.habitsMerged
+    }
+
+    /// Vor dem Abmelden: Was danach noch hier liegt, gehört weiter diesem Konto.
+    func rememberOwner(known state: SyncState, in context: ModelContext) throws {
+        var ids = state.syncedHabitIDs
+        if HabitSyncConsent.epoch(for: user, in: defaults) != nil {
+            // Auch, was noch nicht oben ist.
+            ids.formUnion(try SyncLocalStore.rows(of: .habits, in: context).keys.filter {
+                !state.ignored.contains(SyncState.key(.habits, $0))
+            })
+        }
+        try store.saveHabitOwner(SyncFormat.key(user), of: ids)
     }
 
     /// Ob der Server die Gewohnheiten noch so hat, wie dieses Gerät glaubt. Nur

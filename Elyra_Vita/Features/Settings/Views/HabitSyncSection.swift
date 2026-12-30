@@ -6,6 +6,11 @@ struct HabitSyncSection: View {
     @Bindable var sync: SyncCoordinator
     @State private var confirmingErase = false
 
+    /// Nach jeder Änderung und jedem Abgleich neu fragen, auch wenn es vorher ohne Netz scheiterte.
+    private var refreshID: [String] {
+        ["\(sync.habitSyncChoice)", "\(sync.isChangingHabitSync)", "\(sync.lastSyncAt?.timeIntervalSince1970 ?? 0)"]
+    }
+
     private var isOn: Binding<Bool> {
         Binding(get: { sync.habitSyncChoice.isOn }, set: { sync.setHabitSync($0) })
     }
@@ -13,9 +18,9 @@ struct HabitSyncSection: View {
     var body: some View {
         Section {
             Toggle("Auf diesem Gerät abgleichen", isOn: isOn)
-                .disabled(sync.isChangingHabitSync)
+                .disabled(sync.isHabitSyncLocked)
                 // An der Zeile, nicht am Abschnitt: Sonst liefe es je Zeile.
-                .task(id: sync.habitSyncChoice) { await sync.refreshHabitsOnServer() }
+                .task(id: refreshID) { await sync.refreshHabitsOnServer() }
                 .alert("Vor dem Löschen konnte nicht alles abgeglichen werden", isPresented: $sync.asksToEraseUnsynced) {
                     Button("Trotzdem löschen", role: .destructive) {
                         Task { await sync.eraseHabits(evenIfUnsynced: true) }
@@ -24,7 +29,7 @@ struct HabitSyncSection: View {
                 } message: {
                     Text("Haken und Gewohnheiten, die nur auf dem Server liegen, gehen dann verloren. Was auf diesem Gerät ist, bleibt hier.")
                 }
-            if sync.habitsOnServer {
+            if sync.habitSyncChoice.isOn || sync.habitsOnServer {
                 Button(role: .destructive) {
                     confirmingErase = true
                 } label: {
@@ -36,7 +41,7 @@ struct HabitSyncSection: View {
                         }
                     }
                 }
-                .disabled(sync.isChangingHabitSync)
+                .disabled(sync.isHabitSyncLocked)
                 .alert("Gewohnheiten vom Server löschen?", isPresented: $confirmingErase) {
                     Button("Vom Server löschen", role: .destructive) {
                         Task { await sync.eraseHabits() }

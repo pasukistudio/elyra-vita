@@ -17,7 +17,9 @@ final class SyncCoordinator {
     private(set) var isSyncing = false
     private(set) var lastReport: SyncReport?
     private(set) var lastSyncAt: Date?
-    private var isPaused = false
+    /// Wie viele Vorgänge den Abgleich gerade anhalten; sie dürfen sich überschneiden.
+    private var pauses = 0
+    private var isPaused: Bool { pauses > 0 }
     /// IDs der Listen, die mit einem Haushalt geteilt sind (nach dem letzten Abgleich).
     private(set) var sharedListIDs: Set<UUID> = []
     /// Zu welchem Haushalt eine geteilte Liste gehört.
@@ -50,6 +52,10 @@ final class SyncCoordinator {
     private(set) var habitsOnServer = false
     /// Gerade wird ein- oder ausgeschaltet oder gelöscht.
     private(set) var isChangingHabitSync = false
+    /// Gerade wird abgemeldet oder das Konto gelöscht. Beides entscheidet, was
+    /// auf dem Gerät bleibt; dabei darf niemand vom Server löschen.
+    private(set) var isLeavingAccount = false
+    var isHabitSyncLocked: Bool { isChangingHabitSync || isLeavingAccount }
     /// Ergebnis des letzten Schritts, steht unter dem Schalter.
     private(set) var habitSyncMessage: HabitSyncMessage?
     /// Vor dem Löschen ließ sich nicht alles abgleichen: Die Person entscheidet.
@@ -346,7 +352,7 @@ final class SyncCoordinator {
     /// Abgleich ab dem nächsten Lauf; hier und auf dem Server bleibt alles, wie es ist.
     /// Eingeschaltet ist erst, wenn der Server die Zustimmung festgehalten hat.
     func setHabitSync(_ enabled: Bool) {
-        guard let user = habitSyncUser, !isChangingHabitSync else { return }
+        guard let user = habitSyncUser, !isHabitSyncLocked else { return }
         habitSyncMessage = nil
         // Auch vor dem Einschalten: Damit ist die Frage beantwortet.
         HabitSyncConsent.set(.off, for: user)
@@ -378,21 +384,37 @@ final class SyncCoordinator {
               let found = try? await SupabaseSyncBackend().hasHabitsOnServer(),
               habitSyncUser == user, !isChangingHabitSync else { return }
         habitsOnServer = found
+        // Die Meldung von vorhin passt nicht mehr, etwa wenn nur die Antwort verloren ging.
+        if !found, habitSyncMessage == .notErased { habitSyncMessage = .erased }
+        if found, habitSyncMessage == .erased { habitSyncMessage = nil }
     }
 
     /// Löscht die Gewohnheiten vom Server; hier bleibt alles. Ist der Abgleich
     /// an, holt er vorher noch, was nur dort liegt. Gelingt das nicht, wird
     /// nachgefragt (`asksToEraseUnsynced`) statt etwas zu verlieren.
     func eraseHabits(evenIfUnsynced: Bool = false) async {
-        guard let user = habitSyncUser, !isChangingHabitSync else { return }
+        guard let user = habitSyncUser, !isHabitSyncLocked else { return }
+        asksToEraseUnsynced = false
         isChangingHabitSync = true
         defer { isChangingHabitSync = false }
         habitSyncMessage = nil
-        if habitSyncChoice.isOn, !evenIfUnsynced {
+        if let epoch = HabitSyncConsent.epoch(for: user), !evenIfUnsynced {
             let askedAt = Date.now
             await syncAndWait()
             guard habitSyncUser == user else { return }
-            guard let lastSyncAt, lastSyncAt >= askedAt else {
+            habitSyncChoice = HabitSyncConsent.choice(for: user)
+            if habitSyncChoice == .erasedElsewhere,
+               (try? await SupabaseSyncBackend().hasHabitsOnServer()) == false, habitSyncUser == user {
+                // Ein anderes Gerät war schneller, es gibt nichts mehr zu löschen.
+                habitsOnServer = false
+                habitSyncMessage = .erased
+                return
+            }
+            guard habitSyncUser == user else { return }
+            guard let lastSyncAt, lastSyncAt >= askedAt, failures == 0, !isSyncing,
+                  habitServerData(user).hasSynced(epoch: epoch) else {
+                // Nur eine Frage auf einmal; der nächste Lauf fragt wieder.
+                pendingDeletions = nil
                 asksToEraseUnsynced = true
                 return
             }
@@ -451,6 +473,9 @@ final class SyncCoordinator {
     /// Löscht den lokalen Abgleichstand und, wenn gewünscht, die Listen und die
     /// abgeglichenen Rezepte und Gewohnheiten dieses Geräts.
     func prepareSignOut(keepingLocalData: Bool, context: ModelContext) async {
+        isLeavingAccount = true
+        defer { isLeavingAccount = false }
+        while isChangingHabitSync { try? await Task.sleep(for: .milliseconds(100)) }
         await ChoreReminders.removeAll()
         // Solange die Sitzung noch gilt: keine Pushes dieses Kontos mehr hierher.
         await PushRegistration.shared.prepareSignOut()
@@ -487,6 +512,7 @@ final class SyncCoordinator {
                     // Gewohnheiten nur, wenn der Server sie jetzt noch hat; sonst
                     // wäre hier womöglich die letzte Kopie.
                     state.habitsEnabled = await habitServerData(user).serverStillHasHabits(known: state)
+                    try habitServerData(user).rememberOwner(known: state, in: context)
                     try SyncLocalStore.removeSyncedRecipes(known: state, in: context)
                     removedHabits = try SyncLocalStore.removeSyncedHabits(known: state, in: context)
                 }
@@ -545,6 +571,9 @@ final class SyncCoordinator {
     /// Führt `work` aus, ohne dass nebenher abgeglichen wird: Ein laufender
     /// Abgleich würde sonst den Stand eines gelöschten Kontos neu schreiben.
     func withoutSync(_ work: () async throws -> Void) async throws {
+        let wasLeaving = isLeavingAccount
+        isLeavingAccount = true
+        defer { isLeavingAccount = wasLeaving }
         try await pausingSync {
             try await work()
             forgetDisplayState()
@@ -553,8 +582,8 @@ final class SyncCoordinator {
 
     /// Wie `withoutSync`, die Anzeige bleibt aber stehen (gleiches Konto).
     private func pausingSync(_ work: () async throws -> Void) async throws {
-        isPaused = true
-        defer { isPaused = false }
+        pauses += 1
+        defer { pauses -= 1 }
         debounceTask?.cancel()
         while isSyncing { try await Task.sleep(for: .milliseconds(100)) }
         try await work()
