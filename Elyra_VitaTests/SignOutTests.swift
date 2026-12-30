@@ -1,0 +1,226 @@
+import SwiftData
+import XCTest
+@testable import Elyra_Vita
+
+/// Abmelden und Kontowechsel auf einem Gerät (#262): Auf dem Server
+/// verschwindet dadurch nichts, und nichts landet im falschen Konto.
+@MainActor
+final class SignOutTests: XCTestCase {
+    private let anna = UUID()
+    private let ben = UUID()
+    private let cleo = UUID()
+
+    @discardableResult
+    private func makeList(_ name: String, items: Int = 2, on device: Device) throws -> ShoppingList {
+        let list = ShoppingList(name: name)
+        device.context.insert(list)
+        for index in 0 ..< items {
+            device.context.insert(ShoppingListItem(listID: list.id, name: "\(name) \(index)"))
+        }
+        let todo = TodoList(name: "Aufgaben \(name)")
+        device.context.insert(todo)
+        device.context.insert(TodoTask(listID: todo.id, title: "Aufgabe \(name)"))
+        try device.context.save()
+        return list
+    }
+
+    @discardableResult
+    private func makeRecipe(_ title: String, on device: Device) throws -> Recipe {
+        let recipe = Recipe(title: title)
+        device.context.insert(recipe)
+        try device.context.save()
+        return recipe
+    }
+
+    private func names(on device: Device) throws -> [String] {
+        try device.lists().map(\.name).sorted()
+    }
+
+    private func recipes(on device: Device) throws -> [String] {
+        try device.context.fetch(FetchDescriptor<Recipe>()).map(\.title).sorted()
+    }
+
+    private func state(of device: Device) -> SyncState { device.engine.store.load() }
+
+    // MARK: Zwei Konten
+
+    func testRemovingTheSecondAccountLeavesTheListsOfTheFirstAlone() async throws {
+        for secondRuns in [true, false] {
+            let server = FakeSyncBackend()
+            let device = try Device(backend: server, user: anna)
+            try makeList("Anna", on: device)
+            try await device.sync()
+            try device.signOut(keepingData: true)
+
+            device.signIn(as: ben)
+            if secondRuns {
+                try makeList("Ben", on: device)
+                try await device.sync()
+                XCTAssertEqual(server.liveIDs(.shoppingLists, owner: ben).count, 1)
+            }
+            try device.signOut(keepingData: false)
+            XCTAssertEqual(try names(on: device), ["Anna"])
+            XCTAssertEqual(try device.items().count, 2)
+
+            device.signIn(as: anna)
+            let report = try await device.sync()
+            XCTAssertEqual(report.deletedOnServer, 0)
+            XCTAssertEqual(server.liveIDs(.shoppingLists, owner: anna).count, 1)
+            XCTAssertEqual(server.liveIDs(.shoppingItems, owner: anna).count, 2)
+            XCTAssertEqual(server.liveIDs(.todoTasks, owner: anna).count, 1)
+            XCTAssertEqual(server.liveIDs(.shoppingLists, owner: ben).count, secondRuns ? 1 : 0)
+        }
+    }
+
+    /// Eine frühere Version hat beim Abmelden des zweiten Kontos alle Listen
+    /// entfernt, aber den Stand des ersten liegen lassen.
+    func testListsRemovedByAnotherAccountComeBackInsteadOfBeingDeleted() async throws {
+        let server = FakeSyncBackend()
+        let device = try Device(backend: server, user: anna)
+        try makeList("Anna", items: 3, on: device)
+        try await device.sync()
+        try device.signOut(keepingData: true)
+        device.signIn(as: ben)
+        try await device.sync()
+        try SyncLocalStore.removeLists(except: [], in: device.context)
+        try device.context.save()
+        try device.engine.store.remove()
+
+        device.signIn(as: anna)
+        let report = try await device.sync()
+        XCTAssertEqual(report.deletedOnServer, 0)
+        XCTAssertEqual(try names(on: device), ["Anna"])
+        XCTAssertEqual(try device.items().count, 3)
+        XCTAssertEqual(try device.tasks().count, 1)
+        let quiet = try await device.sync()
+        XCTAssertEqual(quiet, SyncReport())
+    }
+
+    func testSharedListSurvivesWhenOneOfTwoMembersLeavesTheDevice() async throws {
+        let server = FakeSyncBackend()
+        let household = UUID()
+        server.addMember(anna, to: household)
+        server.addMember(ben, to: household)
+        let device = try Device(backend: server, user: anna)
+        let list = try makeList("Gemeinsam", on: device)
+        try await device.sync()
+        server.shareShoppingList(list.id, owner: anna, into: household)
+        try await device.sync()
+        try device.signOut(keepingData: true)
+
+        device.signIn(as: ben)
+        try await device.sync()
+        XCTAssertEqual(try names(on: device), ["Gemeinsam"])
+        try device.signOut(keepingData: false)
+        XCTAssertTrue(try names(on: device).isEmpty)
+
+        device.signIn(as: anna)
+        let report = try await device.sync()
+        XCTAssertEqual(report.deletedOnServer, 0)
+        XCTAssertEqual(server.householdLiveIDs(.shoppingLists, household: household).count, 1)
+        XCTAssertEqual(server.householdLiveIDs(.shoppingItems, household: household).count, 2)
+        XCTAssertEqual(try names(on: device), ["Gemeinsam"])
+        XCTAssertEqual(try device.items().count, 2)
+    }
+
+    /// Wer hier selbst löscht, ohne dass jemand anders dazwischen war, meint es so.
+    func testOwnDeletionWhileSignedOutStillCounts() async throws {
+        let server = FakeSyncBackend()
+        let device = try Device(backend: server, user: anna)
+        try makeList("Alt", on: device)
+        try makeList("Neu", on: device)
+        try await device.sync()
+        try device.signOut(keepingData: true)
+        let old = try XCTUnwrap(device.lists().first { $0.name == "Alt" })
+        try SyncLocalStore.delete(ids: [SyncFormat.key(old.id)], from: .shoppingLists, in: device.context)
+        try device.context.save()
+        try await device.sync()
+        XCTAssertEqual(server.liveIDs(.shoppingLists).count, 1)
+    }
+
+    // MARK: Drei Konten
+
+    func testThirdAccountGetsNothingOfTheFirstAndKeepsSyncing() async throws {
+        let server = FakeSyncBackend()
+        let device = try Device(backend: server, user: anna)
+        try makeRecipe("Abgeglichen", on: device)
+        try makeList("Anna", on: device)
+        try await device.sync()
+        // Noch nicht oben.
+        let unsent = try makeRecipe("Neu von Anna", on: device)
+        try device.signOut(keepingData: true)
+        device.signIn(as: ben)
+        try makeRecipe("Ben", on: device)
+        try await device.sync()
+        try device.signOut(keepingData: false)
+        XCTAssertEqual(try recipes(on: device), ["Abgeglichen", "Neu von Anna"])
+
+        device.signIn(as: cleo)
+        try makeList("Cleo", on: device)
+        try await device.sync()
+        try await device.sync()
+        XCTAssertTrue(server.liveIDs(.recipes, owner: cleo).isEmpty)
+        XCTAssertEqual(server.liveIDs(.shoppingLists, owner: cleo).count, 1)
+        try device.signOut(keepingData: true)
+
+        device.signIn(as: anna)
+        try await device.sync()
+        XCTAssertEqual(server.owners["recipes/\(SyncFormat.key(unsent.id))"], anna)
+        XCTAssertEqual(server.liveIDs(.recipes, owner: anna).count, 2)
+        XCTAssertEqual(server.liveIDs(.shoppingLists, owner: anna).count, 1)
+        XCTAssertEqual(server.liveIDs(.shoppingLists, owner: cleo).count, 1)
+    }
+
+    func testListCreatedRightAfterSwitchingBelongsToTheNewAccount() async throws {
+        let server = FakeSyncBackend()
+        let device = try Device(backend: server, user: anna)
+        try makeList("Anna", on: device)
+        try await device.sync()
+        try device.signOut(keepingData: true)
+        device.signIn(as: ben)
+        try makeList("Ben", on: device)
+        try await device.sync()
+        XCTAssertEqual(server.liveIDs(.shoppingLists, owner: ben).count, 1)
+        XCTAssertEqual(server.liveIDs(.shoppingItems, owner: ben).count, 2)
+        XCTAssertEqual(server.liveIDs(.shoppingLists, owner: anna).count, 1)
+    }
+
+    func testChangedRecipeLeftBehindDoesNotBlockTheNextAccount() async throws {
+        let server = FakeSyncBackend()
+        let device = try Device(backend: server, user: anna)
+        try makeRecipe("Abgeglichen", on: device)
+        try await device.sync()
+        // Ein gescheitertes Entfernen: Das Rezept bleibt, der Stand ist weg.
+        let store = device.engine.store
+        try store.updateRowOwners { $0.add(Set(store.load().fingerprints.keys), to: anna) }
+        try store.remove()
+        device.signIn(as: ben)
+        try makeList("Ben", on: device)
+        let report = try await device.sync()
+        XCTAssertGreaterThan(report.uploaded, 0)
+        XCTAssertTrue(server.liveIDs(.recipes, owner: ben).isEmpty)
+    }
+
+    // MARK: Dasselbe Konto
+
+    func testSameAccountComesBackCompletelyAfterEitherAnswer() async throws {
+        for keeping in [true, false] {
+            let server = FakeSyncBackend()
+            let device = try Device(backend: server, user: anna)
+            try makeList("Anna", on: device)
+            try makeRecipe("Rezept", on: device)
+            try await device.sync()
+            try device.signOut(keepingData: keeping)
+            XCTAssertEqual(try device.lists().count, keeping ? 1 : 0)
+            XCTAssertEqual(state(of: device).fingerprints.isEmpty, !keeping)
+            let report = try await device.sync()
+            XCTAssertEqual(report.deletedOnServer, 0)
+            XCTAssertEqual(try names(on: device), ["Anna"])
+            XCTAssertEqual(try recipes(on: device), ["Rezept"])
+            let quiet = try await device.sync()
+            XCTAssertEqual(quiet, SyncReport())
+            // Nach der Rückkehr steht nichts Eigenes mehr in der Liste der Besitzer.
+            XCTAssertTrue(device.engine.store.rowOwners().ids.isEmpty)
+        }
+    }
+}

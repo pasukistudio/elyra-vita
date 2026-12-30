@@ -483,56 +483,34 @@ final class SyncCoordinator {
         await ChoreReminders.removeAll()
         // Solange die Sitzung noch gilt: keine Pushes dieses Kontos mehr hierher.
         await PushRegistration.shared.prepareSignOut()
-        guard !keepingLocalData else {
-            // Der Abgleichstand bleibt für dieses Konto liegen; nur die Anzeige
-            // ("geteilt", "zuletzt abgeglichen") endet mit der Anmeldung.
-            // Erledigungen gehen trotzdem: Ihr Zählerstand beginnt beim nächsten
-            // Anmelden wieder bei 0, dann kommen sie vollständig zurück.
-            do {
-                if let user = try? await BackendClient.shared.auth.session.user.id {
-                    // Nicht neben einem laufenden Abgleich, der seinen Stand noch sichert.
-                    try await pausingSync {
-                        let store = SyncStateStore(user: user)
-                        var state = store.load()
-                        try habitServerData(user).rememberOwner(known: state, keepingLocalData: true, in: context)
-                        state.completionCursors = [:]
-                        try store.save(state)
-                    }
-                }
-                try SyncLocalStore.removeCompletions(keeping: nil, in: context)
-                try context.save()
-            } catch {
-                context.rollback()
-                logger.error("Erledigungen entfernen fehlgeschlagen: \(error.localizedDescription)")
-            }
+        // Aus der gespeicherten Sitzung: Das geht auch ohne Netz, wenn sie
+        // abgelaufen ist. Ohne Konto-ID bleibt alles, wie es ist, denn Zeilen
+        // und Abgleichstand dürfen nur zusammen verschwinden.
+        guard let user = BackendClient.shared.auth.currentSession?.user.id else {
             forgetDisplayState()
             return
         }
+        let ownership = SyncOwnership(store: SyncStateStore(user: user), user: user)
         do {
-            let user = try? await BackendClient.shared.auth.session.user.id
             var removedHabits = 0
             // Ein Abgleich, der gerade läuft oder hier dazwischenkommt, hielte das
             // Entfernte für gelöscht und löschte es auch auf dem Server.
             try await withoutSync {
-                // Rezepte nur, soweit der Server sie hat; was nur hier liegt, bleibt.
-                if let user {
-                    var state = SyncStateStore(user: user).load()
+                if keepingLocalData {
+                    try ownership.signOutKeepingData(in: context)
+                } else {
                     // Gewohnheiten nur, wenn der Server sie jetzt noch hat; sonst
                     // wäre hier womöglich die letzte Kopie.
-                    state.habitsEnabled = await habitServerData(user).serverStillHasHabits(known: state)
-                    try habitServerData(user).rememberOwner(known: state, keepingLocalData: false, in: context)
-                    try SyncLocalStore.removeSyncedRecipes(known: state, in: context)
-                    removedHabits = try SyncLocalStore.removeSyncedHabits(known: state, in: context)
+                    let areOnServer = await habitServerData(user).serverStillHasHabits(known: ownership.store.load())
+                    removedHabits = try ownership.signOutRemovingData(habitsAreOnServer: areOnServer, in: context)
                 }
-                try SyncLocalStore.removeAll(in: context)
-                // Ohne Warten dazwischen: Zeilen und Abgleichstand gehen zusammen.
-                if let user { SyncStateStore(user: user).remove() }
             }
             // An entfernte Gewohnheiten erinnert dieses Gerät nicht mehr.
             if removedHabits > 0 { Task { await HabitNotificationService.reschedule(in: context) } }
         } catch {
             context.rollback()
-            logger.error("Lokale Listen entfernen fehlgeschlagen: \(error.localizedDescription)")
+            logger.error("Aufräumen beim Abmelden fehlgeschlagen: \(error.localizedDescription)")
+            forgetDisplayState()
             errorMessage = error.localizedDescription
         }
     }

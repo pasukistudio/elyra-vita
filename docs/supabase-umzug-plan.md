@@ -153,6 +153,9 @@ in Elyra Budget, aber ohne Belege, Bereiche und Haushalte (kommen mit #33).
 - Kontowechsel: Gehören die lokalen Daten einem anderen Konto, bleiben sie hier
   liegen und gehen nicht ins neue Konto (`SyncState.ignored`). Beim Abmelden
   fragt die App, ob die Listen auf dem Gerät bleiben oder gelöscht werden.
+  Wem was gehört, hält `SyncOwnership` beim Abmelden fest. „Löschen“ entfernt nur
+  das eigene, nie das eines anderen Kontos. Fehlt nach einem Kontowechsel etwas
+  auf dem Gerät, kommt es vom Server zurück, statt dort gelöscht zu werden.
 - Einträge, deren Liste lokal fehlt, bleiben lokal und blockieren nichts.
 - Jeder Schritt darf wiederholt werden. Beim Herunterladen werden die
   Fingerabdrücke nach jeder empfangenen Tabelle gesichert, der Zählerstand erst

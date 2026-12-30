@@ -516,7 +516,7 @@ final class HouseholdPointsSyncTests: XCTestCase {
         let actions = ChoreActions(backend: FakeChoreBackend(server: server, user: anna, today: today), isSignedIn: { true }) {}
         let value11 = await actions.complete(task, in: a.context)
         XCTAssertTrue(value11)
-        try SyncLocalStore.removeAll(in: a.context)
+        try SyncLocalStore.removeLists(except: [], in: a.context)
         XCTAssertTrue(try a.context.fetch(FetchDescriptor<TaskCompletion>()).isEmpty)
     }
 
