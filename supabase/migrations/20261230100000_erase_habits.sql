@@ -34,13 +34,11 @@
 
 begin;
 
--- Keine Übertragung darf dazwischenkommen, sonst fehlt ihrer Person unten die
--- Zeile in habit_sync. Abschlüsse zuerst, wie beim Hochladen. Läuft gerade
--- etwas länger, bricht das Einspielen ab und lässt sich wiederholen.
+-- Läuft gerade etwas länger, bricht das Einspielen ab und lässt sich wiederholen.
 set local lock_timeout = '5s';
-lock table public.habit_completions in access exclusive mode;
-lock table public.habits in access exclusive mode;
 
+-- Vor den Sperren unten: Der Verweis sperrt auth.users, und delete_account
+-- sperrt ebenfalls erst auth.users und dann die Gewohnheiten.
 create table public.habit_sync (
     owner_id uuid primary key references auth.users(id) on delete cascade,
     epoch bigint not null default 1 check (epoch >= 1),
@@ -48,6 +46,11 @@ create table public.habit_sync (
     consent_version integer check (consent_version >= 1),
     constraint habit_sync_consent check ((consented_at is null) = (consent_version is null))
 );
+
+-- Keine Übertragung darf dazwischenkommen, sonst fehlt ihrer Person unten die
+-- Zeile in habit_sync. Abschlüsse zuerst, wie beim Hochladen.
+lock table public.habit_completions in access exclusive mode;
+lock table public.habits in access exclusive mode;
 
 alter table public.habit_sync enable row level security;
 revoke all on public.habit_sync from public, anon, authenticated;
