@@ -39,7 +39,7 @@ struct HabitServerData {
             guard try await !backend.hasHabitsOnServer() else { throw error }
         }
         var state = store.load()
-        try store.saveHabitOwner(SyncFormat.key(user), of: state.syncedHabitIDs)
+        try store.updateHabitOwners { $0.add(state.syncedHabitIDs, to: user) }
         state.forgetHabits()
         try store.save(state)
     }
@@ -54,15 +54,28 @@ struct HabitServerData {
     }
 
     /// Vor dem Abmelden: Was danach noch hier liegt, gehört weiter diesem Konto.
-    func rememberOwner(known state: SyncState, in context: ModelContext) throws {
+    /// Hat es hier nie Gewohnheiten abgeglichen und bleiben die Daten nicht
+    /// ausdrücklich seine (`keepingLocalData`), sind sie wie bisher frei.
+    func rememberOwner(known state: SyncState, keepingLocalData: Bool, in context: ModelContext) throws {
+        let choice = HabitSyncConsent.choice(for: user, in: defaults)
+        let owners = store.habitOwners()
+        let me = SyncFormat.key(user)
+        let usedSync = choice.isOn || choice == .erasedElsewhere || !state.syncedHabitIDs.isEmpty
+            || owners.ids.values.contains(me)
+        // Lief hier für dieses Konto noch kein Abgleich, steht nur nach einem
+        // vollständigen Abmelden fest, was dem vorigen gehört.
+        let owner = store.owner()
+        let canTell = owner == nil || owner == me || owners.isComplete
         var ids = state.syncedHabitIDs
-        if HabitSyncConsent.epoch(for: user, in: defaults) != nil {
-            // Auch, was noch nicht oben ist.
+        if canTell, keepingLocalData || usedSync {
             ids.formUnion(try SyncLocalStore.rows(of: .habits, in: context).keys.filter {
                 !state.ignored.contains(SyncState.key(.habits, $0))
             })
         }
-        try store.saveHabitOwner(SyncFormat.key(user), of: ids)
+        try store.updateHabitOwners {
+            $0.add(ids, to: user)
+            $0.isComplete = canTell && keepingLocalData
+        }
     }
 
     /// Ob der Server die Gewohnheiten noch so hat, wie dieses Gerät glaubt. Nur

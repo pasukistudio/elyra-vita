@@ -152,7 +152,7 @@ struct AccountSection: View {
             Button("Konto löschen", role: .destructive) {
                 confirmingDeletion = true
             }
-            .disabled(account.isWorking || sync.isChangingHabitSync)
+            .disabled(account.isWorking || sync.isHabitSyncLocked)
             .alert("Konto wirklich löschen?", isPresented: $confirmingDeletion) {
                 Button("Konto löschen", role: .destructive) {
                     Task { await account.deleteAccount(context: modelContext, appleCode: appleCode) }
@@ -210,7 +210,7 @@ struct AccountSection: View {
             Button("Abmelden", role: .destructive) {
                 askAboutSignOut = true
             }
-            .disabled(account.isWorking || sync.isChangingHabitSync)
+            .disabled(account.isWorking || sync.isHabitSyncLocked)
         } header: {
             Text("Konto")
         } footer: {

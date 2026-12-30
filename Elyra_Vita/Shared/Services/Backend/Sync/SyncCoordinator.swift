@@ -54,7 +54,8 @@ final class SyncCoordinator {
     private(set) var isChangingHabitSync = false
     /// Gerade wird abgemeldet oder das Konto gelöscht. Beides entscheidet, was
     /// auf dem Gerät bleibt; dabei darf niemand vom Server löschen.
-    private(set) var isLeavingAccount = false
+    var isLeavingAccount: Bool { departures > 0 }
+    private var departures = 0
     var isHabitSyncLocked: Bool { isChangingHabitSync || isLeavingAccount }
     /// Ergebnis des letzten Schritts, steht unter dem Schalter.
     private(set) var habitSyncMessage: HabitSyncMessage?
@@ -355,6 +356,7 @@ final class SyncCoordinator {
         guard let user = habitSyncUser, !isHabitSyncLocked else { return }
         habitSyncMessage = nil
         // Auch vor dem Einschalten: Damit ist die Frage beantwortet.
+        if habitSyncChoice.isOn { habitsOnServer = true }
         HabitSyncConsent.set(.off, for: user)
         habitSyncChoice = .off
         guard enabled else {
@@ -431,6 +433,8 @@ final class SyncCoordinator {
         } catch {
             logger.error("Gewohnheiten vom Server löschen fehlgeschlagen: \(error.localizedDescription)")
             habitSyncMessage = .notErased
+            // Unbekannt: Der Knopf bleibt für den nächsten Versuch.
+            habitsOnServer = true
         }
         guard habitSyncUser == user else { return }
         habitSyncChoice = HabitSyncConsent.choice(for: user)
@@ -473,8 +477,8 @@ final class SyncCoordinator {
     /// Löscht den lokalen Abgleichstand und, wenn gewünscht, die Listen und die
     /// abgeglichenen Rezepte und Gewohnheiten dieses Geräts.
     func prepareSignOut(keepingLocalData: Bool, context: ModelContext) async {
-        isLeavingAccount = true
-        defer { isLeavingAccount = false }
+        departures += 1
+        defer { departures -= 1 }
         while isChangingHabitSync { try? await Task.sleep(for: .milliseconds(100)) }
         await ChoreReminders.removeAll()
         // Solange die Sitzung noch gilt: keine Pushes dieses Kontos mehr hierher.
@@ -484,13 +488,17 @@ final class SyncCoordinator {
             // ("geteilt", "zuletzt abgeglichen") endet mit der Anmeldung.
             // Erledigungen gehen trotzdem: Ihr Zählerstand beginnt beim nächsten
             // Anmelden wieder bei 0, dann kommen sie vollständig zurück.
-            if let user = try? await BackendClient.shared.auth.session.user.id {
-                let store = SyncStateStore(user: user)
-                var state = store.load()
-                state.completionCursors = [:]
-                try? store.save(state)
-            }
             do {
+                if let user = try? await BackendClient.shared.auth.session.user.id {
+                    // Nicht neben einem laufenden Abgleich, der seinen Stand noch sichert.
+                    try await pausingSync {
+                        let store = SyncStateStore(user: user)
+                        var state = store.load()
+                        try habitServerData(user).rememberOwner(known: state, keepingLocalData: true, in: context)
+                        state.completionCursors = [:]
+                        try store.save(state)
+                    }
+                }
                 try SyncLocalStore.removeCompletions(keeping: nil, in: context)
                 try context.save()
             } catch {
@@ -512,7 +520,7 @@ final class SyncCoordinator {
                     // Gewohnheiten nur, wenn der Server sie jetzt noch hat; sonst
                     // wäre hier womöglich die letzte Kopie.
                     state.habitsEnabled = await habitServerData(user).serverStillHasHabits(known: state)
-                    try habitServerData(user).rememberOwner(known: state, in: context)
+                    try habitServerData(user).rememberOwner(known: state, keepingLocalData: false, in: context)
                     try SyncLocalStore.removeSyncedRecipes(known: state, in: context)
                     removedHabits = try SyncLocalStore.removeSyncedHabits(known: state, in: context)
                 }
@@ -571,9 +579,8 @@ final class SyncCoordinator {
     /// Führt `work` aus, ohne dass nebenher abgeglichen wird: Ein laufender
     /// Abgleich würde sonst den Stand eines gelöschten Kontos neu schreiben.
     func withoutSync(_ work: () async throws -> Void) async throws {
-        let wasLeaving = isLeavingAccount
-        isLeavingAccount = true
-        defer { isLeavingAccount = wasLeaving }
+        departures += 1
+        defer { departures -= 1 }
         try await pausingSync {
             try await work()
             forgetDisplayState()

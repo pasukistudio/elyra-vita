@@ -294,6 +294,27 @@ nonisolated enum SyncFingerprint {
     }
 }
 
+/// Zu welchem Konto eine Gewohnheit gehört, auch wenn der Abgleichstand sie
+/// nicht mehr kennt: nach dem Löschen vom Server oder dem Abmelden. So lädt kein
+/// anderes Konto sie hoch, und das eigene darf wieder. Haken folgen ihrer Gewohnheit.
+struct SyncHabitOwners: Codable, Equatable {
+    /// ID der Gewohnheit zur ID des Kontos.
+    private(set) var ids: [String: String] = [:]
+    /// Beim letzten Abmelden wurde alles festgehalten: Was hier fehlt, ist
+    /// danach entstanden und gehört nicht dem früheren Konto.
+    var isComplete = false
+
+    /// Einmal vergeben, bleibt es dabei.
+    mutating func add(_ new: Set<String>, to user: UUID) {
+        ids.merge(new.map { ($0, SyncFormat.key(user)) }) { existing, _ in existing }
+    }
+
+    /// Das Konto ist gelöscht: Was hier liegt, gehört niemandem mehr.
+    mutating func forget(_ user: UUID) {
+        ids = ids.filter { $0.value != SyncFormat.key(user) }
+    }
+}
+
 /// Eine Datei je Konto, damit ein Kontowechsel nichts vermischt.
 struct SyncStateStore {
     let url: URL
@@ -353,38 +374,25 @@ struct SyncStateStore {
 
     // MARK: Gewohnheiten, die ohne Abgleichstand hier bleiben
 
-    /// Zu welchem Konto eine Gewohnheit gehört ("ID" zu "Konto-ID"), auch wenn der
-    /// Abgleichstand sie nicht mehr kennt: nach dem Löschen vom Server oder dem
-    /// Abmelden. So lädt kein anderes Konto sie hoch, und das eigene darf wieder.
-    /// Haken folgen ihrer Gewohnheit.
     private var habitOwnersURL: URL {
         ownerURL.deletingLastPathComponent().appendingPathComponent("SyncHabitOwners.json")
     }
 
-    func habitOwners() -> [String: String] {
+    func habitOwners() -> SyncHabitOwners {
         guard let data = try? Data(contentsOf: habitOwnersURL),
-              let owners = try? JSONDecoder().decode([String: String].self, from: data) else { return [:] }
+              let owners = try? JSONDecoder().decode(SyncHabitOwners.self, from: data) else { return SyncHabitOwners() }
         return owners
     }
 
-    func saveHabitOwner(_ owner: String, of ids: Set<String>) throws {
+    func updateHabitOwners(_ change: (inout SyncHabitOwners) -> Void) throws {
         let before = habitOwners()
-        let owners = before.merging(ids.map { ($0, owner) }) { _, new in new }
-        if owners != before { try save(habitOwners: owners) }
-    }
-
-    /// Das Konto ist gelöscht: Was hier liegt, gehört niemandem mehr.
-    func forgetHabitOwner(_ user: UUID) throws {
-        let before = habitOwners()
-        let owners = before.filter { $0.value != SyncFormat.key(user) }
-        if owners != before { try save(habitOwners: owners) }
-    }
-
-    private func save(habitOwners: [String: String]) throws {
+        var owners = before
+        change(&owners)
+        guard owners != before else { return }
         try FileManager.default.createDirectory(
             at: habitOwnersURL.deletingLastPathComponent(), withIntermediateDirectories: true
         )
-        try JSONEncoder().encode(habitOwners).write(to: habitOwnersURL, options: .atomic)
+        try JSONEncoder().encode(owners).write(to: habitOwnersURL, options: .atomic)
     }
 
     /// Vergisst den Stand dieses Kontos und wem die lokalen Daten gehörten.

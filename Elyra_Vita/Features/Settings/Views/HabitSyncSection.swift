@@ -67,7 +67,8 @@ struct HabitSyncSection: View {
         let text = "Der Abgleich endet auf allen deinen Geräten. Was auf diesem Gerät ist, bleibt hier. Auf anderen Geräten bleibt, was dort schon gespeichert ist. Das Löschen auf dem Server lässt sich nicht rückgängig machen."
         return sync.habitSyncChoice.isOn
             ? text
-            : "\(text)\n\nDer Abgleich ist hier aus: Gewohnheiten und Haken, die nur auf dem Server liegen, gehen verloren."
+            // Zuerst: Bei großer Schrift muss man für das Ende des Textes blättern.
+            : "Der Abgleich ist hier aus: Gewohnheiten und Haken, die nur auf dem Server liegen, gehen verloren.\n\n\(text)"
     }
 
     /// Vor dem Einschalten steht hier auch, was mit gleichen Gewohnheiten

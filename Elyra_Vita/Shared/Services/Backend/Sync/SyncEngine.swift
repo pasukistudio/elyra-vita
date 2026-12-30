@@ -333,7 +333,7 @@ struct SyncEngine {
                 return
             }
             if state.habitsEpoch != habitEpoch {
-                try store.saveHabitOwner(SyncFormat.key(user), of: state.syncedHabitIDs)
+                try store.updateHabitOwners { $0.add(state.syncedHabitIDs, to: user) }
                 state.forgetHabits()
                 state.habitsEpoch = habitEpoch
                 state.habitsEnabled = true
@@ -349,7 +349,7 @@ struct SyncEngine {
     private func endHabitSync(for user: UUID, state: inout SyncState) throws {
         // Zuerst die Zustimmung: Bricht es danach ab, ist der Abgleich schon aus.
         onHabitsErased?()
-        try store.saveHabitOwner(SyncFormat.key(user), of: state.syncedHabitIDs)
+        try store.updateHabitOwners { $0.add(state.syncedHabitIDs, to: user) }
         state.forgetHabits()
         try store.save(state)
     }
@@ -446,39 +446,48 @@ struct SyncEngine {
     private func claimLocalData(for user: UUID, state: inout SyncState, context: ModelContext) throws {
         let me = SyncFormat.key(user)
         let owner = store.owner()
-        let habitOwners = store.habitOwners()
         for key in store.foreign() where state.fingerprints[key] == nil {
             state.ignored.insert(key)
         }
-        for (id, habitOwner) in habitOwners {
+        let habitOwners = store.habitOwners()
+        for (id, habitOwner) in habitOwners.ids where habitOwner != me {
             let key = SyncState.key(.habits, id)
-            if habitOwner == me {
-                state.ignored.remove(key)
-            } else if state.fingerprints[key] == nil {
-                state.ignored.insert(key)
-            }
+            if state.fingerprints[key] == nil { state.ignored.insert(key) }
         }
         if let owner, owner != me {
-            var formerHabits: Set<String> = []
-            for table in SyncTable.allCases {
-                for (id, row) in try SyncLocalStore.rows(of: table, in: context) {
+            // Bei Gewohnheiten steht der Besitzer einzeln fest. Was dort fehlt,
+            // ist nach dem Abmelden entstanden und gehört hierher.
+            let tables = SyncTable.allCases.filter { $0.group != .habits || !habitOwners.isComplete }
+            for table in tables {
+                for id in try SyncLocalStore.rows(of: table, in: context).keys {
                     let key = SyncState.key(table, id)
-                    // Haken gehören, wem ihre Gewohnheit gehört.
-                    let habit = table == .habits ? id : row.uuid("habit_id").map(SyncFormat.key)
-                    if table.group == .habits, let habit, habitOwners[habit] == me {
-                        state.ignored.remove(key)
-                        continue
-                    }
-                    guard state.fingerprints[key] == nil else { continue }
-                    state.ignored.insert(key)
-                    if table == .habits, habitOwners[id] == nil { formerHabits.insert(id) }
+                    if state.fingerprints[key] == nil { state.ignored.insert(key) }
                 }
             }
-            try store.saveHabitOwner(owner, of: formerHabits)
         }
+        try releaseOwnHabits(habitOwners, user: me, state: &state, context: context)
+        // Ab jetzt entsteht wieder Neues, das dort nicht steht.
+        try store.updateHabitOwners { $0.isComplete = false }
         if owner != me {
             try store.saveOwner(user)
             try store.save(state)
+        }
+    }
+
+    /// Eigene Gewohnheiten und ihre Haken sind nie fremd, auch wenn ein anderes
+    /// Konto dazwischen angemeldet war oder gelöscht wurde.
+    @MainActor
+    private func releaseOwnHabits(
+        _ owners: SyncHabitOwners, user me: String, state: inout SyncState, context: ModelContext
+    ) throws {
+        let own = Set(owners.ids.filter { $0.value == me }.keys)
+        guard !own.isEmpty else { return }
+        state.ignored.subtract(own.map { SyncState.key(.habits, $0) })
+        let prefix = "\(SyncTable.habitCompletions.rawValue)/"
+        guard state.ignored.contains(where: { $0.hasPrefix(prefix) }) else { return }
+        for (id, row) in try SyncLocalStore.rows(of: .habitCompletions, in: context) {
+            guard let habit = row.uuid("habit_id"), own.contains(SyncFormat.key(habit)) else { continue }
+            state.ignored.remove(SyncState.key(.habitCompletions, id))
         }
     }
 

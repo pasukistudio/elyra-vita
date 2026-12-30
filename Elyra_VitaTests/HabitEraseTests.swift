@@ -265,7 +265,7 @@ final class HabitEraseTests: XCTestCase {
     private func signOutRemovingData(_ device: Device) async throws {
         var known = state(of: device)
         known.habitsEnabled = await device.habitServer.serverStillHasHabits(known: known)
-        try device.habitServer.rememberOwner(known: known, in: device.context)
+        try device.habitServer.rememberOwner(known: known, keepingLocalData: false, in: device.context)
         try SyncLocalStore.removeSyncedHabits(known: known, in: device.context)
         try SyncLocalStore.removeAll(in: device.context)
         SyncStateStore(user: device.user, directory: device.stateDirectory).remove()
@@ -318,6 +318,103 @@ final class HabitEraseTests: XCTestCase {
         try await first.sync()
         XCTAssertEqual(server.owners["habits/\(SyncFormat.key(habit))"], user)
         XCTAssertEqual(server.liveIDs(.habitCompletions).count, 2)
+    }
+
+    /// Abmelden mit „Behalten“.
+    private func signOutKeepingData(_ device: Device) throws {
+        try device.habitServer.rememberOwner(known: state(of: device), keepingLocalData: true, in: device.context)
+    }
+
+    func testHabitCreatedRightAfterSwitchingBelongsToTheNewAccount() async throws {
+        let server = FakeSyncBackend()
+        let (first, _, habit) = try await makePair(server)
+        try signOutKeepingData(first)
+        let other = UUID()
+        first.signIn(as: other)
+        // Noch vor dem ersten Abgleich des neuen Kontos.
+        let own = try makeHabit("Neu", doneDaysAgo: [0], on: first)
+        try await first.sync()
+        XCTAssertEqual(server.owners["habits/\(SyncFormat.key(own.id))"], other)
+        XCTAssertEqual(server.owners["habits/\(SyncFormat.key(habit))"], user)
+
+        try signOutKeepingData(first)
+        first.signIn(as: user)
+        try await first.sync()
+        XCTAssertTrue(state(of: first).ignored.contains("habits/\(SyncFormat.key(own.id))"))
+        XCTAssertEqual(server.owners["habits/\(SyncFormat.key(own.id))"], other)
+    }
+
+    func testSigningOutBeforeTheFirstRunClaimsNothingOfOthers() async throws {
+        let server = FakeSyncBackend()
+        let (first, _, _) = try await makePair(server)
+        try signOutKeepingData(first)
+        let other = UUID()
+        first.signIn(as: other)
+        let own = try makeHabit("Neu", on: first)
+        try await first.sync()
+        try signOutKeepingData(first)
+
+        // Zurück und ohne einen einzigen Abgleich gleich wieder abgemeldet.
+        first.signIn(as: user)
+        try await signOutRemovingData(first)
+        first.signIn(as: user)
+        try await first.sync()
+        XCTAssertEqual(server.owners["habits/\(SyncFormat.key(own.id))"], other)
+        XCTAssertTrue(state(of: first).ignored.contains("habits/\(SyncFormat.key(own.id))"))
+    }
+
+    func testUnsentHabitKeepsItsAccountAfterErasingElsewhere() async throws {
+        let server = FakeSyncBackend()
+        let (first, second, _) = try await makePair(server)
+        let unsent = try makeHabit("Ohne Netz angelegt", on: second)
+        try await first.habitServer.erase()
+        try await second.sync()
+        try await signOutRemovingData(second)
+        let other = UUID()
+        second.signIn(as: other)
+        try await second.sync()
+        XCTAssertFalse(server.hasHabitRows(other))
+        XCTAssertTrue(try habits(on: second).contains { $0.id == unsent.id })
+    }
+
+    func testCompletionsAreFreeAgainAfterTheAccountInBetweenIsDeleted() async throws {
+        let server = FakeSyncBackend()
+        let (first, _, habit) = try await makePair(server)
+        try await first.habitServer.erase()
+        try signOutKeepingData(first)
+        let other = UUID()
+        first.signIn(as: other)
+        // Wie Entwicklungsstände, die den Besitzer noch nicht festhielten: alles gilt als fremd.
+        let store = SyncStateStore(user: other, directory: first.stateDirectory)
+        try store.saveForeign(Set(SyncLocalStore.rows(of: .habitCompletions, in: first.context).keys
+                .map { SyncState.key(.habitCompletions, $0) }).union([SyncState.key(.habits, SyncFormat.key(habit))]))
+        try await first.sync()
+        // Wie `AccountService.forgetAccount`.
+        try store.saveForeign(store.load().ignored)
+        try store.updateHabitOwners { $0.forget(other) }
+        store.remove()
+
+        first.signIn(as: user)
+        try await first.habitServer.enable()
+        try await first.sync()
+        XCTAssertEqual(server.liveIDs(.habits), [SyncFormat.key(habit)])
+        XCTAssertEqual(server.liveIDs(.habitCompletions).count, 2)
+    }
+
+    func testSwitchingWithoutProperSignOutStaysCautious() async throws {
+        let server = FakeSyncBackend()
+        let (first, _, _) = try await makePair(server)
+        // Sitzung abgelaufen, anderes Konto: Es steht nicht fest, wem was gehört.
+        let unsent = try makeHabit("Von wem?", on: first)
+        let other = UUID()
+        first.signIn(as: other)
+        try await first.sync()
+        XCTAssertFalse(server.hasHabitRows(other))
+        first.signIn(as: user)
+        try await first.sync()
+        // Könnte auch von der anderen Person sein: bleibt hier, geht in kein Konto.
+        XCTAssertNil(server.owners["habits/\(SyncFormat.key(unsent.id))"])
+        XCTAssertTrue(try habits(on: first).contains { $0.id == unsent.id })
     }
 
     // MARK: Vor dem Löschen
