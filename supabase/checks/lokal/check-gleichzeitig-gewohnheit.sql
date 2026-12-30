@@ -10,7 +10,8 @@ insert into auth.users (id) values ('00000000-0000-4000-8000-0000000000e1');
 select set_config('role', 'authenticated', false);
 select set_config('request.jwt.claims',
     '{"sub":"00000000-0000-4000-8000-0000000000e1","role":"authenticated"}', false);
-insert into public.habits (id, name) values ('00000000-0000-4000-8000-0000000000e2', 'Gleichzeitig');
+select public.enable_habit_sync(1);
+insert into public.habits (id, name, sync_epoch) values ('00000000-0000-4000-8000-0000000000e2', 'Gleichzeitig', 1);
 reset role;
 select set_config('request.jwt.claims', '', false);
 
@@ -34,8 +35,8 @@ declare
 begin
     done := private.habit_completion_id(habit, today);
     -- Wie die App: feste ID, ausdrücklich ohne Löschmarkierung.
-    upsert := 'insert into public.habit_completions (id, habit_id, day, completed_at, deleted_at)
-               values (%L, %L, %L, %L, null)
+    upsert := 'insert into public.habit_completions (id, habit_id, day, completed_at, deleted_at, sync_epoch)
+               values (%L, %L, %L, %L, null, 1)
                on conflict (id) do update set completed_at = excluded.completed_at,
                                               deleted_at = excluded.deleted_at';
 

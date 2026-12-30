@@ -71,6 +71,13 @@ begin
     $f$;
 
     insert into auth.users (id) values (a), (b), (x);
+    -- Alle haben zugestimmt, und die Zeilen tragen die passende Nummer
+    -- (20261230100000_erase_habits.sql, geprüft in check-erase-habits.sql). Der
+    -- Standardwert gilt nur hier; die Ausnahme am Ende nimmt ihn zurück.
+    alter table public.habits alter column sync_epoch set default 1;
+    alter table public.habit_completions alter column sync_epoch set default 1;
+    insert into public.habit_sync (owner_id, consented_at, consent_version)
+    values (a, now(), 1), (b, now(), 1), (x, now(), 1);
 
     -- Feste ID: dieselben Werte wie HabitCompletionIDTests in der App.
     r := r || ' | 1 feste ID wie in der App=' || (
