@@ -263,12 +263,9 @@ final class HabitEraseTests: XCTestCase {
 
     /// Abmelden mit „Von diesem Gerät löschen“, wie `SyncCoordinator.prepareSignOut`.
     private func signOutRemovingData(_ device: Device) async throws {
-        var known = state(of: device)
-        known.habitsEnabled = await device.habitServer.serverStillHasHabits(known: known)
-        try device.habitServer.rememberOwner(known: known, keepingLocalData: false, in: device.context)
-        try SyncLocalStore.removeSyncedHabits(known: known, in: device.context)
-        try SyncLocalStore.removeAll(in: device.context)
-        SyncStateStore(user: device.user, directory: device.stateDirectory).remove()
+        let known = state(of: device)
+        let areOnServer = await device.habitServer.serverStillHasHabits(known: known)
+        try device.signOut(keepingData: false, habitsAreOnServer: areOnServer)
     }
 
     func testHabitsLeftBehindOfflineNeverReachAnotherAccountAndComeBackToTheirOwn() async throws {
@@ -320,15 +317,10 @@ final class HabitEraseTests: XCTestCase {
         XCTAssertEqual(server.liveIDs(.habitCompletions).count, 2)
     }
 
-    /// Abmelden mit „Behalten“.
-    private func signOutKeepingData(_ device: Device) throws {
-        try device.habitServer.rememberOwner(known: state(of: device), keepingLocalData: true, in: device.context)
-    }
-
     func testHabitCreatedRightAfterSwitchingBelongsToTheNewAccount() async throws {
         let server = FakeSyncBackend()
         let (first, _, habit) = try await makePair(server)
-        try signOutKeepingData(first)
+        try first.signOut(keepingData: true)
         let other = UUID()
         first.signIn(as: other)
         // Noch vor dem ersten Abgleich des neuen Kontos.
@@ -337,7 +329,7 @@ final class HabitEraseTests: XCTestCase {
         XCTAssertEqual(server.owners["habits/\(SyncFormat.key(own.id))"], other)
         XCTAssertEqual(server.owners["habits/\(SyncFormat.key(habit))"], user)
 
-        try signOutKeepingData(first)
+        try first.signOut(keepingData: true)
         first.signIn(as: user)
         try await first.sync()
         XCTAssertTrue(state(of: first).ignored.contains("habits/\(SyncFormat.key(own.id))"))
@@ -347,12 +339,12 @@ final class HabitEraseTests: XCTestCase {
     func testSigningOutBeforeTheFirstRunClaimsNothingOfOthers() async throws {
         let server = FakeSyncBackend()
         let (first, _, _) = try await makePair(server)
-        try signOutKeepingData(first)
+        try first.signOut(keepingData: true)
         let other = UUID()
         first.signIn(as: other)
         let own = try makeHabit("Neu", on: first)
         try await first.sync()
-        try signOutKeepingData(first)
+        try first.signOut(keepingData: true)
 
         // Zurück und ohne einen einzigen Abgleich gleich wieder abgemeldet.
         first.signIn(as: user)
@@ -381,7 +373,7 @@ final class HabitEraseTests: XCTestCase {
         let server = FakeSyncBackend()
         let (first, _, habit) = try await makePair(server)
         try await first.habitServer.erase()
-        try signOutKeepingData(first)
+        try first.signOut(keepingData: true)
         let other = UUID()
         first.signIn(as: other)
         // Wie Entwicklungsstände, die den Besitzer noch nicht festhielten: alles gilt als fremd.
@@ -390,9 +382,7 @@ final class HabitEraseTests: XCTestCase {
                 .map { SyncState.key(.habitCompletions, $0) }).union([SyncState.key(.habits, SyncFormat.key(habit))]))
         try await first.sync()
         // Wie `AccountService.forgetAccount`.
-        try store.saveForeign(store.load().ignored)
-        try store.updateHabitOwners { $0.forget(other) }
-        store.remove()
+        try SyncOwnership(store: store, user: other, defaults: first.defaults).accountDeleted(known: store.load())
 
         first.signIn(as: user)
         try await first.habitServer.enable()
@@ -425,7 +415,7 @@ final class HabitEraseTests: XCTestCase {
         let second = UUID()
         first.signIn(as: second)
         try await first.sync()
-        try signOutKeepingData(first)
+        try first.signOut(keepingData: true)
 
         let third = UUID()
         first.signIn(as: third)

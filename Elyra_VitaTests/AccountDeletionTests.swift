@@ -25,7 +25,7 @@
             let store = SyncStateStore(user: UUID(), directory: directory)
 
             try store.saveForeign(["shopping_lists/a"])
-            store.remove()
+            try store.remove()
 
             XCTAssertEqual(SyncStateStore(user: UUID(), directory: directory).foreign(), ["shopping_lists/a"])
         }

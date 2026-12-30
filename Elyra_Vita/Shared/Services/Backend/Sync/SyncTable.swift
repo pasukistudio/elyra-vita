@@ -548,17 +548,26 @@ enum SyncLocalStore {
         return model
     }
 
-    /// Entfernt alle abgeglichenen Listen von diesem Gerät. Rezepte und
-    /// Gewohnheiten gehen gesondert (`removeSyncedRecipes`, `removeSyncedHabits`),
-    /// nur soweit der Server sie hat.
-    static func removeAll(in context: ModelContext) throws {
-        try context.fetch(FetchDescriptor<ShoppingListItem>()).forEach(context.delete)
-        try context.fetch(FetchDescriptor<ShoppingListItemHistory>()).forEach(context.delete)
-        try context.fetch(FetchDescriptor<ShoppingList>()).forEach(context.delete)
-        try context.fetch(FetchDescriptor<TodoTask>()).forEach(context.delete)
-        try context.fetch(FetchDescriptor<TodoList>()).forEach(context.delete)
-        try context.fetch(FetchDescriptor<TaskCompletion>()).forEach(context.delete)
-        try context.save()
+    /// Entfernt die Listen mit ihren Einträgen von diesem Gerät, außer denen
+    /// anderer Konten (`ignored`), dazu alle Erledigungen. Rezepte und
+    /// Gewohnheiten gehen gesondert (`removeSyncedRecipes`,
+    /// `removeSyncedHabits`), nur soweit der Server sie hat. Speichert nicht.
+    static func removeLists(except ignored: Set<String>, in context: ModelContext) throws {
+        func goes(_ table: SyncTable, _ id: UUID, in listID: UUID?) -> Bool {
+            let list = listID.flatMap { id in table.parents.first.map { SyncState.key($0.table, SyncFormat.key(id)) } }
+            return !ignored.contains(SyncState.key(table, SyncFormat.key(id))) && !(list.map(ignored.contains) ?? false)
+        }
+        try context.fetch(FetchDescriptor<ShoppingListItem>())
+            .filter { goes(.shoppingItems, $0.id, in: $0.listID) }.forEach(context.delete)
+        try context.fetch(FetchDescriptor<ShoppingListItemHistory>())
+            .filter { goes(.shoppingHistory, $0.id, in: $0.listID) }.forEach(context.delete)
+        try context.fetch(FetchDescriptor<ShoppingList>())
+            .filter { goes(.shoppingLists, $0.id, in: nil) }.forEach(context.delete)
+        try context.fetch(FetchDescriptor<TodoTask>())
+            .filter { goes(.todoTasks, $0.id, in: $0.listID) }.forEach(context.delete)
+        try context.fetch(FetchDescriptor<TodoList>())
+            .filter { goes(.todoLists, $0.id, in: nil) }.forEach(context.delete)
+        try removeCompletions(keeping: nil, in: context)
     }
 
     /// Entfernt lokale Zeilen. Beim Löschen einer Liste gehen ihre Einträge mit

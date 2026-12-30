@@ -1,5 +1,4 @@
 import Foundation
-import SwiftData
 
 /// Was der Server über den Abgleich der Gewohnheiten weiß (`habit_sync`).
 struct HabitSyncStatus: Equatable {
@@ -39,7 +38,7 @@ struct HabitServerData {
             guard try await !backend.hasHabitsOnServer() else { throw error }
         }
         var state = store.load()
-        try store.updateHabitOwners { $0.add(state.syncedHabitIDs, to: user) }
+        try store.updateRowOwners { $0.add(state.syncedHabitKeys, to: user) }
         state.forgetHabits()
         try store.save(state)
     }
@@ -51,31 +50,6 @@ struct HabitServerData {
         let state = store.load()
         return HabitSyncConsent.epoch(for: user, in: defaults) == epoch
             && state.isSynced(.habits) && state.habitsEpoch == epoch && state.habitsMerged
-    }
-
-    /// Vor dem Abmelden: Was danach noch hier liegt, gehört weiter diesem Konto.
-    /// Hat es hier nie Gewohnheiten abgeglichen und bleiben die Daten nicht
-    /// ausdrücklich seine (`keepingLocalData`), sind sie wie bisher frei.
-    func rememberOwner(known state: SyncState, keepingLocalData: Bool, in context: ModelContext) throws {
-        let choice = HabitSyncConsent.choice(for: user, in: defaults)
-        let owners = store.habitOwners()
-        let me = SyncFormat.key(user)
-        let usedSync = choice.isOn || choice == .erasedElsewhere || !state.syncedHabitIDs.isEmpty
-            || owners.ids.values.contains(me)
-        // Lief hier für dieses Konto noch kein Abgleich, steht nur nach einem
-        // vollständigen Abmelden fest, was dem vorigen gehört.
-        let owner = store.owner()
-        let canTell = owner == nil || owner == me || owners.isComplete
-        let local = try SyncLocalStore.rows(of: .habits, in: context).keys
-        var ids = state.syncedHabitIDs
-        if canTell, keepingLocalData || usedSync {
-            ids.formUnion(local.filter { !state.ignored.contains(SyncState.key(.habits, $0)) })
-        }
-        try store.updateHabitOwners { owners in
-            owners.add(ids, to: user)
-            // Liegt hier noch Fremdes von unbekannt, bleibt das nächste Konto vorsichtig.
-            owners.isComplete = canTell && keepingLocalData && local.allSatisfy { owners.ids[$0] != nil }
-        }
     }
 
     /// Ob der Server die Gewohnheiten noch so hat, wie dieses Gerät glaubt. Nur

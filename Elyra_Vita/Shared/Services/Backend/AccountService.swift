@@ -161,20 +161,18 @@ final class AccountService {
     }
 
     private func forgetAccount(_ user: UUID, soleHouseholds: Set<String>, context: ModelContext) {
-        let store = SyncStateStore(user: user)
-        let state = store.load()
+        let ownership = SyncOwnership(store: SyncStateStore(user: user), user: user)
+        var state = ownership.store.load()
         do {
+            try ownership.claim(&state, in: context)
             for (table, ids) in AccountDeletion.rowsToRemove(in: state, soleHouseholds: soleHouseholds) {
                 try SyncLocalStore.delete(ids: ids, from: table, in: context)
             }
             // Erledigungen kommen nur über ein Konto im Haushalt; ohne Konto bleibt keine.
             try SyncLocalStore.removeCompletions(keeping: nil, in: context)
             try context.save()
-            // Was einem früheren Konto gehört, darf auch ein neues nicht bekommen.
-            try store.saveForeign(state.ignored)
             // Ohne Besitzer gehören die übrigen Listen einem späteren neuen Konto.
-            try store.updateHabitOwners { $0.forget(user) }
-            store.remove()
+            try ownership.accountDeleted(known: state)
             HabitSyncConsent.forget(user)
         } catch {
             // Stand und Besitzer bleiben: So lädt kein späteres Konto etwas davon hoch.

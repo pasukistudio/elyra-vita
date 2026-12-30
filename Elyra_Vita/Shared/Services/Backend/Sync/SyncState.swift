@@ -91,6 +91,11 @@ struct SyncState: Codable, Equatable {
     /// in den Einstellungen.
     var keptLocal: [String: Int] = [:]
 
+    /// Ob dieser Stand einmal mit dem verglichen wurde, was hier liegt
+    /// (`SyncOwnership`). Frühere Versionen konnten ihn beim Abmelden ohne die
+    /// Zeilen dazu liegen lassen.
+    var isReconciled = false
+
     /// Aktueller Stand der Fingerabdrücke.
     static let currentFormat = 6
     private static let currentHabitsProbe = 2
@@ -129,6 +134,7 @@ struct SyncState: Codable, Equatable {
         habitMergePlan = try container.decodeIfPresent([String: String].self, forKey: .habitMergePlan)
         sentUnchecks = try container.decodeIfPresent(Set<String>.self, forKey: .sentUnchecks) ?? []
         keptLocal = try container.decodeIfPresent([String: Int].self, forKey: .keptLocal) ?? [:]
+        isReconciled = try container.decodeIfPresent(Bool.self, forKey: .isReconciled) ?? false
     }
 
     // MARK: Gruppen
@@ -186,10 +192,21 @@ struct SyncState: Codable, Equatable {
         }
     }
 
-    /// Gewohnheiten, die dieses Konto auf dem Server hat oder hatte.
-    var syncedHabitIDs: Set<String> {
-        let prefix = "\(SyncTable.habits.rawValue)/"
-        return Set(fingerprints.keys.filter { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) })
+    /// Gewohnheiten, die dieses Konto auf dem Server hat oder hatte ("Tabelle/ID").
+    var syncedHabitKeys: Set<String> { Set(fingerprints.keys.filter(Self.isHabit)) }
+
+    /// Ob der Schlüssel eine Gewohnheit nennt (kein Haken).
+    static func isHabit(_ key: String) -> Bool { key.hasPrefix("\(SyncTable.habits.rawValue)/") }
+
+    /// Lädt eine Gruppe in allen Bereichen noch einmal ab 0. Die Bereiche selbst bleiben bekannt.
+    mutating func restartCursors(of group: SyncTableGroup) {
+        switch group {
+        case .lists:
+            cursor = 0
+            householdCursors = householdCursors.mapValues { _ in 0 }
+        default:
+            for key in groupCursors.keys where key.hasPrefix("\(group.rawValue)/") { groupCursors[key] = 0 }
+        }
     }
 
     /// Der Server hat die Gewohnheiten gelöscht: Was dieses Gerät von ihnen dort
@@ -294,24 +311,23 @@ nonisolated enum SyncFingerprint {
     }
 }
 
-/// Zu welchem Konto eine Gewohnheit gehört, auch wenn der Abgleichstand sie
-/// nicht mehr kennt: nach dem Löschen vom Server oder dem Abmelden. So lädt kein
-/// anderes Konto sie hoch, und das eigene darf wieder. Haken folgen ihrer Gewohnheit.
-struct SyncHabitOwners: Codable, Equatable {
-    /// ID der Gewohnheit zur ID des Kontos.
+/// Zu welchem Konto eine Zeile gehört, auch wenn dessen Abgleichstand sie
+/// nicht kennt (`SyncOwnership`). So lädt kein anderes Konto sie hoch, und das
+/// eigene darf wieder.
+struct SyncRowOwners: Codable, Equatable {
+    /// "Tabelle/ID" zur ID des Kontos.
     private(set) var ids: [String: String] = [:]
     /// Beim letzten Abmelden wurde alles festgehalten: Was hier fehlt, ist
     /// danach entstanden und gehört nicht dem früheren Konto.
     var isComplete = false
 
     /// Einmal vergeben, bleibt es dabei.
-    mutating func add(_ new: Set<String>, to user: UUID) {
-        ids.merge(new.map { ($0, SyncFormat.key(user)) }) { existing, _ in existing }
+    mutating func add(_ keys: Set<String>, to user: UUID) {
+        ids.merge(keys.map { ($0, SyncFormat.key(user)) }) { existing, _ in existing }
     }
 
-    /// Das Konto ist gelöscht: Was hier liegt, gehört niemandem mehr.
-    mutating func forget(_ user: UUID) {
-        ids = ids.filter { $0.value != SyncFormat.key(user) }
+    mutating func remove(where isGone: (_ key: String, _ owner: String) -> Bool) {
+        ids = ids.filter { !isGone($0.key, $0.value) }
     }
 }
 
@@ -326,6 +342,19 @@ struct SyncStateStore {
             ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         url = base.appendingPathComponent("SyncState-\(SyncFormat.key(user)).json")
         ownerURL = base.appendingPathComponent("SyncOwner.txt")
+    }
+
+    /// Die Abgleichstände der anderen Konten auf diesem Gerät.
+    func otherStates() -> [SyncState] {
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: url.deletingLastPathComponent(), includingPropertiesForKeys: nil
+        )) ?? []
+        return files
+            .filter {
+                $0.lastPathComponent.hasPrefix("SyncState-") && $0.pathExtension == "json"
+                    && $0.lastPathComponent != url.lastPathComponent
+            }
+            .compactMap { try? JSONDecoder().decode(SyncState.self, from: Data(contentsOf: $0)) }
     }
 
     func owner() -> String? {
@@ -372,32 +401,38 @@ struct SyncStateStore {
         try JSONEncoder().encode(foreign().union(keys)).write(to: foreignURL, options: .atomic)
     }
 
-    // MARK: Gewohnheiten, die ohne Abgleichstand hier bleiben
-
-    private var habitOwnersURL: URL {
-        ownerURL.deletingLastPathComponent().appendingPathComponent("SyncHabitOwners.json")
+    func removeForeign(_ keys: Set<String>) throws {
+        let before = foreign()
+        let rest = before.subtracting(keys)
+        if rest != before { try JSONEncoder().encode(rest).write(to: foreignURL, options: .atomic) }
     }
 
-    func habitOwners() -> SyncHabitOwners {
-        guard let data = try? Data(contentsOf: habitOwnersURL),
-              let owners = try? JSONDecoder().decode(SyncHabitOwners.self, from: data) else { return SyncHabitOwners() }
+    private var rowOwnersURL: URL {
+        ownerURL.deletingLastPathComponent().appendingPathComponent("SyncRowOwners.json")
+    }
+
+    func rowOwners() -> SyncRowOwners {
+        guard let data = try? Data(contentsOf: rowOwnersURL),
+              let owners = try? JSONDecoder().decode(SyncRowOwners.self, from: data) else { return SyncRowOwners() }
         return owners
     }
 
-    func updateHabitOwners(_ change: (inout SyncHabitOwners) -> Void) throws {
-        let before = habitOwners()
+    func updateRowOwners(_ change: (inout SyncRowOwners) -> Void) throws {
+        let before = rowOwners()
         var owners = before
         change(&owners)
         guard owners != before else { return }
         try FileManager.default.createDirectory(
-            at: habitOwnersURL.deletingLastPathComponent(), withIntermediateDirectories: true
+            at: rowOwnersURL.deletingLastPathComponent(), withIntermediateDirectories: true
         )
-        try JSONEncoder().encode(owners).write(to: habitOwnersURL, options: .atomic)
+        try JSONEncoder().encode(owners).write(to: rowOwnersURL, options: .atomic)
     }
 
     /// Vergisst den Stand dieses Kontos und wem die lokalen Daten gehörten.
-    func remove() {
-        try? FileManager.default.removeItem(at: url)
-        try? FileManager.default.removeItem(at: ownerURL)
+    /// Wirft, wenn etwas davon liegen bleibt: Ohne die Zeilen dazu wäre das gefährlich.
+    func remove() throws {
+        for url in [url, ownerURL] where FileManager.default.fileExists(atPath: url.path) {
+            try FileManager.default.removeItem(at: url)
+        }
     }
 }

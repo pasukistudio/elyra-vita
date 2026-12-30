@@ -516,8 +516,22 @@ final class HouseholdPointsSyncTests: XCTestCase {
         let actions = ChoreActions(backend: FakeChoreBackend(server: server, user: anna, today: today), isSignedIn: { true }) {}
         let value11 = await actions.complete(task, in: a.context)
         XCTAssertTrue(value11)
-        try SyncLocalStore.removeAll(in: a.context)
+        try SyncLocalStore.removeLists(except: [], in: a.context)
         XCTAssertTrue(try a.context.fetch(FetchDescriptor<TaskCompletion>()).isEmpty)
+    }
+
+    func testCompletionsComeBackAfterSigningOutAndIn() async throws {
+        let (server, a, _, task) = try await sharedChoreList()
+        let actions = ChoreActions(backend: FakeChoreBackend(server: server, user: anna, today: today), isSignedIn: { true }) {}
+        let isDone = await actions.complete(task, in: a.context)
+        XCTAssertTrue(isDone)
+        try await a.sync()
+        for keeping in [true, false] {
+            try a.signOut(keepingData: keeping)
+            XCTAssertTrue(try a.context.fetch(FetchDescriptor<TaskCompletion>()).isEmpty)
+            try await a.sync()
+            XCTAssertEqual(try a.context.fetch(FetchDescriptor<TaskCompletion>()).count, 1)
+        }
     }
 
     func testRecurringTaskTravelsWithAllFields() async throws {

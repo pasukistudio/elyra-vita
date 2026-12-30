@@ -579,6 +579,16 @@ final class Device {
         )
     }
 
+    /// Abmelden wie `SyncCoordinator.prepareSignOut`.
+    func signOut(keepingData: Bool, habitsAreOnServer: Bool = true) throws {
+        let ownership = SyncOwnership(store: engine.store, user: user, defaults: defaults)
+        if keepingData {
+            try ownership.signOutKeepingData(in: context)
+        } else {
+            _ = try ownership.signOutRemovingData(habitsAreOnServer: habitsAreOnServer, in: context)
+        }
+    }
+
     /// Einschalten und Löschen vom Server, wie in den Einstellungen.
     var habitServer: HabitServerData {
         HabitServerData(backend: server.backend(for: user), store: SyncStateStore(user: user, directory: stateDirectory),
@@ -918,8 +928,7 @@ final class SyncEngineTests: XCTestCase {
         try device.context.save()
         try await device.sync()
 
-        try SyncLocalStore.removeAll(in: device.context)
-        device.engine.store.remove()
+        try device.signOut(keepingData: false)
         XCTAssertTrue(try device.lists().isEmpty)
         XCTAssertTrue(try device.items().isEmpty)
         XCTAssertTrue(try device.history().isEmpty)
