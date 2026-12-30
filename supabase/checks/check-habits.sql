@@ -61,7 +61,8 @@ begin
         language sql as $g$
             select case when revive then format(
                 'insert into public.habit_completions (id, habit_id, day, deleted_at) values (%L, %L, %L, null)
-                 on conflict (id) do update set completed_at = excluded.completed_at, deleted_at = excluded.deleted_at',
+                 on conflict (id) do update set completed_at = excluded.completed_at, deleted_at = excluded.deleted_at,
+                     sync_epoch = excluded.sync_epoch',
                 private.habit_completion_id(habit, day), habit, day)
             else format(
                 'insert into public.habit_completions (id, habit_id, day) values (%L, %L, %L)',
@@ -71,6 +72,13 @@ begin
     $f$;
 
     insert into auth.users (id) values (a), (b), (x);
+    -- Alle haben zugestimmt, und die Zeilen tragen die passende Nummer
+    -- (20261230100000_erase_habits.sql, geprüft in check-erase-habits.sql). Der
+    -- Standardwert gilt nur hier; die Ausnahme am Ende nimmt ihn zurück.
+    alter table public.habits alter column sync_epoch set default 1;
+    alter table public.habit_completions alter column sync_epoch set default 1;
+    insert into public.habit_sync (owner_id, consented_at, consent_version)
+    values (a, now(), 1), (b, now(), 1), (x, now(), 1);
 
     -- Feste ID: dieselben Werte wie HabitCompletionIDTests in der App.
     r := r || ' | 1 feste ID wie in der App=' || (
@@ -123,7 +131,7 @@ begin
                private.habit_completion_id(habit, today - 2), h, habit, today - 2),
         rls_completions);
     r := r || ' | 10 Haushalt nachtraeglich abgelehnt=' || pg_temp.expect_error(
-        format('update public.habits set household_id = %L where id = %L', h, habit),
+        format('update public.habits set sync_epoch = 1, household_id = %L where id = %L', h, habit),
         'owner and household cannot be changed');
     perform pg_temp.as_super();
     r := r || ' | 11 Haushalt auch fuer das Servicekonto abgelehnt=' || pg_temp.expect_error(
@@ -135,7 +143,7 @@ begin
         '%habit_completions_personal%');
     perform pg_temp.as_user(a);
     r := r || ' | 13 Besitzer unveraenderlich=' || pg_temp.expect_error(
-        format('update public.habits set owner_id = %L where id = %L', b, habit),
+        format('update public.habits set sync_epoch = 1, owner_id = %L where id = %L', b, habit),
         'owner and household cannot be changed');
     r := r || ' | 14 Clients loeschen nicht hart=' || pg_temp.expect_error(
         format('delete from public.habits where id = %L', habit), 'permission denied for table habits');
@@ -146,10 +154,10 @@ begin
     perform pg_temp.as_user(x);
     select (select count(*) from public.habits) + (select count(*) from public.habit_completions) into n;
     r := r || ' | 16 Fremder sieht nichts=' || (n = 0);
-    update public.habits set name = 'Fremd' where id = habit;
+    update public.habits set sync_epoch = 1, name = 'Fremd' where id = habit;
     get diagnostics n = row_count;
     r := r || ' | 17 Fremder aendert keine Gewohnheit=' || (n = 0);
-    update public.habit_completions set deleted_at = now() where id = done;
+    update public.habit_completions set sync_epoch = 1, deleted_at = now() where id = done;
     get diagnostics n = row_count;
     r := r || ' | 18 Fremder nimmt keinen Abschluss zurueck=' || (n = 0);
     r := r || ' | 19 Fremder legt nicht in fremdem Namen an=' || pg_temp.expect_error(
@@ -174,7 +182,7 @@ begin
     r := r || ' | 22 Mitglied sieht nur eigene Gewohnheiten=' || (n = 1);
     select count(*) into n from public.habit_completions where habit_id = habit;
     r := r || ' | 23 Mitglied sieht keine Abschluesse von A=' || (n = 0);
-    update public.habits set name = 'Von B geaendert' where id = habit;
+    update public.habits set sync_epoch = 1, name = 'Von B geaendert' where id = habit;
     get diagnostics n = row_count;
     r := r || ' | 24 Mitglied aendert nichts von A=' || (n = 0);
     r := r || ' | 25 Mitglied hakt Gewohnheit von A nicht ab=' || pg_temp.expect_error(
@@ -255,14 +263,14 @@ begin
     r := r || ' | 50 501. Gewohnheit abgelehnt=' || pg_temp.expect_error(
         'insert into public.habits (id, name) values (gen_random_uuid(), ''Zu viel'')', 'too many habits');
     insert into public.habits (id, name) values (habit, 'Lesen neu')
-    on conflict (id) do update set name = excluded.name;
+    on conflict (id) do update set sync_epoch = excluded.sync_epoch, name = excluded.name;
     select count(*) into n from public.habits where id = habit and name = 'Lesen neu';
     r := r || ' | 51 Aendern per Upsert an der Grenze=' || (n = 1);
     perform pg_temp.as_user(b);
     insert into public.habits (id, name) values (gen_random_uuid(), 'Andere Person');
     r := r || ' | 52 Grenze gilt je Person=true';
     perform pg_temp.as_user(a);
-    update public.habits set deleted_at = now() where name = 'Nummer 500';
+    update public.habits set sync_epoch = 1, deleted_at = now() where name = 'Nummer 500';
     insert into public.habits (id, name) values (gen_random_uuid(), 'Nach dem Loeschen');
     r := r || ' | 53 Geloeschte zaehlen nicht=true';
     perform pg_temp.as_super();
@@ -272,12 +280,12 @@ begin
     -- Zurücknehmen und wieder Abhaken: dieselbe Zeile, neue Nummer.
     perform pg_temp.as_user(a);
     select change_seq into seq from public.habit_completions where id = done;
-    update public.habit_completions set deleted_at = now() where id = done;
+    update public.habit_completions set sync_epoch = 1, deleted_at = now() where id = done;
     select count(*) into n from public.habit_completions where id = done and deleted_at is not null and change_seq > seq;
     r := r || ' | 54 Zuruecknehmen markiert mit neuer Nummer=' || (n = 1);
     -- Ein Gerät, das die Löschung nicht kennt, schickt die Zeile ohne die Spalte.
     execute format('insert into public.habit_completions (id, habit_id, day) values (%L, %L, %L)
-                    on conflict (id) do update set completed_at = excluded.completed_at', done, habit, today);
+                    on conflict (id) do update set sync_epoch = excluded.sync_epoch, completed_at = excluded.completed_at', done, habit, today);
     select count(*) into n from public.habit_completions where id = done and deleted_at is not null;
     r := r || ' | 55 Abschluss ohne Angabe bleibt zurueckgenommen=' || (n = 1);
     select change_seq into seq from public.habit_completions where id = done;
@@ -287,13 +295,13 @@ begin
     select count(*) into n from public.habit_completions where habit_id = habit and day = today;
     r := r || ' | 57 weiterhin eine Zeile je Tag=' || (n = 1);
     execute format('insert into public.habit_completions (id, habit_id, day, completed_at) values (%L, %L, %L, %L)
-                    on conflict (id) do update set completed_at = excluded.completed_at',
+                    on conflict (id) do update set sync_epoch = excluded.sync_epoch, completed_at = excluded.completed_at',
                    done, habit, today, '2026-01-02 03:04:05+00');
     select count(*) into n from public.habit_completions where id = done and completed_at = '2026-01-02 03:04:05+00';
     r := r || ' | 58 zuletzt eingetroffene Zeit gilt=' || (n = 1);
-    update public.habits set deleted_at = now() where id = other;
+    update public.habits set sync_epoch = 1, deleted_at = now() where id = other;
     insert into public.habits (id, name, deleted_at) values (other, 'Wieder da?', null)
-    on conflict (id) do update set name = excluded.name, deleted_at = excluded.deleted_at;
+    on conflict (id) do update set sync_epoch = excluded.sync_epoch, name = excluded.name, deleted_at = excluded.deleted_at;
     select count(*) into n from public.habits where id = other and deleted_at is not null;
     r := r || ' | 59 geloeschte Gewohnheit bleibt geloescht=' || (n = 1);
 
@@ -306,7 +314,7 @@ begin
     where t.top = public.scope_seq(a);
     r := r || ' | 61 scope_seq ist die hoechste Nummer=' || (n = 1);
     seq := public.scope_seq(a);
-    update public.habits set sort_order = 5 where id = habit;
+    update public.habits set sync_epoch = 1, sort_order = 5 where id = habit;
     select count(*) into n from public.habits where id = habit and change_seq > seq and updated_at >= created_at;
     r := r || ' | 62 Aendern vergibt neue Nummer=' || (n = 1);
     select count(*) into n from public.habits where change_seq > seq;
