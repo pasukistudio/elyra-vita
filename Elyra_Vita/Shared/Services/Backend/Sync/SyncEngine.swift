@@ -13,11 +13,16 @@ struct SyncReport: Equatable {
 enum SyncError: Error, LocalizedError, Equatable {
     /// Mit Bestätigung (`force`) darf der Abgleich trotzdem löschen.
     case tooManyDeletions(count: Int)
+    /// Die Gewohnheiten wurden inzwischen vom Server gelöscht, die Zustimmung
+    /// dieses Geräts gilt nicht mehr. Der Abgleich fängt das selbst ab.
+    case habitsErased
 
     var errorDescription: String? {
         switch self {
         case let .tooManyDeletions(count):
             "Abgleich angehalten: \(count) Einträge würden auf einmal auf dem Server gelöscht."
+        case .habitsErased:
+            "Deine Gewohnheiten wurden vom Server gelöscht."
         }
     }
 }
@@ -38,9 +43,12 @@ struct SyncEngine {
     /// Ob die App den Abgleich der Gewohnheiten anbietet. Sonst wird der Server
     /// gar nicht erst danach gefragt.
     var offersHabits = false
-    /// Ob die Person dem Abgleich ihrer Gewohnheiten zugestimmt hat
-    /// (`HabitSyncConsent`). Ohne Zustimmung bleibt alles davon auf dem Gerät.
-    var syncsHabits = false
+    /// Die Nummer, mit der die Person dem Abgleich ihrer Gewohnheiten zugestimmt
+    /// hat (`HabitSyncConsent`). Ohne Zustimmung (nil) bleibt alles davon auf dem Gerät.
+    var habitEpoch: Int?
+    /// Der Server kennt `habitEpoch` nicht mehr, weil auf einem anderen Gerät
+    /// gelöscht wurde. Hier bleibt alles, nur der Abgleich der Gewohnheiten endet.
+    var onHabitsErased: (@MainActor () -> Void)?
     /// Hier merkt sich der erste Abgleich die alten IDs zusammengelegter Gewohnheiten.
     var defaults: UserDefaults = .standard
     /// Der Abgleich hat hier Gewohnheiten oder Haken geändert oder Gewohnheiten
@@ -59,7 +67,7 @@ struct SyncEngine {
         var report = SyncReport()
         let formatBefore = state.format
         let recipesBefore = state.recipesAvailable
-        let habitsBefore = state.isSynced(.habits)
+        let habitsBefore = state.isSynced(.habits) ? state.habitsEpoch : nil
         let ownerBefore = store.owner()
         try claimLocalData(for: scope, state: &state, context: context)
         try await upgradeFormatIfPossible(state: &state, context: context)
@@ -74,14 +82,20 @@ struct SyncEngine {
         // selbst etwas geändert hat (Konto, Format, offene Übernahmen, Haushalte).
         let uploadOnlyAfterReceiving = !force && !localChanges
             && state.format == formatBefore && state.recipesAvailable == recipesBefore
-            && state.isSynced(.habits) == habitsBefore
+            && (state.isSynced(.habits) ? state.habitsEpoch : nil) == habitsBefore
             && ownerBefore == SyncFormat.key(scope)
             && report == SyncReport()
             && state.pendingPointsMerge.isEmpty && state.pendingWeekdaysMerge.isEmpty
             && state.pendingTimesMerge.isEmpty && state.pendingOnDemandMerge.isEmpty
             && state.pendingOnceMerge.isEmpty && state.pendingStyleMerge.isEmpty
-        try await run(scope: scope, household: nil, state: &state, context: context, report: &report, force: force,
-                      uploadOnlyAfterReceiving: uploadOnlyAfterReceiving)
+        do {
+            try await run(scope: scope, household: nil, state: &state, context: context, report: &report, force: force,
+                          uploadOnlyAfterReceiving: uploadOnlyAfterReceiving)
+        } catch SyncError.habitsErased {
+            // Während dieses Laufs gelöscht. Gewohnheiten kommen zuletzt an die
+            // Reihe, das übrige Persönliche ist also schon oben.
+            try endHabitSync(state: &state)
+        }
         for household in households {
             try await run(scope: household, household: SyncFormat.key(household), state: &state,
                           context: context, report: &report, force: force,
@@ -309,8 +323,33 @@ struct SyncEngine {
         if offersHabits, !state.habitsAvailable {
             state.habitsAvailable = try await backend.supportsHabits()
         }
-        state.habitsEnabled = offersHabits && syncsHabits
+        state.habitsEnabled = offersHabits && habitEpoch != nil
+        if state.isSynced(.habits) {
+            // Vor allem anderen: Nach dem Löschen auf einem anderen Gerät darf
+            // dieses nichts mehr laden oder hochladen.
+            guard try await backend.habitSyncStatus() == habitEpoch.map({ HabitSyncStatus(epoch: $0, hasConsent: true) })
+            else {
+                try endHabitSync(state: &state)
+                return
+            }
+            if state.habitsEpoch != habitEpoch {
+                state.forgetHabits()
+                state.habitsEpoch = habitEpoch
+                state.habitsEnabled = true
+                try store.save(state)
+            }
+        }
         if (state.habitsAvailable, state.habitsEnabled) != before { try store.save(state) }
+    }
+
+    /// Auf einem anderen Gerät vom Server gelöscht: Hier bleibt alles, aber
+    /// nichts davon gilt noch als abgeglichen.
+    @MainActor
+    private func endHabitSync(state: inout SyncState) throws {
+        // Zuerst die Zustimmung: Bricht es danach ab, ist der Abgleich schon aus.
+        onHabitsErased?()
+        state.forgetHabits()
+        try store.save(state)
     }
 
     /// Erledigungen eines Haushalts. Nur lesen: Geschrieben werden sie über
@@ -646,6 +685,7 @@ struct SyncEngine {
                     // Gilt wieder, falls der Server die Zeile als gelöscht kennt
                     // (Rezept wieder ins Buch gelegt, Tag wieder abgehakt).
                     if table.isRevivable { row["deleted_at"] = .null }
+                    if table.group == .habits { row["sync_epoch"] = habitEpoch.map(SyncValue.int) ?? .null }
                     return row
                 }
                 try await backend.upsert(payload, into: table)
@@ -665,7 +705,7 @@ struct SyncEngine {
                     state.sentUnchecks.formUnion(ids.map { SyncState.key(table, $0) })
                     try store.save(state)
                 }
-                try await backend.markDeleted(ids, in: table)
+                try await backend.markDeleted(ids, in: table, habitEpoch: table.group == .habits ? habitEpoch : nil)
                 for id in ids {
                     state.fingerprints[SyncState.key(table, id)] = nil
                     state.forgetParents(of: table, id: id)

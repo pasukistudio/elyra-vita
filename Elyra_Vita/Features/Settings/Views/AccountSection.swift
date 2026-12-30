@@ -100,7 +100,7 @@ struct AccountSection: View {
 
     /// Ob beim Abmelden auch Gewohnheiten vom Gerät gehen.
     private var syncsHabits: Bool {
-        sync.habitsAvailable && sync.habitSyncChoice == .on
+        sync.habitsAvailable && sync.habitSyncChoice.isOn
     }
 
     private var signOutTitle: String {
@@ -152,7 +152,7 @@ struct AccountSection: View {
             Button("Konto löschen", role: .destructive) {
                 confirmingDeletion = true
             }
-            .disabled(account.isWorking)
+            .disabled(account.isWorking || sync.isChangingHabitSync)
             .alert("Konto wirklich löschen?", isPresented: $confirmingDeletion) {
                 Button("Konto löschen", role: .destructive) {
                     Task { await account.deleteAccount(context: modelContext, appleCode: appleCode) }
@@ -210,7 +210,7 @@ struct AccountSection: View {
             Button("Abmelden", role: .destructive) {
                 askAboutSignOut = true
             }
-            .disabled(account.isWorking)
+            .disabled(account.isWorking || sync.isChangingHabitSync)
         } header: {
             Text("Konto")
         } footer: {

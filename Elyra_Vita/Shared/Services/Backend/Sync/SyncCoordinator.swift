@@ -46,6 +46,14 @@ final class SyncCoordinator {
     private(set) var habitsAvailable = false
     /// Antwort der Person für das angemeldete Konto auf diesem Gerät.
     private(set) var habitSyncChoice = HabitSyncConsent.Choice.undecided
+    /// Ob auf dem Server noch Gewohnheiten dieses Kontos liegen, soweit bekannt.
+    private(set) var habitsOnServer = false
+    /// Gerade wird ein- oder ausgeschaltet oder gelöscht.
+    private(set) var isChangingHabitSync = false
+    /// Ergebnis des letzten Schritts, steht unter dem Schalter.
+    private(set) var habitSyncMessage: HabitSyncMessage?
+    /// Vor dem Löschen ließ sich nicht alles abgleichen: Die Person entscheidet.
+    var asksToEraseUnsynced = false
     /// Konto, zu dem `habitSyncChoice` gehört.
     @ObservationIgnored private var habitSyncUser: UUID?
     /// Warum Rezepte, Bücher oder Gewohnheiten nur auf diesem Gerät bleiben (Grenzen); nil, wenn alles abgeglichen ist.
@@ -332,13 +340,89 @@ final class SyncCoordinator {
         habitSyncChoice = HabitSyncConsent.choice(for: user)
     }
 
+    // MARK: - Gewohnheiten ein- und ausschalten, vom Server löschen
+
     /// Antwort auf die Frage oder Umlegen des Schalters. Ausschalten stoppt den
     /// Abgleich ab dem nächsten Lauf; hier und auf dem Server bleibt alles, wie es ist.
+    /// Eingeschaltet ist erst, wenn der Server die Zustimmung festgehalten hat.
     func setHabitSync(_ enabled: Bool) {
-        guard let user = habitSyncUser else { return }
-        HabitSyncConsent.set(enabled ? .on : .off, for: user)
-        habitSyncChoice = enabled ? .on : .off
+        guard let user = habitSyncUser, !isChangingHabitSync else { return }
+        habitSyncMessage = nil
+        // Auch vor dem Einschalten: Damit ist die Frage beantwortet.
+        HabitSyncConsent.set(.off, for: user)
+        habitSyncChoice = .off
+        guard enabled else {
+            Task { await syncSoon() }
+            return
+        }
+        isChangingHabitSync = true
+        Task {
+            defer { isChangingHabitSync = false }
+            do {
+                try await requireAccount(user)
+                try await habitServerData(user).enable()
+                habitsOnServer = true
+            } catch {
+                logger.error("Gewohnheiten einschalten fehlgeschlagen: \(error.localizedDescription)")
+                habitSyncMessage = .notEnabled
+            }
+            guard habitSyncUser == user else { return }
+            habitSyncChoice = HabitSyncConsent.choice(for: user)
+            if habitSyncChoice.isOn { Task { await syncSoon() } }
+        }
+    }
+
+    /// Fragt nach, ob noch etwas zu löschen da ist. Ohne Netz bleibt der bisherige Stand.
+    func refreshHabitsOnServer() async {
+        guard habitsAvailable, !isChangingHabitSync, let user = habitSyncUser,
+              let found = try? await SupabaseSyncBackend().hasHabitsOnServer(),
+              habitSyncUser == user, !isChangingHabitSync else { return }
+        habitsOnServer = found
+    }
+
+    /// Löscht die Gewohnheiten vom Server; hier bleibt alles. Ist der Abgleich
+    /// an, holt er vorher noch, was nur dort liegt. Gelingt das nicht, wird
+    /// nachgefragt (`asksToEraseUnsynced`) statt etwas zu verlieren.
+    func eraseHabits(evenIfUnsynced: Bool = false) async {
+        guard let user = habitSyncUser, !isChangingHabitSync else { return }
+        isChangingHabitSync = true
+        defer { isChangingHabitSync = false }
+        habitSyncMessage = nil
+        if habitSyncChoice.isOn, !evenIfUnsynced {
+            let askedAt = Date.now
+            await syncAndWait()
+            guard habitSyncUser == user else { return }
+            guard let lastSyncAt, lastSyncAt >= askedAt else {
+                asksToEraseUnsynced = true
+                return
+            }
+        }
+        do {
+            // Auch wenn es gleich scheitert: Von hier geht nichts mehr hoch.
+            HabitSyncConsent.set(.off, for: user)
+            try await pausingSync {
+                try await requireAccount(user)
+                try await habitServerData(user).erase()
+            }
+            habitsOnServer = false
+            habitSyncMessage = .erased
+        } catch {
+            logger.error("Gewohnheiten vom Server löschen fehlgeschlagen: \(error.localizedDescription)")
+            habitSyncMessage = .notErased
+        }
+        guard habitSyncUser == user else { return }
+        habitSyncChoice = HabitSyncConsent.choice(for: user)
+        // Was während der Pause gespeichert wurde, geht jetzt hoch.
         Task { await syncSoon() }
+    }
+
+    private func habitServerData(_ user: UUID) -> HabitServerData {
+        HabitServerData(backend: SupabaseSyncBackend(), store: SyncStateStore(user: user), user: user)
+    }
+
+    /// Zwischen Anzeige und Tippen kann das Konto gewechselt haben.
+    private func requireAccount(_ user: UUID) async throws {
+        guard try await BackendClient.shared.auth.session.user.id == user else { throw CancellationError() }
     }
 
     /// Rezepte und Rezeptbücher, die in einem Haushalt liegen.
@@ -400,9 +484,10 @@ final class SyncCoordinator {
                 // Rezepte nur, soweit der Server sie hat; was nur hier liegt, bleibt.
                 if let user {
                     var state = SyncStateStore(user: user).load()
+                    // Gewohnheiten nur, wenn der Server sie jetzt noch hat; sonst
+                    // wäre hier womöglich die letzte Kopie.
+                    state.habitsEnabled = await habitServerData(user).serverStillHasHabits(known: state)
                     try SyncLocalStore.removeSyncedRecipes(known: state, in: context)
-                    // Gewohnheiten ebenso, und nur, wenn sie hier gerade abgeglichen werden.
-                    state.habitsEnabled = HabitSyncConsent.isEnabled(for: user)
                     removedHabits = try SyncLocalStore.removeSyncedHabits(known: state, in: context)
                 }
                 try SyncLocalStore.removeAll(in: context)
@@ -449,6 +534,9 @@ final class SyncCoordinator {
         habitsAvailable = false
         habitSyncChoice = .undecided
         habitSyncUser = nil
+        habitsOnServer = false
+        habitSyncMessage = nil
+        asksToEraseUnsynced = false
         keptLocalMessage = nil
         // Preise gehören zum Konto; ohne Anmeldung bleibt keiner auf dem Gerät.
         ChorePrizes.shared.clear()
@@ -457,12 +545,19 @@ final class SyncCoordinator {
     /// Führt `work` aus, ohne dass nebenher abgeglichen wird: Ein laufender
     /// Abgleich würde sonst den Stand eines gelöschten Kontos neu schreiben.
     func withoutSync(_ work: () async throws -> Void) async throws {
+        try await pausingSync {
+            try await work()
+            forgetDisplayState()
+        }
+    }
+
+    /// Wie `withoutSync`, die Anzeige bleibt aber stehen (gleiches Konto).
+    private func pausingSync(_ work: () async throws -> Void) async throws {
         isPaused = true
         defer { isPaused = false }
         debounceTask?.cancel()
         while isSyncing { try await Task.sleep(for: .milliseconds(100)) }
         try await work()
-        forgetDisplayState()
     }
 
     func sync(context: ModelContext, force: Bool = false) async {
@@ -496,9 +591,13 @@ final class SyncCoordinator {
         do {
             let user = try await BackendClient.shared.auth.session.user.id
             let store = SyncStateStore(user: user)
+            let habitEpoch = HabitSyncConsent.epoch(for: user)
             let engine = SyncEngine(backend: SupabaseSyncBackend(), store: store,
                                     offersHabits: HabitSyncConsent.isOffered,
-                                    syncsHabits: HabitSyncConsent.isEnabled(for: user),
+                                    habitEpoch: habitEpoch,
+                                    onHabitsErased: {
+                                        if let habitEpoch { HabitSyncConsent.markErased(epoch: habitEpoch, for: user) }
+                                    },
                                     onHabitsChanged: {
                                         // Anderswo abgehakt, geändert oder gelöscht: Die
                                         // Erinnerungen hier ziehen nach.
@@ -540,6 +639,23 @@ final class SyncCoordinator {
         // Abwarten: Im Hintergrund hält iOS die App nach dem Abgleich an, womöglich
         // zwischen dem Löschen und dem neuen Anlegen der Erinnerungen.
         await habitReminders?.value
+    }
+}
+
+/// Was nach dem Ein- oder Ausschalten oder Löschen unter dem Schalter steht.
+enum HabitSyncMessage {
+    case notEnabled
+    case erased
+    case notErased
+
+    var isError: Bool { self != .erased }
+
+    var text: String {
+        switch self {
+        case .notEnabled: "Nicht eingeschaltet. Prüfe die Internetverbindung und versuche es noch einmal."
+        case .erased: "Vom Server gelöscht. Auf diesem Gerät ist alles noch da."
+        case .notErased: "Nicht gelöscht. Der Abgleich ist auf diesem Gerät aus. Prüfe die Internetverbindung und versuche das Löschen noch einmal."
+        }
     }
 }
 

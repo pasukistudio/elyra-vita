@@ -94,7 +94,7 @@ final class HabitSyncTests: XCTestCase {
         let stored = try XCTUnwrap(server.tables[.habits]?[SyncFormat.key(habit.id)])
         XCTAssertFalse(stored.keys.contains { $0.contains("checked") || $0.contains("paused") })
         XCTAssertEqual(Set(server.tables[.habitCompletions]?.values.first?.keys.map { $0 } ?? []),
-                       ["id", "habit_id", "day", "completed_at", "deleted_at", "change_seq", "updated_at"],
+                       ["id", "habit_id", "day", "completed_at", "deleted_at", "change_seq", "sync_epoch", "updated_at"],
                        "nur erledigt, keine Herkunft und kein Messwert")
 
         let second = try makeDevice(server)
@@ -468,7 +468,7 @@ final class HabitSyncTests: XCTestCase {
         let habit = try makeHabit(on: first)
         for offset in 0 ..< 40 { try setDone(true, habit.id, daysAgo: offset, on: first) }
         try await first.sync()
-        try await server.backend(for: user).markDeleted([SyncFormat.key(habit.id)], in: .habits)
+        try await server.backend(for: user).markDeleted([SyncFormat.key(habit.id)], in: .habits, habitEpoch: 1)
 
         let report = try await first.sync()
         XCTAssertEqual(report.deletedOnServer, 40)
@@ -642,9 +642,10 @@ final class HabitSyncTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let other = UUID()
         XCTAssertEqual(HabitSyncConsent.choice(for: user, in: defaults), .undecided)
-        XCTAssertFalse(HabitSyncConsent.isEnabled(for: user, in: defaults))
-        HabitSyncConsent.set(.on, for: user, in: defaults)
-        XCTAssertTrue(HabitSyncConsent.isEnabled(for: user, in: defaults))
+        XCTAssertNil(HabitSyncConsent.epoch(for: user, in: defaults))
+        HabitSyncConsent.set(.on(epoch: 3), for: user, in: defaults)
+        XCTAssertEqual(HabitSyncConsent.choice(for: user, in: defaults), .on(epoch: 3))
+        XCTAssertEqual(HabitSyncConsent.epoch(for: user, in: defaults), 3)
         XCTAssertEqual(HabitSyncConsent.choice(for: other, in: defaults), .undecided)
         HabitSyncConsent.set(.off, for: user, in: defaults)
         XCTAssertEqual(HabitSyncConsent.choice(for: user, in: defaults), .off)

@@ -1,0 +1,53 @@
+import Foundation
+
+/// Was der Server über den Abgleich der Gewohnheiten weiß (`habit_sync`).
+struct HabitSyncStatus: Equatable {
+    /// Steigt mit jedem Löschen der Gewohnheiten vom Server.
+    var epoch: Int
+    /// Ob seit dem letzten Löschen jemand (wieder) eingeschaltet hat.
+    var hasConsent: Bool
+}
+
+/// Einschalten, Löschen vom Server und die Frage, ob beim Abmelden Gewohnheiten
+/// von diesem Gerät dürfen (#27). Ohne Oberfläche, damit es sich prüfen lässt.
+@MainActor
+struct HabitServerData {
+    let backend: SyncBackend
+    let store: SyncStateStore
+    let user: UUID
+    var defaults: UserDefaults = .standard
+
+    /// Schaltet ein. Es gilt erst, wenn der Server geantwortet hat; bis dahin
+    /// und bei einem Fehler bleibt es hier aus.
+    func enable() async throws {
+        HabitSyncConsent.set(.off, for: user, in: defaults)
+        let epoch = try await backend.enableHabitSync(version: HabitSyncConsent.version)
+        HabitSyncConsent.set(.on(epoch: epoch), for: user, in: defaults)
+    }
+
+    /// Löscht alle Gewohnheiten und Haken dieses Kontos vom Server. Hier bleibt
+    /// alles. Der Abgleich ist danach auf jeden Fall aus, auch nach einem
+    /// Fehler: Dann ist offen, ob der Server gelöscht hat. Nur ohne laufenden
+    /// Abgleich aufrufen.
+    func erase() async throws {
+        HabitSyncConsent.set(.off, for: user, in: defaults)
+        do {
+            try await backend.eraseHabits()
+        } catch {
+            // Die Antwort kann verloren gehen, obwohl gelöscht wurde.
+            guard try await !backend.hasHabitsOnServer() else { throw error }
+        }
+        var state = store.load()
+        state.forgetHabits()
+        try store.save(state)
+    }
+
+    /// Ob der Server die Gewohnheiten noch so hat, wie dieses Gerät glaubt. Nur
+    /// dann dürfen sie beim Abmelden von hier verschwinden; ohne Netz oder nach
+    /// dem Löschen auf einem anderen Gerät wäre es womöglich die letzte Kopie.
+    func serverStillHasHabits(known state: SyncState) async -> Bool {
+        guard let epoch = HabitSyncConsent.epoch(for: user, in: defaults), state.habitsEpoch == epoch,
+              let status = try? await backend.habitSyncStatus() else { return false }
+        return status == HabitSyncStatus(epoch: epoch, hasConsent: true)
+    }
+}

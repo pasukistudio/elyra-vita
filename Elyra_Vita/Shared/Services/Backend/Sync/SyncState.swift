@@ -67,6 +67,9 @@ struct SyncState: Codable, Equatable {
     var recipesMerged = false
     /// Ob der Server Gewohnheiten kennt. Einmal bekannt, bleibt es so.
     var habitsAvailable = false
+    /// Zu welcher Nummer des Servers (`HabitSyncStatus.epoch`) gehört, was hier
+    /// über die Gewohnheiten steht.
+    var habitsEpoch: Int?
     /// Ob beim letzten Lauf Gewohnheiten abgeglichen werden durften (die Person
     /// hat zugestimmt). Maßgeblich ist `HabitSyncConsent`; jeder Lauf setzt es neu.
     var habitsEnabled = false
@@ -114,6 +117,7 @@ struct SyncState: Codable, Equatable {
         recipesAvailable = try container.decodeIfPresent(Bool.self, forKey: .recipesAvailable) ?? false
         recipesMerged = try container.decodeIfPresent(Bool.self, forKey: .recipesMerged) ?? false
         habitsAvailable = try container.decodeIfPresent(Bool.self, forKey: .habitsAvailable) ?? false
+        habitsEpoch = try container.decodeIfPresent(Int.self, forKey: .habitsEpoch)
         habitsEnabled = try container.decodeIfPresent(Bool.self, forKey: .habitsEnabled) ?? false
         habitsMerged = try container.decodeIfPresent(Bool.self, forKey: .habitsMerged) ?? false
         habitMergePlan = try container.decodeIfPresent([String: String].self, forKey: .habitMergePlan)
@@ -174,6 +178,24 @@ struct SyncState: Codable, Equatable {
         for group in SyncTableGroup.allCases {
             groupCursors[Self.groupCursorKey(group, household)] = nil
         }
+    }
+
+    /// Der Server hat die Gewohnheiten gelöscht: Was dieses Gerät von ihnen dort
+    /// wusste, gilt nicht mehr. Ein späteres Einschalten beginnt wie beim ersten
+    /// Mal. `ignored` bleibt: Das gehört einem anderen Konto und geht nie hoch.
+    mutating func forgetHabits() {
+        let tables = SyncTableGroup.habits.tables
+        func isHabit(_ key: String) -> Bool { tables.contains { key.hasPrefix("\($0.rawValue)/") } }
+        fingerprints = fingerprints.filter { !isHabit($0.key) }
+        parents = parents.filter { !isHabit($0.key) }
+        householdOf = householdOf.filter { !isHabit($0.key) }
+        keptLocal = keptLocal.filter { entry in !tables.contains { entry.key.contains("/\($0.rawValue)/") } }
+        groupCursors[Self.groupCursorKey(.habits, nil)] = nil
+        habitsMerged = false
+        habitMergePlan = nil
+        sentUnchecks = []
+        habitsEpoch = nil
+        habitsEnabled = false
     }
 
     private static func groupCursorKey(_ group: SyncTableGroup, _ household: String?) -> String {
