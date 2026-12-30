@@ -12,16 +12,19 @@
 --    Ein weiterer Aufruf ohne neue Zustimmung und ohne Zeilen ändert nichts.
 --  * Jede Zeile trägt in sync_epoch die Nummer, mit der das Gerät sie
 --    schickt, auch beim Setzen der Löschmarkierung. Passt sie nicht oder fehlt
---    die Zustimmung, lehnt der Server mit dem Fehlercode VH001 ab. So lädt ein
+--    die Zustimmung, lehnt der Server mit dem Fehlercode VH001 ab, ebenso eine
+--    Änderung, die sync_epoch gar nicht nennt. So lädt ein
 --    Gerät, das vom Löschen noch nichts weiß, nichts wieder hoch, auch nicht
 --    nach erneutem Einschalten auf einem anderen Gerät.
 --  * Hochladen und Löschen zugleich: lock_habit_sync sperrt je Anweisung zuerst
---    die Zeile in habit_sync, erase_habits ebenso. Je Zeile wäre zu spät, dann
+--    die Zeile in habit_sync, erase_habits und delete_account ebenso. Je Zeile wäre zu spät, dann
 --    hielte das Hochladen schon Gewohnheiten und beide könnten aufeinander
 --    warten.
 --  * Der Zähler (private.change_counters) bleibt stehen, Listen und Rezepte
 --    nutzen ihn mit. Andere Geräte erfahren vom Löschen über die Nummer.
---  * Konto löschen: habit_sync geht über "on delete cascade" mit.
+--  * Konto löschen: habit_sync geht über "on delete cascade" mit. delete_account
+--    sperrt die Zeile jetzt zuerst, damit es sich mit einem laufenden
+--    Hochladen nicht verklemmt; sonst bleibt die Funktion gleich.
 --  * Vorhandene Gewohnheiten bleiben unverändert und bekommen die Nummer 1.
 --    Eine Zustimmung ist für sie nicht festgehalten; bis zum erneuten
 --    Einschalten lassen sie sich lesen und löschen, aber nicht ändern.
@@ -30,6 +33,13 @@
 --    der Gewohnheiten noch nirgends eingeschaltet.
 
 begin;
+
+-- Keine Übertragung darf dazwischenkommen, sonst fehlt ihrer Person unten die
+-- Zeile in habit_sync. Abschlüsse zuerst, wie beim Hochladen. Läuft gerade
+-- etwas länger, bricht das Einspielen ab und lässt sich wiederholen.
+set local lock_timeout = '5s';
+lock table public.habit_completions in access exclusive mode;
+lock table public.habits in access exclusive mode;
 
 create table public.habit_sync (
     owner_id uuid primary key references auth.users(id) on delete cascade,
@@ -68,10 +78,28 @@ begin
 end;
 $$;
 
+-- Lässt eine Änderung sync_epoch weg, steht in new der gespeicherte, also
+-- passende Wert. Dieser Auslöser läuft nur, wenn die Spalte genannt ist, und
+-- kehrt das Vorzeichen um; check_habit_epoch erkennt daran den Unterschied und
+-- dreht es zurück. Gespeichert sind nur Werte ab 1.
+create function private.mark_habit_epoch() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+    if auth.uid() is not null then
+        new.sync_epoch := -new.sync_epoch;
+    end if;
+    return new;
+end;
+$$;
+
 create function private.check_habit_epoch() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-    if auth.uid() is not null and not exists (
+    if auth.uid() is null then return new; end if;
+    if tg_op = 'UPDATE' then
+        new.sync_epoch := -new.sync_epoch;
+    end if;
+    if not exists (
         select 1 from public.habit_sync
         where owner_id = auth.uid() and epoch = new.sync_epoch and consented_at is not null
     ) then
@@ -85,10 +113,14 @@ create trigger lock_habit_sync before insert or update on public.habits
 for each statement execute function private.lock_habit_sync();
 create trigger lock_habit_sync before insert or update on public.habit_completions
 for each statement execute function private.lock_habit_sync();
--- Der Name sorgt dafür, dass die Prüfung vor den anderen Auslösern läuft.
-create trigger check_epoch before insert or update on public.habits
+-- Zeilenauslöser laufen nach dem Alphabet: a, dann b, dann alle anderen.
+create trigger a_mark_epoch before update of sync_epoch on public.habits
+for each row execute function private.mark_habit_epoch();
+create trigger a_mark_epoch before update of sync_epoch on public.habit_completions
+for each row execute function private.mark_habit_epoch();
+create trigger b_check_epoch before insert or update on public.habits
 for each row execute function private.check_habit_epoch();
-create trigger check_epoch before insert or update on public.habit_completions
+create trigger b_check_epoch before insert or update on public.habit_completions
 for each row execute function private.check_habit_epoch();
 
 create function public.enable_habit_sync(version integer) returns bigint
@@ -122,8 +154,6 @@ begin
     -- Wartet auf laufende Übertragungen; die folgenden Anweisungen sehen sie.
     select consented_at into consented from public.habit_sync
     where owner_id = auth.uid() for update;
-    -- Ohne Zeile ist nie etwas hochgeladen worden.
-    if not found then return; end if;
     -- coalesce wie in den vorhandenen Indizes, sonst liest es ganze Tabellen.
     if consented is null
        and not exists (select 1 from public.habits where coalesce(household_id, owner_id) = auth.uid())
@@ -131,15 +161,28 @@ begin
         return;
     end if;
 
-    update public.habit_sync
-    set epoch = epoch + 1, consented_at = null, consent_version = null
-    where owner_id = auth.uid();
+    insert into public.habit_sync as s (owner_id, epoch) values (auth.uid(), 2)
+    on conflict (owner_id) do update
+        set epoch = s.epoch + 1, consented_at = null, consent_version = null;
     delete from public.habit_completions where coalesce(household_id, owner_id) = auth.uid();
     delete from public.habits where coalesce(household_id, owner_id) = auth.uid();
 end;
 $$;
 
-revoke all on function private.lock_habit_sync(), private.check_habit_epoch()
+-- Wie in 20261213100000_delete_account.sql, dazu die Sperre am Anfang.
+create or replace function public.delete_account() returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+    if auth.uid() is null then
+        raise exception 'account required';
+    end if;
+    perform 1 from public.habit_sync where owner_id = auth.uid() for update;
+    delete from auth.users where id = auth.uid();
+end;
+$$;
+
+revoke all on function
+    private.lock_habit_sync(), private.mark_habit_epoch(), private.check_habit_epoch()
 from public, anon, authenticated;
 revoke all on function public.enable_habit_sync(integer), public.erase_habits()
 from public, anon;

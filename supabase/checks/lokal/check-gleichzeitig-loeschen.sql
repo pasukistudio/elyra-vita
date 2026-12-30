@@ -87,6 +87,24 @@ begin
     where owner_id = '00000000-0000-4000-8000-0000000000c1' and epoch = 4;
     r := r || ' | 7 zweimal zugleich loeschen zaehlt einmal=' || (error = 'OK' and n = 1);
 
+    -- Konto löschen gegen Hochladen: Das Hochladen (offen) hält habit_sync, das
+    -- Kontolöschen wartet dort, bevor es irgendetwas sperrt, und geht dann durch.
+    perform * from dblink('geraet_b', 'select public.enable_habit_sync(1)') as x(epoch bigint);
+    perform dblink_exec('geraet_b', format(put, habit, 4));
+    perform dblink_exec('geraet_b', 'begin');
+    perform dblink_exec('geraet_b', format(put, habit, 4));
+    perform dblink_send_query('geraet_a', 'select public.delete_account()::text');
+    perform pg_sleep(0.5);
+    r := r || ' | 8 Kontoloeschen wartet=' || (dblink_is_busy('geraet_a') = 1);
+    perform dblink_exec('geraet_b', format(put, '00000000-0000-4000-8000-0000000000c3', 4));
+    perform dblink_exec('geraet_b', 'commit');
+    perform * from dblink_get_result('geraet_a', false) as x(status text);
+    error := dblink_error_message('geraet_a');
+    perform * from dblink_get_result('geraet_a', false) as x(status text);
+    select (select count(*) from auth.users where id = '00000000-0000-4000-8000-0000000000c1')
+         + (select count(*) from public.habits where owner_id = '00000000-0000-4000-8000-0000000000c1') into n;
+    r := r || ' | 9 Konto und Gewohnheiten weg=' || (error = 'OK' and n = 0);
+
     perform dblink_disconnect('geraet_a');
     perform dblink_disconnect('geraet_b');
     insert into gleichzeitig_ergebnis values (r);

@@ -38,7 +38,8 @@ begin
     upsert := 'insert into public.habit_completions (id, habit_id, day, completed_at, deleted_at, sync_epoch)
                values (%L, %L, %L, %L, null, 1)
                on conflict (id) do update set completed_at = excluded.completed_at,
-                                              deleted_at = excluded.deleted_at';
+                                              deleted_at = excluded.deleted_at,
+                                              sync_epoch = excluded.sync_epoch';
 
     perform dblink_connect('geraet_a', conn);
     perform dblink_connect('geraet_b', conn);
@@ -69,7 +70,7 @@ begin
     -- A nimmt zurück (offen), B hakt zugleich wieder ab: B kommt zuletzt an.
     perform dblink_exec('geraet_a', 'begin');
     perform dblink_exec('geraet_a', format(
-        'update public.habit_completions set deleted_at = now() where id = %L', done));
+        'update public.habit_completions set deleted_at = now(), sync_epoch = 1 where id = %L', done));
     perform dblink_send_query('geraet_b', format(upsert, done, habit, today, '2026-12-18 10:00:00+00'));
     perform pg_sleep(0.5);
     r := r || ' | 5 Abhaken wartet auf Zuruecknehmen=' || (dblink_is_busy('geraet_b') = 1);
@@ -83,7 +84,7 @@ begin
     perform dblink_exec('geraet_b', 'begin');
     perform dblink_exec('geraet_b', format(upsert, done, habit, today, '2026-12-18 11:00:00+00'));
     perform dblink_send_query('geraet_a', format(
-        'update public.habit_completions set deleted_at = now() where id = %L', done));
+        'update public.habit_completions set deleted_at = now(), sync_epoch = 1 where id = %L', done));
     perform pg_sleep(0.5);
     r := r || ' | 7 Zuruecknehmen wartet auf Abhaken=' || (dblink_is_busy('geraet_a') = 1);
     perform dblink_exec('geraet_b', 'commit');

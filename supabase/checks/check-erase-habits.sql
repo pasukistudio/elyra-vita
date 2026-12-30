@@ -98,6 +98,19 @@ begin
     r := r || ' | 9 Abschluss ohne Nummer abgelehnt=' || pg_temp.expect_error(
         format('insert into public.habit_completions (id, habit_id, day) values (%L, %L, %L)',
                private.habit_completion_id(habit, today - 1), habit, today - 1), outdated);
+    r := r || ' | 9a Aenderung ohne Nummer abgelehnt=' || pg_temp.expect_error(
+        format('update public.habits set deleted_at = now() where id = %L', habit), outdated);
+    r := r || ' | 9b Zuruecknehmen ohne Nummer abgelehnt=' || pg_temp.expect_error(
+        format('update public.habit_completions set deleted_at = now() where id = %L', done), outdated);
+    r := r || ' | 9c Upsert, der die Nummer nicht uebernimmt, abgelehnt=' || pg_temp.expect_error(
+        format('insert into public.habits (id, name, sync_epoch) values (%L, ''x'', 1)
+                on conflict (id) do update set name = excluded.name', habit), outdated);
+    r := r || ' | 9d negative Nummer abgelehnt=' || pg_temp.expect_error(
+        format('update public.habits set sync_epoch = -1 where id = %L', habit), outdated);
+    execute pg_temp.put(habit, 1);
+    select (select count(*) from public.habits where sync_epoch = 1)
+         + (select count(*) from public.habit_completions where sync_epoch = 1) into n;
+    r := r || ' | 9e gespeichert ist die Nummer selbst=' || (n = 3);
     r := r || ' | 10 falsche Nummer abgelehnt=' || pg_temp.expect_error(pg_temp.put(gen_random_uuid(), 2), outdated);
 
     -- Rechte an habit_sync und den Funktionen.
@@ -125,10 +138,11 @@ begin
         'select count(*) from public.habit_sync', 'permission denied for table habit_sync');
     perform pg_temp.as_super();
     select count(*) into n from pg_proc p join pg_namespace s on s.oid = p.pronamespace
-    where (s.nspname, p.proname) in (('private', 'lock_habit_sync'), ('private', 'check_habit_epoch'),
+    where (s.nspname, p.proname) in (('private', 'lock_habit_sync'), ('private', 'mark_habit_epoch'),
+                                     ('private', 'check_habit_epoch'), ('public', 'delete_account'),
                                      ('public', 'enable_habit_sync'), ('public', 'erase_habits'))
       and p.prosecdef and array_to_string(p.proconfig, ',') like '%search_path=""%';
-    r := r || ' | 20 laufen als Besitzer mit festem Suchpfad=' || (n = 4);
+    r := r || ' | 20 laufen als Besitzer mit festem Suchpfad=' || (n = 6);
 
     -- Haushalt mit B, der eigene Gewohnheiten hat; A hat dazu eine Liste.
     perform pg_temp.as_user(a);
@@ -190,6 +204,9 @@ begin
     select count(*) into n from public.habit_completions where id = done and deleted_at is not null;
     r := r || ' | 35 zuruecknehmen mit passender Nummer=' || (n = 1);
 
+    r := r || ' | 35a mit der alten Zeile ohne Nummer nicht loeschbar=' || pg_temp.expect_error(
+        format('update public.habits set deleted_at = now() where id = %L', habit), outdated);
+
     -- Nächtliches Leeren läuft ohne angemeldete Person weiter, auch ohne Zustimmung.
     update public.habits set deleted_at = now(), sync_epoch = 2 where id = habit;
     update public.todo_lists set deleted_at = now() where id = list;
@@ -199,6 +216,13 @@ begin
     select (select count(*) from public.habits where id = habit and name = '')
          + (select count(*) from public.todo_lists where id = list and name = '') into n;
     r := r || ' | 36 naechtliches Leeren laeuft=' || (n = 2);
+
+    -- Zeilen ohne Eintrag in habit_sync darf es nicht geben; Löschen räumt sie trotzdem weg.
+    insert into public.habits (id, owner_id, name) values (gen_random_uuid(), c, 'Uebrig');
+    perform pg_temp.as_user(c);
+    perform public.erase_habits();
+    select (select count(*) from public.habits) + (select count(*) from public.habit_sync where epoch <> 2) into n;
+    r := r || ' | 36a loescht auch ohne Eintrag=' || (n = 0);
 
     -- Konto löschen nimmt die Zustimmung mit.
     perform pg_temp.as_user(b);
