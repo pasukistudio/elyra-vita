@@ -27,28 +27,7 @@ extension SyncLocalStore {
         switch table {
         case .habits:
             for model in try context.fetch(FetchDescriptor<Habit>()) {
-                result[SyncFormat.key(model.id)] = [
-                    "id": SyncFormat.value(model.id),
-                    "name": SyncFormat.value(model.name),
-                    "note": SyncFormat.value(model.note),
-                    "recurrence": SyncFormat.value(model.recurrenceRawValue),
-                    "weekdays_mask": SyncFormat.value(model.selectedWeekdaysMask),
-                    "target_count": SyncFormat.value(model.targetCount),
-                    "start_day": SyncFormat.value(startDay(of: model.anchorDate, calendar: calendar)),
-                    "time_preset": SyncFormat.value(model.timePresetRawValue),
-                    "reminder_hour": SyncFormat.value(model.reminderHour),
-                    "reminder_minute": SyncFormat.value(model.reminderMinute),
-                    "weekday_times": SyncFormat.value(model.weekdayTimesRaw),
-                    "month_day": SyncFormat.value(model.monthDay),
-                    "is_archived": SyncFormat.value(model.isArchived),
-                    "sort_order": SyncFormat.value(model.sortOrder),
-                    "symbol_name": SyncFormat.value(model.symbolName),
-                    "color_name": SyncFormat.value(model.colorName),
-                    "auto_metric": SyncFormat.value(model.autoMetricRaw),
-                    "auto_target": SyncFormat.value(model.autoTarget),
-                    "pauses": SyncFormat.value(model.pausesRaw),
-                    "created_at": SyncFormat.timestamp(model.createdAt),
-                ]
+                result[SyncFormat.key(model.id)] = row(of: model, calendar: calendar)
             }
         case .habitCompletions:
             // Ohne created_at: Zurücknehmen und wieder Abhaken legt den
@@ -65,6 +44,56 @@ extension SyncLocalStore {
             break
         }
         return result
+    }
+
+    private static func row(of model: Habit, calendar: Calendar) -> SyncRow {
+        [
+            "id": SyncFormat.value(model.id),
+            "name": SyncFormat.value(model.name),
+            "note": SyncFormat.value(model.note),
+            "recurrence": SyncFormat.value(model.recurrenceRawValue),
+            "weekdays_mask": SyncFormat.value(model.selectedWeekdaysMask),
+            "target_count": SyncFormat.value(model.targetCount),
+            "start_day": SyncFormat.value(startDay(of: model.anchorDate, calendar: calendar)),
+            "time_preset": SyncFormat.value(model.timePresetRawValue),
+            "reminder_hour": SyncFormat.value(model.reminderHour),
+            "reminder_minute": SyncFormat.value(model.reminderMinute),
+            "weekday_times": SyncFormat.value(model.weekdayTimesRaw),
+            "month_day": SyncFormat.value(model.monthDay),
+            "is_archived": SyncFormat.value(model.isArchived),
+            "sort_order": SyncFormat.value(model.sortOrder),
+            "symbol_name": SyncFormat.value(model.symbolName),
+            "color_name": SyncFormat.value(model.colorName),
+            "auto_metric": SyncFormat.value(model.autoMetricRaw),
+            "auto_target": SyncFormat.value(model.autoTarget),
+            "pauses": SyncFormat.value(model.pausesRaw),
+            "created_at": SyncFormat.timestamp(model.createdAt),
+        ]
+    }
+
+    /// Fingerabdruck einer Gewohnheit vom Server, so wie sie hier läge.
+    static func habitFingerprint(of serverRow: SyncRow, calendar: Calendar = habitCalendar) -> String {
+        let model = Habit(name: "")
+        if let id = serverRow.uuid("id") { model.id = id }
+        _ = apply(serverRow, to: model, calendar: calendar)
+        return SyncFingerprint.of(row(of: model, calendar: calendar))
+    }
+
+    /// Wann jede Gewohnheit hier zuletzt geändert wurde (Spalte `changed_at`).
+    /// Gehört nicht zum Fingerabdruck: Nur der Inhalt entscheidet, ob sie hochgeht.
+    static func habitChangeDates(in context: ModelContext, now: Date = .now) throws -> [String: Date] {
+        Dictionary(
+            try context.fetch(FetchDescriptor<Habit>()).map { (SyncFormat.key($0.id), min($0.updatedAt, now)) },
+            uniquingKeysWith: { first, _ in first }
+        )
+    }
+
+    /// Wann eine Zeile vom Server auf ihrem Gerät geändert wurde; nil bei Zeilen
+    /// ohne Angabe. Nie später als ihre Ankunft: Geht dort die Uhr vor, wäre sie
+    /// sonst neuer als jede spätere Änderung.
+    static func habitChangeDate(of serverRow: SyncRow) -> Date? {
+        guard let changed = SyncFormat.date(fromTimestamp: serverRow.string("changed_at")) else { return nil }
+        return SyncFormat.date(fromTimestamp: serverRow.string("updated_at")).map { min($0, changed) } ?? changed
     }
 
     /// Alle Abschlüsse nach ihrer festen ID, mit dem Tag als Text. Gibt es für
@@ -127,7 +156,9 @@ extension SyncLocalStore {
                     return inserted
                 }()
                 if apply(row, to: model, calendar: calendar) {
-                    model.updatedAt = SyncFormat.date(fromTimestamp: row.string("updated_at")) ?? .now
+                    // Wann sie geändert wurde, nicht wann sie beim Server ankam.
+                    model.updatedAt = habitChangeDate(of: row) ?? SyncFormat.date(fromTimestamp: row.string("updated_at"))
+                        ?? .now
                     changedIDs.insert(SyncFormat.key(id))
                 }
             }

@@ -19,6 +19,8 @@ import SwiftData
 ///   Gerät war er erledigt.
 /// - Die Einstellungen (Uhrzeit, Farbe, Health-Ziel, Pausen, Notiz, Startdatum)
 ///   kommen vom Server. Das sagt die App vorher an (`HabitSyncConsent.mergeNotice`).
+/// - Dieselbe Gewohnheit (gleiche ID) nach dem Wiedereinschalten wird nicht
+///   zusammengelegt; dort gilt die neuere Änderung (`SyncEngine`).
 /// - Archivierte und nur ähnliche Gewohnheiten bleiben, wie sie sind: lieber
 ///   einmal doppelt als etwas verlieren.
 ///
@@ -140,9 +142,19 @@ nonisolated enum HabitMergeAliases {
     private static let key = "habitSync.mergedIDs"
 
     static func remember(_ old: UUID, as new: UUID, in defaults: UserDefaults = .standard) {
-        var aliases = defaults.dictionary(forKey: key) ?? [:]
-        aliases[SyncFormat.key(old)] = SyncFormat.key(new)
+        let old = SyncFormat.key(old), new = SyncFormat.key(new)
+        // Was früher in der alten aufging, lebt jetzt in der neuen weiter. So
+        // bleibt es bei einem Schritt, auch nach mehrmaligem Zusammenlegen.
+        var aliases = (defaults.dictionary(forKey: key) ?? [:]).mapValues { $0 as? String == old ? new : $0 }
+        aliases[old] = new
+        aliases[new] = nil
         defaults.set(aliases, forKey: key)
+    }
+
+    /// Diese Gewohnheiten gibt es (wieder) selbst: Ihre IDs meinen keine andere mehr.
+    static func forget(_ ids: Set<String>, in defaults: UserDefaults = .standard) {
+        guard let aliases = defaults.dictionary(forKey: key), aliases.keys.contains(where: ids.contains) else { return }
+        defaults.set(aliases.filter { !ids.contains($0.key) }, forKey: key)
     }
 
     /// Die heutige ID; unverändert, wenn die Gewohnheit nie zusammengelegt wurde.

@@ -57,6 +57,8 @@ final class FakeSyncBackend {
     var habitSync: [UUID: HabitSyncStatus] = [:]
     /// Läuft einmal unmittelbar vor dem nächsten Hochladen von Gewohnheiten.
     var beforeHabitUpsertOnce: (() -> Void)?
+    /// Läuft einmal unmittelbar vor dem nächsten Hochladen, egal wovon.
+    var beforeUpsertOnce: (() -> Void)?
     /// Das nächste Löschen der Gewohnheiten kommt an, nur die Antwort geht verloren.
     var loseEraseAnswerOnce = false
     /// Fragen und Aufträge zu `habit_sync` scheitern.
@@ -364,12 +366,16 @@ final class FakeSyncBackend {
         }
 
         func upsert(_ rows: [SyncRow], into table: SyncTable) async throws {
+            server.beforeUpsertOnce?()
+            server.beforeUpsertOnce = nil
             if table.group == .recipes, !server.supportsRecipes { throw UnknownColumn() }
             if table.group == .habits {
                 guard server.supportsHabits else { throw UnknownColumn() }
                 server.beforeHabitUpsertOnce?()
                 server.beforeHabitUpsertOnce = nil
                 for row in rows { try checkHabitEpoch(row.int("sync_epoch")) }
+                // Eine Spalte nur in einzelnen Zeilen würde in den anderen zu null.
+                guard Set(rows.map { Set($0.keys) }).count <= 1 else { throw UnknownColumn() }
             }
             for row in rows {
                 if let limit = server.failAfterUpserts, server.upsertedRows >= limit { throw Offline() }
@@ -494,7 +500,7 @@ final class FakeSyncBackend {
                 // Gelöscht bleibt gelöscht, außer eine Tabelle erlaubt das
                 // Wiederanlegen und das Gerät schickt die Zeile ausdrücklich ohne
                 // Markierung (`stamp_change('revivable')`).
-                if case .string = before["deleted_at"], !(table.isRevivable && row["deleted_at"] == .null) {
+                if case .string = before["deleted_at"], !((table.isRevivable || table == .habits) && row["deleted_at"] == .null) {
                     stored["deleted_at"] = before["deleted_at"]
                 } else if case .string = stored["deleted_at"] {} else { stored["deleted_at"] = .null }
                 server.counters[scope, default: 0] += 1

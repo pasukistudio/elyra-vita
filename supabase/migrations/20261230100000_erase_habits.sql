@@ -22,6 +22,13 @@
 --    warten.
 --  * Der Zähler (private.change_counters) bleibt stehen, Listen und Rezepte
 --    nutzen ihn mit. Andere Geräte erfahren vom Löschen über die Nummer.
+--  * Wieder einschalten: Ein Gerät kann Gewohnheiten noch haben, die auf einem
+--    anderen inzwischen gelöscht sind. Schickt es deleted_at ausdrücklich als
+--    null, gilt die Zeile wieder, wie bei den Abschlüssen. Ohne die Spalte
+--    bleibt Gelöschtes gelöscht.
+--  * habits.changed_at ist der Zeitpunkt der letzten Änderung auf dem Gerät.
+--    updated_at sagt nur, wann die Zeile ankam; damit lässt sich nach einer
+--    Pause des Abgleichs nicht erkennen, welche Fassung die neuere ist.
 --  * Konto löschen: habit_sync geht über "on delete cascade" mit. delete_account
 --    sperrt die Zeile jetzt zuerst, damit es sich mit einem laufenden
 --    Hochladen nicht verklemmt; sonst bleibt die Funktion gleich.
@@ -69,6 +76,12 @@ alter table public.habits add column sync_epoch bigint not null default 1;
 alter table public.habits alter column sync_epoch set default 0;
 alter table public.habit_completions add column sync_epoch bigint not null default 1;
 alter table public.habit_completions alter column sync_epoch set default 0;
+
+-- Vorhandene Zeilen bleiben ohne Angabe; für sie gilt die Fassung vom Server.
+alter table public.habits add column changed_at timestamptz;
+
+create or replace trigger stamp_change before insert or update on public.habits
+for each row execute function private.stamp_change('revivable');
 
 -- Ohne angemeldete Person (nächtliches Leeren, Wartung) prüfen beide nichts.
 create function private.lock_habit_sync() returns trigger

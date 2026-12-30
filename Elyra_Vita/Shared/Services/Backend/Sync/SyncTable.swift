@@ -54,7 +54,8 @@ enum SyncTable: String, CaseIterable, Codable {
     /// Ob ein Gerät eine auf dem Server gelöschte Zeile wieder anlegen darf
     /// (`stamp_change('revivable')`). Bucheinträge haben eine feste ID aus Buch
     /// und Rezept: Kommt ein Rezept wieder in ein Buch, ist es dieselbe Zeile.
-    /// Ebenso ein Abschluss, zurückgenommen und wieder abgehakt.
+    /// Ebenso ein Abschluss, zurückgenommen und wieder abgehakt. Gewohnheiten nur,
+    /// solange das Gerät sie noch nicht gemeldet hat (`SyncState.habitsReported`).
     var isRevivable: Bool {
         self == .recipeBookEntries || self == .habitCompletions
     }
