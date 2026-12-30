@@ -91,6 +91,11 @@ struct SyncState: Codable, Equatable {
     /// in den Einstellungen.
     var keptLocal: [String: Int] = [:]
 
+    /// Ob dieser Stand einmal mit dem verglichen wurde, was hier liegt
+    /// (`SyncOwnership`). Frühere Versionen konnten ihn beim Abmelden ohne die
+    /// Zeilen dazu liegen lassen.
+    var isReconciled = false
+
     /// Aktueller Stand der Fingerabdrücke.
     static let currentFormat = 6
     private static let currentHabitsProbe = 2
@@ -129,6 +134,7 @@ struct SyncState: Codable, Equatable {
         habitMergePlan = try container.decodeIfPresent([String: String].self, forKey: .habitMergePlan)
         sentUnchecks = try container.decodeIfPresent(Set<String>.self, forKey: .sentUnchecks) ?? []
         keptLocal = try container.decodeIfPresent([String: Int].self, forKey: .keptLocal) ?? [:]
+        isReconciled = try container.decodeIfPresent(Bool.self, forKey: .isReconciled) ?? false
     }
 
     // MARK: Gruppen
@@ -336,6 +342,19 @@ struct SyncStateStore {
             ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         url = base.appendingPathComponent("SyncState-\(SyncFormat.key(user)).json")
         ownerURL = base.appendingPathComponent("SyncOwner.txt")
+    }
+
+    /// Die Abgleichstände der anderen Konten auf diesem Gerät.
+    func otherStates() -> [SyncState] {
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: url.deletingLastPathComponent(), includingPropertiesForKeys: nil
+        )) ?? []
+        return files
+            .filter {
+                $0.lastPathComponent.hasPrefix("SyncState-") && $0.pathExtension == "json"
+                    && $0.lastPathComponent != url.lastPathComponent
+            }
+            .compactMap { try? JSONDecoder().decode(SyncState.self, from: Data(contentsOf: $0)) }
     }
 
     func owner() -> String? {

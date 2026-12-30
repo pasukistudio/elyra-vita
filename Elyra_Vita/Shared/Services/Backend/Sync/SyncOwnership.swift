@@ -11,6 +11,8 @@ struct SyncOwnership {
     let store: SyncStateStore
     let user: UUID
     var defaults: UserDefaults = .standard
+    /// Austauschbar, um ein gescheitertes Speichern zu prüfen.
+    var save: (ModelContext) throws -> Void = { try $0.save() }
 
     private var me: String { SyncFormat.key(user) }
 
@@ -34,8 +36,12 @@ struct SyncOwnership {
         }
         let own = Set(owners.ids.filter { $0.value == me }.keys)
         try release(own, state: &state, in: context)
-        if owner != me { try forgetMissing(state: &state, in: context) }
-        if owner != me || state.ignored != ignoredBefore {
+        let needsCheck = owner != me || !state.isReconciled
+        if needsCheck {
+            try reconcile(&state, in: context)
+            state.isReconciled = true
+        }
+        if needsCheck || state.ignored != ignoredBefore {
             // Erst die Einteilung, dann der Besitzer: Bricht es dazwischen ab,
             // teilt der nächste Lauf noch einmal ein.
             try store.save(state)
@@ -65,12 +71,15 @@ struct SyncOwnership {
         }
     }
 
-    /// Seit diesem Konto war hier ein anderes angemeldet. Was seitdem fehlt, hat
-    /// vielleicht jenes entfernt: Es kommt vom Server zurück, statt dort
-    /// gelöscht zu werden.
-    private func forgetMissing(state: inout SyncState, in context: ModelContext) throws {
+    /// Seit diesem Konto war hier ein anderes angemeldet, oder der Stand stammt
+    /// aus einer früheren Version. Was fehlt, hat vielleicht nicht diese Person
+    /// entfernt: Es kommt vom Server zurück, statt dort gelöscht zu werden.
+    /// Geteilte Zeilen, die ein anderes Konto hier abgeglichen hat, sind keine
+    /// Änderung dieses Kontos: Der neuere Stand vom Server gewinnt.
+    private func reconcile(_ state: inout SyncState, in context: ModelContext) throws {
         state.completionCursors = state.completionCursors.mapValues { _ in 0 }
         guard !state.fingerprints.isEmpty else { return }
+        let others = store.otherStates()
         for group in SyncTableGroup.allCases {
             var isMissing = false
             for table in group.tables {
@@ -80,7 +89,12 @@ struct SyncOwnership {
                 let local = try SyncLocalStore.rows(of: table, in: context)
                 for key in known {
                     let id = String(key.dropFirst(prefix.count))
-                    guard local[id] == nil else { continue }
+                    if let row = local[id] {
+                        guard state.householdOf[key] != nil else { continue }
+                        let current = SyncFingerprint.of(row)
+                        if others.contains(where: { $0.fingerprints[key] == current }) { state.fingerprints[key] = current }
+                        continue
+                    }
                     isMissing = true
                     state.fingerprints[key] = nil
                     state.householdOf[key] = nil
@@ -100,8 +114,13 @@ struct SyncOwnership {
         var state = store.load()
         try claim(&state, in: context)
         let local = try localKeys(in: context)
+        let guests = try entriesInForeignLists(state, in: context)
         try store.updateRowOwners { owners in
-            owners.add(local.subtracting(state.ignored), to: user)
+            // Einträge in der Liste eines anderen Kontos gehören dorthin.
+            for (key, list) in guests where owners.ids[key] == nil {
+                if let owner = owners.ids[list].flatMap(UUID.init(uuidString:)) { owners.add([key], to: owner) }
+            }
+            owners.add(local.subtracting(state.ignored).subtracting(guests.keys), to: user)
             // Liegt hier noch Fremdes von unbekannt, bleibt das nächste Konto vorsichtig.
             owners.isComplete = local.allSatisfy { owners.ids[$0] != nil }
         }
@@ -120,6 +139,11 @@ struct SyncOwnership {
         try claim(&state, in: context)
         let synced = state.fingerprints
         let ownsHabits = usedHabitSync(state)
+        // Zuerst alles festhalten: Scheitert es unten, liegen die Zeilen noch
+        // da, und kein anderes Konto darf sie hochladen.
+        let guests = try entriesInForeignLists(state, in: context)
+        let mine = try localKeys(in: context).subtracting(state.ignored).subtracting(guests.keys)
+        try store.updateRowOwners { $0.add(mine, to: user) }
         state.habitsEnabled = habitsAreOnServer
         try SyncLocalStore.removeSyncedRecipes(known: state, in: context)
         let removedHabits = try SyncLocalStore.removeSyncedHabits(known: state, in: context)
@@ -130,14 +154,15 @@ struct SyncOwnership {
         // Konto hier nie welche abgeglichen hat.
         let left = try localKeys(in: context)
         let own = left.subtracting(state.ignored).filter { synced[$0] != nil || ownsHabits && SyncState.isHabit($0) }
-        try store.updateRowOwners { $0.add(own, to: user) }
         let owners = store.rowOwners()
         try store.saveForeign(state.ignored.intersection(left).filter { owners.ids[$0] == nil })
         // Zuerst der Stand: Bricht es danach ab, sind die Zeilen noch da und
         // gelten beim nächsten Anmelden als neu, nicht als gelöscht.
         try store.remove()
-        try context.save()
-        try store.updateRowOwners { $0.remove { key, _ in !left.contains(key) } }
+        try save(context)
+        try store.updateRowOwners {
+            $0.remove { key, owner in !left.contains(key) || owner == me && !own.contains(key) }
+        }
         return removedHabits
     }
 
@@ -154,6 +179,22 @@ struct SyncOwnership {
             keys.formUnion(try SyncLocalStore.rows(of: table, in: context).keys.map { SyncState.key(table, $0) })
         }
         return keys
+    }
+
+    /// Neue Einträge, die in einer Liste (einem Buch) eines anderen Kontos
+    /// liegen, mit dem Schlüssel dieser Liste.
+    private func entriesInForeignLists(_ state: SyncState, in context: ModelContext) throws -> [String: String] {
+        var result: [String: String] = [:]
+        for table in SyncTable.allCases where table != .habitCompletions && !table.parents.isEmpty {
+            for (id, row) in try SyncLocalStore.rows(of: table, in: context) {
+                let key = SyncState.key(table, id)
+                guard state.fingerprints[key] == nil, !state.ignored.contains(key) else { continue }
+                result[key] = table.parents
+                    .compactMap { parent in row.uuid(parent.column).map { SyncState.key(parent.table, SyncFormat.key($0)) } }
+                    .first(where: state.ignored.contains)
+            }
+        }
+        return result
     }
 
     // MARK: Konto gelöscht

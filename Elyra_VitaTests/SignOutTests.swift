@@ -223,4 +223,110 @@ final class SignOutTests: XCTestCase {
             XCTAssertTrue(device.engine.store.rowOwners().ids.isEmpty)
         }
     }
+
+    // MARK: Stände früherer Versionen, Fehler, gemeinsame Listen
+
+    /// Fehler 1 in einer früheren Version: Listen weg, Stand und Besitzer noch da.
+    func testStateLeftBehindByAnOlderVersionDeletesNothing() async throws {
+        let server = FakeSyncBackend()
+        let device = try Device(backend: server, user: anna)
+        try makeList("Anna", on: device)
+        try await device.sync()
+        var old = state(of: device)
+        old.isReconciled = false
+        try device.engine.store.save(old)
+        try SyncLocalStore.removeLists(except: [], in: device.context)
+        try device.context.save()
+
+        let report = try await device.sync()
+        XCTAssertEqual(report.deletedOnServer, 0)
+        XCTAssertEqual(try names(on: device), ["Anna"])
+        XCTAssertEqual(try device.items().count, 2)
+
+        // Danach zählt Löschen wieder.
+        try SyncLocalStore.removeLists(except: [], in: device.context)
+        try device.context.save()
+        try await device.sync()
+        XCTAssertTrue(server.liveIDs(.shoppingLists).isEmpty)
+    }
+
+    /// Bricht das Entfernen vor dem Speichern ab, liegen die Zeilen ohne Stand da.
+    func testInterruptedRemovalLeavesNothingForTheNextAccount() async throws {
+        let server = FakeSyncBackend()
+        let device = try Device(backend: server, user: anna)
+        try makeList("Anna", on: device)
+        try makeRecipe("Rezept", on: device)
+        try await device.sync()
+        let ownership = SyncOwnership(store: device.engine.store, user: anna, defaults: device.defaults) { _ in
+            throw CocoaError(.fileWriteOutOfSpace)
+        }
+        XCTAssertThrowsError(try ownership.signOutRemovingData(habitsAreOnServer: true, in: device.context))
+        device.context.rollback()
+        XCTAssertEqual(try names(on: device), ["Anna"])
+
+        device.signIn(as: ben)
+        try makeList("Ben", on: device)
+        try await device.sync()
+        XCTAssertEqual(server.liveIDs(.shoppingLists, owner: ben).count, 1)
+        XCTAssertTrue(server.liveIDs(.recipes, owner: ben).isEmpty)
+        try device.signOut(keepingData: true)
+
+        device.signIn(as: anna)
+        let report = try await device.sync()
+        XCTAssertEqual(report.deletedOnServer, 0)
+        XCTAssertEqual(server.liveIDs(.shoppingLists, owner: anna).count, 1)
+    }
+
+    /// Ben hat hier Fassung 2 geholt, woanders entstand Fassung 3: Anna hat
+    /// nichts geändert, also gilt Fassung 3.
+    func testReturningMemberDoesNotOverwriteNewerSharedChanges() async throws {
+        let server = FakeSyncBackend()
+        let household = UUID()
+        server.addMember(anna, to: household)
+        server.addMember(ben, to: household)
+        let device = try Device(backend: server, user: anna)
+        let elsewhere = try Device(backend: server, user: ben)
+        let list = try makeList("Gemeinsam", items: 1, on: device)
+        try await device.sync()
+        server.shareShoppingList(list.id, owner: anna, into: household)
+        try await device.sync()
+        try await elsewhere.sync()
+        try device.signOut(keepingData: true)
+
+        try XCTUnwrap(elsewhere.items().first).name = "Fassung 2"
+        try elsewhere.context.save()
+        try await elsewhere.sync()
+        device.signIn(as: ben)
+        try await device.sync()
+        XCTAssertEqual(try device.items().map(\.name), ["Fassung 2"])
+        try device.signOut(keepingData: true)
+
+        try XCTUnwrap(elsewhere.items().first).name = "Fassung 3"
+        try elsewhere.context.save()
+        try await elsewhere.sync()
+        device.signIn(as: anna)
+        try await device.sync()
+        XCTAssertEqual(try device.items().map(\.name), ["Fassung 3"])
+        try await elsewhere.sync()
+        XCTAssertEqual(try elsewhere.items().map(\.name), ["Fassung 3"])
+    }
+
+    func testEntryAddedToTheListOfAnotherAccountGoesUpWithThatAccount() async throws {
+        for keeping in [true, false] {
+            let server = FakeSyncBackend()
+            let device = try Device(backend: server, user: anna)
+            let list = try makeList("Anna", on: device)
+            try await device.sync()
+            try device.signOut(keepingData: true)
+            device.signIn(as: ben)
+            device.context.insert(ShoppingListItem(listID: list.id, name: "Milch"))
+            try device.context.save()
+            try await device.sync()
+            XCTAssertTrue(server.liveIDs(.shoppingItems, owner: ben).isEmpty)
+            try device.signOut(keepingData: keeping)
+            device.signIn(as: anna)
+            try await device.sync()
+            XCTAssertEqual(server.liveIDs(.shoppingItems, owner: anna).count, 3)
+        }
+    }
 }

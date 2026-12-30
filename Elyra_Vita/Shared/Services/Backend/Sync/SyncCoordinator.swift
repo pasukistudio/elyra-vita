@@ -480,22 +480,22 @@ final class SyncCoordinator {
         departures += 1
         defer { departures -= 1 }
         while isChangingHabitSync { try? await Task.sleep(for: .milliseconds(100)) }
-        await ChoreReminders.removeAll()
-        // Solange die Sitzung noch gilt: keine Pushes dieses Kontos mehr hierher.
-        await PushRegistration.shared.prepareSignOut()
         // Aus der gespeicherten Sitzung: Das geht auch ohne Netz, wenn sie
-        // abgelaufen ist. Ohne Konto-ID bleibt alles, wie es ist, denn Zeilen
-        // und Abgleichstand dürfen nur zusammen verschwinden.
-        guard let user = BackendClient.shared.auth.currentSession?.user.id else {
-            forgetDisplayState()
-            return
-        }
-        let ownership = SyncOwnership(store: SyncStateStore(user: user), user: user)
+        // abgelaufen ist. Vor jeder Anfrage, denn eine abgelehnte beendet sie.
+        let user = BackendClient.shared.auth.currentSession?.user.id
         do {
             var removedHabits = 0
             // Ein Abgleich, der gerade läuft oder hier dazwischenkommt, hielte das
-            // Entfernte für gelöscht und löschte es auch auf dem Server.
+            // Entfernte für gelöscht und löschte es auch auf dem Server. Er
+            // meldete auch Erinnerungen und Pushes wieder an.
             try await withoutSync {
+                await ChoreReminders.removeAll()
+                // Solange die Sitzung noch gilt: keine Pushes dieses Kontos mehr hierher.
+                await PushRegistration.shared.prepareSignOut()
+                // Ohne Konto-ID bleibt alles, wie es ist, denn Zeilen und
+                // Abgleichstand dürfen nur zusammen verschwinden.
+                guard let user else { return }
+                let ownership = SyncOwnership(store: SyncStateStore(user: user), user: user)
                 if keepingLocalData {
                     try ownership.signOutKeepingData(in: context)
                 } else {
