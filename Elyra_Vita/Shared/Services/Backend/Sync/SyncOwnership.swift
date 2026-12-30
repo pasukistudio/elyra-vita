@@ -91,8 +91,13 @@ struct SyncOwnership {
                     let id = String(key.dropFirst(prefix.count))
                     if let row = local[id] {
                         guard state.householdOf[key] != nil else { continue }
-                        let current = SyncFingerprint.of(row)
-                        if others.contains(where: { $0.fingerprints[key] == current }) { state.fingerprints[key] = current }
+                        // Jeder Stand kennt nur die Spalten seines Formats.
+                        func fingerprint(_ format: Int) -> String {
+                            SyncFingerprint.of(SyncLocalStore.row(row, in: table, format: format))
+                        }
+                        if others.contains(where: { $0.fingerprints[key] == fingerprint($0.format) }) {
+                            state.fingerprints[key] = fingerprint(state.format)
+                        }
                         continue
                     }
                     isMissing = true
@@ -142,8 +147,16 @@ struct SyncOwnership {
         // Zuerst alles festhalten: Scheitert es unten, liegen die Zeilen noch
         // da, und kein anderes Konto darf sie hochladen.
         let guests = try entriesInForeignLists(state, in: context)
-        let mine = try localKeys(in: context).subtracting(state.ignored).subtracting(guests.keys)
-        try store.updateRowOwners { $0.add(mine, to: user) }
+        let local = try localKeys(in: context)
+        try store.updateRowOwners { owners in
+            owners.add(local.subtracting(state.ignored).subtracting(guests.keys), to: user)
+            owners.isComplete = local.allSatisfy { owners.ids[$0] != nil }
+        }
+        // Bricht es zwischen den Zeilen und dem Stand ab, vergleicht das
+        // nächste Anmelden neu: Fehlendes kommt vom Server zurück, Vorhandenes
+        // behält seinen Haushalt.
+        state.isReconciled = false
+        try store.save(state)
         state.habitsEnabled = habitsAreOnServer
         try SyncLocalStore.removeSyncedRecipes(known: state, in: context)
         let removedHabits = try SyncLocalStore.removeSyncedHabits(known: state, in: context)
@@ -156,10 +169,8 @@ struct SyncOwnership {
         let own = left.subtracting(state.ignored).filter { synced[$0] != nil || ownsHabits && SyncState.isHabit($0) }
         let owners = store.rowOwners()
         try store.saveForeign(state.ignored.intersection(left).filter { owners.ids[$0] == nil })
-        // Zuerst der Stand: Bricht es danach ab, sind die Zeilen noch da und
-        // gelten beim nächsten Anmelden als neu, nicht als gelöscht.
-        try store.remove()
         try save(context)
+        try store.remove()
         try store.updateRowOwners {
             $0.remove { key, owner in !left.contains(key) || owner == me && !own.contains(key) }
         }

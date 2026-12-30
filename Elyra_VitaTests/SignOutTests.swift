@@ -311,6 +311,99 @@ final class SignOutTests: XCTestCase {
         XCTAssertEqual(try elsewhere.items().map(\.name), ["Fassung 3"])
     }
 
+    /// Dasselbe bei Aufgaben, auch wenn der Server Symbol und Farbe nicht kennt.
+    func testReturningMemberDoesNotOverwriteNewerSharedTasks() async throws {
+        for supportsStyle in [true, false] {
+            let (server, device, elsewhere) = try await sharedTasks(supportsStyle: supportsStyle)
+            try device.signOut(keepingData: true)
+            try XCTUnwrap(elsewhere.tasks().first).title = "Fassung 2"
+            try elsewhere.context.save()
+            try await elsewhere.sync()
+            device.signIn(as: ben)
+            try await device.sync()
+            XCTAssertEqual(try device.tasks().map(\.title), ["Fassung 2"])
+            try device.signOut(keepingData: true)
+            try XCTUnwrap(elsewhere.tasks().first).title = "Fassung 3"
+            try elsewhere.context.save()
+            try await elsewhere.sync()
+            device.signIn(as: anna)
+            try await device.sync()
+            XCTAssertEqual(try device.tasks().map(\.title), ["Fassung 3"])
+            XCTAssertEqual(server.tables[.todoTasks]?.values.first?.string("title"), "Fassung 3")
+        }
+    }
+
+    /// Eine Aufgabe in einer Liste des Haushalts von Anna und Ben, auf zwei Geräten.
+    private func sharedTasks(supportsStyle: Bool) async throws -> (FakeSyncBackend, Device, Device) {
+        let server = FakeSyncBackend()
+        server.supportsStyle = supportsStyle
+        let household = UUID()
+        server.addMember(anna, to: household)
+        server.addMember(ben, to: household)
+        let list = TodoList(name: "Haushalt")
+        let task = TodoTask(listID: list.id, title: "Fassung 1")
+        for (table, row) in [(SyncTable.todoLists, try XCTUnwrap(SyncLocalStore.rowsInMemory(list))),
+                             (SyncTable.todoTasks, try XCTUnwrap(SyncLocalStore.rowsInMemory(task)))] {
+            var stored = row
+            stored["household_id"] = .string(SyncFormat.key(household))
+            stored["deleted_at"] = .null
+            stored["change_seq"] = .int(server.nextSeq(household))
+            let id = try XCTUnwrap(row.string("id"))
+            server.tables[table, default: [:]][id] = stored
+            server.owners["\(table.rawValue)/\(id)"] = anna
+        }
+        let device = try Device(backend: server, user: anna)
+        let elsewhere = try Device(backend: server, user: ben)
+        try await device.sync()
+        try await elsewhere.sync()
+        return (server, device, elsewhere)
+    }
+
+    /// Bricht das Entfernen ab, behalten geteilte Zeilen ihren Haushalt: Neueres
+    /// anderer gilt weiter, und Neues geht in den Haushalt.
+    func testInterruptedRemovalKeepsSharedRowsInTheirHousehold() async throws {
+        let server = FakeSyncBackend()
+        let household = UUID()
+        server.addMember(anna, to: household)
+        server.addMember(ben, to: household)
+        let device = try Device(backend: server, user: anna)
+        let elsewhere = try Device(backend: server, user: ben)
+        let old = try makeList("Gemeinsam", items: 1, on: device)
+        try await device.sync()
+        server.shareShoppingList(old.id, owner: anna, into: household)
+        try await device.sync()
+        try await elsewhere.sync()
+        let list = try XCTUnwrap(device.lists().first)
+        device.context.insert(ShoppingListItem(listID: list.id, name: "Neu"))
+        try device.context.save()
+
+        // Vor dem Speichern gescheitert.
+        let failing = SyncOwnership(store: device.engine.store, user: anna, defaults: device.defaults) { _ in
+            throw CocoaError(.fileWriteOutOfSpace)
+        }
+        XCTAssertThrowsError(try failing.signOutRemovingData(habitsAreOnServer: true, in: device.context))
+        device.context.rollback()
+        try XCTUnwrap(elsewhere.items().first).name = "Neuere Fassung"
+        try elsewhere.context.save()
+        try await elsewhere.sync()
+        let report = try await device.sync()
+        XCTAssertEqual(report.deletedOnServer, 0)
+        XCTAssertEqual(try device.items().map(\.name).sorted(), ["Neu", "Neuere Fassung"])
+        XCTAssertEqual(server.householdLiveIDs(.shoppingItems, household: household).count, 2)
+
+        // Nach dem Speichern beendet: Die Zeilen sind weg, der Stand liegt noch da.
+        let killed = SyncOwnership(store: device.engine.store, user: anna, defaults: device.defaults) { context in
+            try context.save()
+            throw CocoaError(.userCancelled)
+        }
+        XCTAssertThrowsError(try killed.signOutRemovingData(habitsAreOnServer: true, in: device.context))
+        XCTAssertTrue(try device.lists().isEmpty)
+        let again = try await device.sync()
+        XCTAssertEqual(again.deletedOnServer, 0)
+        XCTAssertEqual(try device.items().count, 2)
+        XCTAssertEqual(server.householdLiveIDs(.shoppingLists, household: household).count, 1)
+    }
+
     func testEntryAddedToTheListOfAnotherAccountGoesUpWithThatAccount() async throws {
         for keeping in [true, false] {
             let server = FakeSyncBackend()
