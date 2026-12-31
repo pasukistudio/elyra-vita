@@ -300,8 +300,9 @@ begin
     select count(*) into n from public.habit_completions where id = done and completed_at = '2026-01-02 03:04:05+00';
     r := r || ' | 58 zuletzt eingetroffene Zeit gilt=' || (n = 1);
     update public.habits set sync_epoch = 1, deleted_at = now() where id = other;
-    insert into public.habits (id, name, deleted_at) values (other, 'Wieder da?', null)
-    on conflict (id) do update set sync_epoch = excluded.sync_epoch, name = excluded.name, deleted_at = excluded.deleted_at;
+    -- Ein Gerät, das die Löschung nicht kennt, schickt die Zeile ohne die Spalte.
+    insert into public.habits (id, name) values (other, 'Wieder da?')
+    on conflict (id) do update set sync_epoch = excluded.sync_epoch, name = excluded.name;
     select count(*) into n from public.habits where id = other and deleted_at is not null;
     r := r || ' | 59 geloeschte Gewohnheit bleibt geloescht=' || (n = 1);
 

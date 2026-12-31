@@ -141,6 +141,7 @@ final class Habit {
     }
 
     func update(with configuration: HabitUpdateConfiguration) {
+        let before = editedValues
         let trimmedName = configuration.name.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedName.isEmpty {
             name = trimmedName
@@ -154,7 +155,10 @@ final class Habit {
                 defaultMinutes: min(max(configuration.hour, 0), 23) * 60 + min(max(configuration.minute, 0), 59)
             )
             : ""
-        monthDay = min(max(configuration.monthDay, 0), 31)
+        // Der Editor schlägt immer einen Tag vor; er gilt nur bei dieser Wiederholung.
+        if configuration.recurrence == .monthDay {
+            monthDay = min(max(configuration.monthDay, 0), 31)
+        }
         anchorDate = configuration.anchorDate
         targetCount = min(
             max(configuration.targetCount, 1),
@@ -166,7 +170,14 @@ final class Habit {
         reminderHour = min(max(configuration.hour, 0), 23)
         reminderMinute = min(max(configuration.minute, 0), 59)
         updateAutomation(metric: configuration.autoMetric, target: configuration.autoTarget)
-        updatedAt = .now
+        // Nur bei einer echten Änderung: Beim Abgleich gilt die zuletzt geänderte.
+        if editedValues != before { updatedAt = .now }
+    }
+
+    /// Alles, was `update(with:)` setzt und der Abgleich überträgt.
+    private var editedValues: [AnyHashable] {
+        [name, note, recurrenceRawValue, selectedWeekdaysMask, weekdayTimesRaw, monthDay, anchorDate, targetCount,
+         timePresetRawValue, symbolName, colorName, reminderHour, reminderMinute, autoMetricRaw, autoTarget]
     }
 
     /// Schaltet die Health-Automatik um. Ein neues Ziel oder eine neue Kennzahl

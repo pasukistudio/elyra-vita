@@ -207,6 +207,25 @@ begin
     r := r || ' | 35a mit der alten Zeile ohne Nummer nicht loeschbar=' || pg_temp.expect_error(
         format('update public.habits set deleted_at = now() where id = %L', habit), outdated);
 
+    -- Beim Wiedereinschalten hat ein Gerät die Gewohnheit noch: Mit
+    -- ausdrücklichem null gilt sie wieder, sonst bleibt sie gelöscht.
+    update public.habits set deleted_at = now(), sync_epoch = 2 where id = habit;
+    execute pg_temp.put(habit, 2);
+    select count(*) into n from public.habits where id = habit and deleted_at is not null;
+    r := r || ' | 35b ohne Angabe bleibt sie geloescht=' || (n = 1);
+    r := r || ' | 35c altes Geraet holt sie nicht zurueck=' || pg_temp.expect_error(
+        format('update public.habits set deleted_at = null, sync_epoch = 1 where id = %L', habit), outdated);
+    seq := public.scope_seq(a);
+    insert into public.habits (id, name, deleted_at, changed_at, sync_epoch)
+    values (habit, 'Lesen', null, '2026-12-01 08:00:00+00', 2)
+    on conflict (id) do update set name = excluded.name, deleted_at = excluded.deleted_at,
+        changed_at = excluded.changed_at, sync_epoch = excluded.sync_epoch;
+    select count(*) into n from public.habits where id = habit and deleted_at is null and change_seq > seq;
+    r := r || ' | 35d mit null gilt sie wieder, mit neuer Nummer=' || (n = 1);
+    select count(*) into n from public.habits
+    where id = habit and changed_at = '2026-12-01 08:00:00+00' and updated_at > changed_at;
+    r := r || ' | 35e Zeitpunkt der Aenderung bleibt, wie das Geraet ihn nennt=' || (n = 1);
+
     -- Nächtliches Leeren läuft ohne angemeldete Person weiter, auch ohne Zustimmung.
     update public.habits set deleted_at = now(), sync_epoch = 2 where id = habit;
     update public.todo_lists set deleted_at = now() where id = list;

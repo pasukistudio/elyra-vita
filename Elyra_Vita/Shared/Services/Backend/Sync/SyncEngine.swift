@@ -33,6 +33,10 @@ enum SyncError: Error, LocalizedError, Equatable {
 ///   Abgleich geändert wurde, wird nicht überschrieben und danach hochgeladen:
 ///   Pro Zeile gewinnt die zuletzt eingetroffene ganze Zeile.
 /// - Auf dem Server gelöscht bleibt gelöscht.
+/// - Zwei Ausnahmen bei Gewohnheiten: Wurde dieselbe hier und woanders geändert,
+///   gilt die neuere Änderung. Und solange dieses Gerät nach dem Einschalten
+///   nicht alles gemeldet hat (`SyncState.habitsReported`), bleibt hier, was
+///   woanders gelöscht wurde, und gilt danach wieder überall.
 /// - Jeder Schritt darf wiederholt werden; der Zustand wird nach jeder Tabelle
 ///   gesichert.
 struct SyncEngine {
@@ -138,6 +142,8 @@ struct SyncEngine {
         var deletedRemotely: Set<String> = []
         var serverHadNews = false
         var habitsChanged = false
+        // Gewohnheiten, die trotz Löschmarke bleiben.
+        var keptHabits: Set<String> = []
         // Auch, wenn das Herunterladen mittendrin scheitert.
         defer { if habitsChanged { onHabitsChanged?() } }
 
@@ -149,7 +155,7 @@ struct SyncEngine {
             for table in group.tables {
                 let rows = try await backend.rows(table, scope: scope, after: cursor, upTo: upTo)
                 let changed = try receive(rows, table: table, household: household, state: &state, context: context,
-                                          report: &report, deletedRemotely: &deletedRemotely)
+                                          report: &report, deletedRemotely: &deletedRemotely, keptHabits: &keptHabits)
                 if changed, group == .habits { habitsChanged = true }
                 // Was schon übernommen ist, muss als bekannt gelten, auch wenn es
                 // später abbricht. Der Zählerstand folgt erst am Ende.
@@ -172,8 +178,9 @@ struct SyncEngine {
         if household == nil, state.isSynced(.habits), !state.habitsMerged {
             try mergeHabits(state: &state, context: context, report: &report, deletedRemotely: &deletedRemotely,
                             habitsChanged: &habitsChanged)
-            serverHadNews = true
         }
+        let reportsHabits = household == nil && state.isSynced(.habits) && !state.habitsReported
+        if reportsHabits { serverHadNews = true }
 
         // Gleich, nicht erst nach dem Hochladen.
         if habitsChanged {
@@ -187,6 +194,7 @@ struct SyncEngine {
 
         try await upload(household: household, state: &state, context: context, report: &report,
                          deletedRemotely: deletedRemotely, force: force)
+        if reportsHabits { state.habitsReported = true }
         try store.save(state)
     }
 
@@ -446,7 +454,7 @@ struct SyncEngine {
     @MainActor
     private func receive(
         _ rows: [SyncRow], table: SyncTable, household: String?, state: inout SyncState, context: ModelContext,
-        report: inout SyncReport, deletedRemotely: inout Set<String>
+        report: inout SyncReport, deletedRemotely: inout Set<String>, keptHabits: inout Set<String>
     ) throws -> Bool {
         guard !rows.isEmpty else { return false }
         var local = try SyncLocalStore.rows(of: table, in: context, format: state.format)
@@ -456,6 +464,7 @@ struct SyncEngine {
         var applied: [String: String] = [:]
         // Symbol und Farbe laut Server, wenn die Wahl von hier bleibt und noch hochgeht.
         var serverStyles: [String: SyncRow] = [:]
+        let habitDates = table == .habits ? try SyncLocalStore.habitChangeDates(in: context) : [:]
 
         for row in rows {
             guard let id = row.string("id")?.lowercased() else { continue }
@@ -463,6 +472,21 @@ struct SyncEngine {
             let isOwnUncheck = state.sentUnchecks.remove(key) != nil
 
             if row.isDeleted {
+                if table == .habits, local[id] != nil, !state.ignored.contains(key),
+                   !state.habitsReported || state.fingerprints[key] == nil {
+                    // Hat dieses Gerät sie noch nicht gemeldet, liegt sie vielleicht
+                    // nur noch hier: Sie bleibt und geht wie eine neue hoch.
+                    state.fingerprints[key] = nil
+                    keptHabits.insert(key)
+                    continue
+                }
+                if table == .habitCompletions, local[id] != nil, let habit = row.uuid("habit_id"),
+                   keptHabits.contains(SyncState.key(.habits, SyncFormat.key(habit))) {
+                    // Mit ihr gelöscht, nicht zurückgenommen.
+                    state.fingerprints[key] = nil
+                    state.forgetParents(of: table, id: id)
+                    continue
+                }
                 // Auf einem anderen Gerät zurückgenommen: Heute hakt die Health-Automatik
                 // auch hier nicht mehr ab, und ihr eigener Haken weicht. Von Hand
                 // Abgehaktes, das der Server noch nicht kennt, gilt (unten).
@@ -489,7 +513,19 @@ struct SyncEngine {
                 continue
             }
 
-            let known = state.fingerprints[key]
+            var known = state.fingerprints[key]
+            if table == .habits, let current = local[id].map(SyncFingerprint.of), current != known,
+               !state.ignored.contains(key), let there = SyncLocalStore.habitChangeDate(of: row), let here = habitDates[id] {
+                // Hier und woanders geändert: Die neuere Änderung gilt.
+                // Steht dort noch, was dieses Gerät schon kennt, gibt es nichts abzuwägen.
+                let onServer = SyncLocalStore.habitFingerprint(of: row)
+                if onServer != current, onServer == known || here > there {
+                    state.fingerprints[key] = onServer
+                    state.householdOf[key] = household
+                    continue
+                }
+                known = nil
+            }
             if let current = local[id] {
                 // Hier geändert, noch nicht hochgeladen: der lokale Stand gewinnt.
                 if let known, SyncFingerprint.of(current) != known {
@@ -542,6 +578,8 @@ struct SyncEngine {
         if changedLocally?.isEmpty != true {
             local = try SyncLocalStore.rows(of: table, in: context, format: state.format)
         }
+        // Was der Server selbst führt, ist in keiner anderen Gewohnheit aufgegangen.
+        if table == .habits { HabitMergeAliases.forget(Set(applied.keys), in: defaults) }
         var changed = !toRemove.isEmpty
         for (id, before) in applied {
             guard let row = local[id] else { continue }
@@ -577,6 +615,9 @@ struct SyncEngine {
         for table in tables {
             localByTable[table] = try SyncLocalStore.rows(of: table, in: context, format: state.format)
         }
+        // Im selben Moment wie die Zeilen: Was während des Hochladens geändert
+        // wird, gehört zur nächsten Fassung.
+        let habitDates = tables.contains(.habits) ? try SyncLocalStore.habitChangeDates(in: context) : [:]
         let recipeHouseholds = Self.recipeHouseholds(entries: localByTable[.recipeBookEntries] ?? [:], state: state)
         func inScope(_ table: SyncTable, _ id: String, _ row: SyncRow) -> Bool {
             self.household(of: table, id: id, row: row, state: state, recipeHouseholds: recipeHouseholds) == household
@@ -655,15 +696,24 @@ struct SyncEngine {
                 }
             }
 
-            for start in stride(from: 0, to: changed.count, by: 200) {
-                let batch = Array(changed[start ..< min(start + 200, changed.count)])
+            // Was der Server von hier noch nicht kennt, gilt dort, auch wenn ein anderes
+            // Gerät es inzwischen gelöscht hat. Eigene Übertragung: Fehlt eine Spalte nur in
+            // einzelnen Zeilen, setzt der Server sie dort auf null.
+            let unreported = table == .habits
+                ? Set(changed.map(\.id).filter { !state.habitsReported || state.fingerprints[SyncState.key(table, $0)] == nil }) : []
+            let batches = [changed.filter { !unreported.contains($0.id) }, changed.filter { unreported.contains($0.id) }]
+                .flatMap { rows in
+                    stride(from: 0, to: rows.count, by: 200).map { Array(rows[$0 ..< min($0 + 200, rows.count)]) }
+                }
+            for batch in batches {
                 // Im Haushalt trägt jede Zeile den Haushalt mit (der Server braucht ihn beim Anlegen).
                 let payload = batch.map { item -> SyncRow in
                     var row = item.row
                     if let household { row["household_id"] = .string(household) }
                     // Gilt wieder, falls der Server die Zeile als gelöscht kennt
                     // (Rezept wieder ins Buch gelegt, Tag wieder abgehakt).
-                    if table.isRevivable { row["deleted_at"] = .null }
+                    if table.isRevivable || unreported.contains(item.id) { row["deleted_at"] = .null }
+                    if table == .habits { row["changed_at"] = habitDates[item.id].map(SyncFormat.timestamp) ?? .null }
                     if table.group == .habits { row["sync_epoch"] = habitEpoch.map(SyncValue.int) ?? .null }
                     return row
                 }
@@ -678,22 +728,34 @@ struct SyncEngine {
                 try store.save(state)
             }
 
-            if let ids = deletions[table], !ids.isEmpty {
-                if table == .habitCompletions {
-                    // Vorher: Auch wenn nur die Antwort verloren geht, war es dieses Gerät.
-                    state.sentUnchecks.formUnion(ids.map { SyncState.key(table, $0) })
-                    try store.save(state)
-                }
-                try await backend.markDeleted(ids, in: table, habitEpoch: table.group == .habits ? habitEpoch : nil)
-                for id in ids {
-                    state.fingerprints[SyncState.key(table, id)] = nil
-                    state.forgetParents(of: table, id: id)
-                    state.householdOf[SyncState.key(table, id)] = nil
-                }
-                report.deletedOnServer += ids.count
-                try store.save(state)
+            // Eine Gewohnheit erst nach ihren Haken (unten).
+            if table != .habits {
+                try await sendDeletions(deletions[table] ?? [], of: table, state: &state, report: &report)
             }
         }
+        // Bräche es zwischen beiden ab und gälte die Gewohnheit durch ein anderes
+        // Gerät wieder, löschte dieses später ihre Haken.
+        try await sendDeletions(deletions[.habits] ?? [], of: .habits, state: &state, report: &report)
+    }
+
+    @MainActor
+    private func sendDeletions(
+        _ ids: [String], of table: SyncTable, state: inout SyncState, report: inout SyncReport
+    ) async throws {
+        guard !ids.isEmpty else { return }
+        if table == .habitCompletions {
+            // Vorher: Auch wenn nur die Antwort verloren geht, war es dieses Gerät.
+            state.sentUnchecks.formUnion(ids.map { SyncState.key(table, $0) })
+            try store.save(state)
+        }
+        try await backend.markDeleted(ids, in: table, habitEpoch: table.group == .habits ? habitEpoch : nil)
+        for id in ids {
+            state.fingerprints[SyncState.key(table, id)] = nil
+            state.forgetParents(of: table, id: id)
+            state.householdOf[SyncState.key(table, id)] = nil
+        }
+        report.deletedOnServer += ids.count
+        try store.save(state)
     }
 
     /// Neue Zeilen nur, solange der Bereich auf dem Server unter der Grenze

@@ -86,6 +86,10 @@ struct SyncState: Codable, Equatable {
     /// Meldung vom Server zurückkommt ("Tabelle/ID"). So gilt sie nicht als
     /// Zurücknehmen auf einem anderen Gerät.
     var sentUnchecks: Set<String> = []
+    /// Ob dieses Gerät seit dem Einschalten einmal alles gemeldet hat, was es an
+    /// Gewohnheiten und Haken hatte. Bis dahin entfernt keine Löschmarke etwas:
+    /// Es liegt vielleicht nur noch hier.
+    var habitsReported = false
     /// Rezepte, Bücher und Gewohnheiten, die beim letzten Hochladen hier bleiben mussten:
     /// "Bereich/Tabelle/Grund" zur Anzahl (`SyncKeptLocal`). Für die Meldung
     /// in den Einstellungen.
@@ -133,6 +137,7 @@ struct SyncState: Codable, Equatable {
         habitsMerged = try container.decodeIfPresent(Bool.self, forKey: .habitsMerged) ?? false
         habitMergePlan = try container.decodeIfPresent([String: String].self, forKey: .habitMergePlan)
         sentUnchecks = try container.decodeIfPresent(Set<String>.self, forKey: .sentUnchecks) ?? []
+        habitsReported = try container.decodeIfPresent(Bool.self, forKey: .habitsReported) ?? false
         keptLocal = try container.decodeIfPresent([String: Int].self, forKey: .keptLocal) ?? [:]
         isReconciled = try container.decodeIfPresent(Bool.self, forKey: .isReconciled) ?? false
     }
@@ -223,6 +228,7 @@ struct SyncState: Codable, Equatable {
         habitsMerged = false
         habitMergePlan = nil
         sentUnchecks = []
+        habitsReported = false
         habitsEpoch = nil
         habitsEnabled = false
     }
