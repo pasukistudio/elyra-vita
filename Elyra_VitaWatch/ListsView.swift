@@ -478,11 +478,13 @@ private struct ChoreStatusLine<Status: View>: View {
                 status.lineLimit(1)
                 pointsText
             }
+            .fixedSize()
             if let shortOverdue {
                 HStack(spacing: 8) {
                     WatchOverdueText(text: shortOverdue).lineLimit(1)
                     pointsText
                 }
+                .fixedSize()
             }
             VStack(alignment: .leading, spacing: 0) {
                 status.lineLimit(2)
@@ -491,6 +493,9 @@ private struct ChoreStatusLine<Status: View>: View {
             // Auf kleinen Uhren umbrechen statt abschneiden.
             .fixedSize(horizontal: false, vertical: true)
         }
+        // Immer die ganze Breite: Sonst misst die Liste die Karte für eine Zeile, und
+        // neben einem umbrochenen, schmaleren Titel werden daraus doch zwei.
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
